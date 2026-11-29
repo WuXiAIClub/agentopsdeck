@@ -1,5 +1,6 @@
 import './lib/crypto-compat';
 import { useI18n, translate } from './lib/i18n';
+import { secureRandomHex } from './lib/random-id';
 
 export function sessionDeletionConfirmation(title: string, delegated: boolean) {
   return { title: translate('Delete session?'), description: delegated
@@ -2806,7 +2807,7 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
       return;
     }
     if ((!payload && mediaPayload.length === 0) || sending) return;
-    const optimisticId = remote?.key ?? `local:${Date.now()}:${Math.random().toString(36).slice(2)}`;
+    const optimisticId = remote?.key ?? `local:${Date.now()}:${secureRandomHex(6)}`;
     const optimistic: ChatMessage = {
       id: optimisticId,
       sessionKey: session.sessionKey,
@@ -3988,7 +3989,7 @@ function SessionDetail({ syncError, olderHistoryError, maxMessageChars, session,
       return;
     }
     if ((!payload && mediaPayload.length === 0) || sending) return;
-    const optimisticId = `local:${Date.now()}:${Math.random().toString(36).slice(2)}`;
+    const optimisticId = `local:${Date.now()}:${secureRandomHex(6)}`;
     const optimistic: ChatMessage = {
       id: optimisticId,
       sessionKey: session.sessionKey,

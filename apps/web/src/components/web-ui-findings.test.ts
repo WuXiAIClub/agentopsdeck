@@ -447,6 +447,7 @@ function captureHarness() {
     setStatusMessage: (value: string) => changes.push(value), setErrorMessage: (value: string) => changes.push(value),
     setLiveSegments: (value: unknown) => changes.push(value), setBatches: (value: unknown) => changes.push(value),
     upsertLiveSttSegment: () => [], buildModeratorBatchPrompt: () => 'Synthetic batch', emitModeratorFlow: () => undefined,
+    secureRandomHex: () => 'deadbeef',
     sendMessageWithRecovery: (...args: unknown[]) => { sends.push(args); return new Promise<void>(resolveSend => { finishSend = resolveSend; }); },
     startModeratorLiveCapture: (_config: unknown, received: typeof callbacks, receivedSignal: AbortSignal) => {
       callbacks = received; signal = receivedSignal;

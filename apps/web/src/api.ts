@@ -487,8 +487,44 @@ export function forgetStoredAccessKey() {
   window.localStorage.removeItem(ACCESS_KEY_STORAGE);
 }
 
+function safeBrowserUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed || /[\u0000-\u001f\u007f<>]/.test(trimmed)) return '';
+  if (trimmed.startsWith('#')) {
+    return `#${trimmed.slice(1).replace(/[^A-Za-z0-9_.:/?&=+%~-]/g, '')}`;
+  }
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    try {
+      const parsed = new URL(trimmed, 'https://aod.invalid');
+      return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    } catch {
+      return '';
+    }
+  }
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !trimmed.startsWith('//')) {
+    try {
+      const parsed = new URL(trimmed, 'https://aod.invalid/');
+      return `${parsed.pathname.replace(/^\//, '')}${parsed.search}${parsed.hash}`;
+    } catch {
+      return '';
+    }
+  }
+  if (/^data:(?:image\/(?:png|jpeg|gif|webp|avif)|video\/[a-z0-9.+-]+|audio\/[a-z0-9.+-]+);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed, typeof window !== 'undefined' ? window.location.origin : 'https://localhost');
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:' || parsed.protocol === 'blob:' || parsed.protocol === 'mailto:') {
+      return parsed.href;
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
+
 export function mediaUrl(url: string) {
-  return apiUrl(url);
+  return safeBrowserUrl(apiUrl(url));
 }
 
 export async function downloadMediaUrl(url: string) {
@@ -1014,7 +1050,7 @@ export const api = {
   filePreview: (scope: FileRequestScope, path: string) =>
     readJson<FileBrowserPreviewResponse>(`${fileScopePath(scope)}/preview?${fileQuery(path)}`),
   fileDownloadUrl: (scope: FileRequestScope, path: string, inline = false) =>
-    apiUrl(`${fileScopePath(scope)}/download?${fileQuery(path, inline)}`),
+    safeBrowserUrl(apiUrl(`${fileScopePath(scope)}/download?${fileQuery(path, inline)}`)),
   downloadFile: (scope: FileRequestScope, path: string, signal?: AbortSignal) =>
     fileResponse(`${fileScopePath(scope)}/download?${fileQuery(path)}`, response => response.blob(), signal ? { signal } : {}),
   uploadFile: (scope: FileRequestScope, path: string, file: File) => {

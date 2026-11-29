@@ -57,8 +57,9 @@ registerHubBoardFiles(app, { files, service, principal: () => ({ userId: 'owner'
 const entry = `import React from 'react';import{createRoot}from'react-dom/client';
 import Board from '/src/components/WorkspaceTaskboard.tsx';import{setRecoveryScope}from'/src/api.ts';
 import{workspaceResourceEvents}from'/src/lib/workspace-resource-events.ts';import'/src/styles.css';
-setRecoveryScope(${JSON.stringify(scope)});window.boardEvent=(frame)=>workspaceResourceEvents.receive(${JSON.stringify(scope)},frame);
-createRoot(document.getElementById('root')).render(<React.StrictMode><Board scope=${JSON.stringify(scope)} onOpen={()=>{}}/></React.StrictMode>);`;
+const scope=window.__AOD_TEST_SCOPE__;
+setRecoveryScope(scope);window.boardEvent=(frame)=>workspaceResourceEvents.receive(scope,frame);
+createRoot(document.getElementById('root')).render(<React.StrictMode><Board scope={scope} onOpen={()=>{}}/></React.StrictMode>);`;
 const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), configFile: false, envFile: false, logLevel: 'error',
   plugins: [{ name: 'isolated-file-board', resolveId: id => id === '/file-board-fixture.tsx' ? id : undefined,
     load: id => id === '/file-board-fixture.tsx' ? entry : undefined,
@@ -72,7 +73,10 @@ try {
   await server.listen(); const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
   browser = await chromium.launch({ headless: true, executablePath: process.env.AOD_TEST_CHROMIUM });
   const context = await browser.newContext({ viewport: { width: 1100, height: 900 }, serviceWorkers: 'block' });
-  await context.addInitScript(() => localStorage.setItem('agentopsdeck.locale', 'en'));
+  await context.addInitScript(testScope => {
+    localStorage.setItem('agentopsdeck.locale', 'en');
+    window.__AOD_TEST_SCOPE__ = testScope;
+  }, scope);
   let histories = 0, sends = 0, loseResponse = true, dropBeforeBind = false;
   const errors = [];
   await context.route('**/*', async route => {

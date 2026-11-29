@@ -171,7 +171,9 @@ test('production Hub ready initializes the configured remote connection without 
   const application = await f.open();
   const response = await f.request(application, base + '/connections');
   assert.equal(response.status, 200);
-  const body = await response.text(); assert.ok(body.includes('https://connector.invalid'));
+  const body = await response.text();
+  const parsed = JSON.parse(body) as { connections?: Array<{ connectorUrl?: string }> };
+  assert.equal(parsed.connections?.some(item => item.connectorUrl === 'https://connector.invalid'), true);
   assert.equal(body.includes(f.config.hub.localConnectorToken), false);
   await application.close();
   const original = new HubStore(f.config.hub.databaseFile, vault);

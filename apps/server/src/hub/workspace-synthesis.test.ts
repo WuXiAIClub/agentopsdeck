@@ -85,7 +85,7 @@ test('only selected snapshot fields leave Hub; result citations verified and pro
     const body = JSON.parse(init!.body as string); assert.equal(body.model, config.model); assert.equal(body.store, false); assert.equal(body.stream, false);
     assert.deepEqual(body.tools, []); assert.equal(body.max_output_tokens, SYNTHESIS_OUTPUT_TOKENS);
     const input = JSON.parse(body.input[0].content); assert.deepEqual(input.sources, [{ id: 'S1', title: 'Title', snippet: 'Untrusted snippet' }]);
-    assert.equal(input.query, result.query); assert.ok(!init!.body!.toString().includes('https://source.example'));
+    assert.equal(input.query, result.query); assert.equal(input.sources.every((s: Record<string, unknown>) => !('url' in s)), true); assert.doesNotMatch(init!.body!.toString(), /https?:\/\//);
     return Response.json(envelope({ ...answer, paragraphs: [{ ...answer.paragraphs[0], injected: 'discard' }] }));
   });
   assert.deepEqual(await service.synthesize('alice', result, ['S1'], signal(), () => true), { ...answer, searchId: result.searchId });

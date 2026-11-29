@@ -29,6 +29,7 @@ import {
   type HubDockerSandboxInstance,
 } from '../lib/connector-architecture';
 import { useI18n } from '../lib/i18n';
+import { secureRandomHex } from '../lib/random-id';
 
 export type DockerHostContainerItem = {
   id: string;
@@ -52,7 +53,12 @@ function readLocalSandboxes(scope: string): HubDockerSandboxInstance[] {
     const raw = localStorage.getItem(`${LOCAL_SANDBOX_STORAGE_PREFIX}${scope || 'default'}`);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed) ? (parsed as HubDockerSandboxInstance[]) : [];
+    return Array.isArray(parsed)
+      ? (parsed as Array<Partial<HubDockerSandboxInstance>>).map((item) => ({
+          ...(item as HubDockerSandboxInstance),
+          secretEnvKeys: Array.isArray(item.secretEnvKeys) ? item.secretEnvKeys : [],
+        }))
+      : [];
   } catch {
     return [];
   }
@@ -61,9 +67,11 @@ function readLocalSandboxes(scope: string): HubDockerSandboxInstance[] {
 function writeLocalSandboxes(scope: string, list: readonly HubDockerSandboxInstance[]): void {
   if (typeof localStorage === 'undefined') return;
   try {
+    // Omit secretEnvKeys from clear-text localStorage cache; live server state supplies them.
+    const cacheable = list.slice(0, 32).map(({ secretEnvKeys: _omit, ...rest }) => rest);
     localStorage.setItem(
       `${LOCAL_SANDBOX_STORAGE_PREFIX}${scope || 'default'}`,
-      JSON.stringify(list.slice(0, 32)),
+      JSON.stringify(cacheable),
     );
   } catch {
     // Ignore storage quota issues
@@ -298,7 +306,7 @@ export default function WorkspaceDocker({
 
       if (!createdSandbox) {
         const now = Date.now();
-        const id = `sbx_${Math.random().toString(36).slice(2, 10)}`;
+        const id = `sbx_${secureRandomHex(6)}`;
         createdSandbox = {
           id,
           containerName: blueprint.containerName,
