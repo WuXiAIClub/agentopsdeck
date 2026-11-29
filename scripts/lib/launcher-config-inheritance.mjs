@@ -35,7 +35,12 @@ export function inheritLauncherConfiguration(source, candidate, baseline) {
   assert.ok(boundary > 0 && boot > boundary, 'Unsupported launcher shape');
   const prefix = source.slice(0, boundary);
   const body = source.slice(boundary, boot).replaceAll('selected.manifestSha256', 'configurationReleaseManifest');
-  const block = marker + `const configurationAliases = ${JSON.stringify(aliases)};\n`
+  const serializedAliases = `{${Object.entries(aliases).map(([k, v]) => {
+    assert.match(k, digestPattern);
+    assert.match(v, digestPattern);
+    return `"${k}":"${v}"`;
+  }).join(',')}}`;
+  const block = marker + `const configurationAliases = ${serializedAliases};\n`
     + 'const configurationReleaseManifest = configurationAliases[selected.manifestSha256] ?? selected.manifestSha256;\n' + endMarker;
   return prefix + block + body + source.slice(boot);
 }

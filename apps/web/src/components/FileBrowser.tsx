@@ -2,7 +2,7 @@ import { useI18n, translate } from '../lib/i18n';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Download, File as FileIcon, FileText, Folder, FolderOpen, Image as ImageIcon, Lock, Pencil, RefreshCcw, Trash2, Upload } from 'lucide-react';
 import type { FileBrowserEntry, FileBrowserListResponse, FileBrowserPreviewResponse } from '@agentopsdeck/shared';
-import { api, mediaUrl, recoveryEpoch, type FileRequestScope } from '../api';
+import { api, mediaUrl, recoveryEpoch, triggerNativeDownload, type FileRequestScope } from '../api';
 import { cn } from '../lib/cn';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
@@ -218,6 +218,7 @@ export function FileBrowser({
   async function downloadPath(filePath: string, filename: string) {
     if (!scope || !active.current) return;
     const view = snapshot(), version = ++downloadVersion.current;
+    if (triggerNativeDownload(api.fileDownloadUrl(scope, filePath), filename)) return;
     setBusyPath(filePath);
     setError(undefined);
     try {

@@ -8,6 +8,8 @@ public class ResourceAddressTest {
         String origin = "https://deck.example.invalid";
         String path = "/api/files/gateway/download?path=fixture.zip&name=a%20b#preview";
         assertEquals(origin + path, ResourceAddress.route(origin + path, origin, origin, new String[0]));
+        String hubFilePath = "/api/hub/v1/connections/win-82/files/agents/main/download?path=demo.apk";
+        assertEquals(origin + hubFilePath, ResourceAddress.route(origin + hubFilePath, origin, origin, new String[0]));
     }
 
     @Test public void neverRoutesToUnconfiguredDestinations() {

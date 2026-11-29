@@ -46,7 +46,8 @@ const routes = registerHubRoutes(app, { config: loadConfig({ HOME: root, AOD_SER
 registerWorkspaceAgentRoutes(agent, hub.boardCapabilities);
 const entry = `import React,{useState} from 'react';import{createRoot}from'react-dom/client';
 import Access from '/src/components/WorkspaceBoardAccess.tsx';import{setRecoveryScope}from'/src/api.ts';import'/src/styles.css';
-setRecoveryScope(${JSON.stringify(scope)});function Test(){const[open,setOpen]=useState(true);return <><button onClick={()=>setOpen(true)}>Open access</button>{open&&<Access scope=${JSON.stringify(scope)} resourceId="default" onClose={()=>setOpen(false)}/>}</>}
+const scope=window.__AOD_TEST_SCOPE__;
+setRecoveryScope(scope);function Test(){const[open,setOpen]=useState(true);return <><button onClick={()=>setOpen(true)}>Open access</button>{open&&<Access scope={scope} resourceId="default" onClose={()=>setOpen(false)}/>}</>}
 createRoot(document.getElementById('root')).render(<React.StrictMode><Test/></React.StrictMode>);`;
 const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), configFile: false, envFile: false, logLevel: 'error',
   plugins: [{ name: 'isolated-binding-fixture', resolveId: id => id === '/binding-fixture.tsx' ? id : undefined,
@@ -60,7 +61,10 @@ try {
   await server.listen(); const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
   browser = await chromium.launch({ headless: true, executablePath: process.env.AOD_TEST_CHROMIUM });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: 'block' });
-  await context.addInitScript(() => localStorage.setItem('agentopsdeck.locale', 'en'));
+  await context.addInitScript(testScope => {
+    localStorage.setItem('agentopsdeck.locale', 'en');
+    window.__AOD_TEST_SCOPE__ = testScope;
+  }, scope);
   let loseReply = true, posts = 0, histories = 0, holdAdmission = false, heldBody;
   const errors = [], responses = [];
   await context.route('**/*', async route => {

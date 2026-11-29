@@ -1,3 +1,4 @@
+import { secureRandomHex } from '../lib/random-id';
 import {
   Maximize,
   Minimize,
@@ -60,7 +61,7 @@ export default function MultiScreenToolbar({
   const controlBtnRef = useRef<HTMLButtonElement | null>(null);
   const controlPopoverRef = useRef<HTMLDivElement | null>(null);
   useViewportPopover(controlOpen, controlBtnRef, controlPopoverRef, { defaultPlacement: 'bottom-end' });
-  const windowIdRef = useRef(`win_${Math.random().toString(36).slice(2, 9)}`);
+  const windowIdRef = useRef(`win_${secureRandomHex(5)}`);
   const peersRef = useRef(new Map<string, CompanionPeerInfo>());
   const channelRef = useRef<BroadcastChannel | null>(null);
 

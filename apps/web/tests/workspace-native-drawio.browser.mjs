@@ -108,7 +108,7 @@ try {
     await panel.getByRole('button', { name: 'Open trusted editor' }).click();
     await page.frameLocator('iframe').getByText('Synthetic isolated editor', { exact: true }).waitFor();
     await panel.getByText('Use File → Save or Ctrl/Cmd+S to save to Hub and close.', { exact: true }).waitFor();
-    return page.frames().find(frame => frame.url().startsWith(editorOrigin));
+    return page.frames().find(frame => { try { return new URL(frame.url()).origin === editorOrigin; } catch { return false; } });
   };
   assert.equal(editorRequests.length, 0, 'configured editor still needs explicit per-open consent');
   let editor = await open(); assert.ok(editor);

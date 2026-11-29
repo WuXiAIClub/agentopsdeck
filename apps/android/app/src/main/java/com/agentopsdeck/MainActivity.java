@@ -479,6 +479,18 @@ public class MainActivity extends Activity {
                                         safe.put(key, Math.max(0, Math.min(value, 86400000)));
                                     }
                                     preferences.edit().putString("performance", safe.toString()).apply();
+                                } else if (type.equals("download.url")) {
+                                    String targetUrl = resourceUrl(request.getString("url"), requestOrigin);
+                                    Uri downloadUri = Uri.parse(targetUrl);
+                                    if (!sameOrigin(downloadUri) || downloadUri.getUserInfo() != null) return;
+                                    String name = request.optString("name", "");
+                                    String mime = request.optString("mime", "");
+                                    String fallbackDisposition = name.isEmpty() ? null : "attachment; filename*=UTF-8''" + Uri.encode(name);
+                                    String fallbackMime = mime.isEmpty() ? null : mime;
+                                    runOnUiThread(() -> {
+                                        if (generation != webGeneration || destroyed || isFinishing()) return;
+                                        startDownload(targetUrl, fallbackDisposition, fallbackMime);
+                                    });
                                 } else if (type.equals("video.play")) {
                                     Uri videoUrl = Uri.parse(resourceUrl(request.getString("url"), requestOrigin));
                                     if (!sameOrigin(videoUrl) || videoUrl.getUserInfo() != null) return;

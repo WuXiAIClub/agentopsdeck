@@ -8,7 +8,8 @@ export function resolveApiBaseUrl(location: { hostname: string; protocol: string
       const url = new URL(override.trim());
       if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) continue;
       if (location.protocol === 'https:' && !isLocalHost && !isPrivateLan && url.protocol !== 'https:') continue;
-      return override.trim().replace(/\/+$/, '');
+      const pathname = url.pathname.replace(/\/+$/, '');
+      return `${url.origin}${pathname}`;
     } catch { /* Invalid or stale configuration falls back to same-origin. */ }
   }
   return '';

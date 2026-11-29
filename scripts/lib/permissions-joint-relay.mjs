@@ -12,7 +12,10 @@ export async function startJointReadRelay(origin) {
   let armed, issuerFault;
   const server = createServer((incoming, outgoing) => {
     const url = new URL(incoming.url, upstreamOrigin);
-    if (url.origin !== upstreamOrigin.origin) { outgoing.writeHead(400); outgoing.end(); return; }
+    if (url.origin !== upstreamOrigin.origin || !url.pathname.startsWith('/') || url.pathname.startsWith('//')
+      || /[\r\n]/.test(url.pathname) || /[\r\n]/.test(url.search)) {
+      outgoing.writeHead(400); outgoing.end(); return;
+    }
     const originalIssuer = issuerFault && incoming.headers.authorization === `Bearer ${issuerFault.token}`;
     if (originalIssuer && issuerFault.blocked) {
       issuerFault.attempts++; incoming.socket.destroy(); return;
@@ -20,8 +23,16 @@ export async function startJointReadRelay(origin) {
     const gate = incoming.method === 'GET' && armed?.matches(url) ? armed : undefined;
     if (gate) armed = undefined;
     const controller = new AbortController();
-    const upstream = request(url, { method: incoming.method, headers: { ...incoming.headers, host: upstreamOrigin.host },
-      signal: controller.signal }, response => {
+    const requestPath = `${url.pathname}${url.search}`;
+    const upstream = request({
+      protocol: 'http:',
+      hostname: '127.0.0.1',
+      port: Number(upstreamOrigin.port) || 80,
+      path: requestPath,
+      method: incoming.method,
+      headers: { ...incoming.headers, host: upstreamOrigin.host },
+      signal: controller.signal,
+    }, response => {
       if (originalIssuer && incoming.method === 'POST' && url.pathname === '/api/connector/v1/execution-grants/revoke'
         && response.statusCode === 200) issuerFault.acknowledgments++;
       const task = (async () => {

@@ -8,6 +8,7 @@ import {
   type SessionSummary,
 } from '@agentopsdeck/shared';
 import type { GuidanceSnapshot } from './session-guidance.js';
+import { secureRandomUuid } from './random-id.js';
 import type { NotebookDocument } from './session-notebook.js';
 import type { Pane, SessionWorkspace } from './workspace-layout.js';
 import { isSessionPane, paneKey, paneSessionKey, validPane } from './workspace-layout.js';
@@ -323,10 +324,7 @@ export async function inheritSessionArtifacts(
   signal?: AbortSignal,
 ): Promise<InheritedArtifactsSummary> {
   const abort = signal ?? new AbortController().signal;
-  const makeId = transport.makeRequestId ?? (() =>
-    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID()
-      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
+  const makeId = transport.makeRequestId ?? (() => secureRandomUuid());
 
   const summary: InheritedArtifactsSummary = {
     sessionNotebookCopied: false,
