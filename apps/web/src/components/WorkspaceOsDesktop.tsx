@@ -1,5 +1,6 @@
 import { AGENTOPSDECK_BUILD, AGENTOPSDECK_VERSION, type SessionSummary } from '@agentopsdeck/shared';
 import { AppBuildLabel } from './AppBuildLabel';
+import { secureRandomHex } from '../lib/random-id';
 import {
   Activity,
   ArrowUpDown,
@@ -860,7 +861,7 @@ export default function WorkspaceOsDesktop({
     typeof document !== 'undefined' ? Boolean(document.fullscreenElement) : false,
   );
   const multiScreenChannelRef = useRef<BroadcastChannel | null>(null);
-  const multiScreenWindowIdRef = useRef<string>(`os_win_${Math.random().toString(36).slice(2, 9)}`);
+  const multiScreenWindowIdRef = useRef<string>(`os_win_${secureRandomHex(5)}`);
   const companionPopupRef = useRef<Window | null>(null);
   const wallpaperFileInputRef = useRef<HTMLInputElement | null>(null);
   const [prefs, setPrefs] = useState<DesktopPreferences>(() =>
@@ -1044,7 +1045,7 @@ export default function WorkspaceOsDesktop({
       recentCompletionToastAtRef.current.set(params.sessionKey, now);
     }
     const item: DesktopNotificationItem = {
-      id: `notif-${now}-${Math.random().toString(36).slice(2, 7)}`,
+      id: `notif-${now}-${secureRandomHex(4)}`,
       kind: params.kind,
       title: params.title,
       body: params.body,
@@ -2296,7 +2297,7 @@ export default function WorkspaceOsDesktop({
         const resultStr = typeof reader.result === 'string' ? reader.result : '';
         if (isImage) {
           const att: DesktopFileAttachment = {
-            id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            id: `att-${Date.now()}-${secureRandomHex(4)}`,
             name: file.name || 'image.png',
             mimeType: file.type || 'image/png',
             dataUrl: resultStr,
@@ -2433,7 +2434,7 @@ export default function WorkspaceOsDesktop({
       return [
         ...prev,
         {
-          id: `dbind-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          id: `dbind-${Date.now()}-${secureRandomHex(4)}`,
           fromId: sourceId,
           toId: targetId,
           sourceId,

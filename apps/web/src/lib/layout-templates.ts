@@ -1,4 +1,5 @@
 import { DEFAULT_HUB_NOTEBOOK_LAYOUT, workspaceFileCardResource } from '@agentopsdeck/shared';
+import { secureRandomUuid } from './random-id.js';
 import { isSessionPane, paneKey, type Dock, type Pane, type SessionWorkspace } from './workspace-layout.js';
 import {
   buildModeratorGuidancePrimer,
@@ -42,10 +43,7 @@ export type BuildTemplateOptions = {
 };
 
 function defaultIdFactory(prefix: string): string {
-  const random = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-    ? crypto.randomUUID()
-    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-  return `pane:${prefix}-${random}`;
+  return `pane:${prefix}-${secureRandomUuid()}`;
 }
 
 export function buildWorkspaceFromTemplate(
@@ -453,9 +451,7 @@ export async function autoBindTemplateResources(
     return { moderatorConfigUpdated, notebookBound, taskboardBound, guidanceSent };
   }
 
-  const makeReqId = () => (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-    ? crypto.randomUUID()
-    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
+  const makeReqId = () => secureRandomUuid();
 
   if (templateId === 'moderator-mode' || templateId === 'collab-pair') {
     const noteCardResource = workspaceFileCardResource('notebook', `${notebookTarget}:${notebookResourceId}`);
@@ -512,7 +508,7 @@ export function prepareTemplateOptions(
   const isMod = templateId === "moderator-mode";
   const primaryKey = isMod ? undefined : (selectedSessionKey ?? activeSessions[0]?.sessionKey);
   const secondaryKey = isMod ? undefined : activeSessions.find(s => s.sessionKey !== primaryKey)?.sessionKey;
-  const makeUuid = () => (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
+  const makeUuid = () => secureRandomUuid();
   return {
     primarySessionKey: primaryKey,
     secondarySessionKey: secondaryKey,

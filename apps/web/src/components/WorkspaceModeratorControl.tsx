@@ -3,6 +3,7 @@ import { Mic, Pause, Play, Radio, Send, Sparkles, Volume2 } from 'lucide-react';
 import { workspaceFileCardResource, type BoardSummary, type SessionSummary } from '@agentopsdeck/shared';
 import { api, recoveryEpoch, recoveryScope } from '../api';
 import { sendMessageWithRecovery } from '../lib/message-submission';
+import { secureRandomHex } from '../lib/random-id';
 import {
   DEFAULT_STT_CONFIG,
   loadModeratorSttConfig,
@@ -228,7 +229,7 @@ export function WorkspaceModeratorControl({
     if (!isCurrent()) return;
     const clean = batch.text.trim();
     if (!clean) return;
-    const batchId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    const batchId = `${Date.now().toString(36)}-${secureRandomHex(4)}`;
     if (!cfg.moderatorSessionKey) {
       setBatches(prev => [...prev.slice(-29), { id: batchId, text: clean, reason: batch.reason, createdAt: Date.now(), status: 'manual-queued' }]);
       setErrorMessage(t('Select a Moderator session to receive live speech batches.'));

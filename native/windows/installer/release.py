@@ -200,11 +200,11 @@ def seal(root, overlay, manifest_path, overlay_sha, target_sha, changes_sha):
     if digest(canonical(changes)) != changes_sha:
         raise ValueError('explicit changed-file manifest pin mismatch')
     root = Path(root)
-    pins = dict(installer_revision=REVISION, application_version='2.4.6',
+    release_digests = dict(installer_revision=REVISION, application_version='2.4.6',
                 archive_sha256=ARCHIVE_SHA, frozen_inventory_sha256=BASELINE_SHA,
                 overlay_manifest_sha256=overlay_sha, target_inventory_sha256=target_sha,
                 changed_file_manifest_sha256=changes_sha)
-    exclusive(root/'release-pins.json', canonical(pins))
+    exclusive(root/'release-pins.json', canonical(release_digests))
     exclusive(root/'generated/overlay-manifest.json', raw)
     exclusive(root/'generated/target-inventory.json', canonical(inv))
     exclusive(root/'generated/changed-files.json', canonical(changes))
@@ -492,10 +492,10 @@ def render_inputs(inv):
     for e in prior11['files']:
         rows.append("  PriorFiles.Add('%s|%s');" % (e['path'].replace('/', '\\').replace("'", "''"), e['sha256']))
     trusted['prior11-files.iss'] = '\n'.join(rows+['end;', ''])
-    for name, pin, fb in [('trusted-baseline.iss', TRUSTED_BASE_PIN, _TRUSTED_BASE_RAW),
+    for name, expected_sha, fb in [('trusted-baseline.iss', TRUSTED_BASE_PIN, _TRUSTED_BASE_RAW),
                           ('trusted-priors.iss', TRUSTED_PRIORS_PIN, _TRUSTED_PRIORS_RAW)]:
         raw = (OLD/'packaging'/name).read_bytes() if (OLD/'packaging'/name).is_file() else fb
-        if digest(raw) != pin:
+        if digest(raw) != expected_sha:
             raise ValueError('authenticated prior table pin mismatch')
         trusted[name] = raw.decode()
     trusted['trusted-baseline.iss'] = trusted['trusted-baseline.iss'].replace(

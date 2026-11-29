@@ -71,10 +71,10 @@ export function buildReverseConnectCommand(config: ReverseTunnelConfig): string 
     `--env-id "${envId}"`,
   ];
   if (config.environmentLabel?.trim()) {
-    parts.push(`--env-label "${config.environmentLabel.trim().replace(/"/g, '\\"')}"`);
+    parts.push(`--env-label "${config.environmentLabel.trim().replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`);
   }
   if (config.nodeLabel?.trim()) {
-    parts.push(`--label "${config.nodeLabel.trim().replace(/"/g, '\\"')}"`);
+    parts.push(`--label "${config.nodeLabel.trim().replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`);
   }
   parts.push(
     `--heartbeat ${heartbeat}s`,

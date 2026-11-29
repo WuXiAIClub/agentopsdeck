@@ -51,7 +51,7 @@ const site = createHttpServer(async (req, res) => {
     assert.equal(body.model, expectedModel); assert.equal(body.store, false); assert.equal(body.stream, false);
     assert.deepEqual(body.tools, []); assert.equal(body.max_output_tokens, 2000);
     assert.deepEqual(input.sources.map(source => source.id), testAutomatic || aiReads === 1 ? ['S1','S2','S3','S4','S5','S6','S7','S8'] : ['S1', 'S2']); assert.equal(input.query, 'Synthetic private query');
-    assert.ok(!raw.includes('https://source.example')); assert.ok(!raw.includes('never-forward'));
+    assert.ok(input.sources.every(source => !('url' in source))); assert.doesNotMatch(raw, /https?:\/\//); assert.ok(!raw.includes('never-forward'));
     if (aiMode === 'slow') { res.once('close', () => aiCloses++); res.writeHead(200, { 'content-type': 'application/json' }); res.write('{'); return; }
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ status: 'completed', output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text',
@@ -71,7 +71,7 @@ const site = createHttpServer(async (req, res) => {
     const query = new URLSearchParams(body); assert.equal(query.get('format'), 'json'); assert.equal(query.get('pageno'), '1');
   }
   if (slow) { res.once('close', () => providerCloses++); res.writeHead(200, { 'content-type': 'application/json' }); res.write('{"results":['); return; }
-  res.writeHead(200, { 'content-type': 'application/json', 'set-cookie': 'provider-secret=not-forwarded' });
+  res.writeHead(200, { 'content-type': 'application/json', 'set-cookie': 'provider-secret=not-forwarded; HttpOnly; Secure' });
   res.end(JSON.stringify({ results: empty ? [] : [{ title: 'Unsafe', url: 'javascript:alert(1)' }, ...Array.from({ length: 20 }, (_, i) => ({
     title: `<b>Source ${i + 1}</b>`, url: `https://source.example/${i + 1}`, content: `Search evidence ${i + 1}. <img src="https://forbidden.example/track">` + 'Readable excerpt. '.repeat(35), private: 'never-forward' }))] }));
 });
@@ -216,7 +216,8 @@ try {
   const citation = JSON.parse(await page.evaluate(() => window.__citation)); assert.equal(citation.kind, 'search-snippet'); assert.equal(citation.source.url, 'https://source.example/1');
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => { throw Error('Denied'); } } }));
   await panel.getByRole('button', { name: 'Copy source S2', exact: true }).click();
-  assert.ok((await panel.getByRole('textbox', { name: 'Source text for manual copy' }).inputValue()).includes('https://source.example/2'));
+  const manualCopy = await panel.getByRole('textbox', { name: 'Source text for manual copy' }).inputValue();
+  assert.equal(JSON.parse(manualCopy).source.url, 'https://source.example/2');
   await panel.getByRole('button', { name: 'Close', exact: true }).click();
   if (testReader) {
     const openArticle = panel.getByRole('button', { name: 'Open article reader', exact: true });
