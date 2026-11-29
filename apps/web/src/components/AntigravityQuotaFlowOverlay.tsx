@@ -63,7 +63,7 @@ export const AntigravityQuotaFlowOverlay = memo(function AntigravityQuotaFlowOve
       if (!quotaPane) return;
 
       const sourceNode = Array.from(host.querySelectorAll<HTMLElement>('[data-session-key]'))
-        .find(node => node.dataset.sessionKey === detail.sessionKey);
+        .find(node => node.dataset.sessionKey === detail.sessionKey && node.getBoundingClientRect().width >= 10);
       if (!sourceNode) return;
 
       const hostRect = host.getBoundingClientRect();

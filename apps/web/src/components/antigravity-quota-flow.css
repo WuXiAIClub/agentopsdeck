@@ -2,7 +2,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: 36;
+  z-index: 60;
   overflow: hidden;
 }
 
@@ -10,10 +10,10 @@
   position: absolute;
   left: 0;
   top: 0;
-  width: 7px;
-  height: 7px;
-  margin-left: -3.5px;
-  margin-top: -3.5px;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  margin-top: -4px;
   border-radius: 999px;
   opacity: 0;
   pointer-events: none;
@@ -22,13 +22,13 @@
 }
 
 .antigravity-quota-spark.is-tool {
-  background: radial-gradient(circle, rgba(56, 189, 248, 0.92) 0%, rgba(99, 102, 241, 0.55) 70%, transparent 100%);
-  box-shadow: 0 0 8px rgba(56, 189, 248, 0.45);
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.96) 0%, rgba(99, 102, 241, 0.62) 70%, transparent 100%);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.55);
 }
 
 .antigravity-quota-spark.is-message {
-  background: radial-gradient(circle, rgba(167, 139, 250, 0.92) 0%, rgba(56, 189, 248, 0.5) 70%, transparent 100%);
-  box-shadow: 0 0 9px rgba(139, 92, 246, 0.42);
+  background: radial-gradient(circle, rgba(167, 139, 250, 0.96) 0%, rgba(56, 189, 248, 0.58) 70%, transparent 100%);
+  box-shadow: 0 0 10px rgba(139, 92, 246, 0.5);
 }
 
 @keyframes antigravity-quota-drift {
@@ -37,19 +37,19 @@
     transform: translate3d(var(--fx-sx), var(--fx-sy), 0) scale(0.6);
   }
   18% {
-    opacity: 0.62;
+    opacity: 0.78;
     transform: translate3d(
       calc(var(--fx-sx) * 0.65 + var(--fx-mx) * 0.35),
       calc(var(--fx-sy) * 0.65 + var(--fx-my) * 0.35),
       0
-    ) scale(1);
+    ) scale(1.05);
   }
   55% {
-    opacity: 0.56;
+    opacity: 0.7;
     transform: translate3d(var(--fx-mx), var(--fx-my), 0) scale(0.95);
   }
   88% {
-    opacity: 0.45;
+    opacity: 0.55;
     transform: translate3d(var(--fx-ex), var(--fx-ey), 0) scale(0.8);
   }
   100% {

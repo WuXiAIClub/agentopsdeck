@@ -45244,8 +45244,8 @@
     },
     {
       "path": "apps/web/src/components/AntigravityQuotaFlowOverlay.tsx",
-      "size": 5080,
-      "sha256": "79bc1ff1a67ecef566e4041109d44699102b9f2a90e630200cb8dcf11af17dcd",
+      "size": 5124,
+      "sha256": "a6115f159eb99636a5b97b0945fcc69d796a45dfc98e0547d7f9f4562eb8ae93",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -47893,7 +47893,7 @@
     {
       "path": "apps/web/src/components/antigravity-quota-flow.css",
       "size": 1613,
-      "sha256": "5601e0f71cb469ca89bc1e1cc0aba03005e1e520eb91f1f6851033ba09ed7240",
+      "sha256": "3b19997f5da94e3616cd510a5d9d8000b0c9873830476e649928d0f7285e867b",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -48447,8 +48447,8 @@
     },
     {
       "path": "apps/web/src/lib/antigravity-quota-fx.ts",
-      "size": 2208,
-      "sha256": "04f4a262fe403ab51b4db45e9b96ba3d2c0ca60dd4f0970623f7b3cdb84ed78a",
+      "size": 6121,
+      "sha256": "dbdaac0c7bfc07044e5d32c42bbf04ac06ec6b97df324e146b2061e34c1699dd",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -54983,8 +54983,8 @@
     },
     {
       "path": "apps/web/src/lib/workspace-enhancements.test.ts",
-      "size": 5863,
-      "sha256": "39ae163940e85df53700a48e1a81b17decb4959f9d26cf2d4035defc60110097",
+      "size": 8051,
+      "sha256": "150dd802902700128e07aacbb3b32fe46ad868f04dbf8fb551f5a95bb823dd03",
       "module": "web",
       "kind": "test",
       "depth": "semantic",
@@ -55613,8 +55613,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "4ce23778cbda8c61ed5df71123c231f22cb6465a674bac46c76e5ff95de22272",
-      "size": 368826,
+      "sha256": "4374c41957661ab56362bc6f791148a9a2d006103e51c6aec95e2fd59b7aed3f",
+      "size": 368630,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",

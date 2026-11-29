@@ -162,7 +162,11 @@ import { Power } from 'lucide-react';
 import { CaptionIconButton, InstantToolbarTooltips } from './components/CaptionIconButton';
 import { sessionCumulativeTokenMetrics, sessionTokenMetrics } from './lib/session-token-metrics';
 import { AntigravityQuotaWaitBanner } from './components/AntigravityQuotaWaitBanner';
-import { emitAntigravityQuotaPulse } from './lib/antigravity-quota-fx';
+import {
+  AntigravityQuotaPulseTracker,
+  emitAntigravityQuotaPulse,
+  isAntigravitySession,
+} from './lib/antigravity-quota-fx';
 import { GlobalRefreshButton } from './components/GlobalRefreshButton';
 import { usePageRefreshGuard } from './lib/use-page-refresh-guard';
 import { SessionRailDivider, useSessionRail } from './components/SessionRail';
@@ -2855,30 +2859,28 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
     }
   }
 
-  const quotaFxCountsRef = useRef<{ sessionKey: string; toolCount: number; assistantCount: number } | null>(null);
+  const quotaFxTrackerRef = useRef<AntigravityQuotaPulseTracker | null>(null);
   useEffect(() => {
-    const isAntigravity = session.source === 'antigravity'
-      || session.agentId === 'antigravity'
-      || session.sessionKey.startsWith('antigravity:');
-    if (!isAntigravity) return;
-    let toolCount = 0;
-    let assistantCount = 0;
-    for (const msg of renderedMessages) {
-      if (msg.role === 'tool' && msg.toolPhase === 'result') toolCount += 1;
-      else if (msg.role === 'assistant' && msg.text.trim()) assistantCount += 1;
+    if (!isAntigravitySession(session)) return;
+    if (!quotaFxTrackerRef.current) {
+      quotaFxTrackerRef.current = new AntigravityQuotaPulseTracker();
     }
-    const prev = quotaFxCountsRef.current;
-    if (!prev || prev.sessionKey !== session.sessionKey) {
-      quotaFxCountsRef.current = { sessionKey: session.sessionKey, toolCount, assistantCount };
-      return;
-    }
-    if (toolCount > prev.toolCount) {
-      emitAntigravityQuotaPulse({ sessionKey: session.sessionKey, kind: 'tool' });
-    } else if (assistantCount > prev.assistantCount) {
-      emitAntigravityQuotaPulse({ sessionKey: session.sessionKey, kind: 'message' });
-    }
-    quotaFxCountsRef.current = { sessionKey: session.sessionKey, toolCount, assistantCount };
-  }, [session.sessionKey, session.source, session.agentId, renderedMessages]);
+    const pulses = quotaFxTrackerRef.current.observe(session.sessionKey, renderedMessages, Boolean(messagesLoading));
+    if (pulses.length === 0) return;
+    const timers: number[] = [];
+    pulses.forEach((kind, index) => {
+      if (index === 0) {
+        emitAntigravityQuotaPulse({ sessionKey: session.sessionKey, kind });
+      } else {
+        timers.push(window.setTimeout(() => {
+          emitAntigravityQuotaPulse({ sessionKey: session.sessionKey, kind });
+        }, index * 140));
+      }
+    });
+    return () => {
+      for (const timer of timers) window.clearTimeout(timer);
+    };
+  }, [session.sessionKey, session.source, session.agentId, session.sessionRef?.runtimeId, renderedMessages, messagesLoading]);
 
   const messageTooLong = text.length > COMPOSER_MAX_MESSAGE_CHARS;
   const sendDisabled = sending || uploads.preparing || messageTooLong || (!text.trim() && pendingMedia.length === 0);

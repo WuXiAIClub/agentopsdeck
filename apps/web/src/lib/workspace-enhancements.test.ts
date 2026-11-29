@@ -8,7 +8,12 @@ import { fileCardPaneResource } from './workspace-file-card-pane.js';
 import { splitToolNameAndTarget, toolVariantFromLabel } from './tool-timeline.js';
 import { parseToolDetail } from './tool-detail-format.js';
 import { sessionCumulativeTokenMetrics } from './session-token-metrics.js';
-import { readAntigravityQuotaFxEnabled, writeAntigravityQuotaFxEnabled } from './antigravity-quota-fx.js';
+import {
+  AntigravityQuotaPulseTracker,
+  isAntigravitySession,
+  readAntigravityQuotaFxEnabled,
+  writeAntigravityQuotaFxEnabled,
+} from './antigravity-quota-fx.js';
 
 test('session-hub multi-session switcher pane validates, opens, and skips file-card binding', async () => {
   const pane = { id: 'hub-1', kind: 'session-hub' as const, resourceId: randomUUID() };
@@ -119,4 +124,43 @@ test('Notebook caption integration, double-click rename, and Git status settings
   assert.equal(gitSrc.includes('Repository settings'), true);
   assert.equal(gitSrc.includes('GIT_REPO_AUTH_REFRESH_INTERVAL_MS = 5 * 60_000'), true);
   assert.equal(gitSrc.includes('GIT_REPO_PUBLIC_REFRESH_INTERVAL_MS = 10 * 60_000'), true);
+});
+
+test('AntigravityQuotaPulseTracker skips initial load/older history and emits on live sliding-window updates', () => {
+  assert.equal(isAntigravitySession({ sessionKey: 'antigravity:s1' }), true);
+  assert.equal(isAntigravitySession({ sessionKey: 'hub:dev:antigravity:s1' }), true);
+  assert.equal(isAntigravitySession({ sessionKey: 'hub:dev:abc', sessionRef: { runtimeId: 'antigravity' } }), true);
+  assert.equal(isAntigravitySession({ sessionKey: 'codex:s1', agentId: 'codex', source: 'codex' }), false);
+
+  const tracker = new AntigravityQuotaPulseTracker();
+  // Initial mount while loading=true and messages=[] must not seed or emit.
+  assert.deepEqual(tracker.observe('antigravity:s1', [], true), []);
+
+  // Initial hydration of an 80-message history window must not emit a spurious refresh pulse.
+  const initialWindow = Array.from({ length: 80 }, (_, idx) => (
+    idx % 2 === 0
+      ? { id: `t-${idx}`, role: 'tool', toolPhase: 'result', toolCallId: `tc-${idx}`, text: '' }
+      : { id: `a-${idx}`, role: 'assistant', text: `Reply ${idx}` }
+  ));
+  assert.deepEqual(tracker.observe('antigravity:s1', initialWindow, false), []);
+
+  // Prepending older history via scroll-up pagination must not emit pulses.
+  const withOlder = [
+    { id: 'old-tool', role: 'tool', toolPhase: 'result', toolCallId: 'tc-old', text: '' },
+    { id: 'old-msg', role: 'assistant', text: 'Older reply' },
+    ...initialWindow,
+  ];
+  assert.deepEqual(tracker.observe('antigravity:s1', withOlder, false), []);
+
+  // Sliding window drops 2 oldest items and appends 1 new tool result + 1 new assistant reply
+  // (total count stays identical at 80) -> MUST emit both 'tool' and 'message'.
+  const slidWindow = [
+    ...initialWindow.slice(2),
+    { id: 't-80', role: 'tool', toolPhase: 'result', toolCallId: 'tc-80', text: '' },
+    { id: 'a-81', role: 'assistant', text: 'Fresh live reply' },
+  ];
+  assert.deepEqual(tracker.observe('antigravity:s1', slidWindow, false), ['tool', 'message']);
+
+  // Re-observing the same messages does not duplicate pulses.
+  assert.deepEqual(tracker.observe('antigravity:s1', slidWindow, false), []);
 });
