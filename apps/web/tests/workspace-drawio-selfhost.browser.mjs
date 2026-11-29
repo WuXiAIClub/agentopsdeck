@@ -105,8 +105,8 @@ try {
   // Check the installed CSP, not route interception, blocks external image/fetch.
   await frame.evaluate(() => { const img = new Image(); img.src = 'https://not-allowed.invalid/private-diagram.png'; document.body.append(img); void fetch('https://not-allowed.invalid/private-diagram').catch(() => {}); });
   await page.waitForTimeout(250);
-  assert.ok(violations.some(v => v.directive === 'img-src' && v.blocked.startsWith('https://not-allowed.invalid')));
-  assert.ok(violations.some(v => v.directive === 'connect-src' && v.blocked.startsWith('https://not-allowed.invalid')));
+  assert.ok(violations.some(v => v.directive === 'img-src' && new URL(v.blocked).origin === 'https://not-allowed.invalid'));
+  assert.ok(violations.some(v => v.directive === 'connect-src' && new URL(v.blocked).origin === 'https://not-allowed.invalid'));
   await frame.getByText('File', { exact: true }).first().click();
   await frame.locator('td.mxPopupMenuItem').filter({ hasText: /^Save$/ }).click();
   await panel.locator('iframe').waitFor({ state: 'detached' });

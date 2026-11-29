@@ -34,7 +34,7 @@ test('COD-157 projects a synthetic assistant URL row as an artifact card, not a 
     assert.equal(bridged.media.length, 1);
     assert.match(bridged.media[0]?.url ?? '', /^\/api\/artifacts\/[a-f0-9]{32}$/);
     assert.equal(bridged.media[0]?.name, 'fixture-report.xlsx');
-    assert.equal(text.includes('https://deck.example.invalid'), false);
+    assert.doesNotMatch(text, /https?:\/\//);
     assert.equal(text.includes(artifactPath), false);
     assert.match(text, /测试文件/);
   } finally {

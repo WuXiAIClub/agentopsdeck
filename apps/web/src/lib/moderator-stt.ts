@@ -241,30 +241,47 @@ export class SttChunkAccumulator {
 }
 
 const STT_STORAGE_PREFIX = 'agentopsdeck.moderator-stt:v1:';
+// Keep STT API keys in memory only so credentials are never persisted to clear-text localStorage.
+const sessionSttApiKeys = new Map<string, string>();
 
 export function loadModeratorSttConfig(scope: string): SttProviderConfig {
+  const storageScope = scope || 'default';
   try {
-    const raw = localStorage.getItem(`${STT_STORAGE_PREFIX}${scope || 'default'}`);
-    if (!raw) return { ...DEFAULT_STT_CONFIG };
-    const parsed = JSON.parse(raw) as Partial<SttProviderConfig>;
+    const raw = localStorage.getItem(`${STT_STORAGE_PREFIX}${storageScope}`);
+    if (!raw) {
+      return { ...DEFAULT_STT_CONFIG, apiKey: sessionSttApiKeys.get(storageScope) ?? '' };
+    }
+    const parsed = JSON.parse(raw) as Partial<Omit<SttProviderConfig, 'apiKey'>>;
     return {
       provider: parsed.provider === 'deepgram-ws' || parsed.provider === 'openai-whisper' ? parsed.provider : 'web-speech',
       lang: typeof parsed.lang === 'string' && parsed.lang ? parsed.lang : DEFAULT_STT_CONFIG.lang,
       endpointUrl: typeof parsed.endpointUrl === 'string' && parsed.endpointUrl ? parsed.endpointUrl : DEFAULT_STT_CONFIG.endpointUrl,
       model: typeof parsed.model === 'string' && parsed.model ? parsed.model : DEFAULT_STT_CONFIG.model,
-      apiKey: typeof parsed.apiKey === 'string' ? parsed.apiKey : '',
+      apiKey: sessionSttApiKeys.get(storageScope) ?? '',
       pauseMs: typeof parsed.pauseMs === 'number' && parsed.pauseMs >= 500 ? parsed.pauseMs : DEFAULT_STT_CONFIG.pauseMs,
       fixedWindowMs: typeof parsed.fixedWindowMs === 'number' && parsed.fixedWindowMs >= 3000 ? parsed.fixedWindowMs : DEFAULT_STT_CONFIG.fixedWindowMs,
       sourceMode: parsed.sourceMode === 'system-audio' || parsed.sourceMode === 'both' ? parsed.sourceMode : 'microphone',
     };
   } catch {
-    return { ...DEFAULT_STT_CONFIG };
+    return { ...DEFAULT_STT_CONFIG, apiKey: sessionSttApiKeys.get(storageScope) ?? '' };
   }
 }
 
 export function saveModeratorSttConfig(scope: string, config: SttProviderConfig): void {
+  const storageScope = scope || 'default';
+  if (config.apiKey) sessionSttApiKeys.set(storageScope, config.apiKey);
+  else sessionSttApiKeys.delete(storageScope);
   try {
-    localStorage.setItem(`${STT_STORAGE_PREFIX}${scope || 'default'}`, JSON.stringify(config));
+    const persisted = {
+      provider: config.provider,
+      lang: config.lang,
+      endpointUrl: config.endpointUrl,
+      model: config.model,
+      pauseMs: config.pauseMs,
+      fixedWindowMs: config.fixedWindowMs,
+      sourceMode: config.sourceMode,
+    };
+    localStorage.setItem(`${STT_STORAGE_PREFIX}${storageScope}`, JSON.stringify(persisted));
   } catch {
     // Ignore storage quota errors
   }

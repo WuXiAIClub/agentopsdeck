@@ -68,7 +68,7 @@ test('resource transport preserves bounded binary/text while stripping credentia
     observed.push({ url: req.url!, cookie: req.headers.cookie, auth: req.headers.authorization, method: req.method });
     if (req.url === '/redirect') { res.writeHead(302, { location: '/private' }); res.end(); }
     else if (req.url === '/attachment') { res.writeHead(200, { 'content-type': 'text/plain', 'content-disposition': 'attachment; filename=private.txt' }); res.end('private'); }
-    else { res.writeHead(200, { 'content-type': 'application/javascript', 'set-cookie': 'secret=private', 'x-secret': 'private' }); res.end('window.answer = 42;'); }
+    else { res.writeHead(200, { 'content-type': 'application/javascript', 'set-cookie': 'secret=private; HttpOnly; Secure', 'x-secret': 'private' }); res.end('window.answer = 42;'); }
   });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   const target = { ...service, url: `http://127.0.0.1:${(server.address() as { port: number }).port}/` };

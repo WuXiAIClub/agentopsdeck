@@ -5,8 +5,18 @@ export class ResearchError extends Error {
   constructor(readonly status: 400 | 401 | 403 | 409 | 413 | 429 | 502 | 503 | 504, readonly code: string) { super(code); }
 }
 
+function stripHtmlTags(input: string): string {
+  let current = input;
+  let previous: string;
+  do {
+    previous = current;
+    current = current.replace(/<[^<>]*>/g, '');
+  } while (current !== previous);
+  return current.replace(/[<>]/g, '');
+}
+
 const plain = (value: unknown, max: number) => typeof value === 'string'
-  ? value.replace(/<[^<>]*>/g, '').replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, max) : '';
+  ? stripHtmlTags(value).replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, max) : '';
 
 /** Both providers expose results[].{url,title,content}. Never pass provider extras
  * (answers, raw HTML, image URLs, usage or credentials) to the browser/AI reader. */

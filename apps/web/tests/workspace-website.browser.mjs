@@ -90,9 +90,9 @@ const site = createHttpServer((req, res) => {
       : ['text/html', `<h1>${req.url === '/next' ? 'Next page' : 'Interactive app'}</h1><link rel="stylesheet" href="/style.css">
         <p id="ready"></p><p id="isolation"></p><button id="read">Read API</button><button id="write">Try write</button><p id="result"></p><button id="socket">Test HMR</button><p id="socket-result"></p>
         <a href="/next">Next page</a><script type="module" src="/app.js"></script><img src="https://forbidden.test/image">`];
-    res.writeHead(200, { 'content-type': resource[0], 'set-cookie': 'never-forward=private' }); res.end(resource[1]); return;
+    res.writeHead(200, { 'content-type': resource[0], 'set-cookie': 'never-forward=private; HttpOnly; Secure' }); res.end(resource[1]); return;
   }
-  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'set-cookie': 'site-secret=private' }); res.end(content);
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'set-cookie': 'site-secret=private; HttpOnly; Secure' }); res.end(content);
 });
 await new Promise(resolve => site.listen(0, '127.0.0.1', resolve));
 const hub = new HubStore(join(directory, 'hub.sqlite'), 'synthetic'), tokens = new ConnectorTokenStore(join(directory, 'tokens.json'));
