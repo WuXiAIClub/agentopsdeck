@@ -165,3 +165,59 @@ test('JSON late 401 during body parse cannot invalidate new account, drafts or d
   setRecoveryScope('b'.repeat(64)); release.resolve(); await assert.rejects(request, AuthRequiredError);
   assert.deepEqual(f.events, []); assert.deepEqual(browserDiagnostics.read(), []); assert.equal(f.timers.size, 0);
 });
+
+test('streaming media and file downloads renew idle timeout on each chunk and still abort when stalled', async t => {
+  const f = fixture(t);
+  let nextChunk = deferred<Uint8Array | null>();
+  let stepReady = deferred<void>();
+  globalThis.fetch = async (_input, init) => {
+    const stream = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        stepReady.resolve();
+        const chunk = await nextChunk.promise;
+        if (init?.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+        if (chunk === null) controller.close();
+        else controller.enqueue(chunk);
+      },
+    }, { highWaterMark: 0 });
+    return new Response(stream, { status: 200, headers: { 'content-type': 'application/vnd.android.package-archive' } });
+  };
+
+  const download = downloadMediaUrl('/api/hub/v1/sessions/s/messages/m/media/' + 'a'.repeat(64));
+  await stepReady.promise;
+  const firstTimer = [...f.timers.keys()][0]!;
+
+  // Deliver two chunks separated by timer replacements: original timer ID is cleared and replaced.
+  stepReady = deferred<void>();
+  const feed1 = nextChunk; nextChunk = deferred<Uint8Array | null>();
+  feed1.resolve(new Uint8Array([0x50, 0x4b]));
+  await stepReady.promise;
+  assert.equal(f.timers.has(firstTimer), false, 'chunk progress must renew idle deadline');
+  assert.equal(f.timers.size, 1);
+  const secondTimer = [...f.timers.keys()][0]!;
+
+  stepReady = deferred<void>();
+  const feed2 = nextChunk; nextChunk = deferred<Uint8Array | null>();
+  feed2.resolve(new Uint8Array([0x03, 0x04]));
+  await stepReady.promise;
+  assert.equal(f.timers.has(secondTimer), false);
+  assert.equal(f.timers.size, 1);
+
+  nextChunk.resolve(null);
+  const blob = await download;
+  assert.equal(blob.size, 4);
+  assert.equal(f.timers.size, 0);
+
+  // Stalled stream still aborts when idle deadline fires.
+  nextChunk = deferred<Uint8Array | null>();
+  stepReady = deferred<void>();
+  const stalled = api.downloadFile({ type: 'gateway' }, '/stalled.apk');
+  await stepReady.promise;
+  assert.equal(f.timers.size, 1);
+  const stallTimer = f.timers.values().next().value!;
+  stallTimer();
+  nextChunk.resolve(new Uint8Array([1]));
+  await assert.rejects(stalled, /Request timed out/);
+  assert.equal(f.timers.size, 0);
+});
+

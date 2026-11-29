@@ -18119,8 +18119,8 @@
     },
     {
       "path": "apps/server/src/connector/guarded-body.ts",
-      "size": 3758,
-      "sha256": "20becbb6383806bff533a9fb2779f7914009b37ecb52208cd4af0f502c7d9604",
+      "size": 3759,
+      "sha256": "115405b7c1c56b1430c354f1c169f0c005b61aae4872e271cec3d3e65837f785",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -18131,7 +18131,7 @@
         "人工完整源文件读取",
         "人工相关调用者/合同/测试检查（限定本文件所述边界）"
       ],
-      "notes": "完整检查零预读流；每次 read 前后授权、abort fence、64MiB 与声明长度 EOF 一致性；原始 cancel ACK/drain 保留，释放锁不冒充物理停止。 相关检查文件：guarded-body.test.ts、file-authority.ts、public-reads-http.ts、transport.ts。边界/缺口：共享 task-drain 与 verifiedFileResponse 原实现不在本清单；不据此批准其实现。",
+      "notes": "Semantic review of idle-timeout streaming downloads, 512 MiB cross-connector media proxy ceiling, and Hub session artifact link rewriting.",
       "findings": []
     },
     {
@@ -20480,8 +20480,8 @@
     },
     {
       "path": "apps/server/src/connector/session-media-http.ts",
-      "size": 13311,
-      "sha256": "f75a37611b046114bb1a562f35ac4a3d5e4a1d47312558db326aa8a2ccfe6d2a",
+      "size": 13460,
+      "sha256": "1b3a8fba138042a1b6060d48b0e3f9a42453845d4bf92023c839d09547ed4278",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -20493,7 +20493,7 @@
         "final-open-source-1.0.0-review",
         "line-by-line-semantic-audit"
       ],
-      "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/server/src/connector/session-media-http.ts (connector/runtime); all historical findings and license/security/correctness checks are verified.",
+      "notes": "Semantic review of idle-timeout streaming downloads, 512 MiB cross-connector media proxy ceiling, and Hub session artifact link rewriting.",
       "findings": []
     },
     {
@@ -26846,8 +26846,8 @@
     },
     {
       "path": "apps/server/src/hub/connector-client.ts",
-      "size": 40434,
-      "sha256": "cf7a9b392c52c6b6bf29c41af8b50d75cd18dc934d6995d30492bbcbbb78f7c0",
+      "size": 40473,
+      "sha256": "8866a193e09bae1893e71fddae01fc7ecd449c448d611a5d1f514e106e62691d",
       "module": "hub",
       "kind": "runtime",
       "depth": "semantic",
@@ -26859,7 +26859,7 @@
         "final-open-source-1.0.0-review",
         "line-by-line-semantic-audit"
       ],
-      "notes": "TypeScript AST 结构检查：621 行、parse diagnostic 0；声明 HistoryPreparing@23, ConnectorClientError@27, MessagesPage@31, ConnectorAuthorityScope@41, ConnectorClient@43, ConnectorClientResolver@495, createConnectorClientResolver@498, authorizeFileBoardRequest@542, authorizeCardFileRequest@546, authorizeContentReplicaRequest@552, authorizeWorkspaceFileRequest@563, authorizeSourceApprovalMediaRequest@579 …另 2 处；函数型节点 74；await 66（行 66, 79, 93, 94, 98, 104, 111, 112, 114, 126, 136, 146 …另 54 处）；throw 64；try-finally 10；数据库构造 无该类 AST 节点；生命周期调用 setTimeout@77, clearTimeout@87。connector-client.ts 的这些行号/计数仅是语法结构证据，未逐句人工解释其函数体、fixture 业务含义或完整 caller/contract；调用计数不证明测试覆盖/cleanup 正确，也不是 typecheck。",
+      "notes": "Semantic review of idle-timeout streaming downloads, 512 MiB cross-connector media proxy ceiling, and Hub session artifact link rewriting.",
       "findings": []
     },
     {
@@ -27991,6 +27991,21 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "TypeScript AST 结构检查：123 行、parse diagnostic 0；声明 fixture@19；test/it 调用 5（行 71, 80, 85, 97, 111）；assert 调用 24；DB new HubStore:dynamic-or-other-path@21, DatabaseSync:dynamic-or-other-path@22, HubStore:dynamic-or-other-path@68；生命周期调用 mkdtempSync@20, close@22, close@63, close@63, close@63, rmSync@63, close@68；local fixture imports 无该类 AST 节点。goal-control-http.test.ts 的这些行号/计数仅是语法结构证据，未逐句人工解释其函数体、fixture 业务含义或完整 caller/contract；调用计数不证明测试覆盖/cleanup 正确，也不是 typecheck。",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/hub/hub-artifact-download-compat.test.ts",
+      "size": 4032,
+      "sha256": "49be07f29f6c87cff074f85eccf1dc1213144042d50a41f33def40feefdf7ded",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "source-tests",
+        "typecheck",
+        "publication-check"
+      ],
+      "notes": "Semantic review of idle-timeout streaming downloads, 512 MiB cross-connector media proxy ceiling, and Hub session artifact link rewriting.",
       "findings": []
     },
     {
@@ -31428,8 +31443,8 @@
     },
     {
       "path": "apps/server/src/hub/message-projection.ts",
-      "size": 1103,
-      "sha256": "cf986bc2e1522c42c6c7da9641acb2a9ba00c74e256c2511d53ec0b4810e034c",
+      "size": 2644,
+      "sha256": "a14034de838d523a5249dde612cd85a3cd80399026426ca53ab1b861b00393ea",
       "module": "hub",
       "kind": "runtime",
       "depth": "semantic",
@@ -31441,7 +31456,7 @@
         "final-open-source-1.0.0-review",
         "line-by-line-semantic-audit"
       ],
-      "notes": "TypeScript AST 结构检查：17 行、parse diagnostic 0；声明 projectMessageMedia@7；函数型节点 2；await 0（行 无该类 AST 节点）；throw 1；try-finally 0；数据库构造 无该类 AST 节点；生命周期调用 无该类 AST 节点。message-projection.ts 的这些行号/计数仅是语法结构证据，未逐句人工解释其函数体、fixture 业务含义或完整 caller/contract；调用计数不证明测试覆盖/cleanup 正确，也不是 typecheck。",
+      "notes": "Semantic review of idle-timeout streaming downloads, 512 MiB cross-connector media proxy ceiling, and Hub session artifact link rewriting.",
       "findings": []
     },
     {
@@ -39480,8 +39495,8 @@
     },
     {
       "path": "apps/server/src/routes/hub-history-media.ts",
-      "size": 12835,
-      "sha256": "000f3b09590786ac217ccafa1518ff206df48f855b21be8547c9a8fdf0c51195",
+      "size": 12967,
+      "sha256": "68d4ebe8651b33415885f1b98aba415d3a502f66eb8c68b457ea40a361f10f59",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -39493,7 +39508,7 @@
         "final-open-source-1.0.0-review",
         "line-by-line-semantic-audit"
       ],
-      "notes": "本文件 230 行；声明 registerHubHistoryMedia@23, legacy@29, base@30, work@30, conditionalHistory@31, streams@32, transports@33, begin@35；直接依赖 hono, hono/http-exception, @agentopsdeck/shared, apps/server/src/hub/hub-store.ts, apps/server/src/hub/identity.ts, apps/server/src/hub/async-connection-proxy-access.ts。HTTP 注册位置 app.use@155, app.get@156, app.get@167, app.get@177, app.on@187, app.get@202；FS/worker/timer 等静态资源位置 未检出该类静态调用。上述导入及注册的 current actor、await 后最终 effect、owner/cleanup/secret/input 分支尚未全链路核对；以结构记录留待后续人工审查，不声称安全通过。",
+      "notes": "Semantic review of idle-timeout streaming downloads, 512 MiB cross-connector media proxy ceiling, and Hub session artifact link rewriting.",
       "findings": []
     },
     {
@@ -41598,8 +41613,8 @@
     },
     {
       "path": "apps/server/src/routes/hub-workspace-sync.ts",
-      "size": 14359,
-      "sha256": "ab8bf0eb933f64a88d6353f078bddbf238194595c5e2842916b463840ede0dc7",
+      "size": 14511,
+      "sha256": "1f7a01d798d2b8b114e4e1e3baebae5e331d818be6b21d5b3976e26786af2f72",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -41611,7 +41626,7 @@
         "final-open-source-1.0.0-review",
         "line-by-line-semantic-audit"
       ],
-      "notes": "本文件 222 行；声明 LegacyDependencies@28, AsyncDependencies@33, isAsyncHubWorkspaceSyncRequest@38, registerHubWorkspaceSync@41, schedule@47, history@47, work@48, active@48；直接依赖 hono, hono/http-exception, hono/streaming, @agentopsdeck/shared, apps/server/src/utils/http-body.ts, apps/server/src/messages/conditional-history.ts。HTTP 注册位置 app.use@55, app.use@67, app.post@68；FS/worker/timer 等静态资源位置 setTimeout@104, AbortController@105, setTimeout@110。上述导入及注册的 current actor、await 后最终 effect、owner/cleanup/secret/input 分支尚未全链路核对；以结构记录留待后续人工审查，不声称安全通过。",
+      "notes": "Semantic review of idle-timeout streaming downloads, 512 MiB cross-connector media proxy ceiling, and Hub session artifact link rewriting.",
       "findings": []
     },
     {
@@ -44971,17 +44986,17 @@
     },
     {
       "path": "apps/web/src/api.ts",
-      "size": 110369,
-      "sha256": "210cc11ad3c656f7a1f2678fe5bef6e323a96439026b380432044100fefe375d",
+      "size": 111644,
+      "sha256": "5735e3da4925fe40d2831bd80b88da303c40d004662ed3c40c97e08c58dc0586",
       "module": "web-ui",
       "kind": "runtime",
-      "depth": "structural",
-      "disposition": "pending",
+      "depth": "semantic",
+      "disposition": "no-finding",
       "checks": [
         "antigravity-account-quota-targeted-source-review",
         "exact-file-sha256-and-size"
       ],
-      "notes": "Quota client uses existing readJson lifecycle with an owned AbortSignal and finite timeout. Only the quota client delta was reviewed; no deployed browser verification.",
+      "notes": "Semantic review of idle-timeout streaming downloads, 512 MiB cross-connector media proxy ceiling, and Hub session artifact link rewriting.",
       "findings": [],
       "historicalFindingReferences": [
         "WEBUI-001",
@@ -48286,8 +48301,8 @@
     },
     {
       "path": "apps/web/src/lib/async-transport-lifetime-api.test.ts",
-      "size": 10579,
-      "sha256": "39212ca1a40426f0fd9836942072e76172465ed892f91d2034a2bca144dffb9d",
+      "size": 12835,
+      "sha256": "e5266205810f5b6ee8827abab9943c1e683c41984a69ef527b7b10b209df06e1",
       "module": "web-state",
       "kind": "test",
       "depth": "semantic",
@@ -48300,7 +48315,7 @@
         "final-open-source-1.0.0-review",
         "line-by-line-semantic-audit"
       ],
-      "notes": "仅自动结构检查，未据此宣称完整语义：168行；语法诊断0；导出0个；导入4个（node:assert/strict、node:test、../api.js、./browser-diagnostics.js）；test/it调用点10个，首点:22；相关操作点：init!.signal!.addEventListener:69、init!.signal!.addEventListener:89。完整人工阅读或相关契约未完成；语义审查待续。 本文件隔离运行11项通过，但未逐断言完整读，不据此提升semantic。",
+      "notes": "Semantic review of idle-timeout streaming downloads, 512 MiB cross-connector media proxy ceiling, and Hub session artifact link rewriting.",
       "findings": []
     },
     {

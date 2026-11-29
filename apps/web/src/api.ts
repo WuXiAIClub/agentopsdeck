@@ -278,12 +278,22 @@ async function readJson<T>(path: string, init?: RequestInit & { timeoutMs?: numb
 
 /** One owner through headers AND body. Cancellation never authorizes replay.
  * In particular, an old account's late 401 cannot log out a new account. */
-async function rawResponse<T>(path: string, consume: (response: Response, current: () => void) => Promise<T>, init?: RequestInit & { timeoutMs?: number }): Promise<T> {
+async function rawResponse<T>(
+  path: string,
+  consume: (response: Response, current: () => void, touch: () => void) => Promise<T>,
+  init?: RequestInit & { timeoutMs?: number; idleTimeout?: boolean },
+): Promise<T> {
   const epoch = recoveryGeneration, started = Date.now(), endGovernor = requestGovernor.beginRequest();
   let serverTimingHeader: string | null = null;
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), init?.timeoutMs ?? DEFAULT_TIMEOUT_MS);
-  const { timeoutMs: _timeoutMs, signal: callerSignal, ...requestInit } = init ?? {};
+  const timeoutDurationMs = init?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  let timeout = window.setTimeout(() => controller.abort(), timeoutDurationMs);
+  const touch = () => {
+    if (!init?.idleTimeout || controller.signal.aborted) return;
+    window.clearTimeout(timeout);
+    timeout = window.setTimeout(() => controller.abort(), timeoutDurationMs);
+  };
+  const { timeoutMs: _timeoutMs, idleTimeout: _idleTimeout, signal: callerSignal, ...requestInit } = init ?? {};
   const abort = () => controller.abort(callerSignal?.reason);
   callerSignal?.addEventListener('abort', abort, { once: true });
   if (callerSignal?.aborted) abort();
@@ -304,7 +314,8 @@ async function rawResponse<T>(path: string, consume: (response: Response, curren
     status = response.status;
     serverTimingHeader = response.headers.get('server-timing');
     current();
-    const value = await consume(response, current);
+    touch();
+    const value = await consume(response, current, touch);
     current(); completed = true;
     return value;
   } catch (error) {
@@ -491,11 +502,32 @@ export function mediaUrl(url: string) {
   return apiUrl(url);
 }
 
+async function readStreamingBlob(response: Response, current: () => void, touch: () => void): Promise<Blob> {
+  if (Object.hasOwn(response, 'blob') || !response.body) return response.blob();
+  const reader = response.body.getReader();
+  const chunks: BlobPart[] = [];
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      current();
+      if (done) break;
+      if (value.byteLength > 0) {
+        touch();
+        chunks.push(new Uint8Array(value));
+      }
+    }
+    return new Blob(chunks, { type: response.headers.get('content-type') || 'application/octet-stream' });
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
 export async function downloadMediaUrl(url: string) {
   const routed = mediaUrl(url);
   const serviceOrigin = new URL(apiBaseUrl() || window.location.origin).origin;
   const credentials = new URL(routed, window.location.href).origin === serviceOrigin ? 'include' : 'omit';
-  return rawResponse(routed, async response => {
+  return rawResponse(routed, async (response, current, touch) => {
     if (response.status === 401) {
       window.dispatchEvent(new CustomEvent('agentopsdeck:auth-required'));
       throw new AuthRequiredError('unauthorized');
@@ -504,8 +536,8 @@ export async function downloadMediaUrl(url: string) {
       const body = await response.json().catch(async () => ({ error: await response.text().catch(() => response.statusText) }));
       throw new Error(body?.error || response.statusText || `Download failed (${response.status})`);
     }
-    return response.blob();
-  }, { timeoutMs: LONG_TIMEOUT_MS, credentials });
+    return readStreamingBlob(response, current, touch);
+  }, { timeoutMs: LONG_TIMEOUT_MS, idleTimeout: true, credentials });
 }
 
 export async function sourcePreviewUrl(url: string, signal: AbortSignal) {
@@ -568,12 +600,16 @@ async function fileJson<T>(path: string, init?: RequestInit & { timeoutMs?: numb
 
 /** Keep account identity and deadline bound through the entire transfer body.
  * Never retry writes here: timeout does not prove that a file wasn't written. */
-async function fileResponse<T>(path: string, consume: (response: Response) => Promise<T>, init?: RequestInit & { timeoutMs?: number }): Promise<T> {
+async function fileResponse<T>(
+  path: string,
+  consume: (response: Response, current: () => void, touch: () => void) => Promise<T>,
+  init?: RequestInit & { timeoutMs?: number; idleTimeout?: boolean },
+): Promise<T> {
   const scope = activeRecoveryScope;
-  const { timeoutMs = LONG_TIMEOUT_MS, signal, ...requestInit } = init ?? {};
+  const { timeoutMs = LONG_TIMEOUT_MS, idleTimeout, signal, ...requestInit } = init ?? {};
   const headers = new Headers(requestInit.headers);
   if (scope && path.startsWith('/api/hub/v1/')) headers.set('x-agentopsdeck-recovery-scope', scope);
-  return rawResponse(path, async (response, current) => {
+  return rawResponse(path, async (response, current, touch) => {
     if (response.status === 401) {
       window.dispatchEvent(new CustomEvent('agentopsdeck:auth-required'));
       throw new AuthRequiredError('unauthorized');
@@ -589,8 +625,8 @@ async function fileResponse<T>(path: string, consume: (response: Response) => Pr
       throw new ApiResponseError(body.error || response.statusText || `File request failed (${response.status})`, response.status,
         retryAfterMilliseconds(response.headers.get('retry-after')));
     }
-    return consume(response);
-  }, { ...requestInit, headers, ...(signal ? { signal } : {}), timeoutMs });
+    return consume(response, current, touch);
+  }, { ...requestInit, headers, ...(signal ? { signal } : {}), ...(idleTimeout ? { idleTimeout: true } : {}), timeoutMs });
 }
 
 export type AuthStatus = {
@@ -1016,7 +1052,7 @@ export const api = {
   fileDownloadUrl: (scope: FileRequestScope, path: string, inline = false) =>
     apiUrl(`${fileScopePath(scope)}/download?${fileQuery(path, inline)}`),
   downloadFile: (scope: FileRequestScope, path: string, signal?: AbortSignal) =>
-    fileResponse(`${fileScopePath(scope)}/download?${fileQuery(path)}`, response => response.blob(), signal ? { signal } : {}),
+    fileResponse(`${fileScopePath(scope)}/download?${fileQuery(path)}`, readStreamingBlob, { idleTimeout: true, ...(signal ? { signal } : {}) }),
   uploadFile: (scope: FileRequestScope, path: string, file: File) => {
     const form = new FormData();
     form.set('file', file);
