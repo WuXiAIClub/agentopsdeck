@@ -2,7 +2,7 @@
 
 **简体中文 · [English](CHANGELOG.md)**
 
-本文件记录 AgentOpsDeck 遵循每周五 `MINOR` 发布列车（[版本发布规范](docs/release-process.zh-CN.md)）的全部重要变更。
+本文件记录 AgentOpsDeck 遵循每周五周度发布列车（`1.0.0 → 1.0.1 → 1.0.2`，阶段性大更新升 `MINOR` —— 详见 [版本发布规范](docs/release-process.zh-CN.md)）的全部重要变更。
 
 ## [Unreleased]
 
@@ -12,7 +12,7 @@
 - **git,web**：新增独立的 Git 仓库状态卡片，支持紧凑布局、设置按钮折叠输入栏与 GitHub 限流退避（#17、#22）。
 - **ahp,codex**：支持 VS Code Agent Host（AHP）对话绑定并修复冷启动未托管队列刷新（#28）。
 - **android**：支持手动配置受信局域网 Hub 与 HTTPS 自动回退（#29）。
-- **release**：建立每周五 `MINOR` / 周中 `PATCH` 热修的版本发布体系，配套自动化 Release PR 与构建打包工作流、双语更新日志与不可变 Tag 规范。
+- **release**：建立每周五固定 `1.0.x` 发布列车（重要阶段性大更新升 `MINOR`），配套自动化 Release PR 与构建打包工作流、双语更新日志与不可变 Tag 规范。
 
 ### 问题修复
 - **hub,web**：前端下载改为基于流式分片的空闲超时机制，提升媒体代理体积上限并重写 Connector 产物链接（#27）。

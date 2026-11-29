@@ -39,10 +39,11 @@ function makeReleaseRepo(context, initialVersion = '1.0.0') {
   return { root, git };
 }
 
-test('weekly release SemVer rules default to minor, support mid-week patch and milestone major/rc', () => {
-  assert.equal(bumpSemver('1.0.0', 'minor').normalized, '1.1.0');
-  assert.equal(bumpSemver('1.1.0', 'minor').normalized, '1.2.0');
-  assert.equal(bumpSemver('1.1.2', 'minor').normalized, '1.2.0');
+test('weekly release SemVer rules default to patch (1.0.x), with minor for milestone updates and major/rc for breaking generations', () => {
+  assert.equal(bumpSemver('1.0.0').normalized, '1.0.1');
+  assert.equal(bumpSemver('1.0.0', 'patch').normalized, '1.0.1');
+  assert.equal(bumpSemver('1.0.1', 'patch').normalized, '1.0.2');
+  assert.equal(bumpSemver('1.0.2', 'minor').normalized, '1.1.0');
   assert.equal(bumpSemver('1.1.0', 'patch').normalized, '1.1.1');
   assert.equal(bumpSemver('1.5.2', 'major').normalized, '2.0.0');
   assert.equal(bumpSemver('1.5.2', 'rc').normalized, '2.0.0-rc.1');
@@ -51,10 +52,11 @@ test('weekly release SemVer rules default to minor, support mid-week patch and m
 
   assert.ok(compareSemver('1.1.0', '1.0.9') > 0);
   assert.ok(compareSemver('2.0.0', '2.0.0-rc.1') > 0);
+  assert.equal(isValidReleaseTag('v1.0.1'), true);
   assert.equal(isValidReleaseTag('v1.1.0'), true);
   assert.equal(isValidReleaseTag('v2.0.0-rc.1'), true);
-  assert.equal(isValidReleaseTag('1.1.0'), false);
-  assert.equal(isValidReleaseTag('v1.1.0-nightly.1'), false);
+  assert.equal(isValidReleaseTag('1.0.1'), false);
+  assert.equal(isValidReleaseTag('v1.0.1-nightly.1'), false);
   assert.equal(parseSemver('not-a-version'), null);
 });
 
@@ -72,7 +74,7 @@ test('prepareRelease synchronizes all 5 version files, renders bilingual changel
   const { root, git } = makeReleaseRepo(context, '1.0.0');
 
   // Empty week with no commits since v1.0.0 is skipped cleanly.
-  const skipped = prepareRelease({ root, bump: 'minor', date: '2026-12-04', syncReview: false });
+  const skipped = prepareRelease({ root, date: '2026-12-04', syncReview: false });
   assert.equal(skipped.skipped, true);
   assert.equal(skipped.reason, 'no_changes_since_last_tag');
 
@@ -85,55 +87,55 @@ test('prepareRelease synchronizes all 5 version files, renders bilingual changel
   git(['add', 'security.txt']);
   git(['commit', '-m', 'fix(security): resolve CodeQL alerts (#26)']);
 
-  // Dry run does not mutate files.
-  const preview = prepareRelease({ root, bump: 'minor', date: '2026-12-04', dryRun: true, syncReview: false });
+  // Dry run defaults to patch (1.0.0 -> 1.0.1) and does not mutate files.
+  const preview = prepareRelease({ root, date: '2026-12-04', dryRun: true, syncReview: false });
   assert.equal(preview.skipped, false);
-  assert.equal(preview.version, '1.1.0');
-  assert.equal(preview.tag, 'v1.1.0');
+  assert.equal(preview.version, '1.0.1');
+  assert.equal(preview.tag, 'v1.0.1');
   assert.equal(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version, '1.0.0');
 
   // Real prepare updates all 5 version files and both EN/ZH-CN changelogs.
-  const prepared = prepareRelease({ root, bump: 'minor', date: '2026-12-04', syncReview: false });
-  assert.equal(prepared.version, '1.1.0');
+  const prepared = prepareRelease({ root, date: '2026-12-04', syncReview: false });
+  assert.equal(prepared.version, '1.0.1');
   assert.equal(prepared.commitCount, 2);
   for (const rel of ['package.json', 'packages/shared/package.json', 'apps/server/package.json', 'apps/web/package.json']) {
-    assert.equal(JSON.parse(readFileSync(join(root, rel), 'utf8')).version, '1.1.0');
+    assert.equal(JSON.parse(readFileSync(join(root, rel), 'utf8')).version, '1.0.1');
   }
-  assert.match(readFileSync(join(root, 'packages/shared/src/protocol.ts'), 'utf8'), /AGENTOPSDECK_VERSION = '1\.1\.0'/);
+  assert.match(readFileSync(join(root, 'packages/shared/src/protocol.ts'), 'utf8'), /AGENTOPSDECK_VERSION = '1\.0\.1'/);
 
   const enLog = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
   const zhLog = readFileSync(join(root, 'CHANGELOG.zh-CN.md'), 'utf8');
-  assert.match(enLog, /## \[1\.1\.0\] - 2026-12-04/);
+  assert.match(enLog, /## \[1\.0\.1\] - 2026-12-04/);
   assert.match(enLog, /### Features/);
   assert.match(enLog, /### Security/);
-  assert.match(enLog, /v1\.0\.0\.\.\.v1\.1\.0/);
-  assert.match(zhLog, /## \[1\.1\.0\] - 2026-12-04/);
+  assert.match(enLog, /v1\.0\.0\.\.\.v1\.0\.1/);
+  assert.match(zhLog, /## \[1\.0\.1\] - 2026-12-04/);
   assert.match(zhLog, /### 新增功能/);
   assert.match(zhLog, /### 安全加固/);
 
   // Re-running prepare for the same version replaces the section cleanly without duplicating headings.
   const second = renderChangelogSection({
-    version: '1.1.0',
+    version: '1.0.1',
     date: '2026-12-04',
     previousTag: 'v1.0.0',
     commits: [{ sha: 'abcdef1', subject: 'feat(web): updated summary', body: '' }],
     locale: 'en',
   });
-  const replaced = insertChangelogEntry(enLog, second, '1.1.0');
-  assert.equal((replaced.match(/## \[1\.1\.0\]/g) ?? []).length, 1);
+  const replaced = insertChangelogEntry(enLog, second, '1.0.1');
+  assert.equal((replaced.match(/## \[1\.0\.1\]/g) ?? []).length, 1);
 
-  const extracted = buildReleaseNotes({ root, version: '1.1.0' });
+  const extracted = buildReleaseNotes({ root, version: '1.0.1' });
   assert.ok(extracted.includes('### Features'));
   assert.ok(extracted.includes('### 新增功能'));
   assert.equal(extractChangelogSection(enLog, '9.9.9'), null);
 
-  // Commit release prep and create annotated tag v1.1.0.
+  // Commit release prep and create annotated tag v1.0.1.
   git(['add', '.']);
-  git(['commit', '-m', 'chore(release): prepare v1.1.0']);
-  const tagged = tagRelease({ root, version: '1.1.0', push: false });
-  assert.equal(tagged.tag, 'v1.1.0');
-  assert.equal(git(['tag', '--list', 'v1.1.0']), 'v1.1.0');
-  assert.throws(() => tagRelease({ root, version: '1.1.0', push: false }), /already exists/);
+  git(['commit', '-m', 'chore(release): prepare v1.0.1']);
+  const tagged = tagRelease({ root, version: '1.0.1', push: false });
+  assert.equal(tagged.tag, 'v1.0.1');
+  assert.equal(git(['tag', '--list', 'v1.0.1']), 'v1.0.1');
+  assert.throws(() => tagRelease({ root, version: '1.0.1', push: false }), /already exists/);
 });
 
 test('syncAllVersionFiles keeps workspace manifests and protocol version aligned', (context) => {

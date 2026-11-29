@@ -7,17 +7,17 @@ on:
   workflow_dispatch:
     inputs:
       bump:
-        description: 'Version bump type (Friday weekly train defaults to minor; mid-week hotfix uses patch)'
+        description: 'Version bump type (Friday weekly train defaults to patch 1.0.x; major feature milestones use minor 1.x.0)'
         required: true
-        default: 'minor'
+        default: 'patch'
         type: choice
         options:
-          - minor
           - patch
+          - minor
           - major
           - rc
       version:
-        description: 'Optional explicit SemVer override (e.g. 1.1.0); leave blank to compute from bump'
+        description: 'Optional explicit SemVer override (e.g. 1.0.1); leave blank to compute from bump'
         required: false
         default: ''
         type: string
@@ -46,7 +46,7 @@ jobs:
       - name: Compute next release and update manifests, changelogs and review ledger
         id: prepare
         env:
-          INPUT_BUMP: ${{ github.event.inputs.bump || 'minor' }}
+          INPUT_BUMP: ${{ github.event.inputs.bump || 'patch' }}
           INPUT_VERSION: ${{ github.event.inputs.version || '' }}
         run: |
           ARGS=(prepare --bump "$INPUT_BUMP" --write-notes /tmp/release-pr-notes.md)

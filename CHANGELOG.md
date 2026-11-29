@@ -2,7 +2,7 @@
 
 **English · [简体中文](CHANGELOG.zh-CN.md)**
 
-All notable changes to AgentOpsDeck are documented in this file following the weekly Friday `MINOR` release train ([Release Process](docs/release-process.md)).
+All notable changes to AgentOpsDeck are documented in this file following the weekly Friday release train (`1.0.0 -> 1.0.1 -> 1.0.2`, with `MINOR` bumps for major feature milestones — see [Release Process](docs/release-process.md)).
 
 ## [Unreleased]
 
@@ -12,7 +12,7 @@ All notable changes to AgentOpsDeck are documented in this file following the we
 - **git,web**: Add standalone Git repository status workspace card with compact layout, collapsible settings bar, and rate-limit backoff (#17, #22).
 - **ahp,codex**: Support VS Code Agent Host Protocol (AHP) chat binding and cold unmanaged queue refresh (#28).
 - **android**: Support manual trusted LAN Hub configuration with HTTPS fallback (#29).
-- **release**: Establish weekly Friday `MINOR` / mid-week `PATCH` release train, automated Release PR & packaging workflows, bilingual changelogs, and SemVer tag policy.
+- **release**: Establish weekly Friday `1.0.x` release train (with `MINOR` bumps for major feature milestones), automated Release PR & packaging workflows, bilingual changelogs, and SemVer tag policy.
 
 ### Bug Fixes
 - **hub,web**: Use idle-timeout streaming downloads, raise media proxy ceiling, and rewrite Connector artifact links (#27).

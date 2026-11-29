@@ -61,12 +61,12 @@ export function compareSemver(left, right) {
 
 /**
  * Computes the next release version according to AgentOpsDeck's weekly release train:
- * - Weekly Friday train defaults to `minor` (1.0.0 -> 1.1.0 -> 1.2.0, 1.1.2 -> 1.2.0).
- * - Mid-week urgent hotfix uses `patch` (1.1.0 -> 1.1.1).
- * - Breaking architectural milestone uses `major` (1.5.0 -> 2.0.0).
+ * - Weekly Friday train defaults to `patch` (1.0.0 -> 1.0.1 -> 1.0.2 ...).
+ * - Significant feature milestone release uses `minor` (1.0.2 -> 1.1.0, then 1.1.1 -> 1.1.2 ...).
+ * - Breaking architectural generation uses `major` (1.5.2 -> 2.0.0).
  * - Pre-release candidate before a major milestone uses `rc` (1.5.0 -> 2.0.0-rc.1 -> 2.0.0-rc.2).
  */
-export function bumpSemver(current, bump = 'minor') {
+export function bumpSemver(current, bump = 'patch') {
   const parsed = parseSemver(current);
   if (!parsed) throw new Error(`Invalid current version: ${current}`);
   if (bump === 'minor') {
@@ -161,7 +161,8 @@ const SECTION_LABELS = {
     maintenance: 'Documentation & Maintenance',
     upgradeTitle: 'Upgrade Notes',
     upgradeMajor: 'Review protocol, configuration, and storage migration steps before upgrading to this major release.',
-    upgradeMinor: 'Backward-compatible weekly minor release. Standard release archive replacement and service restart apply.',
+    upgradeMinor: 'Milestone minor release introducing major new capabilities while preserving backward compatibility.',
+    upgradePatch: 'Backward-compatible weekly release. Replace the release archive and restart the service; retain the previous directory for instant rollback.',
     fullChangelog: 'Full Changelog',
     noChanges: 'Maintenance release with no user-facing changes recorded.',
   },
@@ -173,8 +174,9 @@ const SECTION_LABELS = {
     security: '安全加固',
     maintenance: '文档与维护',
     upgradeTitle: '升级说明',
-    upgradeMajor: '大版本升级前请仔细检查协议、配置与数据迁移说明，并先完成备份。',
-    upgradeMinor: '向下兼容的周度功能版本，支持直接替换为最新 Release 包并重启服务，保留旧版本目录以便回滚。',
+    upgradeMajor: '大版本换代升级前请仔细检查协议、配置与数据迁移说明，并先完成备份。',
+    upgradeMinor: '重要阶段性功能版本（Minor），包含大特性更新并保持向下兼容，升级前建议确认配置变更说明。',
+    upgradePatch: '向下兼容的周度发布版本，支持直接替换为最新 Release 包并重启服务，保留旧版本目录以便一键回滚。',
     fullChangelog: '完整提交对比',
     noChanges: '维护性发布，无新增面向用户的变更条目。',
   },
@@ -187,7 +189,7 @@ export function renderChangelogSection({
   commits,
   locale = 'en',
   repoUrl = DEFAULT_REPO_URL,
-  bump = 'minor',
+  bump = 'patch',
 }) {
   const labels = SECTION_LABELS[locale] ?? SECTION_LABELS.en;
   const parsed = parseSemver(version);
@@ -212,9 +214,12 @@ export function renderChangelogSection({
   }
 
   const lines = [`## [${parsed.normalized}] - ${date}`];
-  if (bump === 'major' || bump === 'minor') {
-    lines.push('', `### ${labels.upgradeTitle}`, '', `- ${bump === 'major' ? labels.upgradeMajor : labels.upgradeMinor}`);
-  }
+  const upgradeNote = bump === 'major'
+    ? labels.upgradeMajor
+    : bump === 'minor'
+      ? labels.upgradeMinor
+      : labels.upgradePatch;
+  lines.push('', `### ${labels.upgradeTitle}`, '', `- ${upgradeNote}`);
 
   let totalEntries = 0;
   for (const key of ['breaking', 'features', 'improvements', 'fixes', 'security', 'maintenance']) {
@@ -378,7 +383,7 @@ function defaultChangelogHeader(locale) {
 
 export function prepareRelease({
   root = defaultRoot,
-  bump = 'minor',
+  bump = 'patch',
   explicitVersion,
   date = new Date().toISOString().slice(0, 10),
   dryRun = false,
@@ -612,7 +617,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const { command, flags } = parseCliArgs(process.argv.slice(2));
   if (command === 'prepare') {
     const result = prepareRelease({
-      bump: typeof flags.bump === 'string' ? flags.bump : 'minor',
+      bump: typeof flags.bump === 'string' ? flags.bump : 'patch',
       explicitVersion: typeof flags.version === 'string' ? flags.version : undefined,
       date: typeof flags.date === 'string' ? flags.date : new Date().toISOString().slice(0, 10),
       dryRun: Boolean(flags['dry-run']),

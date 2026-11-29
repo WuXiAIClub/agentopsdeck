@@ -2,15 +2,15 @@
 
 **English · [简体中文](release-process.zh-CN.md)**
 
-AgentOpsDeck uses a predictable **weekly release train** built on Semantic Versioning (`MAJOR.MINOR.PATCH`) paired with an independent build stamp (`AGENTOPSDECK_BUILD.buildNumber`). Because AgentOpsDeck iterates rapidly with weekly feature and UX improvements, every scheduled Friday release increments `MINOR`, while urgent mid-week fixes increment `PATCH`.
+AgentOpsDeck uses a predictable **weekly release train** built on Semantic Versioning (`MAJOR.MINOR.PATCH`) paired with an independent build stamp (`AGENTOPSDECK_BUILD.buildNumber`). Every scheduled Friday release advances the third segment (`1.0.0 -> 1.0.1 -> 1.0.2`), while the middle `MINOR` segment (`1.1.0`, `1.2.0`) is bumped explicitly when shipping a major feature update or milestone.
 
 ## 1. Versioning Rules & Cadence
 
 | Level | Example | Cadence | When to Bump | Compatibility Contract |
 | --- | --- | --- | --- | --- |
-| **Major (`MAJOR`)** | `2.0.0` | Milestone-driven (manual decision) | Breaking `CONNECTOR_PROTOCOL` changes, incompatible storage/config migrations, or major architectural shifts | Must include an explicit **Upgrade Notes** migration guide; optional `v2.0.0-rc.1` pre-release before GA |
-| **Minor (`MINOR`)** | `1.1.0`, `1.2.0` | **Every Friday at 18:00 Asia/Shanghai (10:00 UTC)** | Default weekly release train whenever `main` has new commits since the last tag | Backward-compatible via capability negotiation; safe in-place upgrade and rollback |
-| **Patch (`PATCH`)** | `1.1.1`, `1.1.2` | **On-demand mid-week hotfix** (Saturday–Thursday) | Urgent regression, stability, or security fixes shipped between Friday minor releases | Zero breaking changes; next Friday still advances `MINOR` (`1.1.1 -> 1.2.0`) |
+| **Weekly Release (`PATCH`)** | `1.0.1`, `1.0.2`, `1.0.3` | **Every Friday at 18:00 Asia/Shanghai (10:00 UTC)** (plus on-demand urgent hotfixes) | Default weekly release train whenever `main` has new commits since the last tag (features, polish, fixes, security) | Backward-compatible via capability negotiation; safe in-place upgrade and rollback |
+| **Major Feature Milestone (`MINOR`)** | `1.1.0`, `1.2.0` | **Milestone-driven (manual selection)** | Major new product capability, new core runtime/UI milestone, or significant phase update; subsequent Fridays resume `1.1.1 -> 1.1.2` | Backward-compatible; includes milestone **Upgrade Notes** |
+| **Breaking Generation (`MAJOR`)** | `2.0.0` | **Long-term generational shift (manual selection)** | Breaking `CONNECTOR_PROTOCOL` changes, incompatible storage/config migrations, or full architectural rewrite | Must include an explicit migration guide; optional `v2.0.0-rc.1` pre-release before GA |
 
 - **Empty weeks are skipped**: if `main` has no non-release commits since the previous tag, Friday preparation exits without creating an empty release.
 - **Version synchronization**: `scripts/release.mjs` keeps all 5 version locations identical:
@@ -22,7 +22,7 @@ AgentOpsDeck uses a predictable **weekly release train** built on Semantic Versi
 
 ## 2. Git Tag Policy
 
-- **Stable releases**: immutable annotated tags matching `vMAJOR.MINOR.PATCH` (for example `v1.1.0`, `v1.1.1`), created strictly on `main`.
+- **Stable releases**: immutable annotated tags matching `vMAJOR.MINOR.PATCH` (for example `v1.0.1`, `v1.0.2`, `v1.1.0`), created strictly on `main`.
 - **Major pre-releases**: optional `vMAJOR.MINOR.PATCH-rc.N` (for example `v2.0.0-rc.1`), published as GitHub Pre-releases.
 - All `refs/tags/v*` tags are protected by the repository `tag-release-protection` ruleset and must never be deleted or moved after publication.
 
@@ -41,7 +41,7 @@ AgentOpsDeck uses a predictable **weekly release train** built on Semantic Versi
 ## 4. Weekly Release Workflow
 
 1. **Friday automated preparation (`.github/workflows/release-prepare.yml`)**:
-   - Runs every Friday at `10:00 UTC` (or via `workflow_dispatch` with `bump: minor | patch | major | rc`).
+   - Runs every Friday at `10:00 UTC` with `bump: patch` (`1.0.0 -> 1.0.1 -> 1.0.2`), or via `workflow_dispatch` with `bump: patch | minor | major | rc`.
    - Runs `node scripts/release.mjs prepare`, updates all 5 version files, bilingual changelogs, and `docs/review/file-review.json`, and opens/updates a Release PR (`chore(release): prepare vX.Y.Z`) without pushing directly to `main`.
 2. **Maintainer review & merge**:
    - Review the generated bilingual changelog and merge the Release PR into `main` once CI passes.
@@ -54,23 +54,23 @@ AgentOpsDeck uses a predictable **weekly release train** built on Semantic Versi
 
 ## 5. Operator CLI Commands
 
-Prepare the weekly Friday minor release locally (preview first with `--dry-run`):
+Prepare the weekly Friday release (`1.0.x`, preview first with `--dry-run`):
 
 ```sh
-pnpm release:prepare -- --bump minor --dry-run
-pnpm release:prepare -- --bump minor
+pnpm release:prepare -- --bump patch --dry-run
+pnpm release:prepare -- --bump patch
 ```
 
-Prepare an urgent mid-week patch hotfix:
+Prepare a milestone feature release (`1.x.0`):
 
 ```sh
-pnpm release:prepare -- --bump patch
+pnpm release:prepare -- --bump minor
 ```
 
 After the Release PR is merged into `main`, create and push the immutable annotated tag:
 
 ```sh
-pnpm release:tag -- --version 1.1.0 --push
+pnpm release:tag -- --version 1.0.1 --push
 ```
 
 Build and verify release archives locally into a staging directory:
@@ -84,7 +84,7 @@ Upgrade a self-hosted systemd instance from a verified portable tarball (retaini
 
 ```sh
 sha256sum -c SHA256SUMS.txt --ignore-missing
-tar -xzf agentopsdeck-v1.1.0-linux-portable.tar.gz -C "$HOME/.local/share/agentopsdeck/releases"
-ln -sfn "$HOME/.local/share/agentopsdeck/releases/agentopsdeck-v1.1.0" "$HOME/.local/share/agentopsdeck/releases/current"
+tar -xzf agentopsdeck-v1.0.1-linux-portable.tar.gz -C "$HOME/.local/share/agentopsdeck/releases"
+ln -sfn "$HOME/.local/share/agentopsdeck/releases/agentopsdeck-v1.0.1" "$HOME/.local/share/agentopsdeck/releases/current"
 systemctl --user restart agentopsdeck.service
 ```
