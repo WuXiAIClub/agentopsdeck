@@ -80,6 +80,43 @@ window.addEventListener('agentopsdeck:android-resume', () => {
 });
 
 const MAX_BLOB_BYTES = 24 * 1024 * 1024;
+const trackedBlobs = new Map();
+if (bridge && typeof URL.createObjectURL === 'function') {
+  const originalCreateObjectURL = URL.createObjectURL.bind(URL);
+  const originalRevokeObjectURL = typeof URL.revokeObjectURL === 'function' ? URL.revokeObjectURL.bind(URL) : () => {};
+  URL.createObjectURL = object => {
+    const created = originalCreateObjectURL(object);
+    if (typeof created === 'string' && object && typeof object.size === 'number' && typeof object.stream === 'function') {
+      if (trackedBlobs.size >= 32) trackedBlobs.delete(trackedBlobs.keys().next().value);
+      trackedBlobs.set(created, object);
+    }
+    return created;
+  };
+  URL.revokeObjectURL = value => {
+    setTimeout(() => trackedBlobs.delete(value), 5000);
+    return originalRevokeObjectURL(value);
+  };
+}
+if (bridge) {
+  window.__AGENTOPSDECK_NATIVE_DOWNLOAD__ = (url, name, mime) => {
+    try {
+      const candidate = window.__AGENTOPSDECK_RESOURCE_URL__?.(url) ?? url;
+      const resolved = new URL(candidate, location.href);
+      if (resolved.origin !== location.origin || resolved.username || resolved.password || !resolved.pathname.startsWith('/api/')) {
+        return false;
+      }
+      send({
+        type: 'download.url',
+        url: resolved.href,
+        ...(typeof name === 'string' && name ? { name } : {}),
+        ...(typeof mime === 'string' && mime ? { mime } : {}),
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+}
 let blobDownloadBusy = false;
 const readBoundedBlob = async response => {
   const declared = Number(response.headers?.get('content-length') ?? -1);
@@ -104,15 +141,30 @@ const readBoundedBlob = async response => {
   }
   return new Blob(chunks, { type: mime });
 };
+const resolveBlobResponse = url => {
+  const tracked = trackedBlobs.get(url);
+  if (tracked && typeof Response === 'function') {
+    return Promise.resolve(new Response(tracked, {
+      headers: {
+        'content-length': String(tracked.size),
+        'content-type': tracked.type || 'application/octet-stream',
+      },
+    }));
+  }
+  return window.fetch(url);
+};
 const originalClick = HTMLAnchorElement.prototype.click;
 if (bridge) HTMLAnchorElement.prototype.click = function () {
   const routed = window.__AGENTOPSDECK_RESOURCE_URL__(this.href);
   if (routed !== this.href) this.href = routed;
-  if (!this.href.startsWith('blob:') || !this.download) return originalClick.call(this);
+  if (!this.href.startsWith('blob:') || !this.download) {
+    if (this.download && window.__AGENTOPSDECK_NATIVE_DOWNLOAD__?.(this.href, this.download)) return;
+    return originalClick.call(this);
+  }
   if (blobDownloadBusy) return;
   blobDownloadBusy = true;
   const name = this.download;
-  fetch(this.href).then(readBoundedBlob).then(blob => {
+  resolveBlobResponse(this.href).then(readBoundedBlob).then(blob => {
     if (!blob || blob.size > MAX_BLOB_BYTES) {
       blobDownloadBusy = false;
       alert(downloadMessage('This file is larger than 24 MB. Use the original download link or open this session in your browser.', '文件超过 24 MB，请使用原始下载链接或在浏览器打开此会话。'));

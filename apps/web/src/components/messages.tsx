@@ -12,7 +12,7 @@ import { formatTokenValue } from '../lib/session-utils';
 import { formatMessageTimestamp } from '../lib/message-time';
 import { Badge } from './ui/badge';
 import { cn } from '../lib/cn';
-import { api, apiUrl, downloadMediaUrl, mediaUrl } from '../api';
+import { api, apiUrl, downloadMediaUrl, mediaUrl, triggerNativeDownload } from '../api';
 const LazyMessageVideoPreview = lazy(() => import('./MessageVideoPreview').then(module => ({ default: module.MessageVideoPreview })));
 const MessageVideoPreview = (props: React.ComponentProps<typeof LazyMessageVideoPreview>) => <Suspense fallback={null}><LazyMessageVideoPreview {...props} /></Suspense>;
 import { isVideoAttachment } from '../lib/message-video';
@@ -690,6 +690,7 @@ function FileAttachmentCard({ item, variant = 'default' }: { item: NonNullable<C
 
   async function downloadAttachment() {
     if (downloading) return;
+    if (triggerNativeDownload(item.url, item.name, item.mimeType)) return;
     setDownloading(true);
     setError(undefined);
     try {
@@ -701,7 +702,7 @@ function FileAttachmentCard({ item, variant = 'default' }: { item: NonNullable<C
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
     } catch (downloadError) {
       setError(downloadError instanceof Error ? downloadError.message : String(downloadError));
     } finally {

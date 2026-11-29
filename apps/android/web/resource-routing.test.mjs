@@ -11,6 +11,8 @@ test('public resources use selected LAN, preserving filename, query and fragment
   for (const path of ['/api/media/inbound/demo.mp4', '/api/artifacts/abc123',
     '/api/files/gateway/download?path=C%3A%5Cvideo.mp4&name=a%20b#preview',
     '/api/files/agents/agent-1/download?path=test.zip',
+    '/api/hub/v1/connections/conn-1/files/agents/agent-1/download?path=test.apk',
+    '/api/hub/v1/connections/conn-1/media/inbound/demo.mp4',
     `/api/hub/v1/sessions/session-1/messages/message-1/media/${'a'.repeat(64)}`,
     `/api/hub/v1/shared/share-1/sessions/session-1/messages/message-1/media/${'b'.repeat(64)}`]) {
     assert.equal(route(publicOrigin + path), lan + path);

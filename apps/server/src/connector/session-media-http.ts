@@ -178,7 +178,10 @@ export function registerSessionMediaRoutes(app: Hono, deps: {
       }
       await guard();
       if (!info.isFile()) return c.json({ error: 'Media not found' }, 404);
-      if (info.size > 64 * 1024 * 1024) return c.json({ error: 'Media exceeds size limit' }, 413);
+      const maxMediaBytes = resource.kind === 'artifact'
+        ? Math.max(64 * 1024 * 1024, deps.artifactConfig.maxBytes)
+        : 64 * 1024 * 1024;
+      if (info.size > maxMediaBytes) return c.json({ error: 'Media exceeds size limit' }, 413);
       return await verifiedFileResponse({ filePath, info, size: info.size, name, mimeType, request: c.req.raw, authorize: guard });
     } catch (error) {
       if (error instanceof HTTPException) throw error;

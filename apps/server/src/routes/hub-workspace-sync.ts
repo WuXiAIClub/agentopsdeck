@@ -10,6 +10,7 @@ import { ConnectorClientError, HistoryPreparing, type ConnectorClientResolver } 
 import { HISTORY_ASYNC_HEADER, historyPendingBody } from '@agentopsdeck/shared';
 import type { HubStore } from '../hub/hub-store.js';
 import { dedupeMessageIdentitiesInOrder } from '../messages/identity.js';
+import { rewriteWrappedSessionArtifactLinks } from '../hub/message-projection.js';
 import type { HubConnection } from '../hub/hub-store.js';
 import type { ChatMessage } from '@agentopsdeck/shared';
 import { stableGatewayRowsRevision } from '../refresh/signature.js';
@@ -171,7 +172,9 @@ export function registerHubWorkspaceSync(app: Hono, deps: (LegacyDependencies | 
               try { result = await client.messages(decoded.remoteSessionKey, String(item.limit), controller.signal, undefined, c.req.header(HISTORY_ASYNC_HEADER) === '1', drain); }
               finally { await drain.wait(); }
               await authorize(); controller.signal.throwIfAborted();
-              const messages = dedupeMessageIdentitiesInOrder(result.messages).map(message => deps.wrap(message, item.sessionKey, connection));
+              const messages = rewriteWrappedSessionArtifactLinks(
+                dedupeMessageIdentitiesInOrder(result.messages).map(message => deps.wrap(message, item.sessionKey, connection)),
+              );
               return { ...result, messages, revision: result.revision ?? stableGatewayRowsRevision(messages) };
             }, itemPriority);
             await authorize(); controller.signal.throwIfAborted();

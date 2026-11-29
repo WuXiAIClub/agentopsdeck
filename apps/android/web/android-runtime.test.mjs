@@ -12,16 +12,30 @@ async function fixture() {
   window.localStorage = { getItem: () => 'zh-CN' };
   window.AgentOpsDeckNative = { postMessage: value => sent.push(JSON.parse(value)) };
   window.fetch = async () => ({ status: 304, ok: false });
+  window.__AGENTOPSDECK_RESOURCE_URL__ = value => value;
   class Anchor { click() {} }
+  let seq = 0;
+  const localURL = Object.assign(function (...args) { return new URL(...args); }, {
+    createObjectURL: () => `blob:https://test.example/${++seq}`,
+    revokeObjectURL: () => {},
+  });
   await vm.runInNewContext(`(async () => { ${source}\n })()`, {
     window, document, navigator: {}, location: { protocol: 'https:', origin: 'https://test.example', href: 'https://test.example/' },
-    performance: { now: () => now }, URL, Event, DOMException, HTMLAnchorElement: Anchor,
+    performance: { now: () => now }, URL: localURL, Blob, Response, FileReader: class {
+      readAsDataURL(blob) {
+        blob.arrayBuffer().then(buf => {
+          this.result = `data:${blob.type || 'application/octet-stream'};base64,${Buffer.from(buf).toString('base64')}`;
+          this.onload?.();
+          this.onloadend?.();
+        });
+      }
+    }, Event, DOMException, HTMLAnchorElement: Anchor,
     publicOrigin: 'https://test.example', lanOrigins: [],
     createCacheStorage: () => ({ metrics: { reads: 0 }, receive() {}, flush() { flushed++; } }),
     installResourceRouting() {}, installVoiceRecording: () => () => {}, installLanCrypto: () => () => {},
     setTimeout: callback => { timers.set(++sequence, callback); return sequence; }, clearTimeout: id => timers.delete(id),
   });
-  return { window, document, sent, timers, tick: value => { now = value; }, get flushed() { return flushed; },
+  return { window, document, sent, timers, Anchor, URL: localURL, tick: value => { now = value; }, get flushed() { return flushed; },
     runTimers() { for (const [id, callback] of [...timers]) { timers.delete(id); callback(); } } };
 }
 
@@ -59,4 +73,25 @@ test('metrics count same-origin API reads and 304 without recording URLs', async
   assert.equal(sent.at(-1).metrics.notModified, 1);
   assert.equal(sent.at(-1).metrics.failures, 0);
   assert.equal(JSON.stringify(sent).includes('/api/example'), false);
+});
+
+test('native download helper routes same-origin API downloads and tracked blobs avoid CSP fetch', async () => {
+  const { window, sent, Anchor, URL: localURL } = await fixture();
+  assert.equal(window.__AGENTOPSDECK_NATIVE_DOWNLOAD__('/api/hub/v1/sessions/s/messages/m/media/' + 'a'.repeat(64), 'app.apk', 'application/octet-stream'), true);
+  assert.equal(sent.at(-1).type, 'download.url');
+  assert.equal(sent.at(-1).name, 'app.apk');
+  assert.equal(window.__AGENTOPSDECK_NATIVE_DOWNLOAD__('https://outside.example/api/artifacts/1', 'app.apk'), false);
+  assert.equal(window.__AGENTOPSDECK_NATIVE_DOWNLOAD__('/index.html', 'index.html'), false);
+
+  let fetchCalled = false;
+  window.fetch = async () => { fetchCalled = true; throw new TypeError('CSP connect-src blocked blob:'); };
+  const blobUrl = localURL.createObjectURL(new Blob(['hello-apk'], { type: 'text/plain' }));
+  localURL.revokeObjectURL(blobUrl);
+  Anchor.prototype.click.call({ href: blobUrl, download: 'note.txt' });
+  await new Promise(resolve => setImmediate(resolve));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(fetchCalled, false);
+  assert.equal(sent.at(-1).type, 'download.blob');
+  assert.equal(sent.at(-1).name, 'note.txt');
+  assert.equal(Buffer.from(sent.at(-1).base64, 'base64').toString('utf8'), 'hello-apk');
 });

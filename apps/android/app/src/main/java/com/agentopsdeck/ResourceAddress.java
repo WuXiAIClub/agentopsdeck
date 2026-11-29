@@ -26,6 +26,8 @@ public final class ResourceAddress {
         return path.matches("/api/media/inbound/[\\w.-]+")
                 || path.matches("/api/artifacts/[a-fA-F0-9]+")
                 || path.matches("/api/files/(?:gateway|agents/[^/?#]+)/download")
+                || path.matches("/api/hub/v1/connections/[^/?#]+/files/agents/[^/?#]+/download")
+                || path.matches("/api/hub/v1/connections/[^/?#]+/media/inbound/[\\w.-]+")
                 || path.matches("/api/hub/v1/(?:sessions/[^/?#]+|shared/[^/?#]+/sessions/[^/?#]+)/messages/[^/?#]+/media/[a-f0-9]{64}");
     }
 
