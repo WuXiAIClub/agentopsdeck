@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
-import { api, json, ApiResponseError, AuthRequiredError, downloadMediaUrl, setRecoveryScope, sourcePreviewUrl, invalidateStreamSnapshotReads } from '../api.js';
+import { api, json, ApiResponseError, AuthRequiredError, downloadMediaUrl, setRecoveryScope, sourcePreviewUrl, triggerNativeDownload, invalidateStreamSnapshotReads } from '../api.js';
 import { browserDiagnostics } from './browser-diagnostics.js';
 
 const sourceUrl = `/api/hub/v1/sessions/private-session/messages/private-message/media/${'a'.repeat(64)}`;
@@ -220,4 +220,72 @@ test('streaming media and file downloads renew idle timeout on each chunk and st
   await assert.rejects(stalled, /Request timed out/);
   assert.equal(f.timers.size, 0);
 });
+
+test('downloadMediaUrl automatically resumes with HTTP Range after mid-stream connection reset and delegates native downloads', async t => {
+  fixture(t);
+  const seenRanges: (string | null)[] = [];
+  const seenIfRanges: (string | null)[] = [];
+  const fullBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x08, 0x00]);
+
+  globalThis.fetch = async (_url: RequestInfo | URL, init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    const range = headers.get('range');
+    seenRanges.push(range);
+    seenIfRanges.push(headers.get('if-range'));
+    if (!range) {
+      let sentFirst = false;
+      const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (!sentFirst) {
+            sentFirst = true;
+            controller.enqueue(fullBytes.slice(0, 3));
+            return;
+          }
+          controller.error(new TypeError('network reset'));
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: {
+          'accept-ranges': 'bytes',
+          'content-length': String(fullBytes.byteLength),
+          'content-type': 'application/vnd.android.package-archive',
+          etag: '"apk-v1"',
+        },
+      });
+    }
+    assert.equal(range, 'bytes=3-7');
+    return new Response(new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(fullBytes.slice(3));
+        controller.close();
+      },
+    }), {
+      status: 206,
+      headers: {
+        'accept-ranges': 'bytes',
+        'content-range': 'bytes 3-7/8',
+        'content-length': '5',
+        'content-type': 'application/vnd.android.package-archive',
+        etag: '"apk-v1"',
+      },
+    });
+  };
+
+  const blob = await downloadMediaUrl('/api/hub/v1/sessions/s/messages/m/media/' + 'b'.repeat(64));
+  assert.deepEqual(new Uint8Array(await blob.arrayBuffer()), fullBytes);
+  assert.deepEqual(seenRanges, [null, 'bytes=3-7']);
+  assert.deepEqual(seenIfRanges, [null, '"apk-v1"']);
+
+  const nativeCalls: Array<{ url: string; name?: string; mime?: string }> = [];
+  (globalThis.window as unknown as { __AGENTOPSDECK_NATIVE_DOWNLOAD__?: (url: string, name?: string, mime?: string) => boolean }).__AGENTOPSDECK_NATIVE_DOWNLOAD__ = (url, name, mime) => {
+    nativeCalls.push({ url, ...(name ? { name } : {}), ...(mime ? { mime } : {}) });
+    return true;
+  };
+  assert.equal(triggerNativeDownload('/api/artifacts/abc123', 'demo.apk', 'application/vnd.android.package-archive'), true);
+  assert.equal(nativeCalls.length, 1);
+  assert.match(nativeCalls[0]!.url, /\/api\/artifacts\/abc123$/);
+  assert.equal(nativeCalls[0]!.name, 'demo.apk');
+});
+
 

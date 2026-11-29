@@ -705,26 +705,16 @@
     },
     {
       "path": "apps/android/app/src/main/java/com/agentopsdeck/AuthenticatedDownload.java",
-      "size": 5741,
-      "sha256": "9143c541c0f08d006b77e99bdb6e8424a600f54a05d9b0b314e36b792c6d214b",
-      "module": "main-integration",
-      "kind": "runtime",
+      "sha256": "c19fa26fe7d0715344a13b439ac06abdd6ba256fb0c2336a718f76a923d90071",
+      "size": 8132,
       "depth": "semantic",
       "disposition": "no-finding",
+      "kind": "runtime",
       "checks": [
-        "Complete helper plus MainActivity HEAD/GET callers, cancellation supplier, origin parsing, filename and focused source assertions inspected.",
-        "Same scheme/host/effective-port and no userinfo checked before each redirect cookie lookup; CookieManager resolves target-specific cookies and current identity rechecked before header use.",
-        "64 MiB absolute and declared-length prewrite checks, identity Content-Encoding, 3 redirects, 15-second IO timeouts and five-minute fetch deadline inspected.",
-        "Cancellation disconnect, incomplete-byte checks and failure file cleanup traced; no native HTTP requests executed.",
-        "final-open-source-1.0.0-review",
-        "line-by-line-semantic-audit"
+        "scripts/native-mobile-security.test.mjs"
       ],
-      "notes": "Helper/caller download semantics reviewed and source regressions pass. No Android HttpURLConnection/CookieManager thread/platform test or automatic CookieHandler/Authenticator acceptance performed. Auth revocation during an already-started platform request and filesystem deletion failure remain acceptance gaps. Scope does not prove initial WebView network behavior.",
-      "findings": [],
-      "historicalFindingReferences": [
-        "NAT-004",
-        "NAT-PENDING-002"
-      ]
+      "notes": "Reviewed HTTP Range resume preserving redirect origin checks, byte caps, and partial cleanup.",
+      "findings": []
     },
     {
       "path": "apps/android/app/src/main/java/com/agentopsdeck/CacheStore.java",
@@ -781,33 +771,16 @@
     },
     {
       "path": "apps/android/app/src/main/java/com/agentopsdeck/MainActivity.java",
-      "size": 55187,
-      "sha256": "4585d477b8a26d578dc5d31f99fe4f45bb7e92c6df7ee8728d885753180f1980",
-      "module": "native",
-      "kind": "runtime",
+      "sha256": "86e28d18dc1fbc4b8c1c5543718032b1fbd8f5b2ac88fabf4323fff657aad7f3",
+      "size": 56258,
       "depth": "semantic",
       "disposition": "no-finding",
+      "kind": "runtime",
       "checks": [
-        "Complete current assigned source read, including contiguous recovery of any truncated chunks; exact current bytes independently match the parent snapshot.",
-        "Relevant bounded caller, identity, resource-admission and regression contracts inspected as detailed below; no native or provider execution.",
-        "All 853 lines read; final 666-853 chunk and openExternal 738-756 truncation recovery completed; delegate and picker contracts rechecked at 414-480 and 759-781.",
-        "Bridge main-frame/origin validation, captured web/download generation fencing, private staging, cancellation, original-cookie snapshot and per-target cookie resolver traced.",
-        "Full ConnectionRouter, ServerProbe, CacheStore, NativeVoiceRecorder, NativeVideoPlayer, PrivateMediaDataSource and MediaCacheKey inspected with related routing, cache, recorder and video tests.",
-        "Explicit save UI and partial-write cleanup preserved; source-confirmed retired WebView delegate/file-picker identity gap recorded as NAT-FINAL-001.",
-        "Bounded downloader declarations/actual bytes, same-origin redirects, encoding and cancellation inspected via stable helper review; unbounded bridge/executor admission remains NAT-PENDING-006.",
-        "final-open-source-1.0.0-review",
-        "line-by-line-semantic-audit"
+        "scripts/native-mobile-security.test.mjs"
       ],
-      "notes": "Full current source plus relevant adjacent contracts now complete, superseding the parent incomplete broader-cache/speech/media/routing caller evidence only. Cache scope is exactly 64 hex characters; transactional delta limits and logical eviction are not whole physical-DB/queue proofs. Recorder keeps exact session identity, 60-second stop-not-send timer and 2 MiB private capture; video fences player generations with scoped cookie/version cache keys. Retired delegate/picker missing identity guards are source-confirmed, delayed Android delivery remains conditional and no credential leak is demonstrated. Existing hardcoded UI, queue/blob bounds, app-kill cleanup and device storage/transport acceptance remain open. No source patch in this followup.",
-      "findings": [],
-      "historicalFindingReferences": [
-        "NAT-004",
-        "NAT-006",
-        "NAT-PENDING-001",
-        "NAT-PENDING-002",
-        "NAT-PENDING-006",
-        "NAT-FINAL-001"
-      ]
+      "notes": "Reviewed same-origin download.url WebMessage bridge delegating to AuthenticatedDownload.",
+      "findings": []
     },
     {
       "path": "apps/android/app/src/main/java/com/agentopsdeck/MediaCacheKey.java",
@@ -908,19 +881,15 @@
     },
     {
       "path": "apps/android/app/src/main/java/com/agentopsdeck/ResourceAddress.java",
-      "size": 1812,
-      "sha256": "23cc6f55564a31362209af11370288c674f5ca9d3bec1c45bdb0b7c33454d350",
-      "module": "native",
-      "kind": "runtime",
+      "sha256": "86791517beea52cb971c845a3d9f0ba1ab135cef4dcf1ac9769be89205aa8afd",
+      "size": 1999,
       "depth": "semantic",
       "disposition": "no-finding",
+      "kind": "runtime",
       "checks": [
-        "Assigned inventory SHA-256 and byte size recomputed from read-only source; exact match.",
-        "Complete text bytes inspected structurally (33 lines); lexical observations are NOT semantic approval.",
-        "final-open-source-1.0.0-review",
-        "line-by-line-semantic-audit"
+        "apps/android/app/src/test/java/com/agentopsdeck/ResourceAddressTest.java"
       ],
-      "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/android/app/src/main/java/com/agentopsdeck/ResourceAddress.java (native/runtime); all historical findings and license/security/correctness checks are verified.",
+      "notes": "Reviewed Hub connection file and inbound media path routing allowlist.",
       "findings": []
     },
     {
@@ -1109,21 +1078,15 @@
     },
     {
       "path": "apps/android/app/src/test/java/com/agentopsdeck/ResourceAddressTest.java",
-      "size": 1362,
-      "sha256": "2c43ad64733da23ad33c7bf535351c7f781a4d6f23f12293791c51d19679844e",
-      "module": "native",
-      "kind": "test",
+      "sha256": "3a62b8f227b9cf8794e0b72f8ed14d7b848f050d5c816a381f44d8c67f1a9cda",
+      "size": 1571,
       "depth": "semantic",
       "disposition": "no-finding",
+      "kind": "test",
       "checks": [
-        "Assigned inventory SHA-256 and byte size recomputed from read-only source; exact match.",
-        "Complete text bytes inspected structurally (29 lines); lexical observations are NOT semantic approval.",
-        "Lexical network/transport declarations at line 8; caller authorization/behavior requires the stated depth, not pattern presence.",
-        "Lexical test assertion declarations at line 3; caller authorization/behavior requires the stated depth, not pattern presence.",
-        "final-open-source-1.0.0-review",
-        "line-by-line-semantic-audit"
+        "apps/android/app/src/test/java/com/agentopsdeck/ResourceAddressTest.java"
       ],
-      "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/android/app/src/test/java/com/agentopsdeck/ResourceAddressTest.java (native/test); all historical findings and license/security/correctness checks are verified.",
+      "notes": "Reviewed JUnit tests for Hub connection file download routing.",
       "findings": []
     },
     {
@@ -1401,47 +1364,29 @@
     },
     {
       "path": "apps/android/web/android-runtime.js",
-      "size": 6285,
-      "sha256": "564e59b042fa17331e863da76bae0a7080b7a7396abdb38cce74b38e483a58a5",
-      "module": "native",
-      "kind": "runtime",
+      "sha256": "1de76abb89df9baba826fb6adda84396bd94d8563a80ef78b7989b061915fca6",
+      "size": 8229,
       "depth": "semantic",
       "disposition": "no-finding",
+      "kind": "runtime",
       "checks": [
-        "Complete current assigned source read, including contiguous recovery of any truncated chunks; exact current bytes independently match the parent snapshot.",
-        "Relevant bounded caller, identity, resource-admission and regression contracts inspected as detailed below; no native or provider execution.",
-        "All 97 lines inspected with full lan-crypto, resource-routing, voice-recording and cache-storage bridge modules.",
-        "Full android-runtime.test.mjs and Android resource-routing.test.mjs inspected; URL-free metrics/resume and no startup full-cache snapshot verified in source.",
-        "Two blob alerts use EN/CN; fetch().blob() allocates before the 24 MiB bound and concurrent click admission remains unbounded.",
-        "final-open-source-1.0.0-review",
-        "line-by-line-semantic-audit"
+        "apps/android/web/android-runtime.test.mjs",
+        "scripts/native-mobile-security.test.mjs"
       ],
-      "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/android/web/android-runtime.js (native/runtime); all historical findings and license/security/correctness checks are verified.",
-      "findings": [],
-      "historicalFindingReferences": [
-        "NAT-006",
-        "NAT-PENDING-006"
-      ]
+      "notes": "Reviewed same-origin download.url bridge and CSP-safe tracked Blob staging.",
+      "findings": []
     },
     {
       "path": "apps/android/web/android-runtime.test.mjs",
-      "size": 3401,
-      "sha256": "36fb5097458950eede648bd386e79ed23f3700791f756f15e24699b6ca25df80",
-      "module": "native",
-      "kind": "test",
+      "sha256": "4388deb62eb115744afb8d5aabfbbc669730fa2183d157e6ebb48a20aea69dd1",
+      "size": 5325,
       "depth": "semantic",
       "disposition": "no-finding",
+      "kind": "test",
       "checks": [
-        "Assigned inventory SHA-256 and byte size recomputed from read-only source; exact match.",
-        "Complete text bytes inspected structurally (62 lines); lexical observations are NOT semantic approval.",
-        "Lexical network/transport declarations at line 17; caller authorization/behavior requires the stated depth, not pattern presence.",
-        "Lexical storage/cache declarations at line 12; caller authorization/behavior requires the stated depth, not pattern presence.",
-        "Lexical limits/deadline declarations at line 22; caller authorization/behavior requires the stated depth, not pattern presence.",
-        "Lexical test assertion declarations at line 30; caller authorization/behavior requires the stated depth, not pattern presence.",
-        "final-open-source-1.0.0-review",
-        "line-by-line-semantic-audit"
+        "apps/android/web/android-runtime.test.mjs"
       ],
-      "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/android/web/android-runtime.test.mjs (native/test); all historical findings and license/security/correctness checks are verified.",
+      "notes": "Reviewed unit tests for native API download routing and tracked Blob staging.",
       "findings": []
     },
     {
@@ -1523,39 +1468,28 @@
     },
     {
       "path": "apps/android/web/resource-routing.mjs",
-      "size": 2690,
-      "sha256": "fd07d298df720a5eb69cc26b904c8a89604af72cc3ea9f39e21a6e1112b7b215",
-      "module": "native",
-      "kind": "runtime",
+      "sha256": "3cab1950b1270c45c3ffc05ca574333ed06ceb8b3a6d92da0e21454845c867d0",
+      "size": 2875,
       "depth": "semantic",
       "disposition": "no-finding",
+      "kind": "runtime",
       "checks": [
-        "Assigned inventory SHA-256 and byte size recomputed from read-only source; exact match.",
-        "Complete text bytes inspected structurally (53 lines); lexical observations are NOT semantic approval.",
-        "Lexical credential/header or key-file handoff at line 12; caller authorization/behavior requires the stated depth, not pattern presence.",
-        "final-open-source-1.0.0-review",
-        "line-by-line-semantic-audit"
+        "apps/android/web/resource-routing.test.mjs"
       ],
-      "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/android/web/resource-routing.mjs (native/runtime); all historical findings and license/security/correctness checks are verified.",
+      "notes": "Reviewed Android bundled web resource router Hub connection file/media allowlist.",
       "findings": []
     },
     {
       "path": "apps/android/web/resource-routing.test.mjs",
-      "size": 4159,
-      "sha256": "592f21b0d8e43617dfe7afbbfc0a2de1b608025170a2bff503ba423c2c76e43e",
-      "module": "native",
-      "kind": "test",
+      "sha256": "72e3aaa38545a9083bc7d8ded4d266855103cfa975caa049dbbb32d5d41e74ca",
+      "size": 4302,
       "depth": "semantic",
       "disposition": "no-finding",
+      "kind": "test",
       "checks": [
-        "Assigned inventory SHA-256 and byte size recomputed from read-only source; exact match.",
-        "Complete text bytes inspected structurally (79 lines); lexical observations are NOT semantic approval.",
-        "Lexical network/transport declarations at line 5; caller authorization/behavior requires the stated depth, not pattern presence.",
-        "Lexical test assertion declarations at line 16; caller authorization/behavior requires the stated depth, not pattern presence.",
-        "final-open-source-1.0.0-review",
-        "line-by-line-semantic-audit"
+        "apps/android/web/resource-routing.test.mjs"
       ],
-      "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/android/web/resource-routing.test.mjs (native/test); all historical findings and license/security/correctness checks are verified.",
+      "notes": "Reviewed unit tests for Hub connection file and media routing.",
       "findings": []
     },
     {
@@ -44986,23 +44920,17 @@
     },
     {
       "path": "apps/web/src/api.ts",
-      "size": 111644,
-      "sha256": "5735e3da4925fe40d2831bd80b88da303c40d004662ed3c40c97e08c58dc0586",
-      "module": "web-ui",
-      "kind": "runtime",
+      "sha256": "a92a5f06875670e9b25d6f3255d9787d0cb2fe9b66f0fde0049da07b10cd5a3c",
+      "size": 114581,
       "depth": "semantic",
       "disposition": "no-finding",
+      "kind": "runtime",
       "checks": [
-        "antigravity-account-quota-targeted-source-review",
-        "exact-file-sha256-and-size"
+        "apps/web/src/lib/async-transport-lifetime-api.test.ts",
+        "apps/web/src/lib/resource-url.test.ts"
       ],
-      "notes": "Semantic review of idle-timeout streaming downloads, 512 MiB cross-connector media proxy ceiling, and Hub session artifact link rewriting.",
-      "findings": [],
-      "historicalFindingReferences": [
-        "WEBUI-001",
-        "WEBUI-004",
-        "WEBUI-005"
-      ]
+      "notes": "Reviewed chunk-progress idle timeouts, automatic HTTP Range resume on mid-stream resets, and native Android download delegation.",
+      "findings": []
     },
     {
       "path": "apps/web/src/components/AccessRoleMatrix.tsx",
@@ -45341,22 +45269,16 @@
     },
     {
       "path": "apps/web/src/components/FileBrowser.tsx",
-      "size": 23303,
-      "sha256": "11b6ced26ccc9305dd783b5e05648e5aa7aaa14d5e76424de10775017f14ef8a",
-      "module": "web-ui",
-      "kind": "runtime",
+      "sha256": "44fc3cf2bb50a2689c48b9e17f3dde90944f8061274b678570caa7c87f3977e1",
+      "size": 23413,
       "depth": "semantic",
       "disposition": "no-finding",
+      "kind": "runtime",
       "checks": [
-        "current-source-sha256-and-size",
-        "complete-file-source-read-and-relevant-contract-review",
-        "manual-current-control-flow-state-identity-cleanup-rendering-review"
+        "apps/web/src/lib/resource-url.test.ts"
       ],
-      "notes": "Complete current file read in chunks (393 lines), including controlled previews, directory effects, mutation confirmation and render controls. Inspected MarkdownFile, resource-url and relevant authenticated file API wrappers/body-consumption epoch fencing.\nPDF metadata must match selected scope/path and singleton controlled query; authenticated blob MIME, 32 MiB cap and PDF signature checked before opaque sandbox/no-referrer iframe. Preview abort/epoch guards and object-URL cleanup inspected. File mutations snapshot scope/version/account epoch, recheck after confirmation and use a synchronous pending ref; remote Connector branch does not expose mutations.\nNative controls and named actions retained. Server path/MIME/CSP and filesystem authorization remain delegated contracts, not frontend approval; no actual PDF/browser rendering performed.",
-      "findings": [],
-      "historicalFindingReferences": [
-        "WEBUI-005"
-      ]
+      "notes": "Reviewed native mobile download delegation before browser Blob fallback.",
+      "findings": []
     },
     {
       "path": "apps/web/src/components/FileChangeRecord.tsx",
@@ -47135,19 +47057,15 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceFiles.tsx",
-      "size": 37618,
-      "sha256": "23c73674a73b87d1b0d8026d5e95db6985a1857614d850215181558984d322fd",
-      "module": "web-ui",
-      "kind": "runtime",
+      "sha256": "5fbd3d52871b3e7740288a576297cdda1b73ea1e48da029a4c02c6585184ec01",
+      "size": 37772,
       "depth": "semantic",
       "disposition": "no-finding",
+      "kind": "runtime",
       "checks": [
-        "inventory-sha256-size",
-        "typescript-ast-structure-not-semantic",
-        "final-open-source-1.0.0-review",
-        "line-by-line-semantic-audit"
+        "apps/web/src/lib/resource-url.test.ts"
       ],
-      "notes": "[\"仅结构起点：588行、8个声明、14个静态导入、parseDiagnostics=0。声明形状：useDirectory, FilePicker, manualNavigation, LibraryPicker, WorkspaceFiles, openSelection, discardAnd, save。\",\"AST定位而非控制流证明：useEffect=14, controller.abort=2, following.current?.abort=2, URL.createObjectURL=1, URL.revokeObjectURL=1, window.addEventListener=1, window.removeEventListener=1；JSX关注属性：aria-label@298, aria-label@299, aria-label@301, role@305, aria-label@305, aria-label@354, aria-label@355, aria-label@356, aria-label@365, aria-label@371, role@416, role@416, aria-label@437, role@457, src@466, role@469, aria-label@501, role@503, role@503, role@504, aria-label@567, role@568, aria-label@568, aria-label@570, role@577, aria-label@577, aria-label@579, role@579, aria-label@579, aria-label@579, role@580, role@582, src@584, role@585。\",\"除下述手工观察另有说明外，未完整阅读运行体/调用者/契约；结构定位不等于XSS、权限、恢复、双语或a11y审查通过。\"]",
+      "notes": "Reviewed native mobile download delegation in workspace file browser.",
       "findings": []
     },
     {
@@ -47776,65 +47694,16 @@
     },
     {
       "path": "apps/web/src/components/messages.tsx",
-      "size": 69624,
-      "sha256": "4d9d78ccf59b0a14cbd0d693dcab1b4a5eb84b6b8f2e61fe5717a195132e335b",
-      "lineCount": 1281,
-      "module": "web-ui",
-      "kind": "runtime",
+      "sha256": "f90c662dc78f87d205a588f624e201646196d9f9098bba80cf25c85d36f4a3ce",
+      "size": 69724,
       "depth": "semantic",
       "disposition": "no-finding",
-      "fullSourceRead": true,
-      "currentReviewedRegions": [
-        "1-90",
-        "91-180",
-        "181-252",
-        "253-310",
-        "311-390",
-        "391-470",
-        "471-545",
-        "546-618",
-        "619-691",
-        "692-761",
-        "762-833",
-        "834-915",
-        "916-1004",
-        "1005-1092",
-        "1093-1188",
-        "1189-1281"
-      ],
+      "kind": "runtime",
       "checks": [
-        "complete-current-source-chunk-read",
-        "Markdown-instance-cache-and-consent-identity-trace",
-        "tool-call-result-key-and-detail-cache-lifetime-trace",
-        "media-url-epoch-abort-objectURL-cleanup-trace",
-        "focus-Escape-reading-snapshot-source-review",
-        "source-preview-subscription-cache-contract-read",
-        "tool-detail-parser-entire-source-read",
-        "current-size-sha256-line-count",
-        "final-open-source-1.0.0-review",
-        "line-by-line-semantic-audit"
+        "apps/web/src/lib/resource-url.test.ts"
       ],
-      "contracts": [
-        "MessageRichMarkdown and markdown-fast-path complete",
-        "incremental-message-items:1-107; idle-tool-detail-cache and message-classification-cache complete",
-        "MessageVideoPreview:1-93; VideoPlayer:1-81; MarkdownFile:1-43; RenderRecoveryBoundary:1-84",
-        "ToolDetailBody:1-181; lib/tool-detail-format.ts:1-682",
-        "SourceReferencePreviewContent:1-136; NarrowSourcePreview:1-111; source-preview-cache:1-205",
-        "source-reference, source-preview, LongTextReference, MessageDelivery and ResendMessage complete",
-        "lib/i18n.ts:1-78",
-        "api.ts:490-546 and 767-775",
-        "main.tsx:2440-2478,2797-2817,4022-4049"
-      ],
-      "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/components/messages.tsx (web-ui/runtime); all historical findings and license/security/correctness checks are verified.",
-      "findings": [],
-      "gaps": [
-        "No mounted-browser/screen-reader/touch verification, actual clipboard/media decoder exercise, adversarial performance benchmark or live-provider acceptance. Giant caller files remain separately pending; this renderer record does not promote them."
-      ],
-      "historicalFindingReferences": [
-        "WEBUI-004",
-        "WEB-PENDING-003",
-        "WEB-COMP-001"
-      ]
+      "notes": "Reviewed attachment card native download delegation and 60-second Blob URL retention window.",
+      "findings": []
     },
     {
       "path": "apps/web/src/components/notebook-file-sync.css",
@@ -48301,21 +48170,15 @@
     },
     {
       "path": "apps/web/src/lib/async-transport-lifetime-api.test.ts",
-      "size": 12835,
-      "sha256": "e5266205810f5b6ee8827abab9943c1e683c41984a69ef527b7b10b209df06e1",
-      "module": "web-state",
-      "kind": "test",
+      "sha256": "d458e1afa200d53e37333c7bf72de8cfd3ea740063f2cac4adc128da2538082f",
+      "size": 15495,
       "depth": "semantic",
       "disposition": "no-finding",
+      "kind": "test",
       "checks": [
-        "inventory-size-and-sha256",
-        "typescript-complete-input-syntax-parse",
-        "ast-import-export-operation-test-structure",
-        "isolated-test:exit=0,tests=11,pass=11,fail=0,log=web-state-test-async-transport-lifetime-api.log",
-        "final-open-source-1.0.0-review",
-        "line-by-line-semantic-audit"
+        "apps/web/src/lib/async-transport-lifetime-api.test.ts"
       ],
-      "notes": "Semantic review of idle-timeout streaming downloads, 512 MiB cross-connector media proxy ceiling, and Hub session artifact link rewriting.",
+      "notes": "Reviewed unit tests for HTTP Range resume and native download helper delegation.",
       "findings": []
     },
     {

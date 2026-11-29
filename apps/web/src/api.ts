@@ -502,21 +502,62 @@ export function mediaUrl(url: string) {
   return apiUrl(url);
 }
 
-async function readStreamingBlob(response: Response, current: () => void, touch: () => void): Promise<Blob> {
-  if (Object.hasOwn(response, 'blob') || !response.body) return response.blob();
+export function triggerNativeDownload(url: string, name?: string, mimeType?: string): boolean {
+  const routed = mediaUrl(url);
+  const nativeDownload = (window as { __AGENTOPSDECK_NATIVE_DOWNLOAD__?: (url: string, name?: string, mime?: string) => boolean }).__AGENTOPSDECK_NATIVE_DOWNLOAD__;
+  return typeof nativeDownload === 'function' && nativeDownload(routed, name, mimeType) === true;
+}
+
+type PartialMediaTransfer = {
+  kind: 'partial';
+  chunks: BlobPart[];
+  receivedBytes: number;
+  expectedBytes: number;
+  contentType: string;
+  validator?: string | undefined;
+};
+
+async function readStreamingBlob(
+  response: Response,
+  current: () => void,
+  touch: () => void,
+  resumeState?: { chunks: BlobPart[]; receivedBytes: number; expectedBytes?: number | undefined; allowResume?: boolean | undefined },
+): Promise<{ kind: 'complete'; blob: Blob } | PartialMediaTransfer> {
+  if (Object.hasOwn(response, 'blob') || !response.body) {
+    return { kind: 'complete', blob: await response.blob() };
+  }
   const reader = response.body.getReader();
-  const chunks: BlobPart[] = [];
+  const chunks = resumeState?.chunks ?? [];
+  let receivedBytes = resumeState?.receivedBytes ?? 0;
+  const startBytes = receivedBytes;
+  const contentType = response.headers.get('content-type') || 'application/octet-stream';
+  const validator = response.headers.get('etag') || response.headers.get('last-modified') || undefined;
+  const expectedBytes = resumeState?.expectedBytes;
+  const canResume = Boolean(resumeState?.allowResume && expectedBytes && expectedBytes > 0);
   try {
     for (;;) {
-      const { done, value } = await reader.read();
+      let step: ReadableStreamReadResult<Uint8Array>;
+      try {
+        step = await reader.read();
+      } catch (error) {
+        current();
+        if (canResume && receivedBytes > startBytes && receivedBytes < expectedBytes! && !(error instanceof DOMException && error.name === 'AbortError')) {
+          return { kind: 'partial', chunks, receivedBytes, expectedBytes: expectedBytes!, contentType, validator };
+        }
+        throw error;
+      }
       current();
-      if (done) break;
-      if (value.byteLength > 0) {
+      if (step.done) break;
+      if (step.value.byteLength > 0) {
         touch();
-        chunks.push(new Uint8Array(value));
+        receivedBytes += step.value.byteLength;
+        chunks.push(new Uint8Array(step.value));
       }
     }
-    return new Blob(chunks, { type: response.headers.get('content-type') || 'application/octet-stream' });
+    if (canResume && receivedBytes > startBytes && receivedBytes < expectedBytes!) {
+      return { kind: 'partial', chunks, receivedBytes, expectedBytes: expectedBytes!, contentType, validator };
+    }
+    return { kind: 'complete', blob: new Blob(chunks, { type: contentType }) };
   } finally {
     await reader.cancel().catch(() => {});
     reader.releaseLock();
@@ -527,17 +568,50 @@ export async function downloadMediaUrl(url: string) {
   const routed = mediaUrl(url);
   const serviceOrigin = new URL(apiBaseUrl() || window.location.origin).origin;
   const credentials = new URL(routed, window.location.href).origin === serviceOrigin ? 'include' : 'omit';
-  return rawResponse(routed, async (response, current, touch) => {
-    if (response.status === 401) {
-      window.dispatchEvent(new CustomEvent('agentopsdeck:auth-required'));
-      throw new AuthRequiredError('unauthorized');
+  let chunks: BlobPart[] = [];
+  let receivedBytes = 0;
+  let expectedBytes: number | undefined;
+  let validator: string | undefined;
+
+  for (let attempt = 0; attempt <= 5; attempt++) {
+    const headers: Record<string, string> = {};
+    if (attempt > 0 && expectedBytes !== undefined && receivedBytes > 0 && receivedBytes < expectedBytes) {
+      headers.Range = `bytes=${receivedBytes}-${expectedBytes - 1}`;
+      if (validator) headers['If-Range'] = validator;
     }
-    if (!response.ok) {
-      const body = await response.json().catch(async () => ({ error: await response.text().catch(() => response.statusText) }));
-      throw new Error(body?.error || response.statusText || `Download failed (${response.status})`);
-    }
-    return readStreamingBlob(response, current, touch);
-  }, { timeoutMs: LONG_TIMEOUT_MS, idleTimeout: true, credentials });
+    const outcome = await rawResponse(routed, async (response, current, touch) => {
+      if (response.status === 401) {
+        window.dispatchEvent(new CustomEvent('agentopsdeck:auth-required'));
+        throw new AuthRequiredError('unauthorized');
+      }
+      if (!response.ok) {
+        const body = await response.json().catch(async () => ({ error: await response.text().catch(() => response.statusText) }));
+        throw new Error(body?.error || response.statusText || `Download failed (${response.status})`);
+      }
+      if (attempt > 0 && response.status === 200) {
+        chunks = [];
+        receivedBytes = 0;
+      }
+      const declaredLength = Number(response.headers.get('content-length') ?? -1);
+      if (attempt === 0 && Number.isSafeInteger(declaredLength) && declaredLength > 0) {
+        expectedBytes = declaredLength;
+      }
+      const acceptRanges = (response.headers.get('accept-ranges') ?? '').toLowerCase() === 'bytes' || response.status === 206;
+      return readStreamingBlob(response, current, touch, {
+        chunks,
+        receivedBytes,
+        expectedBytes,
+        allowResume: acceptRanges && attempt < 5,
+      });
+    }, { ...(Object.keys(headers).length ? { headers } : {}), timeoutMs: LONG_TIMEOUT_MS, idleTimeout: true, credentials });
+
+    if (outcome.kind === 'complete') return outcome.blob;
+    chunks = outcome.chunks;
+    receivedBytes = outcome.receivedBytes;
+    expectedBytes = outcome.expectedBytes;
+    validator = outcome.validator ?? validator;
+  }
+  throw new Error('Incomplete media download');
 }
 
 export async function sourcePreviewUrl(url: string, signal: AbortSignal) {
@@ -993,15 +1067,6 @@ export const api = {
   },
   antigravityUsage: (signal: AbortSignal) => readJson<{ usage: import('@agentopsdeck/shared').AntigravityUsage | null }>(
     '/api/antigravity/usage', { signal, timeoutMs: 20_000 }),
-  gitAccounts: (signal: AbortSignal) => readJson<{ accounts: import('@agentopsdeck/shared').GitRepoAccountOption[] }>(
-    '/api/git/accounts', { signal, timeoutMs: 12_000 }),
-  gitRepoStatus: (repo: string, accountId: string | undefined, signal: AbortSignal, refresh = false) => {
-    const query = new URLSearchParams({ repo });
-    if (accountId) query.set('account', accountId);
-    if (refresh) query.set('refresh', '1');
-    return readJson<{ status: import('@agentopsdeck/shared').GitRepoStatus }>(
-      `/api/git/repo-status?${query}`, { signal, timeoutMs: 20_000 });
-  },
   gatewayStatus: (maxAgeMs = 0) => {
     const scopeKey = requestKey('/api/gateway/status');
     if (forbiddenGatewayScopeKey === scopeKey || isLocalRuntimeForbiddenInStorage('gateway')) {
@@ -1052,7 +1117,11 @@ export const api = {
   fileDownloadUrl: (scope: FileRequestScope, path: string, inline = false) =>
     apiUrl(`${fileScopePath(scope)}/download?${fileQuery(path, inline)}`),
   downloadFile: (scope: FileRequestScope, path: string, signal?: AbortSignal) =>
-    fileResponse(`${fileScopePath(scope)}/download?${fileQuery(path)}`, readStreamingBlob, { idleTimeout: true, ...(signal ? { signal } : {}) }),
+    fileResponse(`${fileScopePath(scope)}/download?${fileQuery(path)}`, async (response, current, touch) => {
+      const result = await readStreamingBlob(response, current, touch);
+      if (result.kind !== 'complete') throw new Error('Incomplete file download');
+      return result.blob;
+    }, { idleTimeout: true, ...(signal ? { signal } : {}) }),
   uploadFile: (scope: FileRequestScope, path: string, file: File) => {
     const form = new FormData();
     form.set('file', file);

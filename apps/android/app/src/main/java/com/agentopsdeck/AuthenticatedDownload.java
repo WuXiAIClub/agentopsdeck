@@ -45,6 +45,11 @@ final class AuthenticatedDownload {
 
     HttpURLConnection open(String address, Function<String, String> cookies, String userAgent, String method,
                            BooleanSupplier current) throws Exception {
+        return open(address, cookies, userAgent, method, null, null, current);
+    }
+
+    private HttpURLConnection open(String address, Function<String, String> cookies, String userAgent, String method,
+                                   String range, String ifRange, BooleanSupplier current) throws Exception {
         URI origin = new URI(address);
         URI target = origin;
         for (int redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
@@ -60,6 +65,8 @@ final class AuthenticatedDownload {
             next.setReadTimeout(15000);
             next.setRequestMethod(method);
             next.setRequestProperty("Accept-Encoding", "identity");
+            if (range != null) next.setRequestProperty("Range", range);
+            if (ifRange != null) next.setRequestProperty("If-Range", ifRange);
             String cookie = cookies.apply(target.toASCIIString());
             check(current);
             if (cookie != null) next.setRequestProperty("Cookie", cookie);
@@ -97,17 +104,47 @@ final class AuthenticatedDownload {
                     || type.toLowerCase(java.util.Locale.ROOT).startsWith("application/json"))) {
                 throw new IOException("Download returned a page");
             }
+            boolean resumable = declared > 0 && "bytes".equalsIgnoreCase(response.getHeaderField("Accept-Ranges"));
+            String validator = response.getHeaderField("ETag");
+            if (validator == null) validator = response.getHeaderField("Last-Modified");
             file = File.createTempFile("download-", ".tmp", directory);
             long total = 0;
-            try (InputStream input = response.getInputStream(); FileOutputStream output = new FileOutputStream(file)) {
+            try (FileOutputStream output = new FileOutputStream(file)) {
                 byte[] buffer = new byte[8192];
-                int count;
-                while ((count = input.read(buffer)) != -1) {
-                    check(current);
-                    if (System.nanoTime() > deadline || count > MAX_BYTES - total
-                            || (declared >= 0 && count > declared - total)) throw new IOException("Download limit exceeded");
-                    output.write(buffer, 0, count);
-                    total += count;
+                int resumes = 0;
+                while (true) {
+                    long attemptStart = total;
+                    boolean interrupted = false;
+                    try (InputStream input = response.getInputStream()) {
+                        int count;
+                        while ((count = input.read(buffer)) != -1) {
+                            check(current);
+                            if (System.nanoTime() > deadline || count > MAX_BYTES - total
+                                    || (declared >= 0 && count > declared - total)) throw new IOException("Download limit exceeded");
+                            output.write(buffer, 0, count);
+                            total += count;
+                        }
+                    } catch (IOException error) {
+                        check(current);
+                        if (!resumable || total <= attemptStart || total >= declared || resumes >= 5
+                                || System.nanoTime() > deadline || "Download limit exceeded".equals(error.getMessage())) {
+                            throw error;
+                        }
+                        interrupted = true;
+                    }
+                    if (!interrupted && !(resumable && total > attemptStart && total < declared && resumes < 5)) break;
+                    resumes++;
+                    response.disconnect();
+                    disconnect();
+                    String expectedRange = "bytes " + total + "-" + (declared - 1) + "/" + declared;
+                    response = open(address, cookies, userAgent, "GET",
+                            "bytes=" + total + "-" + (declared - 1), validator, current);
+                    String resumeEncoding = response.getHeaderField("Content-Encoding");
+                    if (response.getResponseCode() != 206
+                            || (resumeEncoding != null && !resumeEncoding.equalsIgnoreCase("identity"))
+                            || !expectedRange.equalsIgnoreCase(response.getHeaderField("Content-Range"))) {
+                        throw new IOException("Incomplete download");
+                    }
                 }
             }
             check(current);
