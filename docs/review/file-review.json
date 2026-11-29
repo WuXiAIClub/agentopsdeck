@@ -2922,8 +2922,8 @@
     },
     {
       "path": "apps/server/src/antigravity/quota-retry.test.ts",
-      "size": 4587,
-      "sha256": "4299ba1fed4ad060b1b9cca4cb95d28b94aab6d89c1bec0a5c72de7a4039ee51",
+      "size": 4906,
+      "sha256": "f885c9ce57614a977f75974f0911dee1b4145104270c3866bc6179a9393b0e59",
       "module": "server",
       "kind": "test",
       "depth": "semantic",
@@ -62082,8 +62082,8 @@
     },
     {
       "path": "packages/shared/src/antigravity-quota-wait.ts",
-      "size": 3105,
-      "sha256": "c49d00fe6885fa957400d021350af9ba2ebab6864c94bcd08014f4cce0798c85",
+      "size": 5303,
+      "sha256": "752de508d1df4550971c8d61bd6a664942e5e1dbca6f11161c827d999ee8ccbc",
       "module": "shared",
       "kind": "runtime",
       "depth": "semantic",

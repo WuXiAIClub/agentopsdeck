@@ -24,6 +24,10 @@ test('parseAntigravityQuotaWait parses individual quota reset duration messages 
 
   assert.equal(parseAntigravityQuotaWait('Hello! Everything completed successfully.', now), undefined);
   assert.equal(parseAntigravityQuotaWait('Individual quota reached with no timer.', now), undefined);
+
+  // Linear-time guard against pathological inputs (CodeQL polynomial ReDoS defense)
+  assert.equal(parseAntigravityQuotaWait(`Quota reached. Resets in ${'0'.repeat(50_000)}`, now), undefined);
+  assert.equal(parseAntigravityQuotaWait(`Quota reached. Resets in 5m${'\t'.repeat(50_000)}`, now)?.retryAfterMs, 300_000);
 });
 
 test('formatQuotaCountdown renders readable countdown strings', () => {
