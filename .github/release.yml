@@ -1,0 +1,38 @@
+changelog:
+  exclude:
+    labels:
+      - skip-changelog
+      - release
+  categories:
+    - title: Breaking Changes / 破坏性变更
+      labels:
+        - breaking
+        - breaking-change
+    - title: Features / 新增功能
+      labels:
+        - feat
+        - feature
+        - enhancement
+    - title: Improvements & UI Polish / 优化与体验改进
+      labels:
+        - polish
+        - perf
+        - refactor
+    - title: Bug Fixes / 问题修复
+      labels:
+        - fix
+        - bug
+    - title: Security / 安全加固
+      labels:
+        - security
+        - codeql
+    - title: Documentation & Maintenance / 文档与维护
+      labels:
+        - docs
+        - documentation
+        - chore
+        - ci
+        - test
+    - title: Other Changes / 其他变更
+      labels:
+        - "*"

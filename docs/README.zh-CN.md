@@ -28,6 +28,7 @@ AgentOpsDeck（AOD）1.0.0 是从源码运行的、自托管智能体运维工�
 | 按规范逐文件审查开源化 | [开源化审查规范](open-source-review-standard.zh-CN.md) |
 | 理解依赖版本与技术栈 | [技术栈](technology-stack.zh-CN.md) |
 | 逐项关闭发布阻断，不伪造批准 | [发布阻断流程](release-blockers.zh-CN.md) |
+| 了解周度发布、版本号规则、更新日志与 Tag 规范 | [版本发布规范](release-process.zh-CN.md)、[更新日志](../CHANGELOG.zh-CN.md) |
 | 理解托管测试流水线 | [CI](ci.zh-CN.md) |
 | 不带历史地移植上游后续改动 | [上游同步（双语）](upstream-sync.md) |
 | 查看安全及贡献规范 | [安全规范](../SECURITY.md)、[贡献规范](../CONTRIBUTING.md) |
