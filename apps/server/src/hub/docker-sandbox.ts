@@ -274,7 +274,7 @@ export function buildDockerSandboxCliCommand(
   config: ReturnType<typeof normalizeDockerSandboxConfig>,
 ): string {
   const args = buildDockerSandboxRunArgs(containerName, config);
-  return ['docker', ...args.map((arg) => (/\s/.test(arg) ? `"${arg.replace(/"/g, '\\"')}"` : arg))].join(' ');
+  return ['docker', ...args.map((arg) => (/\s/.test(arg) ? `"${arg.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"` : arg))].join(' ');
 }
 
 export function buildDockerSandboxComposeYaml(

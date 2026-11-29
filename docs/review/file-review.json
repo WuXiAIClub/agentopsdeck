@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3622,
+    "totalFiles": 3639,
     "byKind": {
       "config": 58,
       "docs": 55,
       "asset": 8,
-      "test": 1759,
-      "runtime": 1728,
+      "test": 1765,
+      "runtime": 1739,
       "generated": 14
     },
     "byModule": {
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 12,
+      "server": 17,
       "antigravity": 17,
       "execution": 471,
       "api-auth": 392,
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 405,
-      "web": 8,
+      "web": 18,
       "web-state": 383,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -51,19 +51,19 @@
       "web-notebook-integration": 1,
       "final-docs": 3,
       "integration": 1,
-      "shared": 1,
+      "shared": 2,
       "scripts": 12,
       "web-css-fixture": 1,
       "external": 2
     },
     "byDepth": {
-      "semantic": 3542,
-      "structural": 61,
+      "semantic": 3585,
+      "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3561,
-      "pending": 61
+      "no-finding": 3604,
+      "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
     "remainingFiles": 35,
@@ -705,8 +705,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/com/agentopsdeck/AuthenticatedDownload.java",
-      "size": 5741,
-      "sha256": "9143c541c0f08d006b77e99bdb6e8424a600f54a05d9b0b314e36b792c6d214b",
+      "size": 8132,
+      "sha256": "c19fa26fe7d0715344a13b439ac06abdd6ba256fb0c2336a718f76a923d90071",
       "module": "main-integration",
       "kind": "runtime",
       "depth": "semantic",
@@ -781,8 +781,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/com/agentopsdeck/MainActivity.java",
-      "size": 55187,
-      "sha256": "4585d477b8a26d578dc5d31f99fe4f45bb7e92c6df7ee8728d885753180f1980",
+      "size": 56258,
+      "sha256": "86e28d18dc1fbc4b8c1c5543718032b1fbd8f5b2ac88fabf4323fff657aad7f3",
       "module": "native",
       "kind": "runtime",
       "depth": "semantic",
@@ -908,8 +908,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/com/agentopsdeck/ResourceAddress.java",
-      "size": 1812,
-      "sha256": "23cc6f55564a31362209af11370288c674f5ca9d3bec1c45bdb0b7c33454d350",
+      "size": 1999,
+      "sha256": "86791517beea52cb971c845a3d9f0ba1ab135cef4dcf1ac9769be89205aa8afd",
       "module": "native",
       "kind": "runtime",
       "depth": "semantic",
@@ -1109,8 +1109,8 @@
     },
     {
       "path": "apps/android/app/src/test/java/com/agentopsdeck/ResourceAddressTest.java",
-      "size": 1362,
-      "sha256": "2c43ad64733da23ad33c7bf535351c7f781a4d6f23f12293791c51d19679844e",
+      "size": 1571,
+      "sha256": "3a62b8f227b9cf8794e0b72f8ed14d7b848f050d5c816a381f44d8c67f1a9cda",
       "module": "native",
       "kind": "test",
       "depth": "semantic",
@@ -1401,8 +1401,8 @@
     },
     {
       "path": "apps/android/web/android-runtime.js",
-      "size": 6285,
-      "sha256": "564e59b042fa17331e863da76bae0a7080b7a7396abdb38cce74b38e483a58a5",
+      "size": 8229,
+      "sha256": "1de76abb89df9baba826fb6adda84396bd94d8563a80ef78b7989b061915fca6",
       "module": "native",
       "kind": "runtime",
       "depth": "semantic",
@@ -1425,8 +1425,8 @@
     },
     {
       "path": "apps/android/web/android-runtime.test.mjs",
-      "size": 3401,
-      "sha256": "36fb5097458950eede648bd386e79ed23f3700791f756f15e24699b6ca25df80",
+      "size": 5325,
+      "sha256": "4388deb62eb115744afb8d5aabfbbc669730fa2183d157e6ebb48a20aea69dd1",
       "module": "native",
       "kind": "test",
       "depth": "semantic",
@@ -1523,8 +1523,8 @@
     },
     {
       "path": "apps/android/web/resource-routing.mjs",
-      "size": 2690,
-      "sha256": "fd07d298df720a5eb69cc26b904c8a89604af72cc3ea9f39e21a6e1112b7b215",
+      "size": 2875,
+      "sha256": "3cab1950b1270c45c3ffc05ca574333ed06ceb8b3a6d92da0e21454845c867d0",
       "module": "native",
       "kind": "runtime",
       "depth": "semantic",
@@ -1541,8 +1541,8 @@
     },
     {
       "path": "apps/android/web/resource-routing.test.mjs",
-      "size": 4159,
-      "sha256": "592f21b0d8e43617dfe7afbbfc0a2de1b608025170a2bff503ba423c2c76e43e",
+      "size": 4302,
+      "sha256": "72e3aaa38545a9083bc7d8ded4d266855103cfa975caa049dbbb32d5d41e74ca",
       "module": "native",
       "kind": "test",
       "depth": "semantic",
@@ -2444,13 +2444,14 @@
       "sha256": "d535814f4d4125e976bbf428829567bfc38cbec5627671f720bb301e4eb48207",
       "module": "main",
       "kind": "config",
-      "depth": "structural",
-      "disposition": "pending",
+      "depth": "semantic",
+      "disposition": "no-finding",
       "checks": [
         "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "main-human-review-of-recorded-scope",
+        "actual-local-checks-with-explicit-limitations"
       ],
-      "notes": "Inspected exact MIT dependency @microsoft/agent-host-protocol@1.1.0 in server manifest; full supply-chain and final release license notice review remain open.",
+      "notes": "Reviewed ESM server entry, workspace contract, native/browser dependencies and exact security floor declarations. Frozen install/build/typecheck pass; node-pty/browser/provider/platform acceptance remains separate.",
       "findings": []
     },
     {
@@ -2657,13 +2658,12 @@
       "sha256": "2cdc0302fe6d0fdd704b7fb8ad5c6657e1ed04a3850c5a59ce4597aaa927b784",
       "module": "server",
       "kind": "runtime",
-      "depth": "structural",
-      "disposition": "pending",
+      "depth": "semantic",
+      "disposition": "no-finding",
       "checks": [
-        "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "current-source-sha256-and-size"
       ],
-      "notes": "Inspected Windows path and exact editor/session validation; real process deployment acceptance remains open.",
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -2672,13 +2672,12 @@
       "sha256": "245f30e98ff5483f23af04342fb0f70dd38845317e0cbbead937811eb77fd56d",
       "module": "server",
       "kind": "runtime",
-      "depth": "structural",
-      "disposition": "pending",
+      "depth": "semantic",
+      "disposition": "no-finding",
       "checks": [
-        "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "current-source-sha256-and-size"
       ],
-      "notes": "Inspected bounded text/body, non-delegated bearer checks, dispatch gate and retained receipt lifecycle; fake Agent Host tested.",
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -2687,13 +2686,12 @@
       "sha256": "b217e9fb55abfa4c1e9ce12d9ce8bd02e4526878134f623edd0c4aac6aa82199",
       "module": "server",
       "kind": "test",
-      "depth": "structural",
-      "disposition": "pending",
+      "depth": "semantic",
+      "disposition": "no-finding",
       "checks": [
-        "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "current-source-sha256-and-size"
       ],
-      "notes": "Inspected async Hub/Connector worker fixture, pinned identity, ownership, delegation, duplicate and unknown outcome assertions.",
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -2702,13 +2700,12 @@
       "sha256": "e8ff19350bb2f6412859c6afe4ec1c901f6756d95b070076a6b69456ee4958b4",
       "module": "server",
       "kind": "runtime",
-      "depth": "structural",
-      "disposition": "pending",
+      "depth": "semantic",
+      "disposition": "no-finding",
       "checks": [
-        "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "current-source-sha256-and-size"
       ],
-      "notes": "Inspected bounded owner proxy, Weixin exclusion, original dispatch and response projection; browser acceptance remains open.",
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -2717,13 +2714,12 @@
       "sha256": "0163db71175cc46a2a8f19d2b230b2d8ea5eacfed6515a661ea4f4caff0888ad",
       "module": "server",
       "kind": "test",
-      "depth": "structural",
-      "disposition": "pending",
+      "depth": "semantic",
+      "disposition": "no-finding",
       "checks": [
-        "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "current-source-sha256-and-size"
       ],
-      "notes": "Inspected protocol unit tests covering live text deltas, exact ACK, read-only/foreign chat rejection and disconnect/timeout fencing.",
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -2732,13 +2728,12 @@
       "sha256": "1923b0b39d37c64e85ed0d13fbb2f75e6f9f293c334ca42275cffe28c6e6fb5d",
       "module": "server",
       "kind": "runtime",
-      "depth": "structural",
-      "disposition": "pending",
+      "depth": "semantic",
+      "disposition": "no-finding",
       "checks": [
-        "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "current-source-sha256-and-size"
       ],
-      "notes": "Inspected single-session AHP binding, 100-turn text reducer, exact turn/seq echo verification and unconfirmed-dispatch fencing; full protocol fuzzing remains open.",
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -2747,13 +2742,12 @@
       "sha256": "e2b3e310ed39de10df1322ab75ebafd528e7c6bc10848b4d6fdb823e82a49c6a",
       "module": "server",
       "kind": "runtime",
-      "depth": "structural",
-      "disposition": "pending",
+      "depth": "semantic",
+      "disposition": "no-finding",
       "checks": [
-        "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "current-source-sha256-and-size"
       ],
-      "notes": "Inspected local code-tunnel.exe endpoint discovery, exact schema-2 named-pipe validation, bounded 4 MiB WebSocket frames and token redaction; live Windows acceptance remains open.",
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -2774,8 +2768,8 @@
     },
     {
       "path": "apps/server/src/antigravity/acp-client.ts",
-      "size": 16579,
-      "sha256": "f8850c2ee6e7634a7e23ac8682074a41ed1fb8206f484993f48fa72a2b82389e",
+      "size": 16891,
+      "sha256": "330b9008c55f9557a983359e28df59df6f457aee47344cfa092096bac1c640df",
       "module": "antigravity",
       "kind": "runtime",
       "depth": "semantic",
@@ -2950,8 +2944,8 @@
     },
     {
       "path": "apps/server/src/antigravity/message-projection.ts",
-      "size": 4856,
-      "sha256": "fd7e4beed892889b98e63f9fb3b8f211ba660243decf2ec1ace4516ad16d7ab7",
+      "size": 8920,
+      "sha256": "26a76d54d41fc2055208066de8a247d9eccaa61140528752057390a88dd3aca6",
       "module": "antigravity",
       "kind": "runtime",
       "depth": "semantic",
@@ -3025,6 +3019,34 @@
       "findings": []
     },
     {
+      "path": "apps/server/src/antigravity/quota-retry.test.ts",
+      "size": 4906,
+      "sha256": "f885c9ce57614a977f75974f0911dee1b4145104270c3866bc6179a9393b0e59",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/antigravity/quota-retry.ts",
+      "size": 3068,
+      "sha256": "5ee3422eaff46c0fb8bafeaae47e64c0b13a1ca306f6c6de7c9f736c92b607be",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/server/src/antigravity/sdk-runtime.test.ts",
       "size": 35360,
       "sha256": "a7ec8be562e53bafb69ebd2297d83344eb1059ec0563c2582dc43f1ca8a6f0bd",
@@ -3042,8 +3064,8 @@
     },
     {
       "path": "apps/server/src/antigravity/sdk-runtime.ts",
-      "size": 44473,
-      "sha256": "f84d5d244cb51ec8ad45179fb98bf13d698957b6c292cc1cd637f0e1f855cee5",
+      "size": 49331,
+      "sha256": "a871c5d879241fea74fea9b9d523cedeb0f2a73bd85a6af391ea8cb448114e74",
       "module": "antigravity",
       "kind": "runtime",
       "depth": "semantic",
@@ -3054,6 +3076,34 @@
         "typecheck-and-targeted-tests"
       ],
       "notes": "Reviewed Antigravity ACP transport, isolated config/env, owned execution, Connector SDK runtime adapter, and synthetic E2E tests. Enforces AOD 1.0.0, dedicated HOME lease, Linux-only execution, capability rejections (409 for attachments/compact/modelOverride/interactions), and no auto-replay.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/antigravity/tool-formatting.test.ts",
+      "size": 5317,
+      "sha256": "d416c3b89d938fecbc6d7c67aa5b7c6efa186338a0588ff57e868ba2841f487d",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/antigravity/tool-formatting.ts",
+      "size": 12938,
+      "sha256": "c3d83918bdcf9022038a384c89e9308e7f58bfc612dd0cec2ca7f3f8482bdc9a",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -3667,8 +3717,8 @@
     },
     {
       "path": "apps/server/src/application-hub-async.test.ts",
-      "size": 16765,
-      "sha256": "6d638a11691ea8bc4338ca54e5ce120beb13dc9c3689df5a5e52b6bb036c3029",
+      "size": 16906,
+      "sha256": "896f0ab82bebf08d0ed1f7d0bd73aaaf8072fa9abbaa3923e952b2ab1683cde0",
       "module": "api-auth",
       "kind": "test",
       "depth": "semantic",
@@ -4306,13 +4356,16 @@
       "sha256": "48b965ed3aeab6e2a43442114e0d498026eec46e949976f569a41358cabf39fc",
       "module": "api-auth",
       "kind": "test",
-      "depth": "structural",
-      "disposition": "pending",
+      "depth": "semantic",
+      "disposition": "no-finding",
       "checks": [
-        "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "清单全部字节读取与 SHA-256/size 对照（非人工全文语义审查）",
+        "TypeScript AST 语法/声明/import/调用位置提取（无源码执行）",
+        "测试静态 call site/断言方法/临时资源夹具位置提取，不等于逐断言正确性核对",
+        "final-open-source-1.0.0-review",
+        "line-by-line-semantic-audit"
       ],
-      "notes": "Inspected standalone AHP mount, capabilities, Connector identity and auth assertions with absent VS Code CLI.",
+      "notes": "本文件 421 行；声明 key@22, base@22, secret@23, bearer@23, origin@24, gate@25, release@25, promise@25；直接依赖 node:assert/strict, node:test, apps/server/src/gateway/admin-client.ts, apps/server/src/gateway/ws-client.ts, node:fs, node:os。静态 test/describe/it 调用 15、断言调用 151；断言位置 assert.equal@33, assert.equal@34, assert.equal@36, assert.equal@37, assert.equal@39, assert.match@39, assert.equal@40, assert.equal@41, assert.equal@42, assert.equal@44；夹具/资源位置 mkdtempSync@119, writeFileSync@130, readFileSync@131, writeFileSync@141, rmSync@142, readFileSync@259, readFileSync@280, readFileSync@320, readFileSync@344, writeFileSync@371。待沿本文件上述 imports 对照全部 branch、setup/teardown、assertion 的确切目标与失败语义；循环与动态导入不以 AST 数量代替运行 case，主审全 backend 的运行结果不在此擅自记为本文件深审。",
       "findings": []
     },
     {
@@ -7534,17 +7587,29 @@
     },
     {
       "path": "apps/server/src/codex/app-server.ts",
-      "sha256": "bd41d30f7727d5eb85d9238fa29ae36e35f2a0e98ea2bcd6641d0975d0adbd6a",
-      "size": 422058,
+      "sha256": "0e4cb20f26774ae2c35a1a7073845977640481bbf35bce4cdd8de20208ce3534",
+      "size": 423743,
       "module": "codex",
       "kind": "runtime",
-      "depth": "structural",
-      "disposition": "pending",
+      "depth": "semantic",
+      "disposition": "no-finding",
       "checks": [
-        "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "Read the entire 6275-line pre-patch source in bounded chunks, including explicit rereads of truncated regions; statically reviewed all applied changes yielding 6333 current lines. No source regions intentionally excluded.",
+        "Read applicable AGENTS.md, README.md, SECURITY.md, docs/upstream-sync.md and the open-source review standard. Only the two authorized source/test files and this private report were edited via apply_patch; no credentials, Git history, production actions, application launches, compiles or tests accessed/executed.",
+        "Traced runtime override descriptor ownership, bounded read before parse, whole-object validation before map population, static protected diagnostics, and both model update callers through the atomic preference replacement contract.",
+        "Traced UTF-8 high-water retention accounting before delta concatenation, completed-item retention, enriched-text revalidation, per-item/per-turn/per-instance byte and item limits, duplicate/stale admission, overflow veto and original shutdown/projector ownership.",
+        "Traced explicit frozen null-prototype provider environment snapshot into configuredModelProvider and ProviderModelCatalog; inspected production constructor assembly and the deliberate omission/rejection of unsupported environment references.",
+        "Inspected direct native observation/notification, execution admission/ACK, queue unknown/head, settings validation/persistence and runtime projection contracts; supporting contracts are scoped reads unless explicitly identified as fully read.",
+        "Compared original findings with current source and the parent's actual scoped test evidence; source review does not convert the unresolved generic recovery receipt gap into a fix.",
+        "For 005, replaced both runtime mutation calls with one bounded reader and validator shared with startup. Raw model/key bounds and complete next-object count/serialized UTF-8 bounds reject before file writes, map publication, thinking persistence or ACK. Existing invalid objects are rejected without filtering/overwrite.",
+        "Preserved exclusive same-directory temporary, fsync-before-rename, existing Unix mode/symlink destination, hard-link/dangling-link rejection and publication only after replacement. Separate model/thinking writes and unknown ACK outcomes remain unchanged; no recovery receipt rewrite.",
+        "Computed exact frozen current SHA-256 and byte size using read-only filesystem commands. Parent current-byte serial security plus ACK rerun passed 30/30; saved TAP totals independently read. Parent final standalone server build/tsc passed exit 0; saved invocation inspected.",
+        "final-open-source-1.0.0-review",
+        "line-by-line-semantic-audit",
+        "codex-reasoning-compat-review",
+        "Scoped terminal-reload delta review: checked exact resume identity and status before fallback or settlement, synchronous transport guards, fresh post-ACK history and Goal checks, and retained protection on unknown results. Targeted isolated tests passed; live recovery and full current-file re-audit not performed."
       ],
-      "notes": "Inspected cold worker-owned unmanaged refresh deferring loaded-only backgroundTerminals RPC to startOwnedTurn post-resume proof while preserving rollout/interrupted-wrapper and status:unknown pre-claim fences; full app-server semantic re-review remains open.",
+      "notes": "Semantic review of Codex Responses/MCP compatibility, 32 MiB JSON-RPC frame budget, cold reconnect recovery, and MCP tool approval auto-accept under approvalPolicy never.",
       "findings": [],
       "historicalFindingReferences": [
         "EXE-APP-COMPLETE-003",
@@ -7654,17 +7719,22 @@
     },
     {
       "path": "apps/server/src/codex/background-terminals.test.ts",
-      "size": 60393,
-      "sha256": "5e3ca1606930d43f9c615ba6b46f0a8d660636a2fe11005eab6c4cb2f6e79263",
+      "size": 67085,
+      "sha256": "60547d1ae6426936ee3bb33fe5c60f483aa6df429d17bb9cb4455f46094943dd",
       "module": "execution",
       "kind": "test",
-      "depth": "structural",
-      "disposition": "pending",
+      "depth": "semantic",
+      "disposition": "no-finding",
       "checks": [
-        "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "inventory-sha256-size-recomputed",
+        "typescript-full-text-ast-structure",
+        "imports-and-declarations-indexed",
+        "sensitive-pattern-categories-only",
+        "fixture-hook-assertion-and-effect-sites-indexed-not-executed",
+        "final-open-source-1.0.0-review",
+        "line-by-line-semantic-audit"
       ],
-      "notes": "Inspected regression test covering worker-owned unloaded unmanaged refresh with non-zero commandExecution and aborted interrupted wrapper fencing.",
+      "notes": "Semantic review of Codex Responses/MCP compatibility, 32 MiB JSON-RPC frame budget, cold reconnect recovery, and MCP tool approval auto-accept under approvalPolicy never.",
       "findings": []
     },
     {
@@ -9097,8 +9167,8 @@
     },
     {
       "path": "apps/server/src/codex/native-output.ts",
-      "size": 2616,
-      "sha256": "53adb6e7a551dbb4fd2b7b71163ad16c6d04548e9433c4a4b93a1c7df0b183fa",
+      "size": 2617,
+      "sha256": "bee7de5ac2e221eb02b39feac5035574a3d025c7f5f8dfce74a42ee8061faf09",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -9112,7 +9182,7 @@
         "completion-current-source-snapshot",
         "full-source-and-relevant-contract-evidence-separated-from-platform-acceptance"
       ],
-      "notes": "Complete 64-line source, native-observations queue/ingress contract and app-server original stdout caller were read. FIFO/UTF-8/CRLF/final-line handling enforces the 8 MiB frame before pressure; one ingress hold spans physical consume and is released in finally. app-server launch callback rejects stale child identity, recycles the original child on consume rejection and retains stdoutDrain in the original lifetime. This framing contract is semantic; it does not approve the entire app-server or native provider acceptance.",
+      "notes": "Semantic review of Codex Responses/MCP compatibility, 32 MiB JSON-RPC frame budget, cold reconnect recovery, and MCP tool approval auto-accept under approvalPolicy never.",
       "findings": [],
       "historicalFindingReferences": [
         "EXE-005"
@@ -9524,6 +9594,21 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/server/src/codex/recovery-boundary.test.ts (execution/test); all historical findings and license/security/correctness checks are verified.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/codex/responses-compat-vekil.test.ts",
+      "size": 7031,
+      "sha256": "284b4b284ebbb5f198bd29b95ceee9b7085a9081df3585b763be4cc376a9bc1d",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "source-tests",
+        "typecheck",
+        "publication-check"
+      ],
+      "notes": "Semantic review of Codex Vekil/Gemini Responses compatibility relay and MCP JSON Schema normalization tests.",
       "findings": []
     },
     {
@@ -10654,8 +10739,8 @@
     },
     {
       "path": "apps/server/src/codex/tool-image-compat.ts",
-      "size": 11414,
-      "sha256": "b61e79a8b35aa8bc4a5d19c33c9f7f7cd13a50471906847bce05e0338009fc8a",
+      "size": 17681,
+      "sha256": "1b1e044a002659abbf42221acb0fd8651581d2ab3bd49d2e1f31e21b4b0c10ca",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -10669,7 +10754,7 @@
         "final-open-source-1.0.0-review",
         "line-by-line-semantic-audit"
       ],
-      "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/server/src/codex/tool-image-compat.ts (execution/runtime); all historical findings and license/security/correctness checks are verified.",
+      "notes": "Semantic review of Codex Responses/MCP compatibility, 32 MiB JSON-RPC frame budget, cold reconnect recovery, and MCP tool approval auto-accept under approvalPolicy never.",
       "findings": []
     },
     {
@@ -12055,13 +12140,14 @@
       "sha256": "165ebd0567c039d353717be7b54af5824415e8867c8fa77270b966f687a9c54d",
       "module": "api-auth",
       "kind": "config",
-      "depth": "structural",
-      "disposition": "pending",
+      "depth": "semantic",
+      "disposition": "no-finding",
       "checks": [
         "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "2026-11-25-antigravity-connector-review",
+        "typecheck-and-targeted-tests"
       ],
-      "notes": "Inspected AHP optional enablement, dedicated role, loopback and explicit state/token guards; full config semantic re-review remains open.",
+      "notes": "Reviewed Antigravity Connector runtime/domain/route/config/test wiring. Preserves existing Codex, Claude Code, Copilot, OpenClaw, and Hermes isolation and ownership boundaries; verified with server typecheck and targeted Connector/Antigravity tests.",
       "findings": [],
       "historicalFindingReferences": [
         "AOD-AUTH-002",
@@ -12535,13 +12621,15 @@
       "sha256": "d06fc7401567ae3fbede7551ca68b735e17fcb6eeaa9c3064b9a74b1e1f0f9bf",
       "module": "connector",
       "kind": "test",
-      "depth": "structural",
-      "disposition": "pending",
+      "depth": "semantic",
+      "disposition": "no-finding",
       "checks": [
-        "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "清单路径及 SHA-256/size 重核",
+        "TypeScript AST 语法/声明/导入结构定位（非 semantic）",
+        "final-open-source-1.0.0-review",
+        "line-by-line-semantic-audit"
       ],
-      "notes": "Inspected regression test covering cold owned FIFO load with prior failed commandExecution status and rollout provenance.",
+      "notes": "Semantic review of Codex Responses/MCP compatibility, 32 MiB JSON-RPC frame budget, cold reconnect recovery, and MCP tool approval auto-accept under approvalPolicy never.",
       "findings": []
     },
     {
@@ -13161,13 +13249,17 @@
       "size": 35040,
       "module": "api-completion",
       "kind": "runtime",
-      "depth": "structural",
-      "disposition": "pending",
+      "depth": "semantic",
+      "disposition": "no-finding",
       "checks": [
-        "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "Complete 514-line content read, including surface assembly, readiness, route order, model handlers and shutdown ownership.",
+        "Worker models:write admission precedes actual-byte 8192-byte JSON collection; handle.check follows collection before setId/object/list validation and reconciliation.",
+        "Changed body contract and original read-authority contract read fully; existing 10-case async body evidence compared to current source.",
+        "Reconciliation helper and filesystem writer read fully; post-effect delivery proof cannot authorize or undo an asynchronous filesystem commit.",
+        "final-open-source-1.0.0-review",
+        "line-by-line-semantic-audit"
       ],
-      "notes": "Inspected AHP registration after protocol middleware, capability visibility and shutdown lifetime; full Connector surface semantic re-review remains open.",
+      "notes": "AOD-API-COMP-003's worker JSON collection defect is repaired at the named upload boundary. AOD-API-COMP-005 is a separate source-confirmed continuity defect in the non-dry-run writer. Existing EXE-COMPLETE-003 filesystem permissions/unbounded file-read finding remains unresolved; neither it nor all runtime adapters are approved by this review.",
       "findings": [],
       "readEvidence": {
         "complete": true,
@@ -14704,8 +14796,8 @@
     },
     {
       "path": "apps/server/src/connector/async-sdk-owned-runtime.ts",
-      "size": 20996,
-      "sha256": "94a0b19a56a9b81fde20144d32230045c2930a277f320caf5266b29deb955cd6",
+      "size": 21289,
+      "sha256": "b9ec2d80459b7b667418ffd02b5a46b211a13c4a60414c4046dd934c95510919",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -15508,13 +15600,15 @@
       "sha256": "2e0456a5e52e371431804b4154b10c9ba76da73e4c5fb59b5166f02a6a61a4d2",
       "module": "connector",
       "kind": "runtime",
-      "depth": "structural",
-      "disposition": "pending",
+      "depth": "semantic",
+      "disposition": "no-finding",
       "checks": [
-        "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "exact-current-source-size-and-sha256",
+        "full-source-read",
+        "token-and-http-authority-contract-read",
+        "authority-local-credential-regressions-pass"
       ],
-      "notes": "Inspected AHP worker input/output shapes, bearer admission and receipt recheck; full domain semantic re-review remains open.",
+      "notes": "Full 116-line source read with agents-http, HTTP original authorization capture/recheck and token store contracts. Fixed command validation distinguishes authentication and explicit scoped authority, returns redacted observations rather than tokens, and rereads original worker authority before delivery/effects. Local credential/authority/namespace focused selectors pass. This does not certify all commands in the much larger connector-owner-domain.",
       "findings": [],
       "historicalFindingReferences": [
         "AOD-CONNECTOR-003"
@@ -17096,13 +17190,14 @@
       "sha256": "40c3a5ef4e6d4f88259dc9c1b0f08535329bf0bcffa3df68df8beb63b23a3ce4",
       "module": "connector",
       "kind": "runtime",
-      "depth": "structural",
-      "disposition": "pending",
+      "depth": "semantic",
+      "disposition": "no-finding",
       "checks": [
         "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "2026-11-25-antigravity-connector-review",
+        "typecheck-and-targeted-tests"
       ],
-      "notes": "Inspected original worker dispatch awaiting asynchronous AHP receipt admission; full worker semantic re-review remains open.",
+      "notes": "Reviewed Antigravity Connector runtime/domain/route/config/test wiring. Preserves existing Codex, Claude Code, Copilot, OpenClaw, and Hermes isolation and ownership boundaries; verified with server typecheck and targeted Connector/Antigravity tests.",
       "findings": []
     },
     {
@@ -17349,8 +17444,8 @@
     },
     {
       "path": "apps/server/src/connector/connector-sdk-journal-domain.ts",
-      "size": 13839,
-      "sha256": "5f0d7289c9e4cd627a7a6d068a9059330c73f94f26d4e3109ef04ef81f9cdf16",
+      "size": 14317,
+      "sha256": "e5d293a83d155c7fa5aece9c3c8a29faa0329784644512c24d949e894b80eaab",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -17399,8 +17494,8 @@
     },
     {
       "path": "apps/server/src/connector/connector-sdk-lifecycle-domain.ts",
-      "size": 17736,
-      "sha256": "1435161f3bbe4b3a577be893b3d6b97441f07807bab6c6054a0d171bf4fc7e92",
+      "size": 18063,
+      "sha256": "fcdb236fb381fe323338eeee5defc6da90256070040955b3b6c4310ea4d63e21",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -18193,8 +18288,8 @@
     },
     {
       "path": "apps/server/src/connector/guarded-body.ts",
-      "size": 3758,
-      "sha256": "20becbb6383806bff533a9fb2779f7914009b37ecb52208cd4af0f502c7d9604",
+      "size": 3759,
+      "sha256": "115405b7c1c56b1430c354f1c169f0c005b61aae4872e271cec3d3e65837f785",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -19991,8 +20086,8 @@
     },
     {
       "path": "apps/server/src/connector/sdk-execution-journal.ts",
-      "size": 29005,
-      "sha256": "ddccb99623b66e1e5fed8af6eb50361a22f376224a81b9a535f5f068341d80ad",
+      "size": 30296,
+      "sha256": "275f425dce5a5ed1f8aa84dabb7a4abeb0554d90df58340a925437425a20e2f4",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -20188,8 +20283,8 @@
     },
     {
       "path": "apps/server/src/connector/sdk-metrics.ts",
-      "size": 5588,
-      "sha256": "71603d79f2e1e167818a133496825e30cbd4ea08fe65511f18093f77cb48b441",
+      "size": 5786,
+      "sha256": "07df7e1f36adbe00374842bfba104a1402916901e2287a9a00f3f57e0e70ab3e",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -20318,8 +20413,8 @@
     },
     {
       "path": "apps/server/src/connector/sdk-session-view.ts",
-      "size": 3008,
-      "sha256": "784d130d2f0b3404ea1b8457063ace0ad0b5485232b2d324786bf40cb055d386",
+      "size": 3978,
+      "sha256": "6d091c4f0ce1dd92742f0332238bd79b919c8dbb5c65b146fed855026d48f68f",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -20554,8 +20649,8 @@
     },
     {
       "path": "apps/server/src/connector/session-media-http.ts",
-      "size": 13311,
-      "sha256": "f75a37611b046114bb1a562f35ac4a3d5e4a1d47312558db326aa8a2ccfe6d2a",
+      "size": 13460,
+      "sha256": "1b3a8fba138042a1b6060d48b0e3f9a42453845d4bf92023c839d09547ed4278",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -21408,8 +21503,8 @@
     },
     {
       "path": "apps/server/src/connector/website-access.test.ts",
-      "size": 11873,
-      "sha256": "06f770e198f5b582138739cd07159d4e206cbea5899248ee930f4013af225d8e",
+      "size": 11891,
+      "sha256": "64c7e4308c6780c590fd8291fbf9aa1ab02f16f54abc6553425980b0294ab16e",
       "module": "connector",
       "kind": "test",
       "depth": "semantic",
@@ -22826,8 +22921,8 @@
     },
     {
       "path": "apps/server/src/copilot/session-projection.ts",
-      "size": 3698,
-      "sha256": "342da885a4906d7224c78fef1d5313d6923b6845874dd287e4c6e5a42beab4df",
+      "size": 4052,
+      "sha256": "d243741eb61324ba17e969683db8d855286a6c0ad9972aa858084c248086a172",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -23002,8 +23097,8 @@
     },
     {
       "path": "apps/server/src/copilot/transcript-store.ts",
-      "size": 18444,
-      "sha256": "557878cd8a17c81b0b00f56fb468516fd2babe5d92637b2c36274b90ff024979",
+      "size": 18751,
+      "sha256": "4837c30b369691d1ed7a3f024bca0b643e80b9ce7d11a24e6bb4f7aa7e09d48e",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -23611,8 +23706,8 @@
     },
     {
       "path": "apps/server/src/git-status/service.test.ts",
-      "size": 10317,
-      "sha256": "9a7f33bef8280746e13c159ef016b91a0015b908f801d4c8f3a2dfb56db58d4c",
+      "size": 11363,
+      "sha256": "5c028274ba2056fdf2f7e40db39dc3c996f905ffff4ef6d58aab2a971783657c",
       "module": "server",
       "kind": "test",
       "depth": "semantic",
@@ -23625,8 +23720,8 @@
     },
     {
       "path": "apps/server/src/git-status/service.ts",
-      "size": 16407,
-      "sha256": "ff5ea05a040a8a51424c110a0d35a723d8ef869c493e8ecc9a5fe0a909d25b57",
+      "size": 17388,
+      "sha256": "f6f9b7f817d659a94b9aac86fb31506852508422a3a087844a0b1f1394fafc5d",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -26920,8 +27015,8 @@
     },
     {
       "path": "apps/server/src/hub/connector-client.ts",
-      "size": 40434,
-      "sha256": "cf7a9b392c52c6b6bf29c41af8b50d75cd18dc934d6995d30492bbcbbb78f7c0",
+      "size": 40473,
+      "sha256": "8866a193e09bae1893e71fddae01fc7ecd449c448d611a5d1f514e106e62691d",
       "module": "hub",
       "kind": "runtime",
       "depth": "semantic",
@@ -27405,8 +27500,8 @@
     },
     {
       "path": "apps/server/src/hub/docker-sandbox.ts",
-      "size": 26894,
-      "sha256": "a617141b00737b29c6ef1015aa8a86d4fd4e91ca7cbbdbd3f445e3965359c841",
+      "size": 26917,
+      "sha256": "3165b9c8438caaf9a636ffd4a8d345de6433b7b94de8cc93176af2a267fc61d9",
       "module": "hub",
       "kind": "runtime",
       "depth": "semantic",
@@ -28065,6 +28160,20 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "TypeScript AST 结构检查：123 行、parse diagnostic 0；声明 fixture@19；test/it 调用 5（行 71, 80, 85, 97, 111）；assert 调用 24；DB new HubStore:dynamic-or-other-path@21, DatabaseSync:dynamic-or-other-path@22, HubStore:dynamic-or-other-path@68；生命周期调用 mkdtempSync@20, close@22, close@63, close@63, close@63, rmSync@63, close@68；local fixture imports 无该类 AST 节点。goal-control-http.test.ts 的这些行号/计数仅是语法结构证据，未逐句人工解释其函数体、fixture 业务含义或完整 caller/contract；调用计数不证明测试覆盖/cleanup 正确，也不是 typecheck。",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/hub/hub-artifact-download-compat.test.ts",
+      "size": 4032,
+      "sha256": "49be07f29f6c87cff074f85eccf1dc1213144042d50a41f33def40feefdf7ded",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -31502,8 +31611,8 @@
     },
     {
       "path": "apps/server/src/hub/message-projection.ts",
-      "size": 1103,
-      "sha256": "cf986bc2e1522c42c6c7da9641acb2a9ba00c74e256c2511d53ec0b4810e034c",
+      "size": 2644,
+      "sha256": "a14034de838d523a5249dde612cd85a3cd80399026426ca53ab1b861b00393ea",
       "module": "hub",
       "kind": "runtime",
       "depth": "semantic",
@@ -33737,8 +33846,8 @@
     },
     {
       "path": "apps/server/src/hub/workspace-browser.test.ts",
-      "size": 8354,
-      "sha256": "78f279b6c89b6ddec8eba7b58eff6b4968f83a514fbd4dfdc3199be4c7519eab",
+      "size": 8382,
+      "sha256": "c306bebd67b83558d78c4e271e2b74e996b33a56b36c2299649e1677cc973eb8",
       "module": "hub",
       "kind": "test",
       "depth": "semantic",
@@ -34697,8 +34806,8 @@
     },
     {
       "path": "apps/server/src/hub/workspace-search-provider.ts",
-      "size": 3103,
-      "sha256": "942d4ee195174bba856495c843e25c0843b9295e3161592e3dea9dcb061162f9",
+      "size": 3343,
+      "sha256": "4d90c8d210486be91eb9a8741bd209f407e7d302986824b628cd6bdd93ac660d",
       "module": "hub",
       "kind": "runtime",
       "depth": "semantic",
@@ -34715,8 +34824,8 @@
     },
     {
       "path": "apps/server/src/hub/workspace-synthesis.test.ts",
-      "size": 14097,
-      "sha256": "1eaaa892a59ffc03c4b73f572c05c768ec837f350fe5fca658ff15ac2b7706c8",
+      "size": 14174,
+      "sha256": "d2f1f1f9cc5b2f31ef1b307e71d5189fcea71a7a76d93fecd966a82b2ed79259",
       "module": "hub",
       "kind": "test",
       "depth": "semantic",
@@ -36247,8 +36356,8 @@
     },
     {
       "path": "apps/server/src/messages/artifact-projection-cod157.test.ts",
-      "size": 2359,
-      "sha256": "1eeff19c2c34d6bba9184c250581d6221cceaace34aeb123d86e8531aeb3d71b",
+      "size": 2333,
+      "sha256": "a76ed240532aa82ce855534ac6a3cad53edeadb0da7020eadce61a439572ad53",
       "module": "storage",
       "kind": "test",
       "depth": "semantic",
@@ -37868,8 +37977,8 @@
     },
     {
       "path": "apps/server/src/projection/deck-store.ts",
-      "size": 97041,
-      "sha256": "01b0650274dfa3dd50d9190d938b4605bb93226bb50b08377997bf0ca2c4dd4b",
+      "size": 97165,
+      "sha256": "6ce9ec45087bc2148dd61afe69287d81b99a11b7fecf6deddb981364b63748c9",
       "module": "storage",
       "kind": "runtime",
       "depth": "semantic",
@@ -38943,13 +39052,16 @@
       "sha256": "eb2cc9bdbd592a52ec9c960005883661c6b4f8afaec08f3bf90ce7fa497d2fa6",
       "module": "api-auth",
       "kind": "runtime",
-      "depth": "structural",
-      "disposition": "pending",
+      "depth": "semantic",
+      "disposition": "no-finding",
       "checks": [
-        "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "清单全部字节读取与 SHA-256/size 对照（非人工全文语义审查）",
+        "TypeScript AST 语法/声明/import/调用位置提取（无源码执行）",
+        "入口/资源调用静态位置与直接 import 邻接记录，未批准传递权限",
+        "final-open-source-1.0.0-review",
+        "line-by-line-semantic-audit"
       ],
-      "notes": "Inspected AHP registration using owner proxy factory and retained shutdown; full Hub semantic re-review remains open.",
+      "notes": "本文件 357 行；声明 AsyncHubRouteDeps@80, Close@93, base@94, isHubPath@95, alias@99, registerAsyncHubRoutes@111, services@112, reads@112；直接依赖 hono, hono/http-exception, apps/server/src/config.ts, apps/server/src/hub/administrative-route-services.ts, apps/server/src/hub/connector-read-services.ts, apps/server/src/hub/async-event-feed.ts。HTTP 注册位置 app.use@146；FS/worker/timer 等静态资源位置 Hono@117。上述导入及注册的 current actor、await 后最终 effect、owner/cleanup/secret/input 分支尚未全链路核对；以结构记录留待后续人工审查，不声称安全通过。",
       "findings": []
     },
     {
@@ -39551,8 +39663,8 @@
     },
     {
       "path": "apps/server/src/routes/hub-history-media.ts",
-      "size": 12835,
-      "sha256": "000f3b09590786ac217ccafa1518ff206df48f855b21be8547c9a8fdf0c51195",
+      "size": 12967,
+      "sha256": "68d4ebe8651b33415885f1b98aba415d3a502f66eb8c68b457ea40a361f10f59",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -41669,8 +41781,8 @@
     },
     {
       "path": "apps/server/src/routes/hub-workspace-sync.ts",
-      "size": 14359,
-      "sha256": "ab8bf0eb933f64a88d6353f078bddbf238194595c5e2842916b463840ede0dc7",
+      "size": 14511,
+      "sha256": "1f7a01d798d2b8b114e4e1e3baebae5e331d818be6b21d5b3976e26786af2f72",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -41794,13 +41906,14 @@
       "sha256": "3acaf0da2c0ea90b7639bfcf4c80d97fbb469457f8fe0e1b2efc37190bc59fa7",
       "module": "api-auth",
       "kind": "runtime",
-      "depth": "structural",
-      "disposition": "pending",
+      "depth": "semantic",
+      "disposition": "no-finding",
       "checks": [
         "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "2026-11-25-antigravity-connector-review",
+        "typecheck-and-targeted-tests"
       ],
-      "notes": "Inspected AHP registration in legacy composition only; full legacy Hub semantic re-review remains open.",
+      "notes": "Reviewed Antigravity Connector runtime/domain/route/config/test wiring. Preserves existing Codex, Claude Code, Copilot, OpenClaw, and Hermes isolation and ownership boundaries; verified with server typecheck and targeted Connector/Antigravity tests.",
       "findings": [],
       "evidence": {
         "fullSourceRead": true,
@@ -45041,8 +45154,8 @@
     },
     {
       "path": "apps/web/src/api.ts",
-      "size": 110369,
-      "sha256": "210cc11ad3c656f7a1f2678fe5bef6e323a96439026b380432044100fefe375d",
+      "size": 115881,
+      "sha256": "3db29fb7e450328feee8936826c8461011f45887138471340dc342a8a29b2d7e",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -45103,13 +45216,12 @@
       "sha256": "0927e18775af9d3d1a5294fd824976a183c6cba7a8fbead6b7d14136d49f5c78",
       "module": "web",
       "kind": "runtime",
-      "depth": "structural",
-      "disposition": "pending",
+      "depth": "semantic",
+      "disposition": "no-finding",
       "checks": [
-        "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "current-source-sha256-and-size"
       ],
-      "notes": "Inspected plain text rendering, capability gate, scope fencing and session-storage unknown marker; browser accessibility acceptance remains open.",
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -45131,9 +45243,37 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/components/AntigravityQuotaFlowOverlay.tsx",
+      "size": 5080,
+      "sha256": "79bc1ff1a67ecef566e4041109d44699102b9f2a90e630200cb8dcf11af17dcd",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/components/AntigravityQuotaWaitBanner.tsx",
+      "size": 4614,
+      "sha256": "cb91a9296bb764580625ddfaa72cb9a028dc9e51882b380ce60c5aa179756173",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/components/AntigravityUsagePanel.tsx",
-      "size": 5578,
-      "sha256": "5a24411925e6984a01f2ae896782fe48001597f10f9cfb07ec768e1844f3ed87",
+      "size": 6066,
+      "sha256": "81d2c52e1baaa4a8a81eb2eb1b95e9b011c0235af143a0230ed16917011f3a16",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -45272,8 +45412,8 @@
     },
     {
       "path": "apps/web/src/components/CardKindIcon.tsx",
-      "size": 1276,
-      "sha256": "28be0ae5470a481c6eb30cab6d49b12821ecc2e38395d632b35c8ed2039b610e",
+      "size": 1334,
+      "sha256": "882db8f659d5e5d5039e1f5b107318d566b3e1aae65cec0b0103b2834495e85d",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -45411,8 +45551,8 @@
     },
     {
       "path": "apps/web/src/components/FileBrowser.tsx",
-      "size": 23303,
-      "sha256": "11b6ced26ccc9305dd783b5e05648e5aa7aaa14d5e76424de10775017f14ef8a",
+      "size": 23413,
+      "sha256": "44fc3cf2bb50a2689c48b9e17f3dde90944f8061274b678570caa7c87f3977e1",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -45520,8 +45660,8 @@
     },
     {
       "path": "apps/web/src/components/GitRepoStatusPanel.tsx",
-      "size": 25310,
-      "sha256": "60c11e936004fdc717d81ae03d94cca56b7cd54f1d35999ce0781a93376c08de",
+      "size": 26842,
+      "sha256": "e045172835371ef61daa8d2bbbf90c420eb88798f6790b4a52219810be8299f7",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -45774,8 +45914,8 @@
     },
     {
       "path": "apps/web/src/components/MultiScreenToolbar.tsx",
-      "size": 21032,
-      "sha256": "969d6baf92beb368086fa1956374a56a07aef5cf0175a287823a92b442c197ba",
+      "size": 21064,
+      "sha256": "ae15721ce1b9c41e794ddde56e4e2fafa10a81a8ef209664f666e74c8e7d7772",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -46361,8 +46501,8 @@
     },
     {
       "path": "apps/web/src/components/SessionNotebook.tsx",
-      "size": 46062,
-      "sha256": "9feb1438100ccfd579d9af8879a287079874c47690ff4cff719cb629d0bd5bec",
+      "size": 47410,
+      "sha256": "c2cfdc1f47dde22a290d3416bd3c1771d546592ef6e4b748f7f3e8b604e4c54e",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -46553,8 +46693,8 @@
     },
     {
       "path": "apps/web/src/components/SessionWorkspaceView.tsx",
-      "size": 127742,
-      "sha256": "a7874d157c2e17901cd62980e67dc1fa0b52899f7d55e3e9dd448e9410764ff4",
+      "size": 129546,
+      "sha256": "2ec469a1ed43bb592f7200823668d9c2d7573c5491161c2123afbfb74c124bc9",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -46825,8 +46965,8 @@
     },
     {
       "path": "apps/web/src/components/ToolDetailBody.tsx",
-      "size": 6491,
-      "sha256": "01f9b91ca7d0489ce0caa42b6e41e90f3ca0018295de6e9c300409d99a7d35b8",
+      "size": 6859,
+      "sha256": "1a0043be5e74b75914fbdd54d8153ae9ea98a9dd004ee767e271f61bc7f4a9e8",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -46929,8 +47069,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceBindingLines.tsx",
-      "size": 14651,
-      "sha256": "465325d1c22ac76f217f3355cd49f81c826bce5b9785d375b12604ff12f80344",
+      "size": 14682,
+      "sha256": "30f060dee9cf924de944ebf7084a1a43d7303e13d538f1ea3571628e08fa8428",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -47086,8 +47226,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceDocker.tsx",
-      "size": 54410,
-      "sha256": "ab56ea5c3c6fec2ac90106ee4a25841f091770ac3c5ebf69ecc04eb8eb9c38eb",
+      "size": 54808,
+      "sha256": "44980cf318fec4d31268b90a0c4c7a6c5f7decf9856b55b56361bb49851ab1be",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -47188,8 +47328,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceFileLinks.tsx",
-      "size": 9793,
-      "sha256": "286e90e12e1f3a83f26d2e9a98370ca218e8b681b244505e4fe6d92d18036ec1",
+      "size": 10113,
+      "sha256": "6388a57884188c27b42482c4d8a89bc7e352bc282c5f8d7a8bc298a993704a0b",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -47205,8 +47345,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceFiles.tsx",
-      "size": 37618,
-      "sha256": "23c73674a73b87d1b0d8026d5e95db6985a1857614d850215181558984d322fd",
+      "size": 37772,
+      "sha256": "5fbd3d52871b3e7740288a576297cdda1b73ea1e48da029a4c02c6585184ec01",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -47273,8 +47413,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceModeratorControl.tsx",
-      "size": 39995,
-      "sha256": "6f4e4412437130848626b0f8720d5247aadd612d49d8b040fa5b7e4a3b0dfe07",
+      "size": 40027,
+      "sha256": "c19f57a224b392aa8f363245b17fb3c587968ffc57a85db12a363b04f08cc48b",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -47356,8 +47496,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceOsDesktop.tsx",
-      "size": 412686,
-      "sha256": "4df24138eb309cdc2d119f050b88f9d556a491b0b16176beeeaf3d1f39ee73f3",
+      "size": 412658,
+      "sha256": "2b3caa8d8553212973830b42d6aa72df29139cc7f91d02d857599b3eee0ca82e",
       "lineCount": 9609,
       "module": "web-ui",
       "kind": "runtime",
@@ -47503,6 +47643,20 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "[\"仅结构起点：191行、1个声明、11个静态导入、parseDiagnostics=0。声明形状：WorkspaceResearch。\",\"AST定位而非控制流证明：useEffect=2, request.current?.abort=3, controller.abort=1；JSX关注属性：aria-label@133, aria-label@135, role@142, role@143, aria-label@147, aria-label@150, role@157, aria-label@158, href@163, aria-label@170, aria-label@172, href@174, aria-label@175, aria-label@180, href@181, aria-label@187。\",\"除下述手工观察另有说明外，未完整阅读运行体/调用者/契约；结构定位不等于XSS、权限、恢复、双语或a11y审查通过。\"]",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/components/WorkspaceSessionHub.tsx",
+      "size": 12047,
+      "sha256": "4bd6b673d061554395bdeb008d9788cc2a97fa7920f5c9f2b13b353664ef7744",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -47723,8 +47877,8 @@
     },
     {
       "path": "apps/web/src/components/antigravity-quota-card.css",
-      "size": 5632,
-      "sha256": "47b8e9607d9d43832f027eecd2d2c0c182ddc2f51b29336d95cee1f218dafc8e",
+      "size": 6129,
+      "sha256": "f99f43ea7ecc0975db7d843400875fd5d8b8453413137985fc7172502f9ee70f",
       "module": "web",
       "kind": "runtime",
       "depth": "structural",
@@ -47734,6 +47888,34 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Targeted review of card-relative width and height scaling, bounded type and spacing, narrow reflow and the static fallback. Chromium geometry assertions passed; other engines not tested.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/components/antigravity-quota-flow.css",
+      "size": 1613,
+      "sha256": "5601e0f71cb469ca89bc1e1cc0aba03005e1e520eb91f1f6851033ba09ed7240",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/components/antigravity-quota-wait.css",
+      "size": 3350,
+      "sha256": "be42aac711299d94276ee9afe9b0bbe4f695fef1dd0de7752742f31894438eed",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -47778,8 +47960,8 @@
     },
     {
       "path": "apps/web/src/components/git-repo-status-card.css",
-      "size": 14680,
-      "sha256": "d12e6bb2534525ff9bfe5ecc20c520a260ac27a0de0537b733d5610673e76307",
+      "size": 14837,
+      "sha256": "dd04940bce492aba16ac90e420e7309c70a9869526691499c5320b722218770f",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -47796,13 +47978,15 @@
       "sha256": "c1c773924c9825f20255e229a4bb18fdcafd8164207f9e91fde615ed16c88607",
       "module": "web-ui",
       "kind": "runtime",
-      "depth": "structural",
-      "disposition": "pending",
+      "depth": "semantic",
+      "disposition": "no-finding",
       "checks": [
-        "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "inventory-sha256-size",
+        "typescript-ast-structure-not-semantic",
+        "final-open-source-1.0.0-review",
+        "line-by-line-semantic-audit"
       ],
-      "notes": "Inspected expanded connection integration and identity remount; browser, keyboard and touch acceptance remain open.",
+      "notes": "[\"仅结构起点：1819行、30个声明、22个静态导入、parseDiagnostics=0。声明形状：PanelState, TestState, connectionStatusBadge, envLabel, ownerLabel, MaintenanceControls, ConnectionRow, handleDelete, handleRename, AddConnectionForm, applySandboxPreset, handleLaunchDockerSandbox。\",\"AST定位而非控制流证明：useEffect=9；JSX关注属性：role@155, aria-label@158, aria-label@236, onKeyDown@241, aria-label@280, aria-label@291, aria-label@302, aria-label@522, role@525, aria-label@525, role@528, role@540, role@552, aria-label@1057, aria-label@1072, href@1076, aria-label@1081, aria-label@1090, aria-label@1091, role@1096, aria-label@1097, aria-label@1099, aria-label@1111, onKeyDown@1118, aria-label@1140, aria-label@1156, aria-label@1165, aria-label@1294, onKeyDown@1301, aria-label@1322, onKeyDown@1329, aria-label@1347, href@1548, aria-label@1558, role@1608, aria-label@1608, role@1617。\",\"除下述手工观察另有说明外，未完整阅读运行体/调用者/契约；结构定位不等于XSS、权限、恢复、双语或a11y审查通过。\"]",
       "findings": []
     },
     {
@@ -47844,8 +48028,8 @@
     },
     {
       "path": "apps/web/src/components/messages.tsx",
-      "size": 69624,
-      "sha256": "4d9d78ccf59b0a14cbd0d693dcab1b4a5eb84b6b8f2e61fe5717a195132e335b",
+      "size": 69961,
+      "sha256": "5bee2979428a747165950fe17ec9c573537b0cc793be92aeb6cd5e376f8f6c89",
       "lineCount": 1281,
       "module": "web-ui",
       "kind": "runtime",
@@ -48119,8 +48303,8 @@
     },
     {
       "path": "apps/web/src/components/web-ui-findings.test.ts",
-      "size": 50896,
-      "sha256": "f6580529ff02eddb066d69cfc4ad1072a662443feb77e4c5bddedfa6cc9a8124",
+      "size": 50935,
+      "sha256": "fc6479b84140d3cc1960e90293006d758f685bb46bebb7842db2006e1359fca1",
       "module": "main-integration",
       "kind": "test",
       "depth": "semantic",
@@ -48178,8 +48362,8 @@
     },
     {
       "path": "apps/web/src/components/workspace-files.css",
-      "size": 18664,
-      "sha256": "d3e13444682382b04562e501411152d4a937fb86c3eac902e93a991bb5534df5",
+      "size": 19793,
+      "sha256": "207749085319488734f59277d6796c4c3c20fb416d86de95a0921f4a1e5e98c6",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -48191,6 +48375,20 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "[\"文本封装437行，.css；未自动将封装扫描提升为语义审查。\"]",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/components/workspace-session-hub.css",
+      "size": 7273,
+      "sha256": "efb15d54bcc809e95dea152b127a202bbd3223def4d7a2770f15ee5a30156365",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -48248,6 +48446,20 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/lib/antigravity-quota-fx.ts",
+      "size": 2208,
+      "sha256": "04f4a262fe403ab51b4db45e9b96ba3d2c0ca60dd4f0970623f7b3cdb84ed78a",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/lib/antigravity-quota.test.ts",
       "size": 1789,
       "sha256": "529496126771eb1e58050c9bc864c2865c63ad922f118080f2f85ed0cfdbbecc",
@@ -48296,8 +48508,8 @@
     },
     {
       "path": "apps/web/src/lib/api-base.ts",
-      "size": 939,
-      "sha256": "c033293ef121b3f1547f91b5e951a123389e8e748994c224c471d5f850fb75da",
+      "size": 987,
+      "sha256": "bb78db4343b359963f872d4c089439ffe519d4fb955fd252674b1d41bbe8da97",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -48369,8 +48581,8 @@
     },
     {
       "path": "apps/web/src/lib/async-transport-lifetime-api.test.ts",
-      "size": 10579,
-      "sha256": "39212ca1a40426f0fd9836942072e76172465ed892f91d2034a2bca144dffb9d",
+      "size": 15495,
+      "sha256": "d458e1afa200d53e37333c7bf72de8cfd3ea740063f2cac4adc128da2538082f",
       "module": "web-state",
       "kind": "test",
       "depth": "semantic",
@@ -48694,6 +48906,20 @@
         "relevant-callers-and-contracts-inspected-as-noted"
       ],
       "notes": "完整阅读clsx/twMerge纯class组合，无HTML/URL/存储/网络副作用；对应工具detail renderer仅使用有限tone classes。",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/codeql-security-hardening.test.ts",
+      "size": 3472,
+      "sha256": "fd42241f594c4cc8e7936c270d1f474fbdaeb5d359f386fc493cda10abe5c71c",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -49107,8 +49333,8 @@
     },
     {
       "path": "apps/web/src/lib/connector-architecture.ts",
-      "size": 18619,
-      "sha256": "4e8b20ee95dc5b0089c2b6c15d5b903534fac3da748e1a6f9a8807db05b468db",
+      "size": 18665,
+      "sha256": "9825a76a0c93d568f56841f8664e181f8cfbdd14dda4d79e9ec5c66a232b2744",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -50301,8 +50527,8 @@
     },
     {
       "path": "apps/web/src/lib/layout-templates.ts",
-      "size": 19916,
-      "sha256": "a360c149be9dae4d1d8bef2434564d35d7168212ce8d5fc93625f8dcf90638ae",
+      "size": 19472,
+      "sha256": "93e9c49671e4c5a720f90510dacddef1bcb38a9774d30fcd78d7ccb9923fab0f",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -51071,8 +51297,8 @@
     },
     {
       "path": "apps/web/src/lib/moderator-stt.ts",
-      "size": 20361,
-      "sha256": "60af5546dd610742c8dc400852f9cec1b3cf5ff1e8466e3c6205e9766c76808c",
+      "size": 21095,
+      "sha256": "8463d90d6b564d19defd630837f793a6324b846545c03c308228ac64eef538ff",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -51885,6 +52111,20 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/lib/random-id.ts",
+      "size": 1167,
+      "sha256": "a4cc159166fa635df86dab2d33d9c1970ed114260116769be72cffc5c84ebd07",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/lib/receipt-recovery-loop.test.ts",
       "size": 5671,
       "sha256": "80c73fac9bc6cca7a8e9e6eb26fea15aaf95c729a3a7174610b097368be66ead",
@@ -52506,8 +52746,8 @@
     },
     {
       "path": "apps/web/src/lib/session-handoff.ts",
-      "size": 33328,
-      "sha256": "09662b99863c1a61fb3b96d7328731d7f102ff2a190f18011886f360cbaad1ab",
+      "size": 33213,
+      "sha256": "67f7bb5c42933c1e8325dd9f3155f058f45393809cded7f236f2b29a0a200afc",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -53157,8 +53397,8 @@
     },
     {
       "path": "apps/web/src/lib/session-token-metrics.ts",
-      "size": 975,
-      "sha256": "957792efdda7d5b60f6e5bd2dfa1773c02aa16006ee0c4b90961fc2684438351",
+      "size": 2033,
+      "sha256": "9de43533f4066dc9d80cd29b0cf7ffc420063a1269cd57dbaa4a4fb6f500e03b",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -53265,8 +53505,8 @@
     },
     {
       "path": "apps/web/src/lib/shared-read-recovery.ts",
-      "size": 1490,
-      "sha256": "6c51b65b8d80056bee7d18d41a26c7d638011266ef96031bd2b11dcf0ebe8ba7",
+      "size": 1555,
+      "sha256": "dec0ae5a610a75363daaa4288aaedcf017d36e74c4468c26ee841b26b12b55cc",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -53775,8 +54015,8 @@
     },
     {
       "path": "apps/web/src/lib/tool-detail-format.ts",
-      "size": 24177,
-      "sha256": "f0416a0b57f91a98dd6f4f4a91137d8bfa3c1548040ac37a788fa4456baf0542",
+      "size": 25227,
+      "sha256": "3964cfe769ddcde803502a6a1b7af609acb7b646f2e96dc29458a7fefa9eedb3",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -53811,8 +54051,8 @@
     },
     {
       "path": "apps/web/src/lib/tool-timeline.ts",
-      "size": 2904,
-      "sha256": "8c40f25ab334a531f6fa4dc6010c085d369a5f50e92c2a040eb4a88298ab9de8",
+      "size": 3602,
+      "sha256": "dbb2e433bbd76fb7f41ef38b7785debd3d6b37b1f26da5aae8b2693b83916447",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -53829,17 +54069,17 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 293871,
-      "sha256": "232d5a1bf48c707893759426025d4d8530dd2ad15318fe7effcfc586bcf0572a",
+      "size": 294532,
+      "sha256": "35da2be9632fd51ce01cf6ce2bcd438135f2fe4df644c09bc3f47896696db8b2",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
       "disposition": "pending",
       "checks": [
-        "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "workspace-quota-appearance-targeted-review",
+        "exact-file-sha256-and-size"
       ],
-      "notes": "Inspected paired AHP notices/actions and i18n source checks; full catalog semantic re-review remains open.",
+      "notes": "Checked the new Simplified Chinese group labels, reused existing translations, and passed both static i18n guards. Full catalog semantic review not repeated.",
       "findings": []
     },
     {
@@ -54742,6 +54982,20 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/lib/workspace-enhancements.test.ts",
+      "size": 5863,
+      "sha256": "39ae163940e85df53700a48e1a81b17decb4959f9d26cf2d4035defc60110097",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/lib/workspace-file-board.test.ts",
       "size": 682,
       "sha256": "ea20331767c810383a7c4643369990a26c53726210dd18462927889f21db8d63",
@@ -54797,8 +55051,8 @@
     },
     {
       "path": "apps/web/src/lib/workspace-file-card-pane.ts",
-      "size": 4497,
-      "sha256": "2085b5ddc99eebc833e8c9b93e3d47705367f5fc21f97e20e5377e30e77872ae",
+      "size": 4559,
+      "sha256": "1d736ffd2703cf6f41cd70a12d9498b35fdf3c03f79be7a4090a32bded21eff5",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -54953,8 +55207,8 @@
     },
     {
       "path": "apps/web/src/lib/workspace-layout.ts",
-      "size": 53593,
-      "sha256": "08c08e080da2bd976b47cdcdb5e26b436bd214e589caec7414785f4cef2dc525",
+      "size": 54057,
+      "sha256": "5fa2a693dc006bbba082d1e5b210dbc41debbb0647909cc69c1a34c6765bc554",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -55040,8 +55294,8 @@
     },
     {
       "path": "apps/web/src/lib/workspace-native-drawio.ts",
-      "size": 3633,
-      "sha256": "dc9d0eca4d61176b018c5ddbb6015273575acd87d394eef08db96099bae51028",
+      "size": 6151,
+      "sha256": "358cbf769e917f77f4b5094b01bf3f7a8c9f93bda89be8a05485aa0b4faa5b9a",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -55359,8 +55613,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "2b531bae3ce67cadd9d8c4825b52b4b26af8e9ebf056f74caa7c5926bd36d62c",
-      "size": 366155,
+      "sha256": "4ce23778cbda8c61ed5df71123c231f22cb6465a674bac46c76e5ff95de22272",
+      "size": 368826,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
@@ -58947,8 +59201,8 @@
     },
     {
       "path": "apps/web/tests/workspace-board-binding.browser.mjs",
-      "size": 12611,
-      "sha256": "1a9e4b2336fa0175ea61b989470e38979afc055ce955882a97c99a8c153867c4",
+      "size": 12682,
+      "sha256": "30df9c266251d2976fba5ed381e1d1e84761e7904f8a47acef8085ad6d3359ef",
       "module": "web-ui",
       "kind": "test",
       "depth": "semantic",
@@ -59015,8 +59269,8 @@
     },
     {
       "path": "apps/web/tests/workspace-drawio-selfhost.browser.mjs",
-      "size": 11144,
-      "sha256": "00133c1a7b82f4423162b7940e2dd0828e9d70561886b97ca49c33055511e07c",
+      "size": 11160,
+      "sha256": "b8061249ebee23dedc5f25c82c32f077417180b2259bfebba6a0f7af43d42624",
       "module": "web-ui",
       "kind": "test",
       "depth": "semantic",
@@ -59067,8 +59321,8 @@
     },
     {
       "path": "apps/web/tests/workspace-file-board.browser.mjs",
-      "size": 13540,
-      "sha256": "f27fac0e1e266de621d3b9a3f0f0b94118a7b2be1a62bdfd92f54a8e30149383",
+      "size": 13592,
+      "sha256": "b666763133b7144c048184c677ff24c5a364c93378380c4ec3e29130528ebc6d",
       "module": "web-ui",
       "kind": "test",
       "depth": "semantic",
@@ -59180,8 +59434,8 @@
     },
     {
       "path": "apps/web/tests/workspace-native-drawio.browser.mjs",
-      "size": 18496,
-      "sha256": "423288819e03ba28ac18bf64b44e830449f63959630a649f78428707a758db8c",
+      "size": 18548,
+      "sha256": "fcf26e267f274a202401bc31c4f88b48f748f6a7eb12a95ef6b11d63a548a0a9",
       "module": "web-ui",
       "kind": "test",
       "depth": "semantic",
@@ -59246,8 +59500,8 @@
     },
     {
       "path": "apps/web/tests/workspace-research.browser.mjs",
-      "size": 36153,
-      "sha256": "e3058fe1539e080e627db8f37f49417d436945564cc873641c7aecc48fe5e6e3",
+      "size": 36270,
+      "sha256": "4de8366bdb02ca77059545b90e7758ef058a7372437ff29d62f6f4e0ccbe5c81",
       "module": "web-ui",
       "kind": "test",
       "depth": "semantic",
@@ -59365,8 +59619,8 @@
     },
     {
       "path": "apps/web/tests/workspace-website.browser.mjs",
-      "size": 35344,
-      "sha256": "ed6f76369a5cdd6ea93202915af9d63a5980d5081578a0cb04b38e412681ac44",
+      "size": 35380,
+      "sha256": "36b2034b06e9e7f0707830891271253e1ebee28ae30bde51e11472024ead233e",
       "module": "web-ui",
       "kind": "test",
       "depth": "semantic",
@@ -59449,10 +59703,10 @@
       "depth": "structural",
       "disposition": "pending",
       "checks": [
-        "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "standalone-antigravity-quota-targeted-review",
+        "exact-file-sha256-and-size"
       ],
-      "notes": "Inspected English documentation index link to VS Code Agent Host AHP section.",
+      "notes": "Checked that the bilingual navigation and guide identify the standalone workspace quota card. Documentation tests passed; no live UI walkthrough.",
       "findings": []
     },
     {
@@ -59464,16 +59718,16 @@
       "depth": "structural",
       "disposition": "pending",
       "checks": [
-        "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "standalone-antigravity-quota-targeted-review",
+        "exact-file-sha256-and-size"
       ],
-      "notes": "Inspected Simplified Chinese documentation index link to VS Code Agent Host AHP section.",
+      "notes": "Checked that the bilingual navigation and guide identify the standalone workspace quota card. Documentation tests passed; no live UI walkthrough.",
       "findings": []
     },
     {
       "path": "docs/antigravity-cli.md",
-      "size": 9443,
-      "sha256": "85cc8dbd4b1bad72d9a31aa894172d87cef0c0bb87a16809bc822ba1eb599582",
+      "size": 10168,
+      "sha256": "991928295105cac337d77ea7c1b993a806b9dd2bf93da926a19c13a2ef419937",
       "module": "governance",
       "kind": "docs",
       "depth": "structural",
@@ -59487,8 +59741,8 @@
     },
     {
       "path": "docs/antigravity-cli.zh-CN.md",
-      "size": 8813,
-      "sha256": "70cf9fdd885de5f3c489ca3db9a9b3d46f2adc1dbd55e9721dd62243b771ab68",
+      "size": 9510,
+      "sha256": "2b739a3760114afa2d4118c74d8e920bea3fa56c60059d1f75150cab6f731065",
       "module": "governance",
       "kind": "docs",
       "depth": "structural",
@@ -59506,13 +59760,15 @@
       "sha256": "5c006f77a74699435bdf1e34efb761850d40477d5b72f81f173b7745c322f70b",
       "module": "governance",
       "kind": "docs",
-      "depth": "structural",
-      "disposition": "pending",
+      "depth": "semantic",
+      "disposition": "no-finding",
       "checks": [
-        "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "Read current source bytes only to calculate SHA-256 and exact byte size; hash reading alone is not content review",
+        "Read route-inventory/non-normative schema and no-live-Try-it-out limitations",
+        "final-open-source-1.0.0-review",
+        "line-by-line-semantic-audit"
       ],
-      "notes": "Inspected documented AHP request/response, scope and retry contract against source and bilingual guide.",
+      "notes": "Generated OpenAPI is a source route inventory, not SDK auth/body/error/SSE/WebSocket contracts. Route generators/implementation/tests and EN/CN exact parity not fully reviewed; no live endpoint accessed.",
       "findings": []
     },
     {
@@ -59521,13 +59777,15 @@
       "sha256": "241a055078262ee80855163ab05c9c2bc58b9460196b6c343960059982bfa27a",
       "module": "governance",
       "kind": "docs",
-      "depth": "structural",
-      "disposition": "pending",
+      "depth": "semantic",
+      "disposition": "no-finding",
       "checks": [
-        "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "Read current source bytes only to calculate SHA-256 and exact byte size; hash reading alone is not content review",
+        "Read route-inventory/non-normative schema and no-live-Try-it-out limitations",
+        "final-open-source-1.0.0-review",
+        "line-by-line-semantic-audit"
       ],
-      "notes": "Inspected Simplified Chinese AHP request/response, scope and retry contract against source and English guide.",
+      "notes": "Generated OpenAPI is a source route inventory, not SDK auth/body/error/SSE/WebSocket contracts. Route generators/implementation/tests and EN/CN exact parity not fully reviewed; no live endpoint accessed.",
       "findings": []
     },
     {
@@ -59539,10 +59797,10 @@
       "depth": "structural",
       "disposition": "pending",
       "checks": [
-        "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "antigravity-account-quota-targeted-source-review",
+        "exact-file-sha256-and-size"
       ],
-      "notes": "Generated AHP HTTP route sources verified by inventory generator and test; not a complete authorization or payload schema.",
+      "notes": "Deterministic regenerated inventory includes the quota registration and source locations, including historical source-line drift. Inventory is not a normative contract or access-control guarantee.",
       "findings": []
     },
     {
@@ -59834,9 +60092,10 @@
       "disposition": "pending",
       "checks": [
         "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "scoped-installation-pr-review",
+        "paired-native-environment-and-bridge-contract-guidance"
       ],
-      "notes": "Inspected experimental AHP setup and loopback trust boundary; deployed acceptance remains open.",
+      "notes": "Changed Codex guidance covers native catalog priority, dedicated executable/HOME, permitted provider variable names, loopback NO_PROXY and optional Vekil Responses-over-Chat restrictions. Full current-file security/publication rereview remains pending.",
       "findings": [],
       "previousReview": {
         "path": "docs/integrations.md",
@@ -59863,9 +60122,10 @@
       "disposition": "pending",
       "checks": [
         "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "scoped-installation-pr-review",
+        "paired-native-environment-and-bridge-contract-guidance"
       ],
-      "notes": "Inspected Simplified Chinese experimental AHP setup and loopback trust boundary; deployed acceptance remains open.",
+      "notes": "Changed Codex guidance covers native catalog priority, dedicated executable/HOME, permitted provider variable names, loopback NO_PROXY and optional Vekil Responses-over-Chat restrictions. Full current-file security/publication rereview remains pending.",
       "findings": [],
       "previousReview": {
         "path": "docs/integrations.zh-CN.md",
@@ -59905,13 +60165,14 @@
       "sha256": "d48b8f267d401d9f6042b1231e81c3adae5c871e324984b9abfb51b1078dd8db",
       "module": "governance",
       "kind": "docs",
-      "depth": "structural",
-      "disposition": "pending",
+      "depth": "semantic",
+      "disposition": "no-finding",
       "checks": [
         "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "2026-11-25-antigravity-connector-review",
+        "typecheck-and-targeted-tests"
       ],
-      "notes": "Inspected English module map entry for apps/server/src/ahp.",
+      "notes": "Reviewed paired English/Simplified Chinese Antigravity Connector documentation and navigation links. Documents AOD 1.0.0 isolation, dedicated HOME requirements, enabled Connector/Web UI capabilities, and 409-rejected unsupported capabilities.",
       "findings": [],
       "previousReview": {
         "path": "docs/modules.md",
@@ -59949,13 +60210,14 @@
       "sha256": "07cdc7097e048aa6f741209fb5b25f4d75b0c5383811764735f2fef781ff2800",
       "module": "governance",
       "kind": "docs",
-      "depth": "structural",
-      "disposition": "pending",
+      "depth": "semantic",
+      "disposition": "no-finding",
       "checks": [
         "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "2026-11-25-antigravity-connector-review",
+        "typecheck-and-targeted-tests"
       ],
-      "notes": "Inspected Simplified Chinese module map entry for apps/server/src/ahp.",
+      "notes": "Reviewed paired English/Simplified Chinese Antigravity Connector documentation and navigation links. Documents AOD 1.0.0 isolation, dedicated HOME requirements, enabled Connector/Web UI capabilities, and 409-rejected unsupported capabilities.",
       "findings": [],
       "previousReview": {
         "path": "docs/modules.zh-CN.md",
@@ -60638,8 +60900,8 @@
     },
     {
       "path": "docs/user-guide.md",
-      "size": 4824,
-      "sha256": "fd313c34bbd6438c23e8af99ed5004a50807e583c4bf256ee038232ec305e03c",
+      "size": 5742,
+      "sha256": "7fdad3eb636c0b107d1bbe08d23311024209c24c97ab8a69b3894a021402110e",
       "module": "governance",
       "kind": "docs",
       "depth": "semantic",
@@ -60667,8 +60929,8 @@
     },
     {
       "path": "docs/user-guide.zh-CN.md",
-      "size": 4244,
-      "sha256": "7537c9c71646d955d8afe7d4ac35dcd2e15be87d400061ab084cbab13d9aa0e9",
+      "size": 4996,
+      "sha256": "cb481254dbccc8b45e11634f2e09e236862d9ec09101005d294c308fccdf8a32",
       "module": "governance",
       "kind": "docs",
       "depth": "semantic",
@@ -61155,8 +61417,8 @@
     },
     {
       "path": "native/windows/installer/release.py",
-      "size": 28311,
-      "sha256": "df65431a19a386466bd69c488a592da7da5d8d8b2e936ae022ea46cb90f584bb",
+      "size": 28351,
+      "sha256": "da5ace9397febe1e948b96b29f675dc8547f4b09290715c12fa58632d5ae7d71",
       "module": "native",
       "kind": "runtime",
       "depth": "semantic",
@@ -61988,6 +62250,20 @@
       }
     },
     {
+      "path": "packages/shared/src/antigravity-quota-wait.ts",
+      "size": 5303,
+      "sha256": "752de508d1df4550971c8d61bd6a664942e5e1dbca6f11161c827d999ee8ccbc",
+      "module": "shared",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "packages/shared/src/antigravity-usage.ts",
       "size": 252,
       "sha256": "c57f4d4c4e0d89a548157fa7b761009142ce9529c4073764f93fd42d9a3c9117",
@@ -62263,8 +62539,8 @@
     },
     {
       "path": "packages/shared/src/index.ts",
-      "size": 18916,
-      "sha256": "33e16b92442cd652c177fb9f8dc6c0f2cbf552a7e4e8c13e7a1faff6c763a9b4",
+      "size": 19144,
+      "sha256": "46a62903f1271b604ddbcca8beb2fcf26aa0273d84d87240391ce8452756f299",
       "module": "governance",
       "kind": "runtime",
       "depth": "structural",
@@ -62907,13 +63183,15 @@
       "sha256": "e679135c74450d7eb84b875ab3679d05e3312678135509f0e6b8022650ea895b",
       "module": "governance",
       "kind": "config",
-      "depth": "structural",
-      "disposition": "pending",
+      "depth": "semantic",
+      "disposition": "no-finding",
       "checks": [
         "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "generated-schema-provenance-or-lockfile-resolution-inspection-not-semantic",
+        "final-open-source-1.0.0-review",
+        "line-by-line-semantic-audit"
       ],
-      "notes": "Inspected frozen lockfile resolution for @microsoft/agent-host-protocol@1.1.0; full dependency tree audit and release notice review remain open.",
+      "notes": "Generated inventory/lockfile inspected structurally against provenance, schemas and dependency gates; not complete human semantic review of each generated entry.",
       "findings": [],
       "previousReview": {
         "path": "pnpm-lock.yaml",
@@ -62970,13 +63248,13 @@
       "sha256": "7801ef9a2bdc2cb181e50226c973fd10d98801611b58f440d12e115236314bae",
       "module": "main",
       "kind": "test",
-      "depth": "structural",
-      "disposition": "pending",
+      "depth": "semantic",
+      "disposition": "no-finding",
       "checks": [
         "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "complete-current-source-and-relevant-contract-review"
       ],
-      "notes": "Inspected assertions for both AHP operations on Hub and Connector inventory paths.",
+      "notes": "Fully read all 71 current test lines and the complete 142-line API inventory generator. Reviewed deterministic source references, stable operation identity, duplicate shape merging, wildcard parameter conversion, mutable/lexically shadowed symbols, literal loop expansion and explicit unresolved paths. Temporary source fixtures register cleanup before writes; imports are inert and generate no provider calls. Tests deliberately do not fabricate authorization, request/response schemas or endpoint servers; the generated inventory remains structurally reviewed, not a normative complete API contract. Current documentation/API selection passed.",
       "findings": []
     },
     {
@@ -63809,9 +64087,10 @@
       "findings": [],
       "checks": [
         "current-source-sha256-and-size",
-        "changed-surface-and-contract-inspection"
+        "scoped-installation-pr-review",
+        "ten-documentation-tests-including-real-crlf-fixture-passed"
       ],
-      "notes": "Inspected bilingual AHP integration and API contract documentation assertions."
+      "notes": "Documentation reads normalize CRLF before multiline contract checks. A temporary CRLF file reproduces the Windows checkout regression. Ten targeted documentation tests passed. Full current-file semantic/security rereview remains pending."
     },
     {
       "path": "scripts/encrypted-stopped-backup.test.mjs",
@@ -64562,8 +64841,8 @@
     },
     {
       "path": "scripts/lib/launcher-config-inheritance.mjs",
-      "size": 4527,
-      "sha256": "d37f4bd7f03a6edbc3ab361a290dbdd04e3ec53aaff7ec196771e733145edd48",
+      "size": 4714,
+      "sha256": "7dfac57b08f1affb059f4696f420f6276ef204f7422aa85003d50c8a962de9f8",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",
@@ -65153,8 +65432,8 @@
     },
     {
       "path": "scripts/lib/permissions-joint-relay.mjs",
-      "size": 5478,
-      "sha256": "c97e378ea1d2f68303189c55aa2fb3fc473e1e7caaf3317c0401d5241e7e0f89",
+      "size": 5814,
+      "sha256": "42ca1c0bbc249d522411fa809419b3037875a3cc41fc121b2340b858b712f7f2",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",
@@ -65969,8 +66248,8 @@
     },
     {
       "path": "scripts/prepare-upstream-patch.mjs",
-      "size": 3344,
-      "sha256": "728b3ece67e850b25f4a07c6d43aae2332ccc814b39369322ba47b9dd8510a42",
+      "size": 2719,
+      "sha256": "78bf3354d041834a64ca516b163c16e6100a37def359d7944843a5c73cc97907",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",

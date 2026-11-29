@@ -348,10 +348,11 @@ export class ConnectorClient {
       headers.set('content-range', contentRange); headers.set('content-length', '0'); headers.set('accept-ranges', 'bytes');
       return new Response(null, { status: 416, headers });
     }
+    const maxMediaBytes = 512 * 1024 * 1024;
     const length = response.headers.get('content-length');
     let expectedBytes = length === null ? undefined : Number(length);
     try {
-      if (![200, 206].includes(response.status) || (length !== null && (!/^\d+$/.test(length) || !Number.isSafeInteger(expectedBytes) || expectedBytes! > 64 * 1024 * 1024))) throw new Error();
+      if (![200, 206].includes(response.status) || (length !== null && (!/^\d+$/.test(length) || !Number.isSafeInteger(expectedBytes) || expectedBytes! > maxMediaBytes))) throw new Error();
       const contentRange = response.headers.get('content-range');
       if (response.status === 206) {
         const match = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(contentRange ?? '');
@@ -359,7 +360,7 @@ export class ConnectorClient {
         const [start, end, total] = match.slice(1).map(Number);
         if (![start, end, total].every(Number.isSafeInteger) || start! > end! || end! >= total!) throw new Error();
         const rangeLength = end! - start! + 1;
-        if (rangeLength > 64 * 1024 * 1024 || (expectedBytes !== undefined && expectedBytes !== rangeLength)) throw new Error();
+        if (rangeLength > maxMediaBytes || (expectedBytes !== undefined && expectedBytes !== rangeLength)) throw new Error();
         expectedBytes = rangeLength;
       } else if (contentRange !== null) throw new Error();
     } catch {

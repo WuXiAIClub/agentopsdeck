@@ -10,8 +10,9 @@ test('browser config fails closed; no wildcard user/admin inheritance or arbitra
   assert.equal(parseWorkspaceBrowserConfig({}), undefined);
   const env = { AOD_BROWSER_ENDPOINT: config.endpoint, AOD_BROWSER_USER_IDS: 'alice', AOD_BROWSER_HOSTS: config.hosts.join(','), AOD_BROWSER_EGRESS_ISOLATED: 'true' };
   assert.deepEqual(parseWorkspaceBrowserConfig(env), config);
-  const redacted = JSON.stringify(redactedConfig(loadConfig(env)));
-  assert.ok(!redacted.includes(config.endpoint)); assert.ok(!redacted.includes('alice')); assert.ok(!redacted.includes('learn.microsoft.com'));
+  const redactedObj = redactedConfig(loadConfig(env));
+  const redacted = JSON.stringify(redactedObj);
+  assert.ok(!redacted.includes(config.endpoint)); assert.ok(!redacted.includes('alice')); assert.equal('browser' in redactedObj, false);
   for (const patch of [{ AOD_BROWSER_EGRESS_ISOLATED: 'false' }, { AOD_BROWSER_USER_IDS: '*' }, { AOD_BROWSER_HOSTS: '*' }, { AOD_BROWSER_HOSTS: '127.0.0.1' },
     { AOD_BROWSER_ENDPOINT: 'ws://remote/browser' }, { AOD_BROWSER_ENDPOINT: 'wss://user:secret@remote/browser' }, { AOD_BROWSER_ENDPOINT: 'wss://remote/browser?token=secret' }]) {
     assert.throws(() => parseWorkspaceBrowserConfig({ ...env, ...patch }), /Invalid isolated browser configuration/);

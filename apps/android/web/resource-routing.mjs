@@ -14,6 +14,8 @@ export function createResourceRouter(currentOrigin, publicOrigin, lanOrigins) {
       const allowed = /^\/api\/media\/inbound\/[\w.-]+$/.test(path)
         || /^\/api\/artifacts\/[a-f0-9]+$/i.test(path)
         || /^\/api\/files\/(?:gateway|agents\/[^/?#]+)\/download$/.test(path)
+        || /^\/api\/hub\/v1\/connections\/[^/?#]+\/files\/agents\/[^/?#]+\/download$/.test(path)
+        || /^\/api\/hub\/v1\/connections\/[^/?#]+\/media\/inbound\/[\w.-]+$/.test(path)
         || /^\/api\/hub\/v1\/(?:sessions\/[^/?#]+|shared\/[^/?#]+\/sessions\/[^/?#]+)\/messages\/[^/?#]+\/media\/[a-f0-9]{64}$/.test(path);
       if (!allowed) return value;
       return current + path + url.search + url.hash;

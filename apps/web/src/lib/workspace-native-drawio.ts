@@ -30,22 +30,116 @@ export function readNativeDrawioEvent(data: unknown): NativeDrawioEvent | undefi
   } catch { /* Ignore malformed/spoofed events without surfacing their contents. */ }
   return undefined;
 }
-/** Browser-only structural validation; never mount returned XML into the Hub DOM. */
+/** Pure structural XML validator; never parses or mounts returned XML in the Hub DOM. */
 export function validateNativeDrawioXml(xml: string) {
   if (!nativeDrawioEnvelope(xml)) return false;
-  const document = new DOMParser().parseFromString(xml, 'application/xml');
-  const root = document.documentElement;
-  if (document.querySelector('parsererror') || root.tagName !== 'mxfile' || root.namespaceURI) return false;
-  const pages = [...root.children];
-  if (!pages.length || pages.length > 32 || pages.some(page => page.tagName !== 'diagram' || page.children.length !== 1
-    || page.firstElementChild?.tagName !== 'mxGraphModel' || [...page.childNodes].some(node => node.nodeType === 3 && !!node.textContent?.trim()))) return false;
-  // No compressed-page expansion. Bound graph complexity before loading the trusted editor.
-  let count = 0;
-  const stack: { node: Element; depth: number }[] = [{ node: root, depth: 0 }];
-  while (stack.length) {
-    const { node, depth } = stack.pop()!;
-    if (++count > 50_000 || depth > 64) return false;
-    for (const child of node.children) stack.push({ node: child, depth: depth + 1 });
+  let i = 0;
+  const len = xml.length;
+  while (i < len && /\s/.test(xml[i]!)) i += 1;
+  if (xml.startsWith('<?xml', i)) {
+    const endPi = xml.indexOf('?>', i + 5);
+    if (endPi === -1) return false;
+    i = endPi + 2;
   }
-  return true;
+  const stack: Array<{ tag: string; childCount: number; firstChildTag: string | undefined }> = [];
+  let rootSeen = false;
+  let diagramCount = 0;
+  let elementCount = 0;
+
+  while (i < len) {
+    const lt = xml.indexOf('<', i);
+    if (lt === -1) {
+      if (xml.slice(i).trim()) return false;
+      break;
+    }
+    if (lt > i) {
+      const text = xml.slice(i, lt);
+      if (text.trim()) {
+        const parent = stack[stack.length - 1];
+        if (!parent || parent.tag === 'mxfile' || parent.tag === 'diagram') return false;
+      }
+      i = lt;
+    }
+    if (xml[i + 1] === '!' || xml[i + 1] === '?') return false;
+
+    if (xml[i + 1] === '/') {
+      const gt = xml.indexOf('>', i + 2);
+      if (gt === -1) return false;
+      const closeTag = xml.slice(i + 2, gt).trim();
+      const top = stack.pop();
+      if (!top || top.tag !== closeTag) return false;
+      if (top.tag === 'diagram' && (top.childCount !== 1 || top.firstChildTag !== 'mxGraphModel')) return false;
+      if (top.tag === 'mxfile' && (diagramCount < 1 || diagramCount > 32)) return false;
+      i = gt + 1;
+      continue;
+    }
+
+    // Opening or self-closing tag
+    let pos = i + 1;
+    const nameStart = pos;
+    while (pos < len && /[A-Za-z0-9_.:-]/.test(xml[pos]!)) pos += 1;
+    const tag = xml.slice(nameStart, pos);
+    if (!tag || !/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(tag)) return false;
+
+    let quote: string | null = null;
+    let sawXmlns = false;
+    let attrStart = -1;
+    while (pos < len) {
+      const ch = xml[pos]!;
+      if (quote) {
+        if (ch === quote) quote = null;
+        pos += 1;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        if (attrStart !== -1) {
+          const attrName = xml.slice(attrStart, pos).replace(/\s*=\s*$/, '').trim();
+          if (attrName === 'xmlns' || attrName.startsWith('xmlns:')) sawXmlns = true;
+          attrStart = -1;
+        }
+        quote = ch;
+        pos += 1;
+        continue;
+      }
+      if (ch === '>') break;
+      if (ch === '<') return false;
+      if (/\s/.test(ch)) {
+        attrStart = -1;
+      } else if (attrStart === -1 && ch !== '/') {
+        attrStart = pos;
+      }
+      pos += 1;
+    }
+    if (quote || pos >= len || xml[pos] !== '>') return false;
+    const selfClosing = xml[pos - 1] === '/';
+
+    if (stack.length === 0) {
+      if (rootSeen || tag !== 'mxfile' || sawXmlns) return false;
+      rootSeen = true;
+    } else {
+      const parent = stack[stack.length - 1]!;
+      parent.childCount += 1;
+      if (parent.childCount === 1) parent.firstChildTag = tag;
+      if (parent.tag === 'mxfile') {
+        if (tag !== 'diagram') return false;
+        diagramCount += 1;
+        if (diagramCount > 32) return false;
+      } else if (parent.tag === 'diagram') {
+        if (parent.childCount > 1 || tag !== 'mxGraphModel') return false;
+      }
+    }
+
+    elementCount += 1;
+    const depth = stack.length;
+    if (elementCount > 50_000 || depth > 64) return false;
+
+    if (selfClosing) {
+      if (tag === 'mxfile' || tag === 'diagram') return false;
+    } else {
+      stack.push({ tag, childCount: 0, firstChildTag: undefined });
+    }
+    i = pos + 1;
+  }
+
+  return rootSeen && stack.length === 0 && diagramCount >= 1 && diagramCount <= 32;
 }

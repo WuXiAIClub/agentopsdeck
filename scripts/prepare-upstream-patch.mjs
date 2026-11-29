@@ -11,20 +11,10 @@ export function normalizeUpstreamPatch(patch) {
       /_(VERSION|BUILD)$/.test(name) ? name.replace(brandPattern, 'AGENTOPSDECK') : name.replace(new RegExp(`^${sourceBrand}_`, 'i'), 'AOD_'))
     .replace(brandPattern, name => name === name.toUpperCase() ? 'AGENTOPSDECK' : name[0] === name[0].toUpperCase() ? 'AgentOpsDeck' : 'agentopsdeck')
     .replace(/\bAGENTOPSDECK_[A-Z0-9_]+\b/g, name => /^(AGENTOPSDECK_VERSION|AGENTOPSDECK_BUILD)$/.test(name) ? name : name.replace('AGENTOPSDECK_', 'AOD_'))
-    .replace(/\.agentopsdeck|\.agentopsdeck/g, '.agentopsdeck')
     .replace(/agentopsdeck-parallel/g, 'agentopsdeck-local')
-    .replace(/AgentOpsDeck/g, 'AgentOpsDeck')
     .replace(/(?<!AOD_)OPENCLAW_GATEWAY_(WS_URL|ADMIN_RPC_URL|OWNER_TOKEN|PASSWORD)/g, 'AOD_OPENCLAW_GATEWAY_$1')
     .replace(/(?<!AOD_)OPENCLAW_DEFAULT_AGENT_ID/g, 'AOD_OPENCLAW_DEFAULT_AGENT_ID')
-    .replace(/agentopsdeck_session/g, 'agentopsdeck_session')
-    .replace(/agentopsdeck_access/g, 'agentopsdeck_access')
-    .replace(/x-agentopsdeck-key/g, 'x-agentopsdeck-key')
-    .replace(/agentopsdeck\.locale/g, 'agentopsdeck.locale')
-    .replace(/agentopsdeck-shell/g, 'agentopsdeck-shell')
-    .replace(/agentopsdeck-operator/g, 'agentopsdeck-operator')
-    .replace(/agentopsdeck-sbx-/g, 'aod-sbx-')
-    .replace(/agentopsdeck\.(sandbox|profile|owner|env)/g, 'agentopsdeck.$1')
-    .replace(/\/run\/agentopsdeck-secrets/g, '/run/agentopsdeck-secrets');
+    .replace(/agentopsdeck-sbx-/g, 'aod-sbx-');
 }
 
 export function prepareUpstreamPatch(source, commit) {

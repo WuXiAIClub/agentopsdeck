@@ -1,6 +1,8 @@
+import { secureRandomFraction } from './random-id.js';
+
 /** Serial, read-only recovery. A wakeup never bypasses server backoff, and
  * stopping prevents both future reads and publication through the caller's scope guard. */
-export function sharedReadRecovery({read,online=()=>navigator.onLine,now=()=>Date.now(),schedule=(fn,ms)=>setTimeout(fn,ms),cancel=id=>clearTimeout(id),random=()=>Math.random()}:{
+export function sharedReadRecovery({read,online=()=>navigator.onLine,now=()=>Date.now(),schedule=(fn,ms)=>setTimeout(fn,ms),cancel=id=>clearTimeout(id),random=()=>secureRandomFraction()}:{
   read:()=>Promise<void>;online?:()=>boolean;now?:()=>number;
   schedule?:(fn:()=>void,ms:number)=>ReturnType<typeof setTimeout>;cancel?:(id:ReturnType<typeof setTimeout>)=>void;random?:()=>number;
 }) {

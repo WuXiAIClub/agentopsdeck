@@ -4,7 +4,7 @@ import { editText } from './ui/edit-text';
 import { ResourceAction, ResourceToolbar } from './ResourceToolbar';
 import { FileTextEditor } from './FileTextEditor';
 import type { FileBrowserListResponse, FileBrowserPreviewResponse, MediaLibraryListResponse } from '@agentopsdeck/shared';
-import { api, recoveryEpoch, subscribeRecoveryScope, type HubConnection } from '../api';
+import { api, recoveryEpoch, subscribeRecoveryScope, triggerNativeDownload, type HubConnection } from '../api';
 import { registerFileEditorGuard } from '../lib/file-editor-guard';
 import { useI18n } from '../lib/i18n';
 import { usePageRefreshGuard } from '../lib/use-page-refresh-guard';
@@ -256,6 +256,7 @@ export function FilePicker({ onSelect, selection, sessionKey, directory, mode: s
 
   const handleDownloadSelected = async () => {
     if (!scope || !selectedEntry || selectedEntry.kind === 'directory' || actionBusy) return;
+    if (triggerNativeDownload(api.fileDownloadUrl(scope, selectedEntry.path), selectedEntry.name, selectedEntry.mimeType)) return;
     setActionBusy(true);
     setError('');
     try {

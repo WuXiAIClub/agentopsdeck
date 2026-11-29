@@ -69,7 +69,7 @@ export function guardedBody(source: ReadableStream<Uint8Array>, options: {
           disposed = true; cleanup(); reader.releaseLock(); controller.close(); options.onComplete?.(); return;
         }
         bytes += next.value.byteLength;
-        if (bytes > (options.maxBytes ?? 64 * 1024 * 1024)) throw new Error('Connector media exceeds size limit');
+        if (bytes > (options.maxBytes ?? 512 * 1024 * 1024)) throw new Error('Connector media exceeds size limit');
         controller.enqueue(next.value);
       } catch (error) {
         if (!disposed) controller.error(error);
