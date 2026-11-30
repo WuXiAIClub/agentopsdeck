@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { isAbsolute, join, sep } from 'node:path';
 import { ALLOWED_MEDIA_MIME_TYPES, MAX_MEDIA_ITEMS, MAX_MEDIA_BYTES, inboundMediaDirectory, inboundMediaReadDirectory, normalizeSendMessageRequest, persistMediaPayloads, persistUploadedMedia } from './send-message.js';
 import { MAX_MESSAGE_CHARS, MAX_TEXT_MESSAGE_BODY_BYTES } from '@agentopsdeck/shared';
 import { readJsonBody } from '../utils/http-body.js';
@@ -51,24 +51,36 @@ test('normalizeSendMessageRequest preserves credential-like user text exactly', 
   });
 });
 
-test('Windows media persistence fails closed until native ACL verification exists', { skip: process.platform !== 'win32' }, async () => {
+test('Windows media persistence uses native ACL verification under the user profile', { skip: process.platform !== 'win32' }, async () => {
   const home = await mkdtemp(join(tmpdir(), 'media-profile-'));
   const previousHome = process.env.HOME;
   const previousProfile = process.env.USERPROFILE;
+  const previousLocalAppData = process.env.LOCALAPPDATA;
+  const previousDataDir = process.env.AOD_DATA_DIR;
   const previousCwd = process.cwd();
   delete process.env.HOME;
+  delete process.env.AOD_DATA_DIR;
   process.env.USERPROFILE = home;
+  process.env.LOCALAPPDATA = join(home, 'AppData', 'Local');
   process.chdir(home);
   try {
     const bytes = Buffer.from('synthetic-image');
     assert.equal(isAbsolute(inboundMediaDirectory()), true);
-    await assert.rejects(persistUploadedMedia([{ type: 'image', name: 'image.png', mimeType: 'image/png', dataUrl: `data:image/png;base64,${bytes.toString('base64')}` }]), /verified POSIX/);
+    const [upload] = await persistUploadedMedia([{ type: 'image', name: 'image.png', mimeType: 'image/png', dataUrl: `data:image/png;base64,${bytes.toString('base64')}` }]);
+    assert.ok(upload);
+    assert.equal(upload.media.type, 'image');
+    assert.match(upload.media.url, /^\/api\/media\/inbound\/agentopsdeck-.*-image\.png$/);
+    assert.deepEqual(await readFile(upload.filePath), bytes);
   } finally {
     process.chdir(previousCwd);
     if (previousHome === undefined) delete process.env.HOME;
     else process.env.HOME = previousHome;
     if (previousProfile === undefined) delete process.env.USERPROFILE;
     else process.env.USERPROFILE = previousProfile;
+    if (previousLocalAppData === undefined) delete process.env.LOCALAPPDATA;
+    else process.env.LOCALAPPDATA = previousLocalAppData;
+    if (previousDataDir === undefined) delete process.env.AOD_DATA_DIR;
+    else process.env.AOD_DATA_DIR = previousDataDir;
     await rm(home, { recursive: true, force: true });
   }
 });
@@ -90,7 +102,7 @@ test('default inbound writes and reads share the AOD data root, not the ambient 
     assert.equal(inboundMediaDirectory(), root);
     assert.equal(inboundMediaReadDirectory('missing.txt'), root);
     assert.equal(inboundMediaReadDirectory(upload!.media.name!), root);
-    assert.equal(upload!.filePath.startsWith(root + '/'), true);
+    assert.equal(upload!.filePath.startsWith(root + sep), true);
     assert.deepEqual(await readFile(upload!.filePath), Buffer.from('hi'));
     await assert.rejects(readdir(process.env.HOME), { code: 'ENOENT' });
     await assert.rejects(readdir(process.env.AOD_NATIVE_HOME), { code: 'ENOENT' });
@@ -102,7 +114,7 @@ test('default inbound writes and reads share the AOD data root, not the ambient 
   }
 });
 
-test('private upload directories and files have explicit POSIX modes under umask 022', async () => {
+test('private upload directories and files have explicit POSIX modes under umask 022', { skip: process.platform === 'win32' }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'aod-media-modes-'));
   const previous = process.umask(0o022);
   try {
@@ -117,7 +129,7 @@ test('private upload directories and files have explicit POSIX modes under umask
   } finally { process.umask(previous); await rm(directory, { recursive: true, force: true }); }
 });
 
-test('uploads reject insecure existing roots and linked roots or parents without changing them', async () => {
+test('uploads reject insecure existing roots and linked roots or parents without changing them', { skip: process.platform === 'win32' }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'aod-media-links-'));
   const payload = [{ mimeType: 'text/plain', contentBase64: 'aGk=' }];
   try {

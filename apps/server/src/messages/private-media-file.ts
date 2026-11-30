@@ -1,6 +1,7 @@
 import { constants, type BigIntStats } from 'node:fs';
 import { lstat, mkdir, open, realpath, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
+import { assertWindowsPrivatePath } from '../connector/windows-private-worker.js';
 
 type DirectoryIdentity = { directory: string; info: BigIntStats };
 
@@ -14,6 +15,17 @@ export function mediaFileVersion(info: BigIntStats) {
 
 function owned(info: BigIntStats) {
   return typeof process.getuid === 'function' && info.uid === BigInt(process.getuid());
+}
+
+function samePath(left: string, right: string) {
+  return process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
+}
+
+function isWithinAllowedDirectory(directory: string, resolved: string) {
+  const base = process.platform === 'win32' ? path.resolve(directory).toLowerCase() : directory;
+  const target = process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+  const relative = path.relative(base, target);
+  return relative !== '' && relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }
 
 function requirePosix() {
@@ -52,6 +64,48 @@ async function verifyDirectories(identities: DirectoryIdentity[]) {
 }
 
 export async function openPrivateMediaDirectory(directory: string) {
+  if (process.platform === 'win32') {
+    const identities = await directoryIdentities(directory, true);
+    const target = identities.at(-1)!;
+    const expectedPath = path.resolve(target.directory);
+    if (!samePath(await realpath(target.directory), expectedPath)) {
+      throw new Error('Media directory must not contain links');
+    }
+    assertWindowsPrivatePath(expectedPath);
+    const verifyPrivateDirectory = async () => {
+      await verifyDirectories(identities);
+      if (!samePath(await realpath(target.directory), expectedPath)) {
+        throw new Error('Media directory changed');
+      }
+    };
+    return {
+      async write(filename: string, content: Buffer) {
+        if (!filename || filename !== path.basename(filename) || filename === '.' || filename === '..' || filename.includes('/') || filename.includes('\\')) {
+          throw new Error('Invalid media filename');
+        }
+        await verifyPrivateDirectory();
+        const filePath = path.join(target.directory, filename);
+        const file = await open(filePath, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL);
+        try {
+          const before = await file.stat({ bigint: true });
+          if (!before.isFile() || before.nlink !== 1n) {
+            throw new Error('Media file must be private, owned and singly linked');
+          }
+          await verifyPrivateDirectory();
+          if (!sameIdentity(before, await lstat(filePath, { bigint: true }))) throw new Error('Media file changed');
+          await file.writeFile(content);
+          const after = await file.stat({ bigint: true });
+          const current = await lstat(filePath, { bigint: true });
+          await verifyPrivateDirectory();
+          if (!sameIdentity(before, current) || after.nlink !== 1n || after.size !== BigInt(content.length)) {
+            throw new Error('Media file changed');
+          }
+          return filePath;
+        } finally { await file.close(); }
+      },
+      close: async () => {},
+    };
+  }
   requirePosix();
   const identities = await directoryIdentities(directory, true);
   const target = identities.at(-1)!;
@@ -97,23 +151,23 @@ export async function openPrivateMediaDirectory(directory: string) {
 }
 
 export async function openBoundedMediaFile(filePath: string, allowedDirs: string[], maxBytes: number) {
-  requirePosix();
+  const isWindows = process.platform === 'win32';
+  if (!isWindows) requirePosix();
   if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0 || !path.isAbsolute(filePath)) throw new Error('Invalid media read limit or path');
   const resolved = await realpath(filePath);
-  if (resolved !== path.resolve(filePath) || !allowedDirs.some(directory => {
-    const relative = path.relative(directory, resolved);
-    return relative !== '' && relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
-  })) throw new Error('Media path is outside its allowed directories or is linked');
+  if (!samePath(resolved, path.resolve(filePath)) || !allowedDirs.some(directory => isWithinAllowedDirectory(directory, resolved))) {
+    throw new Error('Media path is outside its allowed directories or is linked');
+  }
   const identities = await directoryIdentities(path.dirname(resolved));
   const authorized = await lstat(resolved, { bigint: true });
-  if (!authorized.isFile() || authorized.nlink !== 1n || !owned(authorized)
+  if (!authorized.isFile() || authorized.isSymbolicLink() || authorized.nlink !== 1n || (!isWindows && !owned(authorized))
     || authorized.size <= 0n || authorized.size > BigInt(maxBytes)) throw new Error('Invalid media file');
-  const handle = await open(resolved, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  const handle = await open(resolved, isWindows ? constants.O_RDONLY : constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   const verify = async () => {
     await verifyDirectories(identities);
     const current = await lstat(resolved, { bigint: true });
     const pinned = await handle.stat({ bigint: true });
-    if (!current.isFile() || !pinned.isFile() || !owned(pinned) || pinned.nlink !== 1n
+    if (!current.isFile() || current.isSymbolicLink() || !pinned.isFile() || (!isWindows && !owned(pinned)) || pinned.nlink !== 1n
       || mediaFileVersion(current) !== mediaFileVersion(authorized)
       || mediaFileVersion(pinned) !== mediaFileVersion(authorized)) throw new Error('Media file changed');
   };
