@@ -78,7 +78,7 @@ class ReleaseTests(unittest.TestCase):
         helper = next(e for e in old['files'] if e['path'] == 'ui-manager.cjs')
         self.assertIn("PriorFiles.Add('ui-manager.cjs|"+helper['sha256']+"');", inputs['trusted-baseline.iss'])
         self.assertNotIn('KnownFiles.Add(', inputs['trusted-baseline.iss'])
-        self.assertEqual(inputs['trusted-priors.iss'].encode(), (m.OLD/'packaging/trusted-priors.iss').read_bytes() if (m.OLD/'packaging/trusted-priors.iss').is_file() else m._TRUSTED_PRIORS_RAW)
+        self.assertEqual(inputs['trusted-priors.iss'].encode(), (m.OLD/'packaging/trusted-priors.iss').read_bytes() if (m.OLD/'packaging/trusted-priors.iss').is_file() else m._PRIORS_TABLE_RAW)
         self.assertEqual(inputs['trusted-priors.iss'].count('PriorFiles.Add('), 2062*4+2052+2058)
         life = (ROOT/'packaging/lifecycle.iss').read_text()
         self.assertIn('if not MatchesPriorPayload then LoadTargetAsPrior;', life)
