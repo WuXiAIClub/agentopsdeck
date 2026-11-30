@@ -3601,7 +3601,7 @@ export class CodexAppServer {
     this.loadedThreadIds.add(threadId);
   }
 
-  private erroredThreadReloads = new Map<string, { identity: string; effectStarted: boolean; reloading: boolean }>();
+  private erroredThreadReloads = new Map<string, { identity: string; effectStarted: boolean; reloading: boolean; goalAbsent: boolean }>();
 
   private async loadFailedContinuation(
     sessionKey: string,
@@ -3676,7 +3676,7 @@ export class CodexAppServer {
     // Reserve before awaiting preflight to exclude concurrent recovery. Only a
     // no-effect attempt may be retried: a lost unsubscribe/resume ACK must never
     // turn a repeated history read into a repeated native mutation.
-    const reservation = { identity, effectStarted: false, reloading: true };
+    const reservation = { identity, effectStarted: false, reloading: true, goalAbsent: false };
     this.erroredThreadReloads.set(sessionKey, reservation);
     try {
       const version = this.projectionVersion(sessionKey), threadId = this.threadId(sessionKey);
@@ -3714,6 +3714,7 @@ export class CodexAppServer {
       gate = 'goal';
       const goal = nativeGoalEvidence(await read('thread/goal/get', { threadId }), threadId);
       if (nativeGoalProtection(goal.status)) return skip();
+      reservation.goalAbsent = goal.status === 'absent';
       check();
       gate = 'background-work';
       if ((await backgroundTerminals(read, threadId, check)).length) return skip();
@@ -3782,7 +3783,7 @@ export class CodexAppServer {
     const identity = `${connectionId}:${expected.runId}`;
     gate = 'single-attempt';
     if (this.erroredThreadReloads.get(sessionKey)?.identity === identity) { report('protected'); return result; }
-    const reservation = { identity, effectStarted: false, reloading: true };
+    const reservation = { identity, effectStarted: false, reloading: true, goalAbsent: false };
     this.erroredThreadReloads.set(sessionKey, reservation);
     try {
       const version = this.projectionVersion(sessionKey), threadId = this.threadId(sessionKey);
@@ -3823,6 +3824,7 @@ export class CodexAppServer {
       gate = 'goal';
       const goal = nativeGoalEvidence(await read('thread/goal/get', { threadId }), threadId);
       if (nativeGoalProtection(goal.status)) return skip();
+      reservation.goalAbsent = goal.status === 'absent';
       check();
       gate = 'background-work';
       if ((await backgroundTerminals(read, threadId, check)).length) return skip();
@@ -4518,6 +4520,12 @@ export class CodexAppServer {
     const sessionKey = this.sessionKey(threadId);
     if (method === 'thread/goal/updated' || method === 'thread/goal/cleared') {
       this.projectGoal(sessionKey, method === 'thread/goal/cleared' ? { goal: null } : params, threadId);
+    }
+    const activeReload = this.erroredThreadReloads.get(sessionKey);
+    if (method === 'thread/goal/cleared' && activeReload?.reloading && activeReload.effectStarted
+      && activeReload.goalAbsent && this.connectionId && activeReload.identity.startsWith(`${this.connectionId}:`)) {
+      this.threadRefreshResult.delete(sessionKey);
+      return;
     }
     const compact = this.compactWaiters.get(threadId);
     if (compact && compact.accepting) {

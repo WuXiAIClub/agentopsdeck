@@ -72,6 +72,26 @@ for (const boundary of ['unsubscribe', 'resume', 'confirm'] as const) {
   });
 }
 
+for (const boundary of ['resume', 'confirm'] as const) {
+  test(`terminal reload tolerates load-only goal/cleared notification when goal is absent at ${boundary}`, async context => {
+    const state = failedReloadFixture(context);
+    const initialRevision = state.users.codexExecutions.get(state.key)?.revision;
+    state.runtime.request = async (method: string) => {
+      const response = await state.request(method);
+      if (method === `thread/${boundary === 'confirm' ? 'read' : boundary}`) {
+        await state.runtime.projectNotification('thread/goal/cleared', { threadId: 'synthetic' });
+      }
+      return response;
+    };
+    assert.equal((await state.reload()).thread.status.type, 'idle');
+    assert.equal(state.calls.filter(method => method === 'thread/unsubscribe').length, 1);
+    assert.equal(state.calls.filter(method => method === 'thread/resume').length, 1);
+    assert.equal(state.calls.includes('turn/start'), false);
+    assert.equal(state.users.codexExecutions.get(state.key)?.revision, initialRevision);
+    assert.equal(state.users.codexExecutions.get(state.key)?.sync, 'error');
+  });
+}
+
 for (const checkpoint of [false, true]) {
   test(`terminal reload ignores no-op thread-started projection: checkpoint=${checkpoint}`, async context => {
     const state = failedReloadFixture(context);
@@ -91,10 +111,15 @@ for (const checkpoint of [false, true]) {
   });
 }
 
-for (const boundary of ['active', 'systemError', 'projection', 'revision', 'connection', 'goal', 'successor'] as const) {
+for (const boundary of ['active', 'systemError', 'projection', 'revision', 'connection', 'goal', 'goal-cleared-existing', 'successor'] as const) {
   test(`terminal reload retains ${boundary} protection after load effects start`, async context => {
     const state = failedReloadFixture(context);
+    let currentGoal: unknown = boundary === 'goal-cleared-existing' ? completedGoal : null;
     state.runtime.request = async (method: string) => {
+      if (method === 'thread/goal/get') {
+        state.calls.push(method);
+        return { threadId: 'synthetic', goal: currentGoal };
+      }
       const response = await state.request(method);
       if (method === 'thread/resume') {
         if (boundary === 'active' || boundary === 'systemError') {
@@ -102,7 +127,13 @@ for (const boundary of ['active', 'systemError', 'projection', 'revision', 'conn
         } else if (boundary === 'projection') state.runtime.touchProjection(state.key);
         else if (boundary === 'revision') state.users.codexExecutions.settleHistory(state.users.codexExecutions.get(state.key)!, 'current');
         else if (boundary === 'connection') state.runtime.connectionId = 'replacement';
-        else if (boundary === 'goal') await state.runtime.projectNotification('thread/goal/cleared', { threadId: 'synthetic' });
+        else if (boundary === 'goal') {
+          currentGoal = completedGoal;
+          await state.runtime.projectNotification('thread/goal/updated', { threadId: 'synthetic', goal: completedGoal });
+        } else if (boundary === 'goal-cleared-existing') {
+          currentGoal = null;
+          await state.runtime.projectNotification('thread/goal/cleared', { threadId: 'synthetic' });
+        }
         else await state.runtime.projectNotification('turn/started', { threadId: 'synthetic', turn: { id: 'successor' } });
       }
       return response;
