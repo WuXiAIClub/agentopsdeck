@@ -156,7 +156,19 @@
 .antigravity-quota-refreshing { animation: antigravity-quota-refresh .65s ease-in-out 2; }
 
 .antigravity-quota-fx-on { color: var(--aod-glass-accent); }
+.antigravity-quota-fx-paused { color: #d97706; opacity: .88; }
 .antigravity-quota-fx-off { opacity: .48; }
+
+.antigravity-quota-motion-notice {
+  margin: 0;
+  padding: 7px 10px;
+  border: 1px solid color-mix(in srgb, #f59e0b 45%, var(--aod-glass-rim));
+  border-radius: 10px;
+  background: color-mix(in srgb, #fef3c7 55%, var(--aod-glass-layer));
+  color: var(--quota-ink);
+  font-size: clamp(.72rem, calc(.66rem + .35 * var(--quota-unit)), .84rem);
+  line-height: 1.45;
+}
 
 .antigravity-quota-dial[data-quota-sip="true"] {
   animation: antigravity-quota-sip-pulse 420ms cubic-bezier(.22, .61, .36, 1);

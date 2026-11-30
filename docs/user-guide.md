@@ -93,6 +93,33 @@ repositories.
   in your private environment; tokens stay on the server and are never sent to
   the browser.
 
+## Visual animations and reduced motion
+
+AgentOpsDeck respects the operating system and browser `prefers-reduced-motion: reduce`
+accessibility preference. When reduced motion is enabled, core session execution is
+unaffected, but visual motion features automatically pause and degrade to static styling:
+
+| Feature | Normal animation | When `prefers-reduced-motion: reduce` is active |
+| --- | --- | --- |
+| Antigravity quota flow particles | Light particles drift from active Antigravity panes to the quota dial, with dial sip pulse | Particles and dial pulse are paused; toggle tooltip and card show a paused notice |
+| Running session status (`Running`) | Animated light-stream border around active panes | Static border without moving light head |
+| Unread session highlight | Gentle breathing highlight on unread session cards | Static highlight without breathing motion |
+| Task completion attention (`Flash` / `Heartbeat` / `Glow`) | Swell/bounce (`Heartbeat`), three highlight flashes (`Flash`), or breathing glow | Static green outline only (`animation: none`) |
+| Card binding lines & UI transitions | Flowing dashed link lines and smooth panel transitions | Static link lines and instant transitions |
+
+You can configure completion effects in **Browser & sign-in → Session completion attention**
+and toggle particles in the **Antigravity account quota** card toolbar (**Quota flow animation**).
+
+### How to re-enable system animations (turn off `prefers-reduced-motion: reduce`)
+
+- **Windows 11**: Press `Win + I` to open **Settings** → **Accessibility** → **Visual effects** → turn on **Animation effects**.
+- **Windows 10**: Press `Win + I` to open **Settings** → **Ease of Access** → **Display** → under *Simplify and personalize Windows*, turn on **Show animations in Windows**.
+- **Windows (Performance Options)**: Press `Win + R`, enter `SystemPropertiesPerformance`, and press Enter → under **Visual Effects**, check **Animate controls and elements inside windows** (or select *Let Windows choose what's best for my computer*) → click **OK**.
+- **macOS**: Open **System Settings** → **Accessibility** → **Display** → turn off **Reduce motion**.
+- **Linux**: In GNOME, open **Settings** → **Accessibility** → **Seeing** → turn off **Reduce Animation** (in KDE, enable animations under **System Settings → Workspace Behavior → General Behavior**).
+- **Browser DevTools override check**: If system animations are already enabled but the page still stays static, press `F12` → `Ctrl + Shift + P` (macOS: `Cmd + Shift + P`) → type `prefers-reduced-motion` → select **Do not emulate CSS prefers-reduced-motion**.
+- After changing OS settings, refresh the page or restart your browser so the new preference takes effect.
+
 ## Before requesting support
 
 Record AOD version/source revision, affected connection and status category,

@@ -44,7 +44,10 @@ server shares a successful snapshot for up to 30 seconds. An optional, subtle
 **Quota flow animation** toggle in the card toolbar animates lightweight sparks
 drifting from active Antigravity session panes to the quota dial after tool
 calls and messages (purely visual, respects `prefers-reduced-motion`, and can be
-turned off at any time without affecting session behavior).
+turned off at any time without affecting session behavior). If particles do not
+appear while the toggle is enabled, check that OS animation effects are turned on
+(see [Visual animations and reduced motion](user-guide.md#visual-animations-and-reduced-motion)
+and [Troubleshooting](troubleshooting.md#visual-animations-and-reduced-motion)).
 
 The local administrator endpoint `GET /api/antigravity/usage` does not accept
 connector transport grants or a remote connector selector. It returns

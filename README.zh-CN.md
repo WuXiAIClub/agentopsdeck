@@ -90,6 +90,16 @@ pnpm --filter @agentopsdeck/server start
 [使用指南](docs/user-guide.zh-CN.md)、[故障排查](docs/troubleshooting.zh-CN.md)
 及 [运维指南](docs/operations.zh-CN.md)。
 
+### 动态视觉效果与系统“减少动态效果”设置
+
+AgentOpsDeck 自动遵循操作系统与浏览器的 `prefers-reduced-motion: reduce`（减少动态效果）偏好。
+如果操作系统关闭了动画/视觉效果，部分动效功能——包括 **Antigravity 额度消耗粒子流**、
+**会话运行中（Running）边框流光**、**未读呼吸高亮**、**任务完成膨胀/跳动（heartbeat）与闪烁（flash）提醒**
+以及**卡片连线流动效果**——会自动暂停并降级为静态样式，不影响核心会话执行。
+如需恢复动效，请参阅 [使用指南：动态视觉效果与系统动画设置](docs/user-guide.zh-CN.md#动态视觉效果与系统动画设置)
+或 [故障排查：动态视觉效果与系统减少动态效果](docs/troubleshooting.zh-CN.md#动态视觉效果与系统减少动态效果)
+中的 Windows 11/10、系统性能选项、macOS、Linux 与浏览器 DevTools 排查步骤。
+
 ## 验证与贡献
 
 ```sh

@@ -4,6 +4,7 @@ import {
   useAntigravityQuotaFxEnabled,
   type AntigravityQuotaPulseDetail,
 } from '../lib/antigravity-quota-fx';
+import { isPrefersReducedMotion } from '../lib/reduced-motion';
 import './antigravity-quota-flow.css';
 
 type Particle = {
@@ -19,12 +20,6 @@ type Particle = {
 
 const MAX_ACTIVE_PARTICLES = 6;
 const FLIGHT_DURATION_MS = 920;
-
-function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined'
-    && typeof window.matchMedia === 'function'
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
 
 /** Purely decorative, low-attention particle drift from an Antigravity session
  * to the Antigravity quota dial when a tool or message completes. Toggleable and
@@ -54,7 +49,7 @@ export const AntigravityQuotaFlowOverlay = memo(function AntigravityQuotaFlowOve
     }
 
     const onPulse = (event: Event) => {
-      if (prefersReducedMotion()) return;
+      if (isPrefersReducedMotion()) return;
       const detail = (event as CustomEvent<AntigravityQuotaPulseDetail>).detail;
       const host = surface.current;
       if (!host || !detail?.sessionKey || host.dataset.hasMaximized === 'true') return;

@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3648,
+    "totalFiles": 3650,
     "byKind": {
       "config": 61,
       "docs": 59,
       "asset": 8,
-      "test": 1766,
-      "runtime": 1740,
+      "test": 1767,
+      "runtime": 1741,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 405,
-      "web": 18,
+      "web": 20,
       "web-state": 383,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3594,
+      "semantic": 3596,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3613,
+      "no-finding": 3615,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -394,8 +394,8 @@
     },
     {
       "path": "README.md",
-      "size": 6796,
-      "sha256": "352f34ed62ef0e0a842ba051fbba69defde3f5a16961f107ac8fc51c01fd1220",
+      "size": 7632,
+      "sha256": "c7fb2eec207bb082ebb1eb2af8ef1437304d476f4b710faf1df56b1597e9f07a",
       "module": "main",
       "kind": "docs",
       "depth": "semantic",
@@ -441,8 +441,8 @@
     },
     {
       "path": "README.zh-CN.md",
-      "size": 5995,
-      "sha256": "e5e4f4d01aad87b073b2584897d07fd9456dd58c3f0986eab3e3c505de2f0f18",
+      "size": 6949,
+      "sha256": "35850aa64aafeb158c2abc6512323e24fa82c1072b142ad344a519730b77728e",
       "module": "main",
       "kind": "docs",
       "depth": "semantic",
@@ -45315,8 +45315,8 @@
     },
     {
       "path": "apps/web/src/components/AntigravityQuotaFlowOverlay.tsx",
-      "size": 5124,
-      "sha256": "a6115f159eb99636a5b97b0945fcc69d796a45dfc98e0547d7f9f4562eb8ae93",
+      "size": 4988,
+      "sha256": "9dae7fbb809dec553ea56b9ea24995ad0cd596b2e84c02459e5f72722abbe603",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -45343,8 +45343,8 @@
     },
     {
       "path": "apps/web/src/components/AntigravityUsagePanel.tsx",
-      "size": 6066,
-      "sha256": "81d2c52e1baaa4a8a81eb2eb1b95e9b011c0235af143a0230ed16917011f3a16",
+      "size": 6706,
+      "sha256": "1c4ad27f1e3402392b96a04a23cfcddc67e6a2b5a5d91e3bd759ff947ad71a77",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -45411,8 +45411,8 @@
     },
     {
       "path": "apps/web/src/components/BrowserSettings.tsx",
-      "size": 15616,
-      "sha256": "041e0b39760e6f82ea459b67e943b9841798d0635abbda0577f052dbafc74ecb",
+      "size": 17493,
+      "sha256": "8b78d26484ea1f9340227c6906d32fbef77190d40f836bddf188ba066ceea611",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -46168,8 +46168,8 @@
     },
     {
       "path": "apps/web/src/components/PaneStatus.tsx",
-      "size": 853,
-      "sha256": "d0194fb6d62e2f11f1a021842aeb6906489aeaa1779c61659990b5ce0e34865d",
+      "size": 1678,
+      "sha256": "cc57a3e9c025fb85bcf50fec0e405d6f3b69b93d7c0c18bc8911082a42836c71",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -47948,8 +47948,8 @@
     },
     {
       "path": "apps/web/src/components/antigravity-quota-card.css",
-      "size": 6129,
-      "sha256": "f99f43ea7ecc0975db7d843400875fd5d8b8453413137985fc7172502f9ee70f",
+      "size": 6557,
+      "sha256": "759348c84724a5e81c055b911435ff2253726e331de7f1341345744983865679",
       "module": "web",
       "kind": "runtime",
       "depth": "structural",
@@ -52233,6 +52233,34 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/lib/reduced-motion.test.ts",
+      "size": 2351,
+      "sha256": "c68e989259cac2e5afe3f858f5115d33c02299bbeee9ba4d22d772dd42316109",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/reduced-motion.ts",
+      "size": 1873,
+      "sha256": "8abdba71d4c36f6b2f7e7b3dcc9e82154c64b111002345abf639418c8e2fc616",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/lib/refresh-control.test.ts",
       "size": 38975,
       "sha256": "d95a174a5dc914fccf22d9262ffa9738261b3e0b77c96423c23e9e67e9ffa820",
@@ -54140,8 +54168,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 294532,
-      "sha256": "35da2be9632fd51ce01cf6ce2bcd438135f2fe4df644c09bc3f47896696db8b2",
+      "size": 298499,
+      "sha256": "07c508baac18b84b8ff3daefe61e89d8c6d00131e22c950570ffb801cd020445",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -55704,8 +55732,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "aef0a60b0a3b6cbd5c32e39947307c3253fc8afa6d8c7cef08e2754a5d0c60a6",
-      "size": 559311,
+      "sha256": "84e74f7e24e9c8a1cb2936ebced6f589d8eb9a973eb8708ee2461a804d828dda",
+      "size": 560116,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"
@@ -59767,8 +59795,8 @@
     },
     {
       "path": "docs/README.md",
-      "size": 3423,
-      "sha256": "3fd2c9a5f0c24fe5039e75bb4f7e0e0f4287c496e6df13124b25417fda319a1a",
+      "size": 3585,
+      "sha256": "f8a9b060aead22b2d5b252ab32b69fec199bc766559572b6c6adede5b31bbaf9",
       "module": "release-boundary",
       "kind": "docs",
       "depth": "structural",
@@ -59782,8 +59810,8 @@
     },
     {
       "path": "docs/README.zh-CN.md",
-      "size": 3303,
-      "sha256": "b527fe1b4a0b7161d9f2a724bdb2641bb4888f9abc1d12c71405009a04b4f77d",
+      "size": 3464,
+      "sha256": "f4add5db4467f0886d6cbd05102c1a0b4bf0abbe0d929682bf64cc9c1b48bdde",
       "module": "release-boundary",
       "kind": "docs",
       "depth": "structural",
@@ -59797,8 +59825,8 @@
     },
     {
       "path": "docs/antigravity-cli.md",
-      "size": 10168,
-      "sha256": "991928295105cac337d77ea7c1b993a806b9dd2bf93da926a19c13a2ef419937",
+      "size": 10447,
+      "sha256": "23825f765e6bece6b376a320dab96a6f90a3072d18635cc401382c9c657f32a6",
       "module": "governance",
       "kind": "docs",
       "depth": "structural",
@@ -59812,8 +59840,8 @@
     },
     {
       "path": "docs/antigravity-cli.zh-CN.md",
-      "size": 9510,
-      "sha256": "2b739a3760114afa2d4118c74d8e920bea3fa56c60059d1f75150cab6f731065",
+      "size": 9813,
+      "sha256": "9ec98af28043b31bfad119842b0fa3b32d21b93700c1125dda6e88df0af25716",
       "module": "governance",
       "kind": "docs",
       "depth": "structural",
@@ -60924,8 +60952,8 @@
     },
     {
       "path": "docs/troubleshooting.md",
-      "size": 4596,
-      "sha256": "0cca56428df96d2ff7212fa045c2247004844597fd6becaeadd047508bbbb067",
+      "size": 6383,
+      "sha256": "ca70ece1ffea358d9f45eaa0beb0fd72b037bbc36e17597fb42f68a310f6154a",
       "module": "governance",
       "kind": "docs",
       "depth": "semantic",
@@ -60953,8 +60981,8 @@
     },
     {
       "path": "docs/troubleshooting.zh-CN.md",
-      "size": 4153,
-      "sha256": "e1ee0bb8d67f97c8f731ade882756314c46f971515b89deb654091c0559044ba",
+      "size": 6091,
+      "sha256": "9740de6688457490bb78301d268e178e6c10359b6e317f80c1994cc3ec6ab0fa",
       "module": "governance",
       "kind": "docs",
       "depth": "semantic",
@@ -60999,8 +61027,8 @@
     },
     {
       "path": "docs/user-guide.md",
-      "size": 5742,
-      "sha256": "7fdad3eb636c0b107d1bbe08d23311024209c24c97ab8a69b3894a021402110e",
+      "size": 8514,
+      "sha256": "87596fc599a3a659c0a5daef51e12d8eabb7f76e33ee696b6fe6269e1b2f981c",
       "module": "governance",
       "kind": "docs",
       "depth": "semantic",
@@ -61028,8 +61056,8 @@
     },
     {
       "path": "docs/user-guide.zh-CN.md",
-      "size": 4996,
-      "sha256": "cb481254dbccc8b45e11634f2e09e236862d9ec09101005d294c308fccdf8a32",
+      "size": 7657,
+      "sha256": "b2bc026e6ddb509474ce1cbac371d6adfc07e4b47c4ec3ffdfa14e54d026c93b",
       "module": "governance",
       "kind": "docs",
       "depth": "semantic",

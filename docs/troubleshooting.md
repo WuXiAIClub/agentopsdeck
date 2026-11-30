@@ -22,6 +22,7 @@ queues, rotate keys or restart blindly to hide a symptom.
 | Container data denied | Check non-root volume ownership; never reuse another instance's volume. |
 | Files/preview absent | Check minimal roots and grants; empty starter allowlists are intentional. |
 | Board/note file sync fails | Distinguish app edits from binding authority/state; use supported UI/API, not active SQLite. |
+| Quota particles / running border / completion bounce not animating | Check whether OS/browser `prefers-reduced-motion: reduce` is enabled; see [Visual animations and reduced motion](#visual-animations-and-reduced-motion). |
 
 ## Session and upstream failures
 
@@ -54,6 +55,23 @@ time and a synthetic example; diagnose request compatibility separately from lif
 A separately authorized new session for a different task is a workaround, not old
 session repair. Never automatically repeat a possibly executed business action.
 See [user guide](user-guide.md) and [operations](operations.md).
+
+## Visual animations and reduced motion
+
+If Antigravity quota flow particles, running-pane border light-streams, unread breathing
+highlights, or task completion swell/bounce (`Heartbeat`) and `Flash` animations do not play
+even though the corresponding UI switches are enabled, the operating system or browser is
+likely advertising `prefers-reduced-motion: reduce`.
+
+1. **Windows 11**: Press `Win + I` → **Settings** → **Accessibility** → **Visual effects** → enable **Animation effects**.
+2. **Windows 10**: Press `Win + I` → **Settings** → **Ease of Access** → **Display** → under *Simplify and personalize Windows*, enable **Show animations in Windows**.
+3. **Windows Performance Options**: Press `Win + R` → run `SystemPropertiesPerformance` → check **Animate controls and elements inside windows** (or select *Let Windows choose what's best for my computer*) → click **OK**.
+4. **macOS**: **System Settings** → **Accessibility** → **Display** → turn off **Reduce motion**.
+5. **Linux**: GNOME **Settings** → **Accessibility** → **Seeing** → turn off **Reduce Animation** (or restore animation speed in KDE System Settings).
+6. **Browser DevTools check**: Press `F12` → `Ctrl + Shift + P` (macOS: `Cmd + Shift + P`) → type `prefers-reduced-motion` → choose **Do not emulate CSS prefers-reduced-motion**.
+7. Refresh the page or restart the browser after changing system settings.
+
+See [User guide: Visual animations and reduced motion](user-guide.md#visual-animations-and-reduced-motion) for the full feature matrix.
 
 ## Safe diagnostics
 

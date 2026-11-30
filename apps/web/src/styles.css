@@ -3607,6 +3607,13 @@ article:has(> .message-delivery[data-delivery="submitting"]) { background: #304b
 .completion-effect-setting { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 13px; }
 .completion-effect-setting select { border: 1px solid #cbd5e1; border-radius: 9px; padding: 7px; background: #ffffffb3; }
 .completion-effect-setting small { flex-basis: 100%; color: #64748b; }
+.reduced-motion-guide { margin: 8px 0 4px; padding: 8px 10px; border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fafc; font-size: 12px; line-height: 1.5; color: #475569; }
+.reduced-motion-guide[data-active=true] { border-color: #fcd34d; background: #fffbeb; color: #78350f; }
+.reduced-motion-warning { margin: 0 0 6px; font-weight: 600; color: #92400e; }
+.reduced-motion-guide summary { cursor: pointer; font-weight: 600; color: inherit; }
+.reduced-motion-scope { margin: 6px 0 4px; font-size: 11.5px; opacity: .9; }
+.reduced-motion-guide ul { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+.pane-reduced-motion-note { margin: 8px 0 0; padding: 6px 8px; border: 1px solid #fcd34d; border-radius: 8px; background: #fffbeb; color: #92400e; font-size: 11px; line-height: 1.45; }
 .completion-diagnostic-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 16px; }
 .completion-diagnostic-actions small { color: #64748b; font-size: 12px; }
 [data-desktop-chat-toolbar] { padding-block: 5px; }
