@@ -27,7 +27,7 @@ import { AntigravitySessionProjection } from '../copilot/session-projection.js';
 import type { CopilotTextStream } from '../copilot/stream-projection.js';
 import type { CopilotToolDetail } from '../copilot/tool-details.js';
 import type { SdkMetricSample } from '../connector/sdk-metrics.js';
-import { AntigravityAcpError, type AntigravityPromptBlock, type AntigravityPromptUsage, type AntigravitySessionUpdate } from './acp-client.js';
+import { AntigravityAcpDisconnectError, AntigravityAcpError, type AntigravityPromptBlock, type AntigravityPromptUsage, type AntigravitySessionUpdate } from './acp-client.js';
 import type { AntigravityConfig } from './config.js';
 import { verifyAntigravityEnvironment } from './environment.js';
 import { AntigravityProcessWorker } from './execution-worker.js';
@@ -667,7 +667,16 @@ export class AntigravitySdkTurn implements SdkOwnedTurn {
       clearTimeout(this.streamTimer);
       this.streamTimer = undefined;
       this.streamDirty = false;
-      if (error instanceof AntigravityAcpError && this.promptAdmitted && !this.failed) {
+      const recoverableError = error instanceof AntigravityAcpError || error instanceof AntigravityAcpDisconnectError;
+      const recoverableMidTurnFailure = recoverableError && this.promptAdmitted && !this.failed && (() => {
+        try {
+          assertOwnership();
+          return true;
+        } catch {
+          return false;
+        }
+      })();
+      if (recoverableMidTurnFailure) {
         if (this.assistantText.length > 0) {
           try {
             projection.project({
@@ -685,7 +694,8 @@ export class AntigravitySdkTurn implements SdkOwnedTurn {
         }
         if (!this.failed) {
           if (!this.stopRequested) {
-            this.detectedQuotaWait = error.quotaWait ?? parseAntigravityQuotaWait(this.assistantText, this.now());
+            this.detectedQuotaWait = (error instanceof AntigravityAcpError ? error.quotaWait : undefined)
+              ?? parseAntigravityQuotaWait(this.assistantText, this.now());
           }
           this.outcome = 'failed';
         }
@@ -699,6 +709,10 @@ export class AntigravitySdkTurn implements SdkOwnedTurn {
       const drained = await this.worker.stopAndDrain();
       this.cleaned = drained.cleaned;
       this.quiescent = drained.cleaned && drained.quiescent;
+      if (!this.cleaned) {
+        this.failed = true;
+        this.outcome = undefined;
+      }
       if (this.detectedQuotaWait && !this.failed && !this.stopRequested) {
         const resumePrompt = this.seenTools.size > 0
           ? 'Continue from where you stopped.'

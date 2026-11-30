@@ -6,7 +6,7 @@ import { antigravityEnvironment, verifyAntigravityEnvironment } from './environm
 import { projectAntigravityUpdate, type AntigravityProjectedUpdate } from './message-projection.js';
 
 export const ANTIGRAVITY_ACP_PROTOCOL_VERSION = 1;
-export const ANTIGRAVITY_ACP_FRAME_BYTES = 1_048_576;
+export const ANTIGRAVITY_ACP_FRAME_BYTES = 16 * 1024 * 1024;
 export const ANTIGRAVITY_ACP_WRITE_BYTES = 32 * 1024 * 1024;
 export const ANTIGRAVITY_ACP_PENDING_LIMIT = 64;
 export const ANTIGRAVITY_ACP_UPDATE_LIMIT = 65_536;
@@ -49,6 +49,12 @@ export class AntigravityAcpError extends Error {
     readonly quotaWait?: AntigravityQuotaWaitState,
   ) {
     super(code === -32000 ? 'Antigravity authentication required in its dedicated home' : 'Antigravity ACP request failed');
+  }
+}
+
+export class AntigravityAcpDisconnectError extends Error {
+  constructor() {
+    super('Antigravity ACP process exited before prompt completion');
   }
 }
 
@@ -108,7 +114,7 @@ export class AntigravityAcpClient {
       this.child.once('exit', (code, signal) => { this.exited = true; this.exitCode = signal ? null : code; });
       this.child.once('close', () => {
         this.exited = true; this.transportClosed = true;
-        this.fail(); resolve();
+        this.fail(new AntigravityAcpDisconnectError()); resolve();
       });
     });
     this.child.once('error', () => this.fail());
@@ -325,10 +331,11 @@ export class AntigravityAcpClient {
     } else pending.resolve(value.result);
   }
 
-  private fail() {
+  private fail(reason?: Error) {
     if (this.failed) return;
     this.failed = true;
-    for (const pending of this.pending.values()) pending.reject(failure());
+    const error = reason ?? failure();
+    for (const pending of this.pending.values()) pending.reject(error);
     this.pending.clear(); this.fragments = []; this.fragmentBytes = 0;
     if (!this.exited) this.close();
     else this.child.stdin.destroy();

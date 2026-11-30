@@ -159,6 +159,14 @@ test('Antigravity projects bounded text, tool metadata and bounded tool output, 
   ]);
 });
 
+test('Antigravity handles multi-megabyte edit diff frames above 1 MiB without terminating transport', supported, async context => {
+  const original = fixture(context);
+  await original.client.initialize(); await original.client.newSession();
+  assert.deepEqual(await original.client.prompt('large-edit', async () => {}), { stopReason: 'end_turn' });
+  assert.ok(original.updates.some(entry => entry.update.sessionUpdate === 'tool_call' && entry.update.toolCallId === 'tool-large-edit'));
+  assert.ok(original.updates.some(entry => entry.update.sessionUpdate === 'agent_message_chunk' && entry.update.content.text === 'large edit ok'));
+});
+
 test('Antigravity refuses asynchronous ownership assertions before spawning', supported, async context => {
   const original = fixture(context);
   await original.client.initialize();
