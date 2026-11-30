@@ -38,7 +38,7 @@ try {
       return route.fulfill({ status: 404, json: { error: 'Outside synthetic fixture' } });
     } });
     await context.addInitScript(() => {
-      localStorage.setItem('clawpool.locale', 'en');
+      localStorage.setItem('agentopsdeck.locale', 'en');
       window.notified = [];
       window.Notification = class {
         static permission = 'granted';
@@ -65,7 +65,7 @@ try {
     };
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => {
-      if (message.type() === 'error' && /Clawpool render failure|Rendered (?:more|fewer) hooks|Minified React error/.test(message.text())) errors.push(message.text());
+      if (message.type() === 'error' && /AgentOpsDeck render failure|Rendered (?:more|fewer) hooks|Minified React error/.test(message.text())) errors.push(message.text());
     });
     await page.goto(origin);
     await page.locator(`[data-session-card="${key}"]`).click();
