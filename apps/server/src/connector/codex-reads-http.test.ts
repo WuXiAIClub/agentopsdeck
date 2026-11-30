@@ -22,7 +22,7 @@ import { CodexAppServer } from '../codex/app-server.js';
 const key = 'codex:original', authorization = 'Bearer isolated-read-router';
 const tick = () => new Promise<void>(resolve => setImmediate(resolve));
 function gate() { let release!: () => void; const promise = new Promise<void>(resolve => { release = resolve; }); return { promise, release }; }
-async function fixture(worker: boolean, allowRecentProjection = false) {
+async function fixture(worker: boolean, allowRecentProjection = false, allowCachedHistoryPages = false) {
   const directory = mkdtempSync(join(tmpdir(), 'codex-reads-router-')), tokenFile = join(directory, 'tokens.json');
   const logs: string[] = [], diagnostics = new PerformanceDiagnostics(line => logs.push(line));
   const tokens = new ConnectorTokenStore(tokenFile, authorization.slice(7), diagnostics);
@@ -46,7 +46,7 @@ async function fixture(worker: boolean, allowRecentProjection = false) {
   const ingress = createAsyncCodexMessageIngress({ owner: { command }, diagnostics,
     runtime: { messageAdmissionReady: true, messageAdmissionState: () => ({ ready: true, exists: true, blocked: false }),
       publishMessageAdmission: () => assert.fail('reads cannot publish message admission') },
-    reads: { projection: deck, allowRecentProjection, snapshot: async capture => {
+    reads: { projection: deck, allowRecentProjection, allowCachedHistoryPages, snapshot: async capture => {
       await hooks.beforeSnapshot?.();
       return events ? events.snapshot(capture, async () => {}) : capture('original-cursor');
     },
@@ -360,6 +360,29 @@ for (const worker of [false, true]) {
       };
       f.ready(false);
       assert.equal((await f.request()).status, 403, 'cached delivery reauthorizes after capture');
+    } finally { held.release(); await f.close(); }
+  });
+  test(`Cached older text pages do not wait behind native hydration and still reauthorize delivery; worker=${worker}`, async () => {
+    const f = await fixture(worker, true, true), held = gate();
+    try {
+      f.deck.addMessage({ id: 'newer', sessionKey: key, role: 'assistant', text: 'newer reply', createdAt: 2 });
+      f.ready(false); f.hooks.refresh = () => held.promise;
+      const first = await f.request('/messages', { [HISTORY_ASYNC_HEADER]: '1' });
+      assert.equal(first.status, 200);
+      const older = await f.request('/messages?before=newer&limit=1', { [HISTORY_ASYNC_HEADER]: '1' });
+      assert.equal(older.status, 200);
+      const body = await older.json();
+      assert.equal(body.historyStatus, 'cached'); assert.equal(body.sourceCursor, undefined);
+      assert.deepEqual(body.messages.map((message: { id: string }) => message.id), ['original']);
+      assert.equal(f.refreshes(), 1);
+      assert.equal((await f.request('/messages?before=foreign-anchor', { [HISTORY_ASYNC_HEADER]: '1' })).status, 202);
+      const principal = await f.command('codexReadAuthorize', { key, authorization });
+      assert.ok(!('error' in principal));
+      f.hooks.beforeDeliver = async () => {
+        if (worker) await f.command('tokenRevoke', { tokenId: principal.readerId });
+        else f.tokens.revoke(principal.readerId);
+      };
+      assert.equal((await f.request('/messages?before=newer')).status, 403);
     } finally { held.release(); await f.close(); }
   });
   test(`Codex readiness loss inside the original snapshot stays pending and still reauthorizes; worker=${worker}`, async () => {

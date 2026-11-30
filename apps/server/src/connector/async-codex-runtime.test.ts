@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
 import { ConnectorTokenStore } from '../auth/connector-token.js';
 import { CodexAppServer } from '../codex/app-server.js';
+import { nativeMaintenanceFailureReason } from '../codex/maintenance.js';
 import { recordStoppedCodexRecovery } from '../codex/stopped-recovery.js';
 import { DeckStore } from '../projection/deck-store.js';
 import { PerformanceDiagnostics } from '../diagnostics/performance.js';
@@ -786,6 +787,43 @@ test('async worker HTTP inspection exposes only the fixed error-thread reason an
   } finally { runtime.child = undefined; runtime.childLifetimes.clear(); await f.cleanup(); }
 });
 
+test('async worker HTTP inspection rechecks recovered native status without retaining a previous 503', async t => {
+  const f = await inspectionFixture(t), runtime = f.runtime();
+  f.transport();
+  const child = runtime.child;
+  runtime.childLifetimes.set(child, { closed: Promise.resolve(), stopRequested: false });
+  let status = 'systemError';
+  f.intercept((message, reply) => {
+    if (message.method === 'thread/loaded/list') reply({ data: ['original-thread'], nextCursor: null });
+    else if (message.method === 'thread/list') reply({ data: [{ id: 'original-thread', status: { type: status } }], nextCursor: null });
+    else if (message.method === 'thread/backgroundTerminals/list') reply({ data: [], nextCursor: null });
+    else assert.fail('inspection must not hydrate history or mutate native');
+  });
+  try {
+    const failed = await f.request();
+    assert.equal(failed.status, 503);
+    assert.equal((await failed.json() as any).reason, 'native_thread_system_error');
+    status = 'idle';
+    const recovered = await f.request();
+    assert.equal(recovered.status, 200);
+    const result = await recovered.json() as any;
+    assert.equal(result.nativeVerified, true);
+    assert.equal(result.activeRuns, 0);
+    assert.equal(result.backgroundTerminals, 0);
+    assert.equal(result.queuedMessages, 2);
+    assert.equal(Object.hasOwn(result, 'reason'), false);
+  } finally { runtime.child = undefined; runtime.childLifetimes.clear(); await f.cleanup(); }
+});
+
+test('an exhausted async maintenance deadline has a fixed diagnostic and never reaches native RPC', async t => {
+  const f = await inspectionFixture(t);
+  try {
+    await assert.rejects(f.runtime().inspectMaintenanceAsync(async () => {}, () => {}, Date.now() - 1),
+      error => nativeMaintenanceFailureReason(error) === 'native_inspection_timeout');
+    assert.equal(f.writes.length, 0);
+  } finally { await f.cleanup(); }
+});
+
 test('async inspection keeps original protocol/node/Origin and lifecycle-only authority gates', async t => {
   const f = await inspectionFixture(t);
   try {
@@ -843,6 +881,9 @@ test('final original operator check cannot deliver a native proof invalidated du
   try {
     const response = await app.request('/api/connector/v1/maintenance/inspection', { headers: f.headers });
     assert.equal(response.status, 503); assert.equal(invalidate, true);
+    const result = await response.json() as any;
+    assert.equal(result.reason, 'native_observation_changed');
+    assert.equal(Object.hasOwn(result, 'nativeVerified'), false);
   } finally { await close(); await f.cleanup(); }
 });
 

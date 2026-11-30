@@ -130,3 +130,50 @@ test('DeckStore never evicts non-policy, running, recent, or fenced local-row se
   assert.equal(store.hasMessages('codex:local-status'), true);
   assert.equal(store.memoryStats().evictedTranscriptsTotal, 0);
 });
+
+test('owned idle maintenance reclaims cold transcripts without new message writes', () => {
+  let clock = 10_000;
+  const store = new DeckStore({ maxResidentMessageSessions: 1, maxResidentMessageBytes: 1024,
+    minResidentIdleMs: 1000, now: () => clock });
+  store.bindMessageEvictionPolicy(() => true);
+  for (const key of ['codex:one', 'codex:two']) {
+    store.upsertSession(session(key));
+    store.replaceMessages(key, [msg(key, key, 'x'.repeat(2000), 1)]);
+  }
+  assert.equal(store.memoryStats().residentMessageSessions, 2);
+  clock += 2000;
+  store.maintainMessageResidency();
+  assert.equal(store.memoryStats().residentMessageSessions, 0);
+  assert.equal(store.getSession('codex:one')?.messageCount, 1);
+  assert.equal(store.getSession('codex:two')?.messageCount, 1);
+});
+
+test('byte-pressure maintenance preserves recent reads, local states, runtime and unavailable eviction owners', () => {
+  let clock = 10_000, owned = false;
+  const store = new DeckStore({ maxResidentMessageBytes: 1024, now: () => clock });
+  store.bindMessageEvictionPolicy(key => {
+    if (key === 'codex:unavailable') throw Error('owner unavailable');
+    return owned;
+  });
+  for (const key of ['codex:cold', 'codex:viewed', 'codex:queued', 'codex:unknown', 'codex:running', 'codex:unavailable']) {
+    store.upsertSession(session(key, key === 'codex:running' ? { status: 'running', hasActiveRun: true } : {}));
+    store.replaceMessages(key, [msg(key, key, 'x'.repeat(2000), 1,
+      key === 'codex:queued' ? { role: 'user', status: 'queued' }
+        : key === 'codex:unknown' ? { role: 'user', status: 'outcome_unknown' } : {})]);
+  }
+  clock += 31_000;
+  store.maintainMessageResidency();
+  assert.equal(store.hasMessages('codex:cold'), true);
+  owned = true;
+  store.getMessages('codex:viewed');
+  const before = store.memoryStats().messageResidency.blockers;
+  assert.equal(before.eligible?.sessions, 1);
+  assert.equal(before.localState?.sessions, 2);
+  assert.equal(before.runtime?.sessions, 1);
+  assert.equal(before.policy?.sessions, 1);
+  store.maintainMessageResidency();
+  assert.equal(store.hasMessages('codex:cold'), false);
+  for (const key of ['codex:viewed', 'codex:queued', 'codex:unknown', 'codex:running', 'codex:unavailable'])
+    assert.equal(store.hasMessages(key), true, key);
+  assert.equal(store.memoryStats().messageResidency.overBudget, true);
+});

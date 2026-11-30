@@ -59,6 +59,7 @@ export type DeckStoreOptions = {
   maxResidentMessageBytes?: number;
   maxResidentMessageSessions?: number;
   minResidentIdleMs?: number;
+  pressureResidentIdleMs?: number;
   now?: () => number;
 };
 
@@ -77,6 +78,7 @@ export class DeckStore {
   private readonly maxResidentMessageBytes: number;
   private readonly maxResidentMessageSessions: number;
   private readonly minResidentIdleMs: number;
+  private readonly pressureResidentIdleMs: number;
   private readonly nowMs: () => number;
   private openClawExecutions?: OpenClawExecutions;
   private openClawProjection?: OpenClawExecutionProjection;
@@ -131,6 +133,8 @@ export class DeckStore {
     this.minResidentIdleMs = options.minResidentIdleMs !== undefined
       ? Math.max(0, Math.floor(options.minResidentIdleMs))
       : DEFAULT_MIN_RESIDENT_IDLE_MS;
+    this.pressureResidentIdleMs = Math.min(this.minResidentIdleMs,
+      Math.max(0, Math.floor(options.pressureResidentIdleMs ?? 30_000)));
     this.nowMs = options.now ?? Date.now;
     if (options.eventLog && options.projectionEvents) throw new Error('Deck event owners cannot be mixed');
     if (options.committedPreferences !== undefined && (!validLocalPreferenceSnapshot(options.committedPreferences)
@@ -176,9 +180,21 @@ export class DeckStore {
     return !this.options.sessionDeleted?.(sessionKey) && this.messages.has(sessionKey);
   }
 
+  maintainMessageResidency() {
+    this.evictColdMessages(undefined, true);
+  }
+
   memoryStats() {
     let residentMessages = 0;
     for (const list of this.messages.values()) residentMessages += list.length;
+    const residency = Object.fromEntries(['eligible', 'recent', 'busy', 'policy', 'runtime', 'localState'].map(reason =>
+      [reason, { sessions: 0, bytes: 0 }]));
+    const now = this.nowMs();
+    for (const [key, list] of this.messages) {
+      const reason = this.messageEvictionBlocker(key, list, now, true) ?? 'eligible';
+      residency[reason]!.sessions++;
+      residency[reason]!.bytes += this.approxMessageBytesBySession.get(key) ?? 0;
+    }
     return {
       sessions: this.sessions.size,
       residentMessageSessions: this.messages.size,
@@ -188,6 +204,14 @@ export class DeckStore {
       evictedTranscriptsTotal: this.evictedTranscriptCount,
       activitySessions: this.activities.size,
       retainedEvents: this.events.length,
+      messageResidency: {
+        maxBytes: this.maxResidentMessageBytes,
+        maxSessions: this.maxResidentMessageSessions,
+        idleMs: this.minResidentIdleMs,
+        pressureIdleMs: this.pressureResidentIdleMs,
+        overBudget: this.messages.size > this.maxResidentMessageSessions || this.totalApproxMessageBytes > this.maxResidentMessageBytes,
+        blockers: residency,
+      },
     };
   }
 
@@ -1192,7 +1216,28 @@ export class DeckStore {
     this.totalApproxMessageBytes = Math.max(0, this.totalApproxMessageBytes - previousBytes);
   }
 
-  private evictColdMessages(protectedKey?: string) {
+  private messageEvictionBlocker(key: string, list: ChatMessage[], now: number, pressure: boolean) {
+    const idleMs = pressure && this.totalApproxMessageBytes > this.maxResidentMessageBytes
+      ? this.pressureResidentIdleMs : this.minResidentIdleMs;
+    if (now - (this.messageTouchedAt.get(key) ?? 0) < idleMs) return 'recent';
+    if ((this.localBusyUntil.get(key) ?? 0) > now) return 'busy';
+    try {
+      if (!this.messageEvictionPolicies.some(policy => policy(key))) return 'policy';
+    } catch { return 'policy'; }
+    const rawSession = this.sessions.get(key);
+    if (rawSession) {
+      try {
+        const execution = this.withExecution(rawSession);
+        if (execution.status === 'running' || execution.hasActiveRun
+          || ['running', 'starting', 'waiting', 'unknown'].includes(execution.runtime?.phase ?? '')
+          || execution.runtime?.sync === 'syncing') return 'runtime';
+      } catch { return 'runtime'; }
+    }
+    if (this.getListMetrics(list).hasUnpinnedLocalState) return 'localState';
+    return undefined;
+  }
+
+  private evictColdMessages(protectedKey?: string, pressure = false) {
     if (this.messageEvictionPolicies.length === 0) return;
     const now = this.nowMs();
     while (this.messages.size > this.maxResidentMessageSessions || this.totalApproxMessageBytes > this.maxResidentMessageBytes) {
@@ -1201,18 +1246,7 @@ export class DeckStore {
       for (const [key, list] of this.messages) {
         if (key === protectedKey) continue;
         const touchedAt = this.messageTouchedAt.get(key) ?? 0;
-        if (now - touchedAt < this.minResidentIdleMs) continue;
-        if ((this.localBusyUntil.get(key) ?? 0) > now) continue;
-        if (!this.messageEvictionPolicies.some(policy => policy(key))) continue;
-        const rawSession = this.sessions.get(key);
-        if (rawSession) {
-          let exec: SessionSummary;
-          try { exec = this.withExecution(rawSession); } catch { continue; }
-          if (exec.status === 'running' || exec.hasActiveRun
-            || ['running', 'starting', 'waiting', 'unknown'].includes(exec.runtime?.phase ?? '')
-            || exec.runtime?.sync === 'syncing') continue;
-        }
-        if (this.getListMetrics(list).hasUnpinnedLocalState) continue;
+        if (this.messageEvictionBlocker(key, list, now, pressure)) continue;
         if (touchedAt < victimTouchedAt) {
           victimTouchedAt = touchedAt;
           victimKey = key;
