@@ -455,7 +455,7 @@ def prior11_inventory(root=PRIOR11):
         raise ValueError('independent prior11 evidence identity mismatch')
     return inv
 
-def _synthetic_trusted_tables():
+def _synthetic_known_tables():
     rows_base = ['procedure LoadKnownFiles;', 'begin']
     for e in _BASE_INV['files']:
         rows_base.append("  KnownFiles.Add('%s|%s');" % (e['path'].replace('/', '\\').replace("'", "''"), e['sha256']))
@@ -469,9 +469,9 @@ def _synthetic_trusted_tables():
     priors_raw = '\n'.join(rows_priors).encode()
     return base_raw, priors_raw
 
-_TRUSTED_BASE_RAW, _TRUSTED_PRIORS_RAW = _synthetic_trusted_tables()
-TRUSTED_BASE_PIN = digest(_TRUSTED_BASE_RAW) if not (OLD/'packaging/trusted-baseline.iss').is_file() else 'e86bd73a5c62fa59f5f4f3abc7832a7ef3e4ee103e67c2dc7e7087b3387b5951'
-TRUSTED_PRIORS_PIN = digest(_TRUSTED_PRIORS_RAW) if not (OLD/'packaging/trusted-priors.iss').is_file() else '41545203667b9ba5e49354ef61788fefe5387ff6ff6b2fc29841ed1ef7e6e232'
+_BASELINE_TABLE_RAW, _PRIORS_TABLE_RAW = _synthetic_known_tables()
+BASELINE_TABLE_SHA = digest(_BASELINE_TABLE_RAW) if not (OLD/'packaging/trusted-baseline.iss').is_file() else 'e86bd73a5c62fa59f5f4f3abc7832a7ef3e4ee103e67c2dc7e7087b3387b5951'
+PRIORS_TABLE_SHA = digest(_PRIORS_TABLE_RAW) if not (OLD/'packaging/trusted-priors.iss').is_file() else '41545203667b9ba5e49354ef61788fefe5387ff6ff6b2fc29841ed1ef7e6e232'
 
 def render_inputs(inv):
     prior9 = prior9_inventory()
@@ -479,28 +479,32 @@ def render_inputs(inv):
             'procedure LoadPrior9Files;', 'begin', '  PriorFiles.Clear;']
     for e in prior9['files']:
         rows.append("  PriorFiles.Add('%s|%s');" % (e['path'].replace('/', '\\').replace("'", "''"), e['sha256']))
-    trusted = {'prior9-files.iss': '\n'.join(rows+['end;', ''])}
+    rendered = {'prior9-files.iss': '\n'.join(rows+['end;', ''])}
     prior10 = prior10_inventory()
     rows = ['// Independently pinned WHOLE revision10 profile; never union hashes.',
             'procedure LoadPrior10Files;', 'begin', '  PriorFiles.Clear;']
     for e in prior10['files']:
         rows.append("  PriorFiles.Add('%s|%s');" % (e['path'].replace('/', '\\').replace("'", "''"), e['sha256']))
-    trusted['prior10-files.iss'] = '\n'.join(rows+['end;', ''])
+    rendered['prior10-files.iss'] = '\n'.join(rows+['end;', ''])
     prior11 = prior11_inventory()
     rows = ['// Independently pinned WHOLE revision11 profile; never union hashes.',
             'procedure LoadPrior11Files;', 'begin', '  PriorFiles.Clear;']
     for e in prior11['files']:
         rows.append("  PriorFiles.Add('%s|%s');" % (e['path'].replace('/', '\\').replace("'", "''"), e['sha256']))
-    trusted['prior11-files.iss'] = '\n'.join(rows+['end;', ''])
-    for name, expected_sha, fb in [('trusted-baseline.iss', TRUSTED_BASE_PIN, _TRUSTED_BASE_RAW),
-                          ('trusted-priors.iss', TRUSTED_PRIORS_PIN, _TRUSTED_PRIORS_RAW)]:
-        raw = (OLD/'packaging'/name).read_bytes() if (OLD/'packaging'/name).is_file() else fb
+    rendered['prior11-files.iss'] = '\n'.join(rows+['end;', ''])
+    for name, expected_sha, fallback_raw in (
+        ('trusted-baseline.iss', BASELINE_TABLE_SHA, _BASELINE_TABLE_RAW),
+        ('trusted-priors.iss', PRIORS_TABLE_SHA, _PRIORS_TABLE_RAW),
+    ):
+        raw = (OLD/'packaging'/name).read_bytes() if (OLD/'packaging'/name).is_file() else fallback_raw
         if digest(raw) != expected_sha:
             raise ValueError('authenticated prior table pin mismatch')
-        trusted[name] = raw.decode()
-    trusted['trusted-baseline.iss'] = trusted['trusted-baseline.iss'].replace(
-        'LoadKnownFiles', 'LoadBaselineFiles').replace('KnownFiles.Add(', 'PriorFiles.Add(').replace(
-        'procedure LoadBaselineFiles;\nbegin', 'procedure LoadBaselineFiles;\nbegin\n  PriorFiles.Clear;')
+        table_text = raw.decode()
+        if name == 'trusted-baseline.iss':
+            table_text = table_text.replace(
+                'LoadKnownFiles', 'LoadBaselineFiles').replace('KnownFiles.Add(', 'PriorFiles.Add(').replace(
+                'procedure LoadBaselineFiles;\nbegin', 'procedure LoadBaselineFiles;\nbegin\n  PriorFiles.Clear;')
+        rendered[name] = table_text
     target = ['// Explicit sealed target; NOT old-install authentication.', 'procedure LoadKnownFiles;', 'begin']
     files = []
     for e in inv['files']:
@@ -511,9 +515,9 @@ def render_inputs(inv):
         parent = name.rsplit('\\', 1)[0] if '\\' in name else ''
         dest = '{app}' + ('\\'+parent if parent else '')
         files.append('Source: "{#PayloadDir}\\'+name+'"; DestDir: "'+dest+'"; Flags: ignoreversion')
-    trusted['target-files.iss'] = '\n'.join(target+['end;', ''])
-    trusted['payload-files.iss'] = '\n'.join(files)+'\n'
-    return trusted
+    rendered['target-files.iss'] = '\n'.join(target+['end;', ''])
+    rendered['payload-files.iss'] = '\n'.join(files)+'\n'
+    return rendered
 
 def main():
     import argparse
