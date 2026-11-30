@@ -210,3 +210,52 @@ test('resolveSessionSubagentCompanion decodes GHCP child scopes, steps, and root
   assert.equal(done.children[0]?.status, 'completed');
   assert.equal(done.hasLiveDispatch, false);
 });
+
+test('resolves Antigravity subagent observations with runtimeKind antigravity', () => {
+  const session: SessionSummary = {
+    sessionKey: 'antigravity:s1',
+    source: 'antigravity',
+    agentId: 'antigravity',
+    title: 'Antigravity parent',
+    status: 'running',
+    hasActiveRun: true,
+    runtime: {
+      turnId: 'exec-agy-1',
+      phase: 'running',
+      connection: 'connected',
+      sync: 'current',
+      lastEventAt: 1000,
+    },
+  };
+  const messages: ChatMessage[] = [
+    {
+      id: 'm-agy-sub-1',
+      sessionKey: 'antigravity:s1',
+      turnId: 'exec-agy-1',
+      role: 'tool',
+      toolCallId: 'tc-agy-1',
+      toolPhase: 'call',
+      text: 'spawn_agent',
+      createdAt: 1000,
+      status: 'sending',
+      codexSubagent: {
+        action: 'spawnAgent',
+        source: 'live',
+        observedAt: 1000,
+        task: 'Investigate subagent projection',
+        agents: [{
+          id: 'conv-child-1',
+          path: 'Researcher (research)',
+          status: 'running',
+          currentStep: 'Running Researcher',
+        }],
+      },
+    },
+  ];
+  const state = resolveSessionSubagentCompanion(session, messages, false);
+  assert.ok(state);
+  assert.equal(state.runtimeKind, 'antigravity');
+  assert.equal(state.waveId, 'antigravity:exec-agy-1');
+  assert.equal(state.children[0]?.label, 'Researcher (research)');
+  assert.equal(state.children[0]?.task, 'Investigate subagent projection');
+});

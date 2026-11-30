@@ -16,7 +16,7 @@ export function requestOpenSubagentCompanion(sessionKey: string): void {
   );
 }
 
-export type SubagentRuntimeKind = 'codex' | 'ghcp';
+export type SubagentRuntimeKind = 'codex' | 'ghcp' | 'antigravity';
 
 export type SubagentChildStatus =
   | 'pendingInit'
@@ -245,10 +245,17 @@ function resolveCodexCompanion(
   const hasLiveDispatch = isCurrentActiveWave && (waiting || anyChildActive || hasPendingSubagentCall);
   const waveId = targetTurnId ?? waveRows[0]!.id;
 
+  const isAntigravity = session.source === 'antigravity'
+    || session.agentId === 'antigravity'
+    || session.sessionRef?.runtimeId === 'antigravity'
+    || session.sessionKey.startsWith('antigravity:')
+    || session.sessionKey.includes(':antigravity:');
+  const runtimeKind: SubagentRuntimeKind = isAntigravity ? 'antigravity' : 'codex';
+
   return {
     sessionKey: session.sessionKey,
-    runtimeKind: 'codex',
-    waveId: `codex:${waveId}`,
+    runtimeKind,
+    waveId: `${runtimeKind}:${waveId}`,
     active: isCurrentActiveWave,
     current,
     waiting,

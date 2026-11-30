@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { nativeModelId, parseAntigravityQuotaWait, type AgentReadiness, type AntigravityQuotaWaitState, type CodexSubagentObservation } from '@agentopsdeck/shared';
+import { nativeModelId, parseAntigravityQuotaWait, type AgentReadiness, type AntigravityQuotaWaitState } from '@agentopsdeck/shared';
 import type { AdmissionPause } from '../lifecycle/request-drain.js';
 import type { ConnectorAgentLifecycle } from '../connector/agent-runtimes.js';
 import type { ConnectorUserStore } from '../connector/connector-user-store.js';
@@ -27,11 +27,12 @@ import { AntigravitySessionProjection } from '../copilot/session-projection.js';
 import type { CopilotTextStream } from '../copilot/stream-projection.js';
 import type { CopilotToolDetail } from '../copilot/tool-details.js';
 import type { SdkMetricSample } from '../connector/sdk-metrics.js';
-import { AntigravityAcpError, type AntigravityPromptBlock, type AntigravitySessionUpdate } from './acp-client.js';
+import { AntigravityAcpError, type AntigravityPromptBlock, type AntigravityPromptUsage, type AntigravitySessionUpdate } from './acp-client.js';
 import type { AntigravityConfig } from './config.js';
 import { verifyAntigravityEnvironment } from './environment.js';
 import { AntigravityProcessWorker } from './execution-worker.js';
 import { AntigravityQuotaRetryManager } from './quota-retry.js';
+import { AntigravitySubagentTracker, antigravitySubagentObservation } from './subagent-projection.js';
 import {
   classifyAntigravityTool,
   extractAntigravitySourceFiles,
@@ -40,39 +41,46 @@ import {
   type AntigravityToolMeta,
 } from './tool-formatting.js';
 
+export { AntigravitySubagentTracker, antigravitySubagentObservation };
+
 const failure = () => new Error('Antigravity execution could not be confirmed');
 const unavailable = () => new Error('Antigravity runtime unavailable; inspect local configuration and ownership');
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const identity = (value: unknown): value is string => typeof value === 'string' && value.length > 0
   && value.length <= 512 && !/[\x00-\x1f\x7f]/.test(value);
-const ANTIGRAVITY_SUBAGENT_ACTIONS: Record<string, CodexSubagentObservation['action']> = {
-  'Run invoke_subagent': 'spawnAgent',
-  'Run define_subagent': 'spawnAgent',
-  'Run send_message': 'sendInput',
-  'Run manage_subagents': 'closeAgent',
-};
 
-export function antigravitySubagentObservation(
-  title: string | undefined,
-  toolCallId: string,
-  status: 'running' | 'completed' | 'errored',
-  observedAt: number,
-  outputText?: string,
-): CodexSubagentObservation | undefined {
-  if (!title) return undefined;
-  const action = ANTIGRAVITY_SUBAGENT_ACTIONS[title];
-  if (!action) return undefined;
-  const trimmed = outputText?.trim();
+/** Normalize ACP turn usage into AgentOpsDeck's `includes-cache` accounting:
+ * - Ensures `inputTokens` includes `cachedReadTokens` when a provider reports them separately.
+ * - Folds separate `thoughtTokens` (reasoning tokens) into `outputTokens` when `totalTokens`
+ *   confirms they were excluded from `outputTokens` (or when `outputTokens === 0`). */
+export function normalizeAntigravityTurnUsage(usage: AntigravityPromptUsage): {
+  scope: 'last-turn';
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
+} {
+  let inputTokens = usage.inputTokens;
+  if (usage.cachedReadTokens !== undefined && usage.cachedReadTokens > inputTokens) {
+    const combinedInput = inputTokens + usage.cachedReadTokens;
+    if (Number.isSafeInteger(combinedInput)) inputTokens = combinedInput;
+  }
+  let outputTokens = usage.outputTokens;
+  if (usage.thoughtTokens !== undefined && usage.thoughtTokens > 0) {
+    const separateThoughts = (usage.totalTokens !== undefined
+      && usage.totalTokens >= usage.inputTokens + usage.outputTokens + usage.thoughtTokens)
+      || usage.outputTokens === 0;
+    if (separateThoughts) {
+      const combinedOutput = outputTokens + usage.thoughtTokens;
+      if (Number.isSafeInteger(combinedOutput)) outputTokens = combinedOutput;
+    }
+  }
   return {
-    action,
-    source: 'live',
-    observedAt,
-    agents: [{
-      id: toolCallId,
-      path: title,
-      status,
-      ...(trimmed ? { latestText: trimmed.slice(0, 600) } : {}),
-    }],
+    scope: 'last-turn',
+    inputTokens,
+    outputTokens,
+    ...(usage.cachedReadTokens !== undefined ? { cacheReadTokens: usage.cachedReadTokens } : {}),
+    ...(usage.cachedWriteTokens !== undefined ? { cacheWriteTokens: usage.cachedWriteTokens } : {}),
   };
 }
 
@@ -97,7 +105,7 @@ export type AntigravityWorkerFactory = (options: {
   config: AntigravityConfig;
   assertOwnership: () => void;
   update: (update: AntigravitySessionUpdate) => void;
-}) => Pick<AntigravityProcessWorker, 'initialize' | 'newSession' | 'resumeOwnedSession' | 'setModel' | 'prompt' | 'cancel' | 'stopAndDrain'>;
+}) => Pick<AntigravityProcessWorker, 'initialize' | 'newSession' | 'resumeOwnedSession' | 'setModel' | 'prompt' | 'cancel' | 'stopAndDrain'> & Partial<Pick<AntigravityProcessWorker, 'currentModelId'>>;
 
 const defaultWorkerFactory: AntigravityWorkerFactory = options => new AntigravityProcessWorker(options);
 
@@ -232,6 +240,8 @@ export class AntigravityCompactWorker implements SdkOwnedCompactWorker {
   private stopRequested = false;
   private promptAdmitted = false;
   private agySessionId: string | undefined;
+  private lastContextUpdate: { used: number; size: number } | undefined;
+  private metricSequence = 0;
   private proof: (SdkCompactRef & SdkCompactResult) | undefined;
   private resolveFinished!: () => void;
 
@@ -240,6 +250,7 @@ export class AntigravityCompactWorker implements SdkOwnedCompactWorker {
     execution: SdkCompactExecution;
     assertOwnership: () => void;
     createWorker?: AntigravityWorkerFactory;
+    onMetrics?: (sample: SdkMetricSample) => void;
     timeoutMs?: number;
   }) {
     validateCompactExecution(options.execution, 'antigravity');
@@ -260,6 +271,10 @@ export class AntigravityCompactWorker implements SdkOwnedCompactWorker {
   private handleUpdate(event: AntigravitySessionUpdate): void {
     if (this.failed || !this.agySessionId || event.sessionId !== this.agySessionId) {
       this.failed = true;
+      return;
+    }
+    if (event.update.sessionUpdate === 'usage_update') {
+      this.lastContextUpdate = { used: event.update.used, size: event.update.size };
     }
   }
 
@@ -298,6 +313,25 @@ export class AntigravityCompactWorker implements SdkOwnedCompactWorker {
         if (this.failed) throw failure();
         if (promptResult.stopReason === 'end_turn') {
           outcome = this.stopRequested ? 'interrupted' : 'completed';
+          if (outcome === 'completed' && this.options.onMetrics) {
+            const seq = ++this.metricSequence;
+            const resolvedModel = targetModel ?? this.worker.currentModelId?.();
+            const metricModel = resolvedModel && resolvedModel !== 'default' && nativeModelId(resolvedModel) ? resolvedModel : undefined;
+            const usage = promptResult.usage ? normalizeAntigravityTurnUsage(promptResult.usage) : undefined;
+            const context = this.lastContextUpdate
+              ? { used: this.lastContextUpdate.used, limit: this.lastContextUpdate.size, basis: 'post-compaction' as const }
+              : { used: null, basis: 'post-compaction' as const };
+            try {
+              this.options.onMetrics({
+                sequence: seq,
+                eventId: sanitizeId(`evt_${execution.id}_compact_${seq}`),
+                ...(metricModel ? { model: metricModel } : {}),
+                compacted: true,
+                context,
+                ...(usage ? { usage } : {}),
+              });
+            } catch { /* Advisory compact metrics must never abort compaction settlement. */ }
+          }
         } else if (promptResult.stopReason === 'cancelled' && this.stopRequested) {
           outcome = 'interrupted';
         } else {
@@ -393,6 +427,8 @@ export class AntigravitySdkTurn implements SdkOwnedTurn {
   private readonly completedTools = new Set<string>();
   private readonly toolTitles = new Map<string, string>();
   private readonly toolMetas = new Map<string, AntigravityToolMeta>();
+  private readonly subagents = new AntigravitySubagentTracker();
+  private observedContextUpdate = false;
   private detectedQuotaWait: AntigravityQuotaWaitState | undefined;
 
   constructor(private readonly options: {
@@ -469,6 +505,7 @@ export class AntigravitySdkTurn implements SdkOwnedTurn {
       }
       this.flushStream();
       if (update.sessionUpdate === 'usage_update') {
+        this.observedContextUpdate = true;
         const metricSequence = ++this.sequence;
         try {
           projection.metrics?.({
@@ -489,7 +526,7 @@ export class AntigravitySdkTurn implements SdkOwnedTurn {
         this.toolMetas.set(toolCallId, meta);
         const toolName = sanitizeToolName(meta.toolName);
         const detail = formatAntigravityToolCallDetail(meta, update, toolTitle);
-        const subagent = antigravitySubagentObservation(toolTitle, toolCallId, 'running', this.now());
+        const subagent = this.subagents.observeCall(toolCallId, toolTitle, meta.canonicalName, update, this.now());
         projection.project({
           nativeEventId: sanitizeId(`evt_${execution.id}_call_${eventIndex}`),
           role: 'tool',
@@ -508,13 +545,7 @@ export class AntigravitySdkTurn implements SdkOwnedTurn {
         const resultIndex = ++this.sequence;
         const resultDetail = formatAntigravityToolResultDetail(meta, update);
         const sourceFiles = extractAntigravitySourceFiles(meta, update, this.options.config.workspace);
-        const subagent = antigravitySubagentObservation(
-          toolTitle,
-          toolCallId,
-          update.status === 'failed' ? 'errored' : 'completed',
-          this.now(),
-          update.outputText,
-        );
+        const subagent = this.subagents.observeResult(toolCallId, toolTitle, meta.canonicalName, update, this.now());
         projection.project({
           nativeEventId: sanitizeId(`evt_${execution.id}_result_${resultIndex}`),
           role: 'tool',
@@ -604,18 +635,15 @@ export class AntigravitySdkTurn implements SdkOwnedTurn {
       this.streamDirty = false;
       if (result.usage) {
         const metricSequence = ++this.sequence;
-        const metricModel = targetModel && nativeModelId(targetModel) ? targetModel : undefined;
+        const resolvedModel = targetModel ?? this.worker.currentModelId?.();
+        const metricModel = resolvedModel && resolvedModel !== 'default' && nativeModelId(resolvedModel) ? resolvedModel : undefined;
+        const normalizedUsage = normalizeAntigravityTurnUsage(result.usage);
         projection.metrics?.({
           sequence: metricSequence,
           eventId: sanitizeId(`evt_${execution.id}_turn_usage`),
           ...(metricModel ? { model: metricModel } : {}),
-          usage: {
-            scope: 'last-turn',
-            inputTokens: result.usage.inputTokens,
-            outputTokens: result.usage.outputTokens,
-            ...(result.usage.cachedReadTokens !== undefined ? { cacheReadTokens: result.usage.cachedReadTokens } : {}),
-            ...(result.usage.cachedWriteTokens !== undefined ? { cacheWriteTokens: result.usage.cachedWriteTokens } : {}),
-          },
+          usage: normalizedUsage,
+          ...(!this.observedContextUpdate ? { context: { used: normalizedUsage.inputTokens, basis: 'last-request-input' as const } } : {}),
         });
       }
       const fallbackText = this.assistantText.length === 0 && result.stopReason === 'cancelled' && !this.stopRequested
@@ -957,6 +985,9 @@ export class AntigravityOwnedRuntime extends SdkOwnedRuntime<'antigravity', Anti
               config: structuredClone(config),
               execution,
               assertOwnership: hooks.assertOwnership,
+              onMetrics: sample => {
+                if (options.store.antigravityJournal.recordMetrics(execution, sample)) hooks.changed(execution.key);
+              },
               timeoutMs: config.compactTimeoutMs ?? 600_000,
             });
           },
@@ -1159,6 +1190,13 @@ export async function createAsyncAntigravityOwnedRuntime(options: AsyncAntigravi
               config: structuredClone(config),
               execution,
               assertOwnership: hooks.assertOwnership,
+              onMetrics: sample => {
+                void options.owner.command('sdkMetricsObserve', {
+                  runtime: 'antigravity',
+                  ref: { id: execution.id, key: execution.key, epoch: execution.epoch, nativeSessionId: execution.nativeSessionId },
+                  sample,
+                }).then(() => hooks.changed(execution.key), () => {});
+              },
               timeoutMs: config.compactTimeoutMs ?? 600_000,
             });
           },

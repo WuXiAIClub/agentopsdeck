@@ -183,6 +183,7 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
     });
   });
   let recoveryWork: Promise<boolean> | undefined;
+  let residencyTimer: ReturnType<typeof setInterval> | undefined;
   const ensureEventsHealthy = async () => {
     const current = events.status();
     if (!current.unavailable) return;
@@ -208,6 +209,7 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
   };
   const close = (): Promise<void> => {
     if (closing) return closing;
+    if (residencyTimer) { clearInterval(residencyTimer); residencyTimer = undefined; }
     let resolve!: () => void, reject!: (error: unknown) => void;
     closing = new Promise<void>((yes, no) => { resolve = yes; reject = no; });
     state = 'closing';
@@ -244,6 +246,8 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
       ...(options.committedPreferences === undefined ? { hiddenSessionsFile: config.hiddenSessionsFile,
         archivedSessionsFile: config.archivedSessionsFile, pinnedSessionsFile: config.pinnedSessionsFile }
         : { committedPreferences: options.committedPreferences }) });
+    residencyTimer = setInterval(() => deck.maintainMessageResidency(), 30_000);
+    residencyTimer.unref();
     const context = { deck, nodeId, snapshot, credentials, workspace: () => workspace };
     binding = await (options.bind ? options.bind(context) : createAsyncConfiguredBinding(config, context, diagnostics));
     const directories = {

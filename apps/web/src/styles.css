@@ -15621,6 +15621,12 @@ html[data-color-mode="dark"] .session-custom-color {
   border: 1px solid rgba(139, 92, 246, 0.3);
 }
 
+.subagent-runtime-badge.is-antigravity {
+  background: rgba(14, 165, 233, 0.14);
+  color: #0369a1;
+  border: 1px solid rgba(14, 165, 233, 0.32);
+}
+
 .subagent-runtime-dot {
   width: 7px;
   height: 7px;
@@ -15630,6 +15636,115 @@ html[data-color-mode="dark"] .session-custom-color {
 
 .subagent-runtime-dot.is-codex { background: #10b981; }
 .subagent-runtime-dot.is-ghcp { background: #8b5cf6; }
+.subagent-runtime-dot.is-antigravity { background: #0ea5e9; }
+
+/* Message markdown fenced code blocks with copy button */
+.markdown-code-block {
+  border-radius: 0.9rem;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(248, 250, 252, 0.95);
+  overflow: hidden;
+  max-width: 100%;
+  min-width: 0;
+}
+.markdown-code-block.is-user {
+  border-color: rgba(255, 255, 255, 0.32);
+  background: rgba(255, 255, 255, 0.9);
+  color: #0f172a;
+}
+.markdown-code-block-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(241, 245, 249, 0.85);
+  font-size: 11px;
+  line-height: 1.2;
+}
+.markdown-code-block.is-user .markdown-code-block-header {
+  background: rgba(226, 232, 240, 0.72);
+  border-bottom-color: rgba(148, 163, 184, 0.28);
+}
+.markdown-code-block-lang {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: lowercase;
+  color: #475569;
+}
+.markdown-code-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  background: rgba(255, 255, 255, 0.88);
+  color: #334155;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.markdown-code-copy-btn:hover {
+  background: #ffffff;
+  border-color: rgba(59, 130, 246, 0.55);
+  color: #1d4ed8;
+}
+.markdown-code-copy-btn.is-copied {
+  border-color: rgba(16, 185, 129, 0.5);
+  background: rgba(236, 253, 245, 0.95);
+  color: #047857;
+}
+.markdown-code-pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+.markdown-code-pre > code:not([class*="language-"]) {
+  display: block;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0.75rem;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  font-weight: 400;
+  color: inherit;
+}
+:is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) .markdown-code-block {
+  border-color: rgba(148, 163, 184, 0.25);
+  background: rgba(15, 23, 42, 0.88);
+}
+:is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) .markdown-code-block-header {
+  background: rgba(30, 41, 59, 0.92);
+  border-bottom-color: rgba(148, 163, 184, 0.2);
+}
+:is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) .markdown-code-block-lang {
+  color: #94a3b8;
+}
+:is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) .markdown-code-copy-btn {
+  background: rgba(15, 23, 42, 0.75);
+  border-color: rgba(148, 163, 184, 0.3);
+  color: #e2e8f0;
+}
+:is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) .markdown-code-copy-btn:hover {
+  border-color: rgba(96, 165, 250, 0.6);
+  color: #93c5fd;
+}
+:is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) .markdown-code-copy-btn.is-copied {
+  border-color: rgba(52, 211, 153, 0.55);
+  background: rgba(6, 78, 59, 0.55);
+  color: #6ee7b7;
+}
+:is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) .subagent-runtime-badge.is-antigravity {
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.36);
+}
 
 .subagent-companion-header {
   display: flex;

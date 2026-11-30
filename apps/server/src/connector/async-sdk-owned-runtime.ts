@@ -27,7 +27,7 @@ type Driver = Pick<AsyncSdkExecutionDriver<SdkOwnedTurn>, 'inspect' | 'wake' | '
 };
 export type AsyncSdkOwnedOptions<R extends SdkAgentId, C extends Config, D extends Driver> = {
   owner: Owner; runtime: R; config: C; diagnostics?: PerformanceDiagnostics;
-  projection?: Pick<DeckStore, 'upsertSession' | 'replaceMessages' | 'removeSession'>;
+  projection?: Pick<DeckStore, 'upsertSession' | 'replaceMessages' | 'removeSession'> & Partial<Pick<DeckStore, 'maintainMessageResidency'>>;
   changed?: (key: string) => void;
   getQuotaWait?: (key: string) => AntigravityQuotaWaitState | undefined;
   hasNativeBinding?: (config: C, nativeSessionId: string) => boolean;
@@ -35,6 +35,7 @@ export type AsyncSdkOwnedOptions<R extends SdkAgentId, C extends Config, D exten
   deleteNative: (config: C, request: PrivateWorkerDeletion) => SdkPreflight;
   driver: (hooks: { admissionReady: () => boolean; assertOwnership: () => void; changed: (key: string) => void }) => D;
 };
+const SDK_DIRECTORY_SCAN_CONCURRENCY = 4;
 const owners = new WeakMap<Owner, Set<SdkAgentId>>();
 const failed = () => Error('SDK asynchronous lifecycle is unavailable; original ownership is retained');
 
@@ -153,7 +154,17 @@ export class AsyncSdkOwnedRuntime<R extends SdkAgentId, C extends Config, D exte
     while (!this.closed) {
       const keys = await this.options.owner.command('sdkSessionPage', { runtime: this.id, after, limit: 64 });
       if (this.closed) throw failed();
-      for (const key of keys) { if (this.closed) throw failed(); await visit(key); }
+      let cursor = 0;
+      const workerCount = Math.min(SDK_DIRECTORY_SCAN_CONCURRENCY, keys.length);
+      if (workerCount > 0) {
+        await Promise.all(Array.from({ length: workerCount }, async () => {
+          while (cursor < keys.length) {
+            if (this.closed) throw failed();
+            const key = keys[cursor++]!;
+            await visit(key);
+          }
+        }));
+      }
       if (keys.length < 64) return;
       after = keys.at(-1)!;
     }
@@ -175,7 +186,10 @@ export class AsyncSdkOwnedRuntime<R extends SdkAgentId, C extends Config, D exte
         if (this.closed || this.faulted) throw failed();
         // A caller arriving after its head observation needs a scan begun AFTER
         // that call, not the tail of an older scan. Merge a fresh successor.
-        if (generation === this.projectionGeneration) return;
+        if (generation === this.projectionGeneration) {
+          this.options.projection?.maintainMessageResidency?.();
+          return;
+        }
       }
       throw failed();
     }).finally(() => { if (this.projectionRefresh === work) this.projectionRefresh = undefined; });

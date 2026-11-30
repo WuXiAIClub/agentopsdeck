@@ -55,6 +55,10 @@ export class AntigravityProcessWorker implements AntigravityExecutionWorker {
     return this.client.setModel(modelId);
   }
 
+  currentModelId(): string | undefined {
+    return this.client.currentModelId();
+  }
+
   prompt(input: string | AntigravityPromptBlock[], persistIntent: (sessionId: string) => Promise<void>): Promise<AntigravityPromptResult> {
     if (this.draining) return Promise.reject(failure());
     return this.client.prompt(input, persistIntent);

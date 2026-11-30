@@ -214,7 +214,8 @@ import { observeDesktopHistoryLayout } from './lib/desktop-history-layout';
 import { useLatestMessages } from './lib/use-latest-messages';
 import { LatestMessagesNotice } from './components/LatestMessagesNotice';
 import { prependHistory, refreshHistory } from './lib/message-history';
-import { compactResponseNotice } from './lib/maintenance-controls';
+import { COMPACT_NOTICE_IDLE_CLEAR_MS, createCompactNoticeState, reconcileCompactNoticeState, type CompactNoticeState } from './lib/maintenance-controls';
+import { SessionInputMap } from './components/SessionInputMap';
 import { activeToolProgressSummary, canStopSession, compactProgressLabel, hasMessageSnapshotRevision, hasOptimisticActiveSend, hasQueueBlockingRun, hasQueuedMessageControls, isSessionBusy, isStreamCatchup, runSyncNotice, sessionRunOutcome, withOptimisticRunningState } from './lib/live-session';
 import { completedReplyId, hasInvalidCompletedReply, sessionPresentation, sessionSyncIssueLabel } from './lib/session-presentation';
 import { INVALID_ASSISTANT_OUTPUT_LABEL } from './lib/assistant-output';
@@ -2441,7 +2442,9 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
   const [deleting, setDeleting] = useState(false);
   const [hiding, setHiding] = useState(false);
   const [archiving, setArchiving] = useState(false);
-  const [compactNotice, setCompactNotice] = useState<string>();
+  const [compactNotice, setCompactNotice] = useState<CompactNoticeState>();
+  const [inputMapJumpId, setInputMapJumpId] = useState<string>();
+  const inputMapJumpTimerRef = useRef<number | undefined>(undefined);
   const [pendingMedia, setPendingMedia] = useComposerMedia(session.sessionKey);
   const [sendError, setSendError] = useState<string>();
   const uploads = useComposerUploads(session.sessionKey, sessionRuntimeUi(session).attachments, sending, setPendingMedia, setSendError, filesToUploads, mergePendingUploads);
@@ -2539,7 +2542,7 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
   const desktopRenderItems = useProgressiveTailRenderItems({
     sessionKey: session.sessionKey,
     items: allDesktopRenderItems,
-    bypass: Boolean(deferredMessageSearch) || !stickToBottomRef.current,
+    bypass: Boolean(deferredMessageSearch) || Boolean(inputMapJumpId) || !stickToBottomRef.current,
     containerRef: scrollContainerRef,
     followingRef: stickToBottomRef,
     autoScrollEnabled,
@@ -2573,12 +2576,56 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
   useEffect(() => {
     setSendError(undefined);
     setCompactNotice(undefined);
+    setInputMapJumpId(undefined);
     setDeliveryModeState(readDeliveryMode(session));
     setAutoScrollEnabled(true);
     stickToBottomRef.current = true;
     setHasMessagesBelow(false);
     scrollToBottom('auto');
   }, [session.sessionKey]);
+
+  useEffect(() => {
+    if (!compactNotice?.pendingConfirmation) return;
+    setCompactNotice((current) => reconcileCompactNoticeState(current, session, Date.now()));
+    const remainingMs = Math.max(250, COMPACT_NOTICE_IDLE_CLEAR_MS - (Date.now() - compactNotice.startedAt));
+    const timer = window.setTimeout(() => {
+      setCompactNotice((current) => reconcileCompactNoticeState(current, session, Date.now()));
+    }, remainingMs);
+    return () => window.clearTimeout(timer);
+  }, [
+    compactNotice?.startedAt,
+    compactNotice?.pendingConfirmation,
+    compactNotice?.sawCompacting,
+    session.status,
+    session.hasActiveRun,
+    session.lastActiveAt,
+    session.compactionCount,
+    session.contextSampleBasis,
+    session.runtime?.phase,
+    session.runtime?.operation,
+    session.runtime?.turnId,
+  ]);
+
+  const jumpToInputMessage = useCallback((messageId: string) => {
+    pauseFollowing();
+    setInputMapJumpId(messageId);
+  }, [pauseFollowing]);
+
+  useEffect(() => {
+    if (!inputMapJumpId) return;
+    const el = scrollContainerRef.current?.querySelector(`[data-message-search-id="${cssEscape(inputMapJumpId)}"]`);
+    if (el) {
+      const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
+    }
+    if (inputMapJumpTimerRef.current !== undefined) window.clearTimeout(inputMapJumpTimerRef.current);
+    inputMapJumpTimerRef.current = window.setTimeout(() => {
+      setInputMapJumpId((current) => (current === inputMapJumpId ? undefined : current));
+    }, 1800);
+    return () => {
+      if (inputMapJumpTimerRef.current !== undefined) window.clearTimeout(inputMapJumpTimerRef.current);
+    };
+  }, [inputMapJumpId, desktopRenderItems.length]);
 
   useEffect(() => {
     scrollToBottom();
@@ -2713,7 +2760,7 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
     setCompacting(true);
     try {
       const result = await compactSessionWithRecovery(session.sessionKey, sessionRuntimeUi(session).sdk);
-      setCompactNotice(compactResponseNotice(result, compactRequestMessage(session)));
+      setCompactNotice(createCompactNoticeState(result, compactRequestMessage(session), session, Date.now()));
       await onSent();
     } catch (error) {
       setSendError(error instanceof Error ? error.message : String(error));
@@ -2811,7 +2858,9 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
       return;
     }
     if ((!payload && mediaPayload.length === 0) || sending) return;
+    setCompactNotice(undefined);
     const optimisticId = remote?.key ?? `local:${Date.now()}:${secureRandomHex(6)}`;
+    const baselineMessageIds = new Set(messages.map((item) => item.id));
     const optimistic: ChatMessage = {
       id: optimisticId,
       sessionKey: session.sessionKey,
@@ -2822,7 +2871,7 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
       queueDisposition: hasQueueBlockingRun(session) && payload !== '/stop' ? 'waiting' : 'preparing',
       createdAt: Date.now(),
     };
-    setOptimisticMessages((items) => [...items, optimistic]);
+    setOptimisticMessages((items) => [...items, Object.assign({ ...optimistic }, { baselineMessageIds })]);
     appendOptimisticMessageToCache(session.sessionKey, optimistic);
     // The message is now visible in the chat as an optimistic outgoing bubble.
     // Clear the composer immediately; if the network later returns 5xx, keep the
@@ -2895,6 +2944,7 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
       : <div
         data-message-search-id={item.message.id}
         data-final-reply={item.message.id === finalReply || undefined}
+        data-input-map-target={item.message.id === inputMapJumpId || undefined}
         className={messageSearchFrameClass(searchMatchIds.has(item.message.id), activeSearchMessageId === item.message.id)}
         key={`${item.message.sessionKey}:${item.message.id}`}
       ><QueueMessageControls.Provider value={desktopQueueControls}><DesktopMessageWithTools message={item.message} attachedTools={item.attachedTools} isRecent={item.index >= desktopVisibleMessages.length - 5} onMediaLoad={handleDesktopMediaLoad} /></QueueMessageControls.Provider>
@@ -2902,9 +2952,10 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
     <div ref={bottomRef} className="h-px" aria-hidden="true" />
     </div>
     </section>
+    <SessionInputMap messages={desktopVisibleMessages} scrollContainerRef={scrollContainerRef} onJumpToMessage={jumpToInputMessage} />
     <div data-chat-activity className="flex min-h-10 shrink-0 items-center justify-center px-3 py-1"><RunProgressNotice session={displaySession} messages={messages} syncError={syncError} refreshing={Boolean(messagesRefreshing)} onRechecked={onSent} /></div>
     {hasMessagesBelow ? <button type="button" className="newer-messages-pill" onClick={() => scrollToBottom('auto', true)} aria-label={tr("Jump to latest messages")}>{tr('New messages below')} ↓</button> : null}
-  </div></ToolDetailCacheContext.Provider>, [desktopDetailCache, finalReply, COMPOSER_MAX_MESSAGE_CHARS, tr, activeSearchMessageId, autoScrollEnabled, conversationMessages.length, desktopRenderItems, desktopVisibleMessages.length, hasMessagesBelow, historyLoading, messages, serverHiddenCount, syncError, messagesLoading, messagesRefreshing, onLoadMoreHistory, onSent, renderedScrollKey, searchMatchIds, displaySession, queueActive, queueDraft, setQueueDraft, desktopQueueControls, handleDesktopMediaLoad]);
+  </div></ToolDetailCacheContext.Provider>, [desktopDetailCache, finalReply, inputMapJumpId, jumpToInputMessage, COMPOSER_MAX_MESSAGE_CHARS, tr, activeSearchMessageId, autoScrollEnabled, conversationMessages.length, desktopRenderItems, desktopVisibleMessages, hasMessagesBelow, historyLoading, messages, serverHiddenCount, syncError, messagesLoading, messagesRefreshing, onLoadMoreHistory, onSent, renderedScrollKey, searchMatchIds, displaySession, queueActive, queueDraft, setQueueDraft, desktopQueueControls, handleDesktopMediaLoad]);
 
   return <section data-font-area="chat" className="desktop-session-frame flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-[1.4rem] border border-white/70 bg-white/64 md:rounded-[1.6rem] xl:rounded-[2rem]">
     <PaneStatusControls>
@@ -2964,7 +3015,7 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
         maxMessageChars={COMPOSER_MAX_MESSAGE_CHARS}
       />
     ) : null}
-    {compactNotice ? <p className="shrink-0 rounded-xl border border-blue-100 bg-blue-50/80 px-2 py-1 text-xs font-semibold text-blue-800" role="status">{translate(compactProgressLabel(session) ?? compactNotice)}</p> : null}
+    {compactNotice ? <p className="flex shrink-0 items-center justify-between gap-2 rounded-xl border border-blue-100 bg-blue-50/80 px-2 py-1 text-xs font-semibold text-blue-800" role="status"><span>{translate(compactProgressLabel(session) ?? compactNotice.text)}</span><button type="button" className="shrink-0 rounded px-1 text-blue-700 hover:bg-blue-100/80" aria-label={tr('Dismiss')} onClick={() => setCompactNotice(undefined)}>×</button></p> : null}
     {desktopMessagePane}
     <AntigravityQuotaWaitBanner
       session={displaySession}
@@ -3600,7 +3651,9 @@ function SessionDetail({ syncError, olderHistoryError, maxMessageChars, session,
   const [sending, setSending] = useState(false);
   const [pinning, setPinning] = useState(false);
   const [compacting, setCompacting] = useState(false);
-  const [compactNotice, setCompactNotice] = useState<string>();
+  const [compactNotice, setCompactNotice] = useState<CompactNoticeState>();
+  const [inputMapJumpId, setInputMapJumpId] = useState<string>();
+  const inputMapJumpTimerRef = useRef<number | undefined>(undefined);
   const [pendingMedia, setPendingMedia] = useComposerMedia(session.sessionKey);
   const [optimisticMessages, setOptimisticMessages] = useOptimisticSessionMessages(session.sessionKey, messages);
   useMessageRetryUpdates(session.sessionKey, setOptimisticMessages, onSent);
@@ -3692,12 +3745,56 @@ function SessionDetail({ syncError, olderHistoryError, maxMessageChars, session,
 
   useEffect(() => {
     setCompactNotice(undefined);
+    setInputMapJumpId(undefined);
     setDeliveryModeState(readDeliveryMode(session));
     setAutoScrollEnabled(true);
     stickToBottomRef.current = true;
     setHasMessagesBelow(false);
     return settleScrollToBottom('auto');
   }, [session.sessionKey]);
+
+  useEffect(() => {
+    if (!compactNotice?.pendingConfirmation) return;
+    setCompactNotice((current) => reconcileCompactNoticeState(current, session, Date.now()));
+    const remainingMs = Math.max(250, COMPACT_NOTICE_IDLE_CLEAR_MS - (Date.now() - compactNotice.startedAt));
+    const timer = window.setTimeout(() => {
+      setCompactNotice((current) => reconcileCompactNoticeState(current, session, Date.now()));
+    }, remainingMs);
+    return () => window.clearTimeout(timer);
+  }, [
+    compactNotice?.startedAt,
+    compactNotice?.pendingConfirmation,
+    compactNotice?.sawCompacting,
+    session.status,
+    session.hasActiveRun,
+    session.lastActiveAt,
+    session.compactionCount,
+    session.contextSampleBasis,
+    session.runtime?.phase,
+    session.runtime?.operation,
+    session.runtime?.turnId,
+  ]);
+
+  const jumpToInputMessage = useCallback((messageId: string) => {
+    pauseFollowing();
+    setInputMapJumpId(messageId);
+  }, [pauseFollowing]);
+
+  useEffect(() => {
+    if (!inputMapJumpId) return;
+    const el = scrollContainerRef.current?.querySelector(`[data-message-search-id="${cssEscape(inputMapJumpId)}"]`);
+    if (el) {
+      const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
+    }
+    if (inputMapJumpTimerRef.current !== undefined) window.clearTimeout(inputMapJumpTimerRef.current);
+    inputMapJumpTimerRef.current = window.setTimeout(() => {
+      setInputMapJumpId((current) => (current === inputMapJumpId ? undefined : current));
+    }, 1800);
+    return () => {
+      if (inputMapJumpTimerRef.current !== undefined) window.clearTimeout(inputMapJumpTimerRef.current);
+    };
+  }, [inputMapJumpId, mobileRenderItems.length]);
 
   useEffect(() => {
     scrollToBottom();
@@ -3903,7 +4000,7 @@ function SessionDetail({ syncError, olderHistoryError, maxMessageChars, session,
     setCompactNotice(undefined);
     try {
       const result = await compactSessionWithRecovery(session.sessionKey, sessionRuntimeUi(session).sdk);
-      setCompactNotice(compactResponseNotice(result, compactRequestMessage(session)));
+      setCompactNotice(createCompactNoticeState(result, compactRequestMessage(session), session, Date.now()));
       await onSent();
       if (autoScrollEnabled) settleScrollToBottom('smooth');
     } catch (error) {
@@ -3991,7 +4088,9 @@ function SessionDetail({ syncError, olderHistoryError, maxMessageChars, session,
       return;
     }
     if ((!payload && mediaPayload.length === 0) || sending) return;
+    setCompactNotice(undefined);
     const optimisticId = `local:${Date.now()}:${secureRandomHex(6)}`;
+    const baselineMessageIds = new Set(messages.map((item) => item.id));
     const optimistic: ChatMessage = {
       id: optimisticId,
       sessionKey: session.sessionKey,
@@ -4002,7 +4101,7 @@ function SessionDetail({ syncError, olderHistoryError, maxMessageChars, session,
       queueDisposition: hasQueueBlockingRun(session) && payload !== '/stop' ? 'waiting' : 'preparing',
       createdAt: Date.now(),
     };
-    setOptimisticMessages((items) => [...items, optimistic]);
+    setOptimisticMessages((items) => [...items, Object.assign({ ...optimistic }, { baselineMessageIds })]);
     appendOptimisticMessageToCache(session.sessionKey, optimistic);
     // The message is now visible in the chat as an optimistic outgoing bubble.
     // Clear the composer immediately; if the network later returns 5xx, keep the
@@ -4132,7 +4231,7 @@ function SessionDetail({ syncError, olderHistoryError, maxMessageChars, session,
         compact
       />
     ) : null}
-    {compactNotice ? <div className="border-b border-white/70 bg-blue-50/85 px-3 py-1.5 text-xs font-semibold text-blue-800 " role="status">{translate(compactProgressLabel(session) ?? compactNotice)}</div> : null}
+    {compactNotice ? <div className="flex items-center justify-between gap-2 border-b border-white/70 bg-blue-50/85 px-3 py-1.5 text-xs font-semibold text-blue-800" role="status"><span>{translate(compactProgressLabel(session) ?? compactNotice.text)}</span><button type="button" className="shrink-0 rounded px-1 text-blue-700 hover:bg-blue-100/80" aria-label={tr('Dismiss')} onClick={() => setCompactNotice(undefined)}>×</button></div> : null}
 
     <div className="relative flex min-h-0 flex-1 flex-col">
     <section ref={scrollContainerRef} onScroll={rememberScrollIntent} className="message-selection-surface min-h-0 flex-1 overflow-y-auto px-2.5 py-2" aria-live="polite">
@@ -4160,6 +4259,7 @@ function SessionDetail({ syncError, olderHistoryError, maxMessageChars, session,
         : <div
           data-message-search-id={item.message.id}
           data-final-reply={item.message.id === finalReply || undefined}
+          data-input-map-target={item.message.id === inputMapJumpId || undefined}
           className={cn('desktop-message-with-tools', foldedQueuedIds.has(item.message.id) && 'mobile-queued-item-folded', messageSearchFrameClass(searchMatchIds.has(item.message.id), activeSearchMessageId === item.message.id))}
           onClick={foldedQueuedIds.has(item.message.id) ? () => setMobileQueueExpanded(true) : undefined}
           key={`${item.message.sessionKey}:${item.message.id}`}
@@ -4170,6 +4270,7 @@ function SessionDetail({ syncError, olderHistoryError, maxMessageChars, session,
       <div ref={bottomRef} className="h-1" aria-hidden="true" />
       </div>
     </section>
+    <SessionInputMap messages={visibleMobileMessages} scrollContainerRef={scrollContainerRef} onJumpToMessage={jumpToInputMessage} />
     <div data-chat-activity className="flex min-h-6 shrink-0 items-center justify-center px-2.5 py-0.5"><RunProgressNotice session={displaySession} messages={messages} syncError={syncError} refreshing={Boolean(messagesRefreshing)} onRechecked={onSent} /></div>
     {hasMessagesBelow ? <button type="button" className="newer-messages-pill newer-messages-pill--mobile" onClick={() => scrollToBottom('auto', true)} aria-label={tr("Jump to latest messages")}>{tr('New messages below')} ↓</button> : null}
     </div>

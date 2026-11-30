@@ -29,7 +29,7 @@ Connector 运行时接线与 Web UI 入口已在 `apps/server/src/antigravity/`�
 在运行 CLI 的 AOD 实例中，打开工作区的 **布局预设 → Antigravity 账号额度**，
 或在桌面工具中打开 **Antigravity 账号额度**。无需创建任务板。
 独立卡片在配置好的 AOD Antigravity 目录中执行 `agy --output-format json -p '/usage'`，
-展示各模型组和额度周期的剩余百分比及 CLI 上报的重置时间。卡片直接展示各模型组
+展示各模型组和额度周期的剩余百分比及直观的相对重置倒计时（如 `3 天 4 小时后`、`5 小时 20 分钟后`，并附带精确本地时间）。卡片直接展示各模型组
 （不重复渲染顶部标题横幅），并将额度查询时间放在 Gemini 模型分组标题行内
 （若未返回 Gemini 模型分组则回退到首个分组标题行）。这里显示的是账号额度，
 不是单会话 token 用量或账单。打开卡片即可查询，也可点击 **刷新**；卡片可见时每
@@ -124,7 +124,7 @@ pnpm test:scripts documentation.test.mjs test-modules.test.mjs
 
 ## Subagent 观测兼容
 
-Antigravity CLI 通过 ACP 上报的 subagent 工具调用（`Run invoke_subagent`、`Run define_subagent`、`Run send_message`、`Run manage_subagents`）会投影为 `ChatMessage['codexSubagent']`（`CodexSubagentObservation`），使 Web UI 的子智能体面板可直接展示 Antigravity 的子智能体活动。
+Antigravity CLI 通过 ACP 上报的 subagent 工具调用（`invoke_subagent`、`define_subagent`、`send_message`、`manage_subagents`，兼容带或不带 `Run ` 前缀的标题）由 `AntigravitySubagentTracker` 完整跟踪并投影为 `ChatMessage['codexSubagent']`（`CodexSubagentObservation`）。跟踪器会自动提取角色、类型与委派任务，跨后续消息与终止操作（`kill` / `kill_all`）关联子会话 `conversationId` 并维护执行步骤时间线，在 Web UI 子智能体伴随面板中以专属 **Antigravity** 运行时标识展示。同时，Antigravity 原生 Token 用量已适配为 `includes-cache` 口径，支持将独立的 `thoughtTokens` 折入输出计数、自动捕获 ACP 活跃模型 `currentModelId` 并在手动 `/compact` 时回写压缩后上下文读数。
 
 ## 协议参考
 

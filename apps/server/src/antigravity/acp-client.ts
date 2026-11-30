@@ -75,6 +75,7 @@ export class AntigravityAcpClient {
   private negotiated = false;
   private initializing: Promise<AntigravityHandshake> | undefined;
   private sessionId: string | undefined;
+  private activeModelId: string | undefined;
   private openingSession = false;
   private prompting = false;
   private promptSent = false;
@@ -135,6 +136,16 @@ export class AntigravityAcpClient {
     return this.initializing;
   }
 
+  private captureSessionModel(value: Record<string, unknown>): void {
+    const models = record(value.models) ? value.models : undefined;
+    const candidate = models?.currentModelId ?? models?.current_model_id ?? value.modelId ?? value.model_id ?? value.model;
+    if (identity(candidate)) this.activeModelId = candidate;
+  }
+
+  currentModelId(): string | undefined {
+    return this.activeModelId;
+  }
+
   async newSession(): Promise<string> {
     if (!this.negotiated || this.sessionId || this.openingSession || this.prompting) throw failure();
     this.openingSession = true;
@@ -142,6 +153,7 @@ export class AntigravityAcpClient {
       const value = await this.setupRequest('session/new', { cwd: this.options.config.workspace, mcpServers: [] });
       if (!record(value) || !identity(value.sessionId)) throw failure();
       this.sessionId = value.sessionId;
+      this.captureSessionModel(value);
       return value.sessionId;
     } catch (error) { this.fail(); throw error; }
     finally { this.openingSession = false; }
@@ -157,6 +169,7 @@ export class AntigravityAcpClient {
       const value = await this.setupRequest('session/resume', { sessionId, cwd: this.options.config.workspace, mcpServers: [] });
       if (!record(value)) throw failure();
       this.sessionId = sessionId;
+      this.captureSessionModel(value);
     } catch (error) { this.fail(); throw error; }
     finally { this.openingSession = false; }
   }
@@ -165,6 +178,7 @@ export class AntigravityAcpClient {
     if (!this.negotiated || !this.sessionId || this.prompting || !identity(modelId)) throw failure();
     try {
       await this.setupRequest('session/set_model', { sessionId: this.sessionId, modelId });
+      this.activeModelId = modelId;
     } catch (error) { this.fail(); throw error; }
   }
 
@@ -192,12 +206,12 @@ export class AntigravityAcpClient {
       const rawUsage = record(value.usage) ? value.usage : undefined;
       const count = (candidate: unknown): number | undefined =>
         typeof candidate === 'number' && Number.isSafeInteger(candidate) && candidate >= 0 ? candidate : undefined;
-      const inputTokens = count(rawUsage?.inputTokens);
-      const outputTokens = count(rawUsage?.outputTokens);
-      const cachedReadTokens = count(rawUsage?.cachedReadTokens);
-      const cachedWriteTokens = count(rawUsage?.cachedWriteTokens);
-      const thoughtTokens = count(rawUsage?.thoughtTokens);
-      const totalTokens = count(rawUsage?.totalTokens);
+      const inputTokens = count(rawUsage?.inputTokens ?? rawUsage?.input_tokens ?? rawUsage?.promptTokens ?? rawUsage?.prompt_tokens);
+      const outputTokens = count(rawUsage?.outputTokens ?? rawUsage?.output_tokens ?? rawUsage?.completionTokens ?? rawUsage?.completion_tokens);
+      const cachedReadTokens = count(rawUsage?.cachedReadTokens ?? rawUsage?.cached_read_tokens ?? rawUsage?.cacheReadTokens ?? rawUsage?.cache_read_input_tokens);
+      const cachedWriteTokens = count(rawUsage?.cachedWriteTokens ?? rawUsage?.cached_write_tokens ?? rawUsage?.cacheWriteTokens ?? rawUsage?.cache_creation_input_tokens);
+      const thoughtTokens = count(rawUsage?.thoughtTokens ?? rawUsage?.thought_tokens ?? rawUsage?.reasoningTokens ?? rawUsage?.reasoning_tokens);
+      const totalTokens = count(rawUsage?.totalTokens ?? rawUsage?.total_tokens);
       const usage: AntigravityPromptUsage | undefined = inputTokens !== undefined && outputTokens !== undefined ? {
         inputTokens,
         outputTokens,

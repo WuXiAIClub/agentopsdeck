@@ -27,6 +27,7 @@ export type AntigravityProjectedUpdate = {
   kind?: 'read' | 'edit' | 'delete' | 'move' | 'search' | 'execute' | 'think' | 'fetch' | 'switch_mode' | 'other';
   locations?: AntigravityProjectedToolLocation[];
   inputParams?: Record<string, string | number | boolean>;
+  subagentIds?: string[];
   diffs?: AntigravityProjectedToolDiff[];
   exitCode?: number;
   outputText?: string;
@@ -38,7 +39,11 @@ const SAFE_INPUT_KEYS = new Set([
   'command', 'CommandLine', 'cmd', 'cwd', 'workingDirectory',
   'query', 'Query', 'pattern', 'regex', 'glob',
   'StartLine', 'EndLine', 'start_line', 'end_line', 'line', 'offset', 'limit',
-  'url', 'Url', 'domain', 'Role', 'TypeName', 'description',
+  'url', 'Url', 'domain',
+  'Role', 'role', 'TypeName', 'typeName', 'type_name',
+  'Prompt', 'prompt', 'Model', 'model', 'Workspace', 'workspace',
+  'Recipient', 'recipient', 'Message', 'message', 'Action', 'action',
+  'Name', 'name', 'Description', 'description', 'TaskId', 'taskId',
 ]);
 
 const failure = () => Error('Antigravity message update could not be verified');
@@ -121,6 +126,20 @@ function extractExitCode(value: Record<string, unknown>): number | undefined {
   return typeof candidate === 'number' && Number.isSafeInteger(candidate) ? candidate : undefined;
 }
 
+function extractSubagentIds(value: Record<string, unknown>): string[] | undefined {
+  if (!record(value.rawInput)) return undefined;
+  const candidate = value.rawInput.ConversationIds ?? value.rawInput.conversationIds ?? value.rawInput.conversation_ids;
+  if (!Array.isArray(candidate)) return undefined;
+  const ids: string[] = [];
+  for (const item of candidate.slice(0, 32)) {
+    if (typeof item === 'string') {
+      const cleaned = item.replace(/[\x00-\x1f\x7f]/g, '').trim();
+      if (cleaned && cleaned.length <= 256) ids.push(cleaned);
+    }
+  }
+  return ids.length ? ids : undefined;
+}
+
 function extractToolOutput(value: Record<string, unknown>): { text: string; truncated: boolean } | undefined {
   const parts: string[] = [];
   if (Array.isArray(value.content)) {
@@ -139,6 +158,15 @@ function extractToolOutput(value: Record<string, unknown>): { text: string; trun
     } else {
       if (typeof value.rawOutput.stdout === 'string' && value.rawOutput.stdout) parts.push(value.rawOutput.stdout);
       if (typeof value.rawOutput.stderr === 'string' && value.rawOutput.stderr) parts.push(value.rawOutput.stderr);
+    }
+    if (parts.length === 0) {
+      const structured: Record<string, unknown> = {};
+      for (const key of ['conversationId', 'conversation_id', 'status', 'state', 'result', 'summary', 'message', 'subagents'] as const) {
+        if (value.rawOutput[key] !== undefined) structured[key] = value.rawOutput[key];
+      }
+      if (Object.keys(structured).length > 0) {
+        try { parts.push(JSON.stringify(structured)); } catch { /* ignore non-serializable */ }
+      }
     }
   }
   if (parts.length === 0) return undefined;
@@ -171,6 +199,7 @@ export function projectAntigravityUpdate(value: unknown): AntigravityProjectedUp
   const title = rawTitle !== undefined ? normalizeToolTitle(rawTitle) : undefined;
   const locations = extractLocations(value);
   const inputParams = extractSafeInputParams(value);
+  const subagentIds = extractSubagentIds(value);
   const isTerminal = rawStatus === 'completed' || rawStatus === 'failed';
   const diffs = isTerminal ? extractDiffs(value) : undefined;
   const exitCode = isTerminal ? extractExitCode(value) : undefined;
@@ -182,6 +211,7 @@ export function projectAntigravityUpdate(value: unknown): AntigravityProjectedUp
     ...(rawKind !== undefined ? { kind: rawKind as 'read' | 'edit' | 'delete' | 'move' | 'search' | 'execute' | 'think' | 'fetch' | 'switch_mode' | 'other' } : {}),
     ...(locations ? { locations } : {}),
     ...(inputParams ? { inputParams } : {}),
+    ...(subagentIds ? { subagentIds } : {}),
     ...(diffs ? { diffs } : {}),
     ...(exitCode !== undefined ? { exitCode } : {}),
     ...(output ? { outputText: output.text, outputTruncated: output.truncated } : {}),

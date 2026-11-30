@@ -88,3 +88,22 @@ test('R19: optimistic messages persist across layout switches per scope and sess
   clearOptimisticMessages((sk, sc) => sc === 'scope-a' && sk === 'codex:s1');
   assert.deepEqual(readOptimisticMessages('scope-a', 'codex:s1'), []);
 });
+
+test('in-flight sending bubble deduplicates against a brand-new server message without erasing against pre-existing turns', () => {
+  const previous = message({ id: 'old-turn-1', text: 'ok', status: 'sent', createdAt: baseTime - 5_000 });
+  const baseline = new Set([previous.id]);
+  const sending = { ...message({ id: 'local:send-new', status: 'sending', text: 'ok', createdAt: baseTime }), baselineMessageIds: baseline };
+
+  // Pre-existing same-text turn must NOT erase the new in-flight send
+  assert.equal(hasMatchingRealMessage([previous], sending), false);
+  assert.deepEqual(mergeMessages([previous], [sending]).map((m) => m.id), ['old-turn-1', 'local:send-new']);
+
+  // Once SSE delivers the brand-new server echo (different id, not in baseline), collapse immediately to 1 bubble
+  const serverEcho = message({ id: 'server-turn-2', text: 'ok', status: 'queued', createdAt: baseTime + 50 });
+  assert.equal(hasMatchingRealMessage([previous, serverEcho], sending), true);
+  assert.deepEqual(mergeMessages([previous, serverEcho], [sending]).map((m) => m.id), ['old-turn-1', 'server-turn-2']);
+
+  // Two rapid identical sends do not both collapse against a single server echo
+  const sending2 = { ...message({ id: 'local:send-new-2', status: 'sending', text: 'ok', createdAt: baseTime + 10 }), baselineMessageIds: baseline };
+  assert.deepEqual(mergeMessages([previous, serverEcho], [sending, sending2]).map((m) => m.id), ['old-turn-1', 'local:send-new-2', 'server-turn-2']);
+});

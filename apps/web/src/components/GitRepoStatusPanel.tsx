@@ -64,7 +64,7 @@ export default function GitRepoStatusPanel({ scope, cardId = 'default' }: { scop
   const [tab, setTab] = useState<ViewTab>('all');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [generation, setGeneration] = useState(0);
-  const [forceRefresh, setForceRefresh] = useState(false);
+  const forceRefreshRef = useRef(false);
   const [result, setResult] = useState<FetchState>();
   const lastFetchedAtRef = useRef(0);
   const rateLimitedUntilRef = useRef(0);
@@ -116,7 +116,7 @@ export default function GitRepoStatusPanel({ scope, cardId = 'default' }: { scop
       const now = Date.now();
       if (now < rateLimitedUntilRef.current) return;
       if (lastFetchedAtRef.current > 0 && now - lastFetchedAtRef.current < autoRefreshIntervalMs) return;
-      setForceRefresh(false);
+      forceRefreshRef.current = false;
       setGeneration(value => value + 1);
     };
     const interval = window.setInterval(maybeAutoRefresh, autoRefreshIntervalMs);
@@ -131,7 +131,9 @@ export default function GitRepoStatusPanel({ scope, cardId = 'default' }: { scop
     if (!scope || scope !== recoveryScope() || !accountsReady || !activeRepo) return;
     const controller = new AbortController();
     const requestAccount = accountId || accounts[0]?.id || 'public';
-    void api.gitRepoStatus(activeRepo, requestAccount, controller.signal, forceRefresh).then(
+    const shouldForceRefresh = forceRefreshRef.current;
+    forceRefreshRef.current = false;
+    void api.gitRepoStatus(activeRepo, requestAccount, controller.signal, shouldForceRefresh).then(
       response => {
         if (controller.signal.aborted || scope !== recoveryScope()) return;
         lastFetchedAtRef.current = Date.now();
@@ -149,7 +151,7 @@ export default function GitRepoStatusPanel({ scope, cardId = 'default' }: { scop
       },
     );
     return () => controller.abort();
-  }, [scope, accountsReady, activeRepo, accountId, generation, forceRefresh, accounts]);
+  }, [scope, accountsReady, activeRepo, accountId, generation, accounts]);
 
   const presetRepos = useMemo(() => {
     const list = [...(currentAccount?.defaultRepo ? [currentAccount.defaultRepo] : []), ...(currentAccount?.repos ?? [])];
@@ -179,9 +181,16 @@ export default function GitRepoStatusPanel({ scope, cardId = 'default' }: { scop
     setActiveRepo(normalized);
     setSettingsOpen(false);
     rateLimitedUntilRef.current = 0;
-    setForceRefresh(false);
+    forceRefreshRef.current = false;
     setGeneration(value => value + 1);
     saveGitRepoSelection(scope, cardId, { accountId: nextAccount, repo: normalized });
+  };
+
+  const triggerManualRefresh = () => {
+    if (busy || !activeRepo) return;
+    rateLimitedUntilRef.current = 0;
+    forceRefreshRef.current = true;
+    setGeneration(value => value + 1);
   };
 
   const handleSubmit = (event: FormEvent) => {
@@ -243,12 +252,9 @@ export default function GitRepoStatusPanel({ scope, cardId = 'default' }: { scop
         </ResourceAction>
         <ResourceAction
           label={t('Refresh')}
+          priority={20}
           disabled={busy || !activeRepo}
-          onClick={() => {
-            rateLimitedUntilRef.current = 0;
-            setForceRefresh(true);
-            setGeneration(value => value + 1);
-          }}
+          onClick={triggerManualRefresh}
         >
           <RefreshCw size={15} className={busy ? 'git-repo-refreshing' : undefined} />
         </ResourceAction>
@@ -287,18 +293,33 @@ export default function GitRepoStatusPanel({ scope, cardId = 'default' }: { scop
             </div>
             {status?.repository.description && <p className="git-repo-description">{status.repository.description}</p>}
           </div>
-          {status && (
-            <div className="git-repo-hero-stats" aria-label={t('Repository metrics')}>
-              <span className="git-repo-chip" title={t('Stars')}>
-                <Star size={12} aria-hidden="true" />
-                {numberFormat.format(status.repository.stars)}
-              </span>
-              <span className="git-repo-chip" title={t('Forks')}>
-                <GitFork size={12} aria-hidden="true" />
-                {numberFormat.format(status.repository.forks)}
-              </span>
-            </div>
-          )}
+          <div className="git-repo-hero-stats" aria-label={t('Repository metrics')}>
+            {status && (
+              <>
+                <span className="git-repo-chip" title={t('Stars')}>
+                  <Star size={12} aria-hidden="true" />
+                  {numberFormat.format(status.repository.stars)}
+                </span>
+                <span className="git-repo-chip" title={t('Forks')}>
+                  <GitFork size={12} aria-hidden="true" />
+                  {numberFormat.format(status.repository.forks)}
+                </span>
+              </>
+            )}
+            {activeRepo && (
+              <button
+                type="button"
+                className="git-repo-inline-refresh"
+                disabled={busy}
+                onClick={triggerManualRefresh}
+                aria-label={t('Refresh repository status')}
+                title={t('Refresh repository status')}
+              >
+                <RefreshCw size={12} className={busy ? 'git-repo-refreshing' : undefined} aria-hidden="true" />
+                <span>{t(busy ? 'Refreshing…' : 'Refresh')}</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {showSettings && (
