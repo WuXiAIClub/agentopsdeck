@@ -5,17 +5,21 @@ type Request = (method: string, params: unknown, timeoutMs?: number) => Promise<
 const validId = (value: unknown): value is string => typeof value === 'string' && value.length > 0
   && value.length <= 4096 && value.trim() === value && !/[\u0000-\u001f\u007f]/.test(value);
 
+const nativeMaintenanceReasons = ['native_thread_system_error', 'native_thread_status_unavailable',
+  'native_inspection_timeout', 'native_observation_changed'] as const;
+
 export class NativeMaintenanceInspectionError extends Error {
-  constructor(readonly reason: 'native_thread_system_error' | 'native_thread_status_unavailable' | 'native_inspection_timeout') {
-    super(reason === 'native_inspection_timeout' ? 'Native maintenance inspection timed out' : 'Native thread activity is unavailable');
+  constructor(readonly reason: typeof nativeMaintenanceReasons[number]) {
+    super(reason === 'native_inspection_timeout' ? 'Native maintenance inspection timed out'
+      : reason === 'native_observation_changed' ? 'Native maintenance observation changed or is unavailable'
+        : 'Native thread activity is unavailable');
   }
 }
 
 /** Fixed public codes only; never expose an arbitrary native error or path. */
 export function nativeMaintenanceFailureReason(error: unknown) {
   if (!(error instanceof NativeMaintenanceInspectionError)) return undefined;
-  return (['native_thread_system_error', 'native_thread_status_unavailable', 'native_inspection_timeout'] as const)
-    .find(reason => reason === error.reason);
+  return nativeMaintenanceReasons.find(reason => reason === error.reason);
 }
 
 const sourceKinds = ['cli', 'vscode', 'exec', 'appServer', 'subAgent', 'subAgentReview',

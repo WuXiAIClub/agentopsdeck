@@ -26,6 +26,7 @@ export class TurnWorker {
   private pauseLease: AdmissionPause | undefined;
   private readonly stallWarningMs: number;
   private readonly recoveryWorker: TurnWorker | undefined;
+  private readonly foregroundWorker: TurnWorker | undefined;
   private readonly reconciling = new Set<string>();
 
   constructor(private readonly options: {
@@ -47,6 +48,19 @@ export class TurnWorker {
     }
     this.stallWarningMs = interval;
     if (options.isolateRecovery && options.additionalSessionPage) {
+      if ((options.concurrency ?? 2) === 2) {
+        this.foregroundWorker = new TurnWorker({
+          queue: options.queue,
+          runtime: options.runtime,
+          ...(options.retryMs !== undefined ? { retryMs: options.retryMs } : {}),
+          ...(options.pageSize !== undefined ? { pageSize: options.pageSize } : {}),
+          ...(options.diagnostics !== undefined ? { diagnostics: options.diagnostics } : {}),
+          stallWarningMs: interval,
+          isolateRecovery: false,
+          concurrency: 1,
+          reconcile: key => this.reconcileOwned(key),
+        });
+      }
       this.recoveryWorker = new TurnWorker({
         queue: {
           sessionPage: (_runtime, after, limit) => options.additionalSessionPage!(after, limit,
@@ -67,6 +81,7 @@ export class TurnWorker {
   start() {
     if (this.started || this.closed) return;
     this.started = true;
+    this.foregroundWorker?.start();
     this.recoveryWorker?.start();
     this.unsubscribe = this.options.queue.onAdmission((runtime) => {
       if (runtime === this.options.runtime) this.wake();
@@ -76,6 +91,7 @@ export class TurnWorker {
 
   wake() {
     if (!this.started || this.closed || this.pauseLease) return false;
+    this.foregroundWorker?.wake();
     this.recoveryWorker?.wake();
     if (this.inflight) { this.wakePending = true; return true; }
     if (this.timer && this.immediateTimer) return true;
@@ -89,6 +105,17 @@ export class TurnWorker {
     return true;
   }
 
+  diagnostics() {
+    return {
+      reconcilingSessions: this.reconciling.size,
+      foregroundLanes: this.foregroundWorker ? 2 : this.recoveryWorker ? 1 : this.options.concurrency ?? 2,
+      recoveryLanes: this.recoveryWorker ? 1 : 0,
+      foregroundPasses: Number(Boolean(this.inflight)) + Number(Boolean(this.foregroundWorker?.inflight)),
+      recoveryPasses: Number(Boolean(this.recoveryWorker?.inflight)),
+      paused: Boolean(this.pauseLease),
+    };
+  }
+
   async close() {
     this.closed = true;
     this.unsubscribe?.();
@@ -96,7 +123,7 @@ export class TurnWorker {
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
     this.wakePending = false;
-    await Promise.all([this.inflight, this.recoveryWorker?.close()]);
+    await Promise.all([this.inflight, this.foregroundWorker?.close(), this.recoveryWorker?.close()]);
   }
 
   pause(): AdmissionPause {
@@ -106,11 +133,13 @@ export class TurnWorker {
     this.wakePending = false;
     let settled = false;
     const recoveryPause = this.recoveryWorker?.pause();
-    const pending = Promise.all([this.inflight, recoveryPause?.drained]).then(() => { settled = true; });
+    const foregroundPause = this.foregroundWorker?.pause();
+    const pending = Promise.all([this.inflight, foregroundPause?.drained, recoveryPause?.drained]).then(() => { settled = true; });
     const lease: AdmissionPause = {
       drained: pending,
       resume: () => {
         if (this.pauseLease !== lease || !settled || this.closed) return false;
+        if (foregroundPause && !foregroundPause.resume()) return false;
         if (recoveryPause && !recoveryPause.resume()) return false;
         this.pauseLease = undefined;
         this.wake();

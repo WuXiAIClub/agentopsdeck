@@ -290,6 +290,8 @@ test('/api/config/debug reports process, projection, and runtime memory diagnost
         evictedTranscriptsTotal: 19,
         activitySessions: 4,
         retainedEvents: 64,
+        messageResidency: { maxBytes: 1024, maxSessions: 1, idleMs: 1000, pressureIdleMs: 1000,
+          overBudget: true, blockers: { localState: { sessions: 8, bytes: 512_000 } } },
       }),
     } as Dependencies['store'],
     memoryDiagnostics: () => ({ codex: { warmHistorySessions: 23, activeTurns: 1 } }),
@@ -300,6 +302,7 @@ test('/api/config/debug reports process, projection, and runtime memory diagnost
   assert.equal(typeof body.memory?.process?.rss, 'number');
   assert.equal(body.memory?.projection?.residentMessageSessions, 8);
   assert.equal(body.memory?.projection?.evictedMessageSessions, 15);
+  assert.equal(body.memory?.projection?.messageResidency?.blockers?.localState?.bytes, 512_000);
   assert.equal(body.memory?.codex?.warmHistorySessions, 23);
   assert.doesNotMatch(JSON.stringify(body), /SECRET-OWNER-TOKEN/);
 });

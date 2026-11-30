@@ -30,6 +30,7 @@ export type AsyncRuntimeReadsOptions = {
   /** Only the latest authorized text projection, never detail/older pages or
    * execution admission. No claim that native reconciliation has finished. */
   allowRecentProjection?: boolean;
+  allowCachedHistoryPages?: boolean;
   timeoutMs?: number; preparationWaitMs?: number; diagnostics?: PerformanceDiagnostics;
 };
 
@@ -243,8 +244,11 @@ export class AsyncRuntimeReads {
         return body ? { body: body as Bodies[K] } : selected.before !== undefined ? { error: 409 as const }
           : selected.asynchronous ? { pending: true } : { error: 503, reason: 'history' };
       };
-      const canReadRecent = () => kind === 'page' && selected.before === undefined && this.options.allowRecentProjection === true;
-      if (canReadRecent() && (this.displayChecks.has(key) || this.displaySnapshots.has(key))) return recent();
+      const canReadRecent = () => kind === 'page' && this.options.allowRecentProjection === true
+        && (selected.before === undefined || this.options.allowCachedHistoryPages === true
+          && this.options.projection.hasMessage(key, selected.before));
+      if (canReadRecent() && (this.displayChecks.has(key) || this.displaySnapshots.has(key)
+        || this.hydration.has(key) || this.displayReads.get(key)?.settledAt === undefined && this.displayReads.has(key))) return recent();
       let display: DisplayProof | undefined;
       try {
         if (kind !== 'state' && this.options.display) {

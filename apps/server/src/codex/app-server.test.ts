@@ -46,6 +46,20 @@ function fixture() {
   return { store, codex, threadId, sessionKey, notify };
 }
 
+test('message residency maintenance has one runtime owner and stops on close', async context => {
+  context.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  const { codex, store } = fixture();
+  context.after(() => codex.close());
+  let maintained = 0;
+  context.mock.method(store, 'maintainMessageResidency', () => { maintained++; });
+  codex.startQueueWorker(); codex.startQueueWorker();
+  context.mock.timers.tick(30_000);
+  assert.equal(maintained, 1);
+  await codex.close();
+  context.mock.timers.tick(60_000);
+  assert.equal(maintained, 1);
+});
+
 test('committed runtime publication logs effective activity, disconnect and recovery without changing authority', context => {
   const { codex, store, sessionKey } = fixture(); context.after(() => codex.close());
   const runtime = codex as any, lines: string[] = [];

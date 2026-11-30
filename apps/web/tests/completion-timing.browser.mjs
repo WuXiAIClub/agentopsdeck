@@ -19,8 +19,8 @@ try {
     const context = await browser.newContext({ viewport, serviceWorkers: 'block' });
     const key = 'local:c3ludGhldGlj', cursor = n => `ce1_11111111-1111-4111-8111-111111111111:${n}`;
     let seq = 1, held = false, reads = 0, release;
-    let session = { sessionKey: key, envConnectionId: 'local', title: 'Completion timing', agentId: 'codex', source: 'codex', status: 'running', lastActiveAt: 1,
-      runtime: { phase: 'running', sync: 'current', turnId: 'turn-1' } };
+    let session = { sessionKey: key, envConnectionId: 'local', title: 'Completion timing', agentId: 'codex', source: 'codex', status: 'idle', lastActiveAt: 1,
+      runtime: undefined };
     let text = 'Initial assistant message';
     const denied = await fenceContext(context, { origin, api: async route => {
       const url = new URL(route.request().url()), json = data => route.fulfill({ json: data });
@@ -38,6 +38,7 @@ try {
       return route.fulfill({ status: 404, json: { error: 'Outside synthetic fixture' } });
     } });
     await context.addInitScript(() => {
+      localStorage.setItem('clawpool.locale', 'en');
       window.notified = [];
       window.Notification = class {
         static permission = 'granted';
@@ -63,10 +64,28 @@ try {
       assert.ok(release, 'priority final message read dispatched within 8s');
     };
     page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => {
+      if (message.type() === 'error' && /Clawpool render failure|Rendered (?:more|fewer) hooks|Minified React error/.test(message.text())) errors.push(message.text());
+    });
     await page.goto(origin);
     await page.locator(`[data-session-card="${key}"]`).click();
     await page.getByText('Initial assistant message', { exact: true }).first().waitFor();
     const emit = type => page.evaluate(event => window.emitCompletionEvent(event), { id: `event-${seq}`, type, sessionKey: key, envConnectionId: 'local', remoteEventId: cursor(seq), ts: seq, payload: session });
+    for (const status of ['running', 'idle', 'running']) {
+      seq++;
+      session = { ...session, status, runtime: status === 'running' ? { phase: 'running', sync: 'current', turnId: 'turn-1' } : undefined };
+      await emit('session.updated');
+      await page.waitForTimeout(150);
+      assert.deepEqual(errors, [], `${status} transition preserves Hook order`);
+      if (status === 'running') await page.getByText('Agent is working…', { exact: true }).waitFor({ timeout: 8000 }).catch(async error => {
+        console.error(JSON.stringify({ errors, body: (await page.locator('body').innerText()).slice(-4000) }));
+        throw error;
+      });
+      else await page.getByText('Agent is working…', { exact: true }).waitFor({ state: 'hidden' });
+      assert.equal(await page.locator('.render-recovery-app').count(), 0, `${status} transition keeps the chat mounted`);
+      assert.deepEqual(errors, [], `${status} transition preserves Hook order`);
+      assert.ok(await page.getByText('Initial assistant message', { exact: true }).first().isVisible());
+    }
     seq++; session = { ...session, status: 'idle', runCompletedAt: seq, runtime: { phase: 'completed', sync: 'syncing', turnId: 'turn-1' } };
     const before = reads, start = Date.now();
     await emit('run.completed');
@@ -97,7 +116,7 @@ try {
     assert.equal(await page.evaluate(() => window.notified.length), 1, 'successor run cancels pending old notification');
     assert.deepEqual(errors, []);
     await verifyFence(page, denied);
-    console.log(JSON.stringify({ width: viewport.width, immediateTerminalRead: true, readBeforeNotification: true, renderBeforeNotification: true, duplicateSuppressed: true, successorCancelled: true, modelCalls: 0 }));
+    console.log(JSON.stringify({ width: viewport.width, idleRunningHookOrder: true, immediateTerminalRead: true, readBeforeNotification: true, renderBeforeNotification: true, duplicateSuppressed: true, successorCancelled: true, modelCalls: 0 }));
     await context.close();
   }
 } finally { await browser?.close(); await server.close(); }

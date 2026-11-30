@@ -74,7 +74,7 @@ import { inspectNativeChildren, rehydrateNativeChildren } from './child-drain.js
 import { observeCompaction, type CompactionEvidence } from './compaction.js';
 import { backgroundTerminals, BackgroundTerminalDrainError, terminateBackgroundTerminals } from './background-terminals.js';
 import { requireInterruptedDispatchSettled, InterruptedDispatchUnconfirmed } from './interrupted-dispatch.js';
-import { inspectCodexMaintenance } from './maintenance.js';
+import { inspectCodexMaintenance, NativeMaintenanceInspectionError } from './maintenance.js';
 import { LINUX_PROCESS_GROUP_SIGKILL_GRACE_MS, waitForLinuxProcessGroupExit } from './process-group.js';
 import { describeBatch, waitingBatch, type CodexBatch } from './queued-batch.js';
 import { expandCodexHistory, type CodexHistoryPlan, type CodexHistoryReader } from './history-plan.js';
@@ -335,6 +335,7 @@ export class CodexAppServer {
   private closed = false;
   private closing: Promise<void> | undefined;
   private readonly turnWorker: TurnWorker;
+  private messageResidencyTimer: ReturnType<typeof setInterval> | undefined;
   private assistantProjections = new Map<string, Set<Promise<void>>>();
   private toolStartedAt = new Map<string, number>();
   private toolCallText = new Map<string, string>();
@@ -398,7 +399,7 @@ export class CodexAppServer {
       request: (method, params) => this.request(method, params), write: message => this.write(message),
     }) : undefined;
     this.boardTools = new CodexBoardTools(options.boardToolsDirectory);
-    this.rolloutReader = new CodexRolloutReader({ indexToolOutputs: true, maxConcurrentScans: 4, ...(options.historyCache ? { cachePolicy: options.historyCache } : {}) });
+    this.rolloutReader = new CodexRolloutReader({ indexToolOutputs: true, maxConcurrentScans: 2, ...(options.historyCache ? { cachePolicy: options.historyCache } : {}) });
     if (options.startup && !options.nativeJournal) throw new Error('Worker startup requires the complete native journal');
     if (!!options.scheduling !== !!options.queuedConsumer || options.scheduling && (!options.nativeJournal || !options.startup || !options.historyReader)) {
       throw new Error('Worker scheduling requires original startup, native journal, history reader and complete FIFO consumer');
@@ -592,6 +593,10 @@ export class CodexAppServer {
   }
   startQueueWorker() {
     if (!this.enabled || this.closed) return;
+    if (!this.messageResidencyTimer) {
+      this.messageResidencyTimer = setInterval(() => this.options.store.maintainMessageResidency(), 30_000);
+      this.messageResidencyTimer.unref();
+    }
     if (!this.options.startup) { this.turnWorker.start(); return; }
     void this.ready().then(() => {
       if (!this.closed && !this.executionUnavailable) this.turnWorker.start();
@@ -887,13 +892,13 @@ export class CodexAppServer {
       generation = this.nativeConnectionGeneration;
     const check = () => {
       synchronousEffectAuthority(checkAuthority, () => new RunControlConflict());
-      if (authorize && Date.now() >= deadline) throw new Error('Native maintenance inspection timed out');
+      if (authorize && Date.now() >= deadline) throw new NativeMaintenanceInspectionError('native_inspection_timeout');
       if (this.closed || this.executionUnavailable || this.starting || epoch !== this.maintenanceEpoch
         || generation !== this.nativeConnectionGeneration
         || child !== this.child || connection !== this.connectionId
         || this.childLifetimes.size !== (child ? 1 : 0)
         || (child && (!connection || !this.childLifetimes.has(child)))) {
-        throw new Error('Codex maintenance observation changed or is unavailable');
+        throw new NativeMaintenanceInspectionError('native_observation_changed');
       }
     };
     const authorized = async () => {
@@ -935,6 +940,8 @@ export class CodexAppServer {
   close() {
     if (!this.closing) {
       this.closed = true;
+      clearInterval(this.messageResidencyTimer);
+      this.messageResidencyTimer = undefined;
       this.closing = this.closeRuntime();
     }
     return this.closing;
@@ -1156,6 +1163,7 @@ export class CodexAppServer {
       loadedThreads: this.loadedThreadIds.size,
       threadRefreshInflight: this.threadRefreshInflight.size,
       activeTurns: this.activeTurnIds.size,
+      turnWorker: this.turnWorker.diagnostics(),
     };
   }
 
@@ -2009,6 +2017,7 @@ export class CodexAppServer {
       throw error;
     }).finally(() => {
       this.threadRefreshInflight.delete(sessionKey);
+      this.options.store.maintainMessageResidency();
       historyTrace.finish(historyFailed);
     });
     this.threadRefreshInflight.set(sessionKey, task);
