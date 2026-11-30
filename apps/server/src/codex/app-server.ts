@@ -3663,7 +3663,7 @@ export class CodexAppServer {
   }
 
   private normalizeDirectInputSystemError(sessionKey: string, result: any,
-    expected?: { connectionId?: string; runId?: string; phase?: string } | null) {
+    expected?: { connectionId?: string | undefined; runId?: string | undefined; phase?: string | undefined } | null) {
     if (result?.thread?.status?.type !== 'systemError' || result?.thread?.canAcceptDirectInput !== true) return result;
     const connectionId = this.connectionId;
     if (!connectionId || !expected?.runId || expected.connectionId !== connectionId) return result;
