@@ -56132,8 +56132,8 @@
     },
     {
       "path": "apps/web/tests/completion-timing.browser.mjs",
-      "size": 8789,
-      "sha256": "ba0a80d1d4bc7286d028256c9489849966e1e6150af355a386437bd25b8d6302",
+      "size": 8797,
+      "sha256": "ba2a8cd2b483b188affdc23abfe96de6012b48434129996d9f323d6feee647ba",
       "module": "web-ui",
       "kind": "test",
       "depth": "semantic",
@@ -66535,8 +66535,8 @@
     },
     {
       "path": "scripts/publication-check.mjs",
-      "sha256": "b9c4f37a8af179293ae26c9ff04a8af4392469242cb97234dfb00140afff2373",
-      "size": 12435,
+      "sha256": "4b3fd76563d7fde214a3b96ce08df77535edb5b6224078713e58dd91aea0ef81",
+      "size": 12469,
       "module": "release-boundary",
       "kind": "runtime",
       "depth": "semantic",
@@ -66552,8 +66552,8 @@
     },
     {
       "path": "scripts/publication-check.test.mjs",
-      "sha256": "c3818061184eb6058d7c381a3cc4955b24604afd4be9454d81b3584323726075",
-      "size": 14175,
+      "sha256": "977f1fa1a188c094ac7221420601e4822328aa4feb126b7a87dc1bfac0e0e447",
+      "size": 14382,
       "module": "release-boundary",
       "kind": "test",
       "depth": "semantic",
