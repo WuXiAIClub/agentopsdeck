@@ -92,7 +92,7 @@
   {
     "path": "apps/server/src/hub/workspace-browser.test.ts",
     "category": "credential-url",
-    "sha256": "78f279b6c89b6ddec8eba7b58eff6b4968f83a514fbd4dfdc3199be4c7519eab",
+    "sha256": "c306bebd67b83558d78c4e271e2b74e996b33a56b36c2299649e1677cc973eb8",
     "reason": "Synthetic URL-userinfo rejection fixture; exact reviewed bytes only."
   },
   {
@@ -116,7 +116,7 @@
   {
     "path": "apps/server/src/hub/workspace-synthesis.test.ts",
     "category": "credential-url",
-    "sha256": "1eaaa892a59ffc03c4b73f572c05c768ec837f350fe5fca658ff15ac2b7706c8",
+    "sha256": "d2f1f1f9cc5b2f31ef1b307e71d5189fcea71a7a76d93fecd966a82b2ed79259",
     "reason": "Synthetic URL-userinfo rejection fixture; exact reviewed bytes only."
   },
   {

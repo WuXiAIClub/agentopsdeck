@@ -1,0 +1,106 @@
+name: Release Package & Publish
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing SemVer tag on main to package and publish (e.g. v1.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: aod-release-publish-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  package-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      NODE_ENV: development
+      RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: refs/tags/${{ github.event.inputs.tag || github.ref_name }}
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22.22.1'
+      - name: Validate release tag format
+        run: |
+          node -e "
+            import('./scripts/release.mjs').then(({ isValidReleaseTag }) => {
+              const tag = process.env.RELEASE_TAG || '';
+              if (!isValidReleaseTag(tag)) {
+                console.error('Invalid release tag:', tag);
+                process.exit(1);
+              }
+            });
+          "
+      - run: node scripts/ci-bootstrap-pnpm.mjs
+      - run: pnpm install --frozen-lockfile --prod=false
+      - name: Verify tagged commit matches synchronized workspace version
+        run: |
+          export VERSION="${RELEASE_TAG#v}"
+          node -e "
+            import { readFileSync } from 'node:fs';
+            const expected = process.env.VERSION;
+            for (const file of ['package.json', 'packages/shared/package.json', 'apps/server/package.json', 'apps/web/package.json']) {
+              const actual = JSON.parse(readFileSync(file, 'utf8')).version;
+              if (actual !== expected) throw new Error(file + ' version mismatch: ' + actual + ' !== ' + expected);
+            }
+            const proto = readFileSync('packages/shared/src/protocol.ts', 'utf8');
+            if (!proto.includes(\"AGENTOPSDECK_VERSION = '\" + expected + \"'\")) {
+              throw new Error('protocol.ts AGENTOPSDECK_VERSION mismatch');
+            }
+          "
+      - run: pnpm check:i18n
+      - run: pnpm check:api
+      - run: pnpm check:review
+      - run: pnpm --workspace-concurrency=1 -r typecheck
+      - run: pnpm --workspace-concurrency=1 -r build
+      - name: Stage verified candidate release and package release assets
+        run: |
+          VERSION="${RELEASE_TAG#v}"
+          node scripts/release.mjs pack --out-dir release-assets --version "$VERSION"
+          ls -la release-assets
+          cat release-assets/SHA256SUMS.txt
+      - name: Extract bilingual release notes
+        run: |
+          VERSION="${RELEASE_TAG#v}"
+          if ! node scripts/release.mjs notes --version "$VERSION" --out release-assets/RELEASE_NOTES.md; then
+            echo "Release ${RELEASE_TAG}" > release-assets/RELEASE_NOTES.md
+          fi
+      - name: Create or update GitHub Release with verified assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PRERELEASE_FLAG=""
+          if [[ "$RELEASE_TAG" == *"-rc."* ]]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+          ASSETS=(
+            "release-assets/agentopsdeck-${RELEASE_TAG}-linux-portable.tar.gz"
+            "release-assets/agentopsdeck-${RELEASE_TAG}-web-dist.tar.gz"
+            "release-assets/release-manifest.json"
+            "release-assets/SHA256SUMS.txt"
+          )
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "${ASSETS[@]}" --clobber
+            gh release edit "$RELEASE_TAG" --title "AgentOpsDeck ${RELEASE_TAG}" --notes-file release-assets/RELEASE_NOTES.md
+          else
+            gh release create "$RELEASE_TAG" "${ASSETS[@]}" \
+              --title "AgentOpsDeck ${RELEASE_TAG}" \
+              --notes-file release-assets/RELEASE_NOTES.md \
+              $PRERELEASE_FLAG
+          fi

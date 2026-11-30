@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const guides = ['README', 'installation', 'configuration', 'user-guide', 'integrations',
   'operations', 'troubleshooting', 'development', 'modules', 'api', 'security-review', 'i18n', 'ci',
-  'open-source-review-standard', 'technology-stack', 'open-source-review-1.0.0', 'native-security', 'release-blockers'];
+  'open-source-review-standard', 'technology-stack', 'open-source-review-1.0.0', 'native-security', 'release-blockers', 'release-process'];
 
 test('selected third-party evidence stays an inventory, not publication approval', () => {
   const inventory = JSON.parse(text('docs/review/third-party-license-inventory.json'));
@@ -172,7 +172,7 @@ test('setup examples match package contracts and never overwrite an existing env
     assert.ok(content.includes('--env AOD_DATA_DIR=/data'));
     assert.ok(!content.includes('cp .env.example .env'), 'Never overwrite private config');
   }
-  for (const guide of ['installation', 'integrations', 'operations', 'troubleshooting', 'development']) {
+  for (const guide of ['installation', 'integrations', 'operations', 'troubleshooting', 'development', 'release-process']) {
     assert.deepEqual(executableExamples(text(`docs/${guide}.md`)),
       executableExamples(text(`docs/${guide}.zh-CN.md`)), `Bilingual command drift: ${guide}`);
   }
