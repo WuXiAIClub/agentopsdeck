@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   createToolImageCompatibilityRelay,
   normalizeResponsesInput,
+  normalizeResponsesOverChatItems,
   normalizeResponsesTools,
   rewriteGeminiToolImages,
 } from './tool-image-compat.js';
@@ -77,8 +78,8 @@ test('relay normalizes orphan goal_objective outputs, supports gemini-4-neon too
     assert.equal(await response.text(), stream);
     assert.equal(seen.length, 2);
     assert.equal(seen[0].input.at(-1).role, 'developer');
-    assert.equal('encrypted_content' in seen[1].input[1], false);
-    assert.equal('id' in seen[1].input[2], false);
+    assert.equal(seen[0].input.some((item: any) => item.type === 'reasoning'), false);
+    assert.equal('id' in seen[1].input[1], false);
   } finally {
     await relay.close();
     const closing = new Promise<void>(resolve => upstream.close(() => resolve()));
@@ -173,4 +174,84 @@ test('normalizeResponsesTools repairs bare arrays, prefixItems tuples, and empty
     ],
   });
 });
+
+test('cross-model GPT-to-Gemini history strips logprobs/annotations, drops reasoning/compaction, converts custom tools, and lifts gemini-4-argon images', async () => {
+  const crossModelBody = {
+    model: 'gemini-4-argon',
+    stream: true,
+    input: [
+      {
+        type: 'message',
+        id: 'msg-gpt-1',
+        role: 'assistant',
+        phase: 'final_answer',
+        content: [{
+          type: 'output_text',
+          text: 'Prior GPT answer',
+          annotations: [{ type: 'url_citation', url: 'https://example.com', title: 'Doc', start_index: 0, end_index: 5 }],
+          logprobs: [],
+        }],
+      },
+      { type: 'reasoning', id: 'rs-gpt-1', summary: [], encrypted_content: 'enc-123' },
+      { type: 'compaction', encrypted_content: 'comp-123' },
+      { type: 'web_search_call', id: 'ws-1', status: 'completed', action: { type: 'search', query: 'agentopsdeck' } },
+      { type: 'custom_tool_call', id: 'ct-1', call_id: 'call-patch', name: 'apply_patch', input: '*** Begin Patch' },
+      { type: 'custom_tool_call_output', id: 'cto-1', call_id: 'call-patch', output: 'Success' },
+      { type: 'function_call', id: 'fc-img', call_id: 'call-img', name: 'view_image', arguments: '{"path":"a.png"}' },
+      { type: 'function_call_output', id: 'fco-img', call_id: 'call-img', output: [image] },
+    ],
+  };
+
+  const step1 = normalizeResponsesInput(crossModelBody) as any;
+  assert.equal('logprobs' in step1.input[0].content[0], false);
+  assert.deepEqual(step1.input[0].content[0].annotations, []);
+
+  const step2 = normalizeResponsesOverChatItems(step1) as any;
+  assert.equal(step2.input.some((i: any) => i.type === 'reasoning' || i.type === 'compaction'), false);
+
+  let received: any;
+  const upstream = createServer(async (incoming, outgoing) => {
+    let raw = ''; for await (const chunk of incoming) raw += chunk;
+    received = JSON.parse(raw);
+    outgoing.writeHead(200, { 'content-type': 'text/event-stream' }).end('event: response.completed\ndata: {"type":"response.completed"}\n\n');
+  });
+  await new Promise<void>(resolve => upstream.listen(0, '127.0.0.1', resolve));
+  const address = upstream.address();
+  assert.ok(address && typeof address !== 'string');
+  const relay = await createToolImageCompatibilityRelay({
+    provider: 'vekil',
+    upstreamBaseUrl: `http://127.0.0.1:${address.port}/v1`,
+    retryStaleConnectionItems: true,
+  });
+  try {
+    const res = await fetch(`${relay.baseUrl}/responses`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(crossModelBody),
+    });
+    assert.equal(res.status, 200);
+    await res.text();
+    assert.deepEqual(received.input.map((i: any) => i.type), [
+      'message',
+      'message',
+      'function_call',
+      'function_call_output',
+      'function_call',
+      'function_call_output',
+      'message',
+    ]);
+    assert.equal('logprobs' in received.input[0].content[0], false);
+    assert.deepEqual(received.input[0].content[0].annotations, []);
+    assert.equal(received.input[1].content[0].text, '[web_search: agentopsdeck]');
+    assert.equal(received.input[2].name, 'apply_patch');
+    assert.equal(received.input[6].role, 'user');
+    assert.deepEqual(received.input[6].content[1], image);
+  } finally {
+    await relay.close();
+    const closing = new Promise<void>(resolve => upstream.close(() => resolve()));
+    upstream.closeAllConnections();
+    await closing;
+  }
+});
+
 

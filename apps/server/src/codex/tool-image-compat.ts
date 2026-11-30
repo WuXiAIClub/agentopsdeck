@@ -13,9 +13,10 @@ export type ToolImageCompatibilityOptions = {
   retryStaleConnectionItems?: boolean | undefined;
 };
 
-const STALE_CONNECTION_ITEM_ERROR = /input item(?: ID)? does not belong to this connection|"code"\s*:\s*"invalid_request_body"|\(code=invalid_request_body\)/i;
+const STALE_CONNECTION_ITEM_ERROR = /input item(?: ID)? does not belong to this connection|"code"\s*:\s*"invalid_request_body"|\(code=invalid_request_body\)|is not supported for Responses-over-Chat models|unsupported JSON field|only an empty annotations array is supported/i;
 const MAX_RETRY_INSPECTION_BYTES = 64 * 1024;
 const GEMINI_TOOL_IMAGE_MODELS = new Set(['gemini-4-carbon', 'gemini-4-neon']);
+const GEMINI_MODEL_RE = /^gemini-/i;
 
 function normalizeSchemaRecordMap(value: RecordValue): RecordValue {
   let changed = false;
@@ -172,28 +173,109 @@ export function normalizeResponsesTools(body: unknown): unknown {
 
 export function normalizeResponsesInput(body: unknown): unknown {
   if (!record(body) || !Array.isArray(body.input)) return body;
+  const isGemini = typeof body.model === 'string' && GEMINI_MODEL_RE.test(body.model);
   let changed = false;
-  const input = body.input.map(item => {
-    if (!record(item) || item.type !== 'function_call_output') return item;
+  const input: unknown[] = [];
+  for (const item of body.input) {
+    if (!record(item)) {
+      input.push(item);
+      continue;
+    }
+    if (item.type === 'message' && Array.isArray(item.content)) {
+      let contentChanged = false;
+      const content = item.content.map(part => {
+        if (!record(part)) return part;
+        const hasLogprobs = 'logprobs' in part;
+        const hasNonEmptyAnnotations = isGemini && Array.isArray(part.annotations) && part.annotations.length > 0;
+        if (!hasLogprobs && !hasNonEmptyAnnotations) return part;
+        contentChanged = true;
+        const nextPart: RecordValue = { ...part };
+        delete nextPart.logprobs;
+        if (hasNonEmptyAnnotations) nextPart.annotations = [];
+        return nextPart;
+      });
+      if (contentChanged) {
+        changed = true;
+        input.push({ ...item, content });
+      } else {
+        input.push(item);
+      }
+      continue;
+    }
+    if (isGemini && item.type === 'custom_tool_call' && typeof item.call_id === 'string' && typeof item.name === 'string') {
+      changed = true;
+      input.push({
+        type: 'function_call',
+        ...(typeof item.id === 'string' ? { id: item.id } : {}),
+        call_id: item.call_id,
+        name: item.name,
+        arguments: JSON.stringify({ input: typeof item.input === 'string' ? item.input : JSON.stringify(item.input ?? '') }),
+      });
+      continue;
+    }
+    if (isGemini && item.type === 'custom_tool_call_output' && typeof item.call_id === 'string') {
+      changed = true;
+      input.push({
+        type: 'function_call_output',
+        ...(typeof item.id === 'string' ? { id: item.id } : {}),
+        call_id: item.call_id,
+        output: typeof item.output === 'string' ? item.output : JSON.stringify(item.output ?? ''),
+      });
+      continue;
+    }
+    if (isGemini && item.type === 'web_search_call') {
+      changed = true;
+      const action = record(item.action) ? item.action : undefined;
+      const query = typeof action?.query === 'string' && action.query ? `: ${action.query}` : '';
+      input.push({
+        type: 'message',
+        role: 'developer',
+        content: [{ type: 'input_text', text: `[web_search${query}]` }],
+      });
+      continue;
+    }
+    if (item.type !== 'function_call_output') {
+      input.push(item);
+      continue;
+    }
     const hasCallId = typeof item.call_id === 'string' && item.call_id.length > 0;
     const hasExtraField = 'name' in item || 'namespace' in item;
-    if (hasCallId && !hasExtraField) return item;
+    if (hasCallId && !hasExtraField) {
+      input.push(item);
+      continue;
+    }
     changed = true;
     if (!hasCallId) {
       const label = typeof item.name === 'string' && item.name ? `[${item.name}]\n` : '';
       const text = typeof item.output === 'string' ? item.output : JSON.stringify(item.output ?? '');
-      return {
+      input.push({
         type: 'message',
         role: 'developer',
         content: [{ type: 'input_text', text: `${label}${text}` }],
-      };
+      });
+      continue;
     }
     const copy: RecordValue = { ...item };
     delete copy.name;
     delete copy.namespace;
-    return copy;
-  });
+    input.push(copy);
+  }
   return changed ? { ...body, input } : body;
+}
+
+export function normalizeResponsesOverChatItems(body: unknown): unknown {
+  if (!record(body) || typeof body.model !== 'string' || !GEMINI_MODEL_RE.test(body.model) || !Array.isArray(body.input)) {
+    return body;
+  }
+  let changed = false;
+  const filtered = body.input.filter(item => {
+    if (record(item) && (item.type === 'reasoning' || item.type === 'compaction')) {
+      changed = true;
+      return false;
+    }
+    return true;
+  });
+  return changed ? { ...body, input: filtered } : body;
 }
 
 export function toolImageCompatibilityArguments(options: ToolImageCompatibilityOptions, baseUrl: string) {
@@ -202,9 +284,10 @@ export function toolImageCompatibilityArguments(options: ToolImageCompatibilityO
 }
 
 export function stripStaleConnectionItems(body: unknown): unknown {
-  if (!record(body) || !Array.isArray(body.input)) return body;
+  const withoutOverChatUnsupported = normalizeResponsesOverChatItems(body);
+  if (!record(withoutOverChatUnsupported) || !Array.isArray(withoutOverChatUnsupported.input)) return withoutOverChatUnsupported;
   let changed = false;
-  const input = body.input.map(item => {
+  const input = withoutOverChatUnsupported.input.map(item => {
     if (!record(item)) return item;
     const stripId = 'id' in item;
     const stripEncrypted = item.type === 'reasoning' && 'encrypted_content' in item;
@@ -215,11 +298,10 @@ export function stripStaleConnectionItems(body: unknown): unknown {
     if (stripEncrypted) delete copy.encrypted_content;
     return copy;
   });
-  return changed ? { ...body, input } : body;
+  return changed ? { ...withoutOverChatUnsupported, input } : withoutOverChatUnsupported;
 }
 
-export function rewriteGeminiToolImages(body: unknown): unknown {
-  if (!record(body) || typeof body.model !== 'string' || !GEMINI_TOOL_IMAGE_MODELS.has(body.model) || !Array.isArray(body.input)) return body;
+function liftToolImages(body: RecordValue & { input: unknown[] }): unknown {
   const calls = new Map<string, RecordValue>();
   const duplicates = new Set<string>();
   const outputs = new Set<string>();
@@ -262,6 +344,13 @@ export function rewriteGeminiToolImages(body: unknown): unknown {
   }
   flush();
   return changed ? { ...body, input } : body;
+}
+
+export function rewriteGeminiToolImages(body: unknown, allowAllGemini = false): unknown {
+  if (!record(body) || typeof body.model !== 'string' || !Array.isArray(body.input)) return body;
+  const matchesModel = allowAllGemini ? GEMINI_MODEL_RE.test(body.model) : GEMINI_TOOL_IMAGE_MODELS.has(body.model);
+  if (!matchesModel) return body;
+  return liftToolImages(body as RecordValue & { input: unknown[] });
 }
 
 function forwardingHeaders(headers: IncomingHttpHeaders) {
@@ -315,8 +404,10 @@ export async function createToolImageCompatibilityRelay(options: ToolImageCompat
         }
         let original: unknown;
         try { original = JSON.parse(payload.toString('utf8')); } catch { outgoing.writeHead(400).end(); return; }
-        const normalized = normalizeResponsesTools(normalizeResponsesInput(original));
-        rewritten = route === '/responses' ? rewriteGeminiToolImages(normalized) : normalized;
+        const isVekilProvider = options.provider.toLowerCase() === 'vekil';
+        const step1 = normalizeResponsesTools(normalizeResponsesInput(original));
+        const step2 = isVekilProvider ? normalizeResponsesOverChatItems(step1) : step1;
+        rewritten = route === '/responses' ? rewriteGeminiToolImages(step2, isVekilProvider) : step2;
         if (rewritten !== original) payload = Buffer.from(JSON.stringify(rewritten));
         if (payload.length > limits.bodyBytes) { outgoing.writeHead(413).end(); return; }
       }

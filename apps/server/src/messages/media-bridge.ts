@@ -89,7 +89,7 @@ async function tryBridgeLocalMedia(reference: string, allowedDirs: string[], con
       if (artifact) {
         try {
           const valid = await artifact.verify().then(() => true, () => false);
-          if (valid && mediaFileVersion(artifact.info) === cached.version && (artifact.info.mode & 0o777n) === 0o600n) {
+          if (valid && mediaFileVersion(artifact.info) === cached.version && (process.platform === 'win32' || (artifact.info.mode & 0o777n) === 0o600n)) {
             await source.verify();
             return cached;
           }
