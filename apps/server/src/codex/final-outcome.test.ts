@@ -72,6 +72,26 @@ for (const boundary of ['unsubscribe', 'resume', 'confirm'] as const) {
   });
 }
 
+for (const boundary of ['resume', 'confirm'] as const) {
+  test(`terminal reload tolerates load-only goal/cleared notification when goal is absent at ${boundary}`, async context => {
+    const state = failedReloadFixture(context);
+    const initialRevision = state.users.codexExecutions.get(state.key)?.revision;
+    state.runtime.request = async (method: string) => {
+      const response = await state.request(method);
+      if (method === `thread/${boundary === 'confirm' ? 'read' : boundary}`) {
+        await state.runtime.projectNotification('thread/goal/cleared', { threadId: 'synthetic' });
+      }
+      return response;
+    };
+    assert.equal((await state.reload()).thread.status.type, 'idle');
+    assert.equal(state.calls.filter(method => method === 'thread/unsubscribe').length, 1);
+    assert.equal(state.calls.filter(method => method === 'thread/resume').length, 1);
+    assert.equal(state.calls.includes('turn/start'), false);
+    assert.equal(state.users.codexExecutions.get(state.key)?.revision, initialRevision);
+    assert.equal(state.users.codexExecutions.get(state.key)?.sync, 'error');
+  });
+}
+
 for (const checkpoint of [false, true]) {
   test(`terminal reload ignores no-op thread-started projection: checkpoint=${checkpoint}`, async context => {
     const state = failedReloadFixture(context);
@@ -91,10 +111,15 @@ for (const checkpoint of [false, true]) {
   });
 }
 
-for (const boundary of ['active', 'systemError', 'projection', 'revision', 'connection', 'goal', 'successor'] as const) {
+for (const boundary of ['active', 'systemError', 'projection', 'revision', 'connection', 'goal', 'goal-cleared-existing', 'successor'] as const) {
   test(`terminal reload retains ${boundary} protection after load effects start`, async context => {
     const state = failedReloadFixture(context);
+    let currentGoal: unknown = boundary === 'goal-cleared-existing' ? completedGoal : null;
     state.runtime.request = async (method: string) => {
+      if (method === 'thread/goal/get') {
+        state.calls.push(method);
+        return { threadId: 'synthetic', goal: currentGoal };
+      }
       const response = await state.request(method);
       if (method === 'thread/resume') {
         if (boundary === 'active' || boundary === 'systemError') {
@@ -102,7 +127,13 @@ for (const boundary of ['active', 'systemError', 'projection', 'revision', 'conn
         } else if (boundary === 'projection') state.runtime.touchProjection(state.key);
         else if (boundary === 'revision') state.users.codexExecutions.settleHistory(state.users.codexExecutions.get(state.key)!, 'current');
         else if (boundary === 'connection') state.runtime.connectionId = 'replacement';
-        else if (boundary === 'goal') await state.runtime.projectNotification('thread/goal/cleared', { threadId: 'synthetic' });
+        else if (boundary === 'goal') {
+          currentGoal = completedGoal;
+          await state.runtime.projectNotification('thread/goal/updated', { threadId: 'synthetic', goal: completedGoal });
+        } else if (boundary === 'goal-cleared-existing') {
+          currentGoal = null;
+          await state.runtime.projectNotification('thread/goal/cleared', { threadId: 'synthetic' });
+        }
         else await state.runtime.projectNotification('turn/started', { threadId: 'synthetic', turn: { id: 'successor' } });
       }
       return response;
@@ -304,6 +335,77 @@ test('cold worker rehydrates an owned systemError without resending the failed t
   assert.equal(f.calls.includes('turn/start'), false);
   assert.equal(f.users.codexExecutions.get(f.key)?.runId, 'turn');
   assert.equal(f.users.codexExecutions.get(f.key)?.sync, 'error');
+});
+
+test('terminal reload recovers systemError when Codex keeps systemError with canAcceptDirectInput=true', async t => {
+  const f = failedReloadFixture(t);
+  const directInputSnapshot = () => ({
+    thread: {
+      id: 'synthetic',
+      path: f.snapshot().thread.path,
+      status: { type: 'systemError' },
+      canAcceptDirectInput: true,
+      turns: [{ id: 'turn', status: 'failed', items: [] }],
+    },
+  });
+  f.runtime.request = async (method: string) => {
+    f.calls.push(method);
+    if (method === 'thread/goal/get') return { threadId: 'synthetic', goal: null };
+    if (method === 'thread/backgroundTerminals/list') return { data: [] };
+    if (method === 'thread/unsubscribe') return { status: 'unsubscribed' };
+    if (method === 'thread/resume') return {};
+    assert.equal(method, 'thread/read');
+    return directInputSnapshot();
+  };
+  const recovered = await f.runtime.reloadErroredTerminal(f.key, directInputSnapshot());
+  assert.equal(recovered.thread.status.type, 'idle');
+  assert.equal(f.calls.filter(method => method === 'thread/unsubscribe').length, 1);
+  assert.equal(f.calls.filter(method => method === 'thread/resume').length, 1);
+  assert.ok(f.runtime.erroredThreadReloads.get(f.key)?.directInputFingerprint);
+
+  // Subsequent reload/refresh calls while Codex still reports systemError with
+  // canAcceptDirectInput=true normalize without repeating unsubscribe/resume.
+  const callsBeforeSecond = [...f.calls];
+  const repeated = await f.runtime.reloadErroredTerminal(f.key, directInputSnapshot());
+  assert.equal(repeated.thread.status.type, 'idle');
+  assert.deepEqual(f.calls, callsBeforeSecond);
+
+  // Reconciling the failed turn settles cleanly (sync: current) so follow-up turns can dispatch.
+  f.runtime.reconcileCompletedTurn(f.key, 'synthetic', Date.now(), 'turn', 'failed');
+  await f.runtime.completingTurns.get(f.key);
+  const settled = f.users.codexExecutions.get(f.key);
+  assert.equal(settled?.phase, 'failed');
+  assert.equal(settled?.sync, 'current');
+  assert.equal(f.users.codexExecutions.canStart(f.key), true);
+
+  // Read-only refresh after settlement stays idle and does not re-fail with system-error.
+  await f.runtime.refreshSession(f.key, { readOnly: true });
+  assert.equal(f.store.getSession(f.key)?.runtime?.sync, 'current');
+  assert.equal(f.store.getSession(f.key)?.runtime?.phase, 'failed');
+});
+
+test('terminal reload still rejects systemError without canAcceptDirectInput=true', async t => {
+  const f = failedReloadFixture(t);
+  const lockedSnapshot = () => ({
+    thread: {
+      id: 'synthetic',
+      path: f.snapshot().thread.path,
+      status: { type: 'systemError' },
+      canAcceptDirectInput: false,
+      turns: [{ id: 'turn', status: 'failed', items: [] }],
+    },
+  });
+  f.runtime.request = async (method: string) => {
+    f.calls.push(method);
+    if (method === 'thread/goal/get') return { threadId: 'synthetic', goal: null };
+    if (method === 'thread/backgroundTerminals/list') return { data: [] };
+    if (method === 'thread/unsubscribe') return { status: 'unsubscribed' };
+    if (method === 'thread/resume') return {};
+    assert.equal(method, 'thread/read');
+    return lockedSnapshot();
+  };
+  await assert.rejects(f.runtime.reloadErroredTerminal(f.key, lockedSnapshot()));
+  assert.equal(f.runtime.erroredThreadReloads.get(f.key)?.directInputFingerprint, undefined);
 });
 
 test('cold worker checks authority before systemError reload effects', async t => {
