@@ -9,6 +9,7 @@ import { PerformanceDiagnostics } from '../diagnostics/performance.js';
 import { DeckStore } from '../projection/deck-store.js';
 import { AsyncConnectorOwner } from './async-connector-owner.js';
 import { createAsyncRuntimeAssembly, type AsyncRuntimeAssemblyOptions, type AsyncRuntimeAssemblyPorts } from './async-runtime-assembly.js';
+import { ExecutionProjectionChanged } from './execution-projection-inventory.js';
 import { registerAsyncRuntimeHttp } from './async-runtime-http.js';
 import { EXPECTED_NODE_HEADER } from './node-identity.js';
 import type { HermesTransport } from '../hermes/runtime.js';
@@ -298,4 +299,19 @@ for (const synchronous of [false, true]) test(`SDK sibling refresh owns its full
   await entered.promise; await tick(); assert.equal(calls, 1); assert.equal(settled, false);
   let closed = false; const closing = f.assembly.close().then(() => { closed = true; });
   await tick(); assert.equal(closed, false); held.release(); await failed; await closing;
+});
+
+test('startup retries initial projection.refresh when ExecutionProjectionChanged occurs under concurrent startup traffic', async t => {
+  const f = await fixture(t, false);
+  let codexRefreshAttempts = 0;
+  const originalCodexRefresh = f.assembly.codex.refreshProjection.bind(f.assembly.codex);
+  t.mock.method(f.assembly.codex, 'refreshProjection', async () => {
+    codexRefreshAttempts++;
+    if (codexRefreshAttempts <= 2) throw new ExecutionProjectionChanged();
+    return originalCodexRefresh();
+  });
+  await f.assembly.start();
+  assert.equal(codexRefreshAttempts, 3);
+  assert.equal(f.assembly.state, 'ready');
+  assert.equal(f.assembly.ready, true);
 });

@@ -13,6 +13,7 @@ import { AsyncHermesApplication, type AsyncHermesApplicationOptions } from './as
 import { AsyncOpenClawApplication, type AsyncOpenClawApplicationOptions } from './async-openclaw-application.js';
 import { ConnectorAgentRuntimes } from './agent-runtimes.js';
 import { createAsyncRuntimeProjection } from './async-runtime-projection.js';
+import { ExecutionProjectionChanged } from './execution-projection-inventory.js';
 import type { AsyncRuntimeHttp } from './async-runtime-http.js';
 import { AsyncSessionMedia } from './async-session-media.js';
 
@@ -137,7 +138,16 @@ export async function createAsyncRuntimeAssembly(options: AsyncRuntimeAssemblyOp
         if (results.some(result => result.status === 'rejected')) {
           state = 'failed'; report(1, true); await cleanup(); throw new ConnectorOwnerUnavailable();
         }
-        await projection.refresh();
+        for (let attempt = 0; ; attempt++) {
+          try {
+            await projection.refresh();
+            break;
+          } catch (error) {
+            if (!(error instanceof ExecutionProjectionChanged) || attempt >= 5 || state !== 'starting') throw error;
+            await new Promise(resolve => setTimeout(resolve, Math.min(250, 25 * 2 ** attempt)));
+            if (state !== 'starting') throw new ConnectorOwnerUnavailable();
+          }
+        }
         if (state !== 'starting') throw new ConnectorOwnerUnavailable();
         openclaw.startQueue();
         state = 'ready'; report(1, false);
