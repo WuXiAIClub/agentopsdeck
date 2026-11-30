@@ -5325,7 +5325,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-history-media.ts",
-            "line": 202
+            "line": 205
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/media/inbound/:name",
@@ -7115,7 +7115,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-history-media.ts",
-            "line": 156
+            "line": 157
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/sessions/:hubSessionId/messages",
@@ -7156,7 +7156,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-history-media.ts",
-            "line": 167
+            "line": 170
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/sessions/:hubSessionId/messages/:messageId",
@@ -7205,7 +7205,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-history-media.ts",
-            "line": 177
+            "line": 180
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/sessions/:hubSessionId/messages/:messageId/media/:resourceId",
@@ -10863,7 +10863,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-workspace-sync.ts",
-            "line": 68
+            "line": 69
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/workspace/check",
@@ -12556,7 +12556,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-workspace-sync.ts",
-            "line": 68
+            "line": 69
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/workspace/sync",

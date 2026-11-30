@@ -1,0 +1,108 @@
+name: Weekly Release Prepare (PR)
+
+on:
+  schedule:
+    # Every Friday at 10:00 UTC (18:00 Asia/Shanghai)
+    - cron: '0 10 * * 5'
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Version bump type (Friday weekly train defaults to patch 1.0.x; major feature milestones use minor 1.x.0)'
+        required: true
+        default: 'patch'
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+          - rc
+      version:
+        description: 'Optional explicit SemVer override (e.g. 1.0.1); leave blank to compute from bump'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: aod-release-prepare
+  cancel-in-progress: false
+
+jobs:
+  prepare-release-pr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22.22.1'
+      - name: Compute next release and update manifests, changelogs and review ledger
+        id: prepare
+        env:
+          INPUT_BUMP: ${{ github.event.inputs.bump || 'patch' }}
+          INPUT_VERSION: ${{ github.event.inputs.version || '' }}
+        run: |
+          ARGS=(prepare --bump "$INPUT_BUMP" --write-notes /tmp/release-pr-notes.md)
+          if [ -n "$INPUT_VERSION" ]; then
+            ARGS+=(--version "$INPUT_VERSION")
+          fi
+          OUTPUT="$(node scripts/release.mjs "${ARGS[@]}")"
+          echo "$OUTPUT"
+          SKIPPED="$(node -e "const d = JSON.parse(process.argv[1]); console.log(d.skipped ? 'true' : 'false')" "$OUTPUT")"
+          echo "skipped=$SKIPPED" >> "$GITHUB_OUTPUT"
+          if [ "$SKIPPED" != "true" ]; then
+            VERSION="$(node -e "const d = JSON.parse(process.argv[1]); console.log(d.version)" "$OUTPUT")"
+            TAG="$(node -e "const d = JSON.parse(process.argv[1]); console.log(d.tag)" "$OUTPUT")"
+            echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+            echo "branch=release/$TAG" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Verify review ledger consistency
+        if: steps.prepare.outputs.skipped != 'true'
+        run: node scripts/open-source-review.mjs
+      - name: Push release branch and open or update Release PR
+        if: steps.prepare.outputs.skipped != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_BRANCH: ${{ steps.prepare.outputs.branch }}
+          RELEASE_TAG: ${{ steps.prepare.outputs.tag }}
+          RELEASE_VERSION: ${{ steps.prepare.outputs.version }}
+        run: |
+          git config user.name "WuXiAIClub"
+          git config user.email "hi@wuxiaiclub.com"
+          git checkout -B "$RELEASE_BRANCH"
+          git add package.json packages/shared/package.json apps/server/package.json apps/web/package.json packages/shared/src/protocol.ts CHANGELOG.md CHANGELOG.zh-CN.md docs/review/file-review.json
+          if git diff --cached --quiet; then
+            echo "No release diff to commit."
+            exit 0
+          fi
+          git commit -m "chore(release): prepare ${RELEASE_TAG}"
+          git push --force-with-lease origin "HEAD:refs/heads/${RELEASE_BRANCH}"
+          PR_TITLE="chore(release): prepare ${RELEASE_TAG}"
+          cat > /tmp/release-pr-body.md <<EOF
+          ## Weekly Release Preparation: \`${RELEASE_TAG}\`
+
+          This Release PR was prepared by the AgentOpsDeck weekly release train:
+          - Synchronized version \`${RELEASE_VERSION}\` across all 4 workspace manifests and \`packages/shared/src/protocol.ts\`.
+          - Updated bilingual \`CHANGELOG.md\` and \`CHANGELOG.zh-CN.md\`.
+          - Synchronized \`docs/review/file-review.json\`.
+
+          After merging this PR into \`main\`, create and push the immutable annotated tag \`${RELEASE_TAG}\` (\`pnpm release:tag -- --version ${RELEASE_VERSION} --push\`) to trigger the Release Packaging workflow.
+
+          ---
+
+          EOF
+          cat /tmp/release-pr-notes.md >> /tmp/release-pr-body.md
+          EXISTING_PR="$(gh pr list --base main --head "$RELEASE_BRANCH" --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$EXISTING_PR" ]; then
+            gh pr edit "$EXISTING_PR" --title "$PR_TITLE" --body-file /tmp/release-pr-body.md
+          else
+            gh pr create --base main --head "$RELEASE_BRANCH" --title "$PR_TITLE" --body-file /tmp/release-pr-body.md
+          fi

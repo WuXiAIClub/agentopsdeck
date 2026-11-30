@@ -196,7 +196,7 @@ export function checkPublication(root = repository, release = false) {
       errors.push({ category: 'approved-license-required' });
     }
     if (committed && git(['for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/tags']).split('\n').filter(Boolean)
-      .some(ref => ref !== 'refs/heads/main' && !/^refs\/tags\/(?:v)?1\.0\.0(?:-[\w.-]+)?$/.test(ref))) {
+      .some(ref => ref !== 'refs/heads/main' && !/^refs\/tags\/(?:v)?\d+\.\d+\.\d+(?:-(?:rc|beta|alpha)\.\d+)?$/.test(ref))) {
       errors.push({ category: 'unexpected-publication-ref' });
     }
   }

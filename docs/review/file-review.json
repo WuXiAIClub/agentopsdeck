@@ -17,17 +17,17 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3639,
+    "totalFiles": 3648,
     "byKind": {
-      "config": 58,
-      "docs": 55,
+      "config": 61,
+      "docs": 59,
       "asset": 8,
-      "test": 1765,
-      "runtime": 1739,
+      "test": 1766,
+      "runtime": 1740,
       "generated": 14
     },
     "byModule": {
-      "governance": 264,
+      "governance": 269,
       "main": 65,
       "release-boundary": 13,
       "native": 143,
@@ -50,19 +50,20 @@
       "web-style-entry-completion": 5,
       "web-notebook-integration": 1,
       "final-docs": 3,
+      "docs": 2,
       "integration": 1,
       "shared": 2,
-      "scripts": 12,
+      "scripts": 14,
       "web-css-fixture": 1,
       "external": 2
     },
     "byDepth": {
-      "semantic": 3585,
+      "semantic": 3594,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3604,
+      "no-finding": 3613,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -147,6 +148,20 @@
       "findings": []
     },
     {
+      "path": ".github/release.yml",
+      "size": 820,
+      "sha256": "b4899f5b5ca96a3d43c7612b3e009034df0e0bd925b2d33464475ad8d43cf394",
+      "module": "governance",
+      "kind": "config",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": ".github/workflows/ci.yml",
       "size": 2046,
       "sha256": "5d9006bab5e3537699ea3b20617c66ca32553737bd74c540cfdf3f411d74b6a0",
@@ -163,6 +178,34 @@
       "findings": [],
       "bytes": 1872,
       "lines": 58
+    },
+    {
+      "path": ".github/workflows/release-prepare.yml",
+      "size": 4640,
+      "sha256": "19df211ff057f63de1bdf0bfc6e89b96cf1fa117ceb04b8f04752c04b1f4612b",
+      "module": "governance",
+      "kind": "config",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": ".github/workflows/release.yml",
+      "size": 4226,
+      "sha256": "eadea3ff171dba530fad6b32bcc35647f115f52eade3708992df8b0364bf44b1",
+      "module": "governance",
+      "kind": "config",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
     },
     {
       "path": ".gitignore",
@@ -226,6 +269,34 @@
         "actual-local-checks-with-explicit-limitations"
       ],
       "notes": "Reviewed source-review instructions, independent identity and no-publish/no-secret constraints; exact-byte ledger and separate strict gate documented. Instructions do not authorize deployment or legal approval.",
+      "findings": []
+    },
+    {
+      "path": "CHANGELOG.md",
+      "size": 2462,
+      "sha256": "81c74df14d1b3bb9d8e6d6480aadf0a1b889b48167bf02ca4141ee15df873c35",
+      "module": "governance",
+      "kind": "docs",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "CHANGELOG.zh-CN.md",
+      "size": 2538,
+      "sha256": "c68733102cefec1a076bf7bc33df7e7b4f3b7a28391d0b431d9a93db75663c1a",
+      "module": "governance",
+      "kind": "docs",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -17219,8 +17290,8 @@
     },
     {
       "path": "apps/server/src/connector/connector-owner.test.ts",
-      "size": 49621,
-      "sha256": "333c8ff9748e18aa65504aa2446761743e9a7a7f48b4a1a63abad9cec743e3dc",
+      "size": 49636,
+      "sha256": "cc14d9dbc1807e9534f75b7fae5e93e7fca94fc926a09389cb07434deda35d4d",
       "module": "connector",
       "kind": "test",
       "depth": "semantic",
@@ -26998,8 +27069,8 @@
     },
     {
       "path": "apps/server/src/hub/connector-client.test.ts",
-      "size": 40642,
-      "sha256": "19a301cc5b15a030edf9b85e14a4485dc772acb695cfa4978c628d680ed402ed",
+      "size": 40647,
+      "sha256": "b9218c5bf20f98d24b5a739cc37677158f9548196c17a273a2ef5f71d3dbb232",
       "module": "hub",
       "kind": "test",
       "depth": "semantic",
@@ -34806,8 +34877,8 @@
     },
     {
       "path": "apps/server/src/hub/workspace-search-provider.ts",
-      "size": 3343,
-      "sha256": "4d90c8d210486be91eb9a8741bd209f407e7d302986824b628cd6bdd93ac660d",
+      "size": 3364,
+      "sha256": "9cd5a8b289a5ddaebf447ed1bd2eb029cd6db2fa32fb32fcbdc7db8e521570d2",
       "module": "hub",
       "kind": "runtime",
       "depth": "semantic",
@@ -59696,8 +59767,8 @@
     },
     {
       "path": "docs/README.md",
-      "size": 3295,
-      "sha256": "786ad44aa1ea92c5d6c2c7325b34b002dfec8fab95ff189d825d02134e6f06fa",
+      "size": 3423,
+      "sha256": "3fd2c9a5f0c24fe5039e75bb4f7e0e0f4287c496e6df13124b25417fda319a1a",
       "module": "release-boundary",
       "kind": "docs",
       "depth": "structural",
@@ -59711,8 +59782,8 @@
     },
     {
       "path": "docs/README.zh-CN.md",
-      "size": 3144,
-      "sha256": "8ab73a81375ec9b84bb4577b803883bb964bbe8515d4c7240bb053c25e153ffd",
+      "size": 3303,
+      "sha256": "b527fe1b4a0b7161d9f2a724bdb2641bb4888f9abc1d12c71405009a04b4f77d",
       "module": "release-boundary",
       "kind": "docs",
       "depth": "structural",
@@ -59791,7 +59862,7 @@
     {
       "path": "docs/api/openapi.json",
       "size": 537839,
-      "sha256": "8e1f2196564da36e24de6860795d5b494b1b33c61bf9beef5725e7bdba31d5a8",
+      "sha256": "0a821f3301e49d5e4a79d1a1433d14e790d31be15321594be1961b769b5186ba",
       "module": "release-boundary",
       "kind": "config",
       "depth": "structural",
@@ -60599,6 +60670,34 @@
         ],
         "notes": "Full current text read or authored. Gate and direct validator/test contracts inspected; pending decision configuration is not a rights approval. Historical dependency tables retained and current metadata scope distinguished. No source scan, scoped regression or license presence grants inherited rights or runtime/platform acceptance."
       }
+    },
+    {
+      "path": "docs/release-process.md",
+      "size": 5369,
+      "sha256": "7dddf057da96296ac37597eeae88f7928abbe7a93fc30eb023ee935db46d68e4",
+      "module": "docs",
+      "kind": "docs",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "docs/release-process.zh-CN.md",
+      "size": 5745,
+      "sha256": "43a170b1848e7dc09584a5b7417f3a4844b86109fd09a9a872fffb65b4c1c83b",
+      "module": "docs",
+      "kind": "docs",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
     },
     {
       "path": "docs/review/findings.json",
@@ -62190,8 +62289,8 @@
     },
     {
       "path": "package.json",
-      "size": 2259,
-      "sha256": "848e5f3397b07d6b268696008f588f8e66d770c2af0cf43105ec4eb52ff2b585",
+      "size": 2477,
+      "sha256": "aaac63819c80fb12af6dee5fd9354a834bb5548d39ef63c8d423b9b012cc2b18",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -64078,8 +64177,8 @@
     },
     {
       "path": "scripts/documentation.test.mjs",
-      "sha256": "39390eb0d9f6196c3ed52d2645d111ad0c8c17d161de8d6034212dc0c57048f7",
-      "size": 11678,
+      "sha256": "78b8abb49226721564c8e87ca01415f21f7dd79bf9f40099de4f13db5fc124db",
+      "size": 11716,
       "module": "release-boundary",
       "kind": "test",
       "depth": "structural",
@@ -66394,8 +66493,8 @@
     },
     {
       "path": "scripts/publication-check.mjs",
-      "sha256": "f5b5eb202e43d5c947c8a8b4753b82e078d6db8b34725d42542db5f2480601fc",
-      "size": 12414,
+      "sha256": "b9c4f37a8af179293ae26c9ff04a8af4392469242cb97234dfb00140afff2373",
+      "size": 12435,
       "module": "release-boundary",
       "kind": "runtime",
       "depth": "semantic",
@@ -66429,7 +66528,7 @@
     {
       "path": "scripts/publication-fixtures.json",
       "size": 9516,
-      "sha256": "08f77f1a65b791271fec8efa698794fad161328d5f3d89316526137def29e7aa",
+      "sha256": "ade19f7e481fcc8edc92f4d9c958effb0c49dcd0e763200f9654f2a3ab56e192",
       "module": "governance",
       "kind": "config",
       "depth": "semantic",
@@ -66487,6 +66586,34 @@
         "complete-current-source-and-relevant-contract-review"
       ],
       "notes": "Fully read all 44 test lines and origin/replacement-proof exports plus pinned toolkit and independent-unit admission caller. Strict loopback URL, candidate/service invocation, preserved input acceptance and timestamp checks traced through synthetic receipt strings. Tests do not invoke valid operator actions or touch maintenance journals; hashes of supplied receipts are not independent physical-stop or upstream execution proof.",
+      "findings": []
+    },
+    {
+      "path": "scripts/release.mjs",
+      "size": 25740,
+      "sha256": "f599fde5c1e8d20557c7a7d155cfa76fd338a8f0ecf1b6ef21dd3622b6e45926",
+      "module": "scripts",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "scripts/release.test.mjs",
+      "size": 7335,
+      "sha256": "f399ca0bb9e90ccf2cdde466813cdc6a7fa003097aa5e600037a97255c83f704",
+      "module": "scripts",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -67020,8 +67147,8 @@
     },
     {
       "path": "scripts/test-modules.mjs",
-      "size": 12637,
-      "sha256": "1a6e2d7f8a32ae32cce01d518dff99010cca0bab218280223e930a7bb63df3f9",
+      "size": 12670,
+      "sha256": "995463c8f0416ca01847af4f2ddd2be959d345b57624a79340cc935209d89fac",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",

@@ -28,6 +28,7 @@ its permissions. No public image, installer or GitHub repository is assumed here
 | Understand dependency versions and the stack | [Technology stack](technology-stack.md) |
 | Read the detailed review, blockers and file ledger | [1.0.0 open-source audit](open-source-review-1.0.0.md) |
 | Close release blockers without inventing approval | [Release blocker workflow](release-blockers.md) |
+| Plan weekly releases, versioning, changelogs and tags | [Release process](release-process.md), [Changelog](../CHANGELOG.md) |
 | Maintain English and Chinese | [i18n](i18n.md) |
 | Understand hosted testing | [CI](ci.md) |
 | Port later upstream changes without their history | [Upstream synchronization](upstream-sync.md) |

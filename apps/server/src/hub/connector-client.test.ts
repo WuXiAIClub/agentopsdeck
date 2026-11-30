@@ -238,7 +238,7 @@ test('media rejects malformed upstream metadata before exposing bytes and cancel
     [206, { 'content-range': 'bytes 2-10/10' }, false],
     [206, { 'content-range': 'bytes 2-4/10', 'content-length': '2' }, false],
     [206, {}, false], [200, { 'content-range': 'bytes 2-4/10' }, false],
-    [200, { 'content-length': '67108865' }, false], [200, { 'content-length': 'bad' }, false],
+    [200, { 'content-length': '536870913' }, false], [200, { 'content-length': 'bad' }, false],
     [201, {}, false],
   ] as [number, Record<string, string>, boolean][]) {
     let cancelled = 0;
@@ -327,7 +327,7 @@ for (const target of ['node', 'login', 'size'] as const) test(`media delivery ch
     assert.equal((await reader.read()).value?.[0], 1);
     if (target === 'size') {
       // Reuse one chunk to avoid a synthetic test allocating an entire file.
-      const chunk = new Uint8Array(1024 * 1024);
+      const chunk = new Uint8Array(8 * 1024 * 1024);
       for (let i = 0; i < 63; i++) { source.enqueue(chunk); await reader.read(); }
       source.enqueue(chunk);
       await assert.rejects(reader.read(), /exceeds size limit/);
