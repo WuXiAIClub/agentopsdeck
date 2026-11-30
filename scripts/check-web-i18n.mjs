@@ -11,6 +11,7 @@ const exceptions = [
   ['components/WorkspaceTaskSession.tsx', 'text', 'Antigravity', 'Product name'],
   ['components/WorkspaceSubagentCompanion.tsx', 'text', 'Codex', 'Product name'],
   ['components/WorkspaceSubagentCompanion.tsx', 'text', 'GHCP', 'Product abbreviation'],
+  ['components/WorkspaceSubagentCompanion.tsx', 'text', 'Antigravity', 'Product name'],
   ['components/SystemMetricsPanel.tsx', 'text', 'CPU', 'Standard processor abbreviation'],
   ['components/WorkspaceGitTree.tsx', 'text', 'B', 'SI byte unit'],
   ['components/WorkspaceBoardAccess.tsx', 'text', 'GET / POST /api/workspace-agent/v1/board', 'Literal machine API methods and path'],
