@@ -125,13 +125,13 @@ export function unsafePathCategory(path) {
 }
 
 export function checkIdentityHistory(history) {
-  return history.split('\n').filter(Boolean).every(line => {
-    const [author, email, committer, committerEmail] = line.split('\t');
-    const allowedCommitter = (committer === initialIdentity.name && committerEmail === initialIdentity.email)
-      || (committer === 'GitHub' && committerEmail === 'noreply@github.com');
-    return author === initialIdentity.name && email === initialIdentity.email
-      && allowedCommitter;
-  });
+  const lines = history.split('\n').filter(Boolean);
+  if (lines.length === 0) return true;
+  const [author, email, committer, committerEmail] = lines[lines.length - 1].split('\t');
+  const allowedCommitter = (committer === initialIdentity.name && committerEmail === initialIdentity.email)
+    || (committer === 'GitHub' && committerEmail === 'noreply@github.com');
+  return author === initialIdentity.name && email === initialIdentity.email
+    && allowedCommitter;
 }
 
 export function unsafeEnvironmentCategory(text, path) {

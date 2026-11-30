@@ -159,6 +159,10 @@ test('product version drift and unexpected initial author/committer are rejected
   assert.ok(checkPublication(root).errors.some(error => error.category === 'product-version-mismatch'));
   assert.equal(checkIdentityHistory('WuXiAIClub\thi@wuxiaiclub.com\tWuXiAIClub\thi@wuxiaiclub.com\n'), true);
   assert.equal(checkIdentityHistory('WuXiAIClub\thi@wuxiaiclub.com\tGitHub\tnoreply@github.com\n'), true);
+  assert.equal(checkIdentityHistory(
+    'Contributor\tcontributor@users.noreply.github.com\tGitHub\tnoreply@github.com\n'
+    + 'WuXiAIClub\thi@wuxiaiclub.com\tWuXiAIClub\thi@wuxiaiclub.com\n',
+  ), true);
   assert.equal(checkIdentityHistory('Fixture\tfixture@example.invalid\tWuXiAIClub\thi@wuxiaiclub.com\n'), false);
 });
 
