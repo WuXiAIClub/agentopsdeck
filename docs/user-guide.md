@@ -30,7 +30,11 @@ logging in grants every remote environment or arbitrary local filesystem access.
 2. Confirm its workspace and execution permissions before sending a task.
 3. Follow message history and tool entries; they show observed execution, not a
    guarantee of provider success or absence of background work.
-4. If a message is accepted or queued, do not resend it merely because the
+4. Fenced code blocks inside messages include a one-click **Copy** button in the
+   block header. Long conversations also display a translucent liquid-glass
+   **Input map** rail in the top-right corner of the message viewport: hover any
+   dot to preview a user prompt and click to jump directly to that message.
+5. If a message is accepted or queued, do not resend it merely because the
    history view is delayed. Use existing receipts/recovery instead.
 
 Hide/archive operations are organization actions, not proof of cancellation.
@@ -86,7 +90,9 @@ repositories.
   accounts or repositories without keeping the input bar permanently visible.
 - Uses conservative automatic refresh intervals (5 minutes for authenticated
   accounts, 10 minutes for unauthenticated public repositories, with server-side
-  3-minute caching and rate-limit backoff) to avoid GitHub API rate limits.
+  3-minute caching and rate-limit backoff) to avoid GitHub API rate limits, and
+  provides both a toolbar and an inline **Refresh** button inside the card header
+  for on-demand manual refreshes.
 - Public repositories work out of the box by entering `owner/repo`. For private
   repositories or higher API rate limits, configure server-side accounts with
   `AOD_GIT_ACCOUNTS_JSON` or `AOD_GITHUB_TOKEN_FILE` / `AOD_GITHUB_DEFAULT_REPO`

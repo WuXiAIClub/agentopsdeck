@@ -5,6 +5,10 @@ export type OptimisticMessage = {
   createdAt: number;
   status?: string;
   queueVersion?: string | undefined;
+  /** Snapshot of server message IDs already present when this optimistic send began.
+   * Allows immediate deduplication against a brand-new SSE server echo without ever
+   * confusing an older same-text turn for the new in-flight send. */
+  baselineMessageIds?: ReadonlySet<string> | undefined;
 };
 
 const MAX_OPTIMISTIC_SESSIONS = 64;
@@ -59,15 +63,19 @@ export function mergeMessages<T extends OptimisticMessage>(messages: T[], optimi
   const merged = [...messages];
   const indexById = new Map<string, number>();
   for (let i = 0; i < merged.length; i += 1) indexById.set(merged[i]!.id, i);
+  const claimedRealIds = new Set<string>();
   for (const optimistic of optimisticMessages) {
-    if (!hasMatchingRealMessage(merged, optimistic)) {
-      const index = indexById.get(optimistic.id);
-      if (index === undefined) {
-        indexById.set(optimistic.id, merged.length);
-        merged.push(optimistic);
-      } else {
-        merged[index] = optimistic;
-      }
+    const matchedId = findMatchingRealMessageId(merged, optimistic, claimedRealIds);
+    if (matchedId !== undefined) {
+      claimedRealIds.add(matchedId);
+      continue;
+    }
+    const index = indexById.get(optimistic.id);
+    if (index === undefined) {
+      indexById.set(optimistic.id, merged.length);
+      merged.push(optimistic);
+    } else {
+      merged[index] = optimistic;
     }
   }
   // Pending input is not part of the executed transcript yet. Keep it after
@@ -75,22 +83,50 @@ export function mergeMessages<T extends OptimisticMessage>(messages: T[], optimi
   return merged.sort(compare);
 }
 
-export function hasMatchingRealMessage<T extends OptimisticMessage>(messages: T[], optimistic: T) {
-  return messages.some((message) => {
+function findMatchingRealMessageId<T extends OptimisticMessage>(
+  messages: T[],
+  optimistic: T,
+  claimedRealIds?: ReadonlySet<string>,
+): string | undefined {
+  for (const message of messages) {
     if (message.id === optimistic.id) {
       // An unversioned pre-admission/cache projection cannot erase the atomic
       // ACK. Versions are opaque; never order them by parsing their tokens.
-      return !(optimistic.status === 'queued' && optimistic.queueVersion
-        && message.status === 'queued' && !message.queueVersion);
+      if (optimistic.status === 'queued' && optimistic.queueVersion
+        && message.status === 'queued' && !message.queueVersion) {
+        continue;
+      }
+      return message.id;
     }
-    // Queued messages are not transcript echoes; they represent pending queue
-    // records with edit/cancel controls. A same-text user transcript row can be
-    // nearby while the queue still exists, so only exact ids may replace queued
-    // optimistic rows. Otherwise the queue dock disappears even though the
-    // backend queue will still send later.
-    if (optimistic.status === 'sending' || optimistic.status === 'queued' || optimistic.status === 'outcome_unknown') return false;
-    return message.role === optimistic.role
+  }
+  for (const message of messages) {
+    if (claimedRealIds?.has(message.id)) continue;
+    if (optimistic.status === 'queued' || optimistic.status === 'outcome_unknown') return undefined;
+    if (optimistic.status === 'sending') {
+      // Only deduplicate an in-flight sending bubble against a brand-new server message
+      // that did NOT exist when the user clicked Send, preventing the brief 2-message flash
+      // while never erasing a new send against an older same-text message.
+      if (!optimistic.baselineMessageIds || optimistic.baselineMessageIds.has(message.id)) continue;
+      if (
+        message.role === optimistic.role
+        && message.text.trim() === optimistic.text.trim()
+        && Math.abs(message.createdAt - optimistic.createdAt) < 120_000
+      ) {
+        return message.id;
+      }
+      continue;
+    }
+    if (
+      message.role === optimistic.role
       && message.text.trim() === optimistic.text.trim()
-      && Math.abs(message.createdAt - optimistic.createdAt) < 120_000;
-  });
+      && Math.abs(message.createdAt - optimistic.createdAt) < 120_000
+    ) {
+      return message.id;
+    }
+  }
+  return undefined;
+}
+
+export function hasMatchingRealMessage<T extends OptimisticMessage>(messages: T[], optimistic: T) {
+  return findMatchingRealMessageId(messages, optimistic) !== undefined;
 }

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Clock3, RefreshCw, Sparkles } from 'lucide-react';
 import type { AntigravityUsage } from '@agentopsdeck/shared';
 import { api, recoveryScope } from '../api';
-import { isEmptyQuotaFraction, isLowQuotaFraction, resolveQuotaSampleGroupIndex } from '../lib/antigravity-quota';
+import { formatQuotaResetRelative, isEmptyQuotaFraction, isLowQuotaFraction, resolveQuotaSampleGroupIndex } from '../lib/antigravity-quota';
 import { useAntigravityQuotaFxEnabled } from '../lib/antigravity-quota-fx';
 import { usePrefersReducedMotion } from '../lib/reduced-motion';
 import { useI18n } from '../lib/i18n';
@@ -16,13 +16,16 @@ export default function AntigravityUsagePanel({ scope }: { scope: string }) {
   const [fxEnabled, setFxEnabled] = useAntigravityQuotaFxEnabled();
   const reducedMotion = usePrefersReducedMotion();
   const [generation, setGeneration] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
   const [result, setResult] = useState<{ generation: number; usage: AntigravityUsage | null | undefined }>();
   useEffect(() => {
     if (!scope || scope !== recoveryScope()) return;
     const interval = window.setInterval(() => {
+      setNow(Date.now());
       if (document.visibilityState === 'visible') setGeneration(value => value + 1);
     }, AUTO_REFRESH_INTERVAL_MS);
     const onVisibility = () => {
+      setNow(Date.now());
       if (document.visibilityState === 'visible') setGeneration(value => value + 1);
     };
     document.addEventListener('visibilitychange', onVisibility);
@@ -91,7 +94,14 @@ export default function AntigravityUsagePanel({ scope }: { scope: string }) {
                 </div>
                 <div className="antigravity-quota-reading">
                   <strong>{windowLabel}</strong>
-                  <small>{bucket.resetAt === null ? t('Quota reset time unavailable') : <>{t('Resets at')} · <time dateTime={new Date(bucket.resetAt).toISOString()}>{new Date(bucket.resetAt).toLocaleString(locale)}</time></>}</small>
+                  <small>
+                    {bucket.resetAt === null ? t('Quota reset time unavailable') : (() => {
+                      const resetDate = new Date(bucket.resetAt);
+                      const exactTime = resetDate.toLocaleString(locale);
+                      const relative = formatQuotaResetRelative(bucket.resetAt, Math.max(now, usage.sampledAt), t as (key: string, params?: Record<string, string | number>) => string);
+                      return <>{t('Resets')} · <time dateTime={resetDate.toISOString()} title={exactTime}>{relative}</time><span className="antigravity-quota-reset-exact"> ({exactTime})</span></>;
+                    })()}
+                  </small>
                 </div>
                 <progress className="antigravity-quota-progress" aria-label={`${name} · ${windowLabel} · ${t('Quota remaining')}`} aria-valuetext={t('Remaining: {percent}', { percent: remaining })} max={1} value={bucket.remainingFraction} data-low={low || undefined} />
               </li>;

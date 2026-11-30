@@ -167,7 +167,7 @@
   color: var(--accent, #3976de);
 }
 
-/* Integrated top-right caption placement for Notebook cards */
+/* Integrated top-right caption placement for Notebook, Taskboard & Status cards */
 .workspace-cobound-bar--caption {
   padding: 0;
   border-bottom: 0;
@@ -180,22 +180,38 @@
   gap: 3px;
   width: auto;
 }
+.session-pane-caption .workspace-cobound-bar--caption button.workspace-cobound-pill,
 .workspace-cobound-bar--caption .workspace-cobound-pill {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
   height: 22px;
   min-width: 0;
-  padding: 0 6px;
+  padding: 0 7px;
   font-size: 10.5px;
   line-height: 1;
   white-space: nowrap;
+  border: 1px solid color-mix(in srgb, var(--ink, #334155) 18%, transparent);
+  border-radius: 999px;
 }
+.session-pane-caption .workspace-cobound-bar--caption button.workspace-cobound-manage-btn,
 .workspace-cobound-bar--caption .workspace-cobound-manage-btn {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
   margin-left: 0;
   height: 22px;
   min-width: 0;
-  padding: 0 6px;
+  padding: 0 7px;
   font-size: 10.5px;
   line-height: 1;
   white-space: nowrap;
+  border: 1px dashed color-mix(in srgb, var(--ink, #334155) 26%, transparent);
+  border-radius: 999px;
+}
+.session-pane-caption .workspace-cobound-bar--caption button > svg {
+  width: 12px;
+  height: 12px;
 }
 .notebook-caption-title {
   display: inline-block;

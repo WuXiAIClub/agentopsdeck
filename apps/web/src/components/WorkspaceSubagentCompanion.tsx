@@ -15,7 +15,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { useI18n } from '../lib/i18n';
+import { translate, useI18n } from '../lib/i18n';
 import { formatElapsedDuration } from '../lib/live-session';
 import { displayTitle } from '../lib/session-utils';
 import {
@@ -110,7 +110,7 @@ export default function WorkspaceSubagentCompanion({
   onSelectParentSession,
   onPinnedChange,
 }: WorkspaceSubagentCompanionProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const revision = useSyncExternalStore(
     subscribeSubagentLiveStore,
     getSubagentLiveStoreRevision,
@@ -228,12 +228,13 @@ export default function WorkspaceSubagentCompanion({
           <h4>{t('Waiting for sub-agent dispatch')}</h4>
           <p>
             {t(
-              'Automatically follows Codex and GitHub Copilot parent sessions and displays delegated sub-agent tasks and live execution steps.',
+              'Automatically follows Codex, GitHub Copilot, and Antigravity parent sessions and displays delegated sub-agent tasks and live execution steps.',
             )}
           </p>
           <div className="subagent-companion-runtime-pills">
             <span className="subagent-runtime-badge is-codex">Codex</span>
             <span className="subagent-runtime-badge is-ghcp">GHCP</span>
+            <span className="subagent-runtime-badge is-antigravity">Antigravity</span>
           </div>
         </div>
       </div>
@@ -244,7 +245,7 @@ export default function WorkspaceSubagentCompanion({
   const totalCount = state.children.length;
   const completedCount = state.children.filter((c) => c.status === 'completed').length;
   const failedCount = state.children.filter((c) => isFailedStatus(c.status)).length;
-  const runtimeBadgeLabel = state.runtimeKind === 'codex' ? 'Codex' : 'GHCP';
+  const runtimeBadgeLabel = state.runtimeKind === 'codex' ? 'Codex' : state.runtimeKind === 'antigravity' ? 'Antigravity' : 'GHCP';
 
   const activeChildFilter =
     selectedChildId && state.children.some((c) => c.id === selectedChildId) ? selectedChildId : null;
@@ -421,7 +422,7 @@ export default function WorkspaceSubagentCompanion({
                   <Loader2 size={13} className="subagent-companion-spin" aria-hidden="true" />
                   <div className="subagent-companion-current-step-copy">
                     <span className="subagent-companion-section-label">{t('Current step')}</span>
-                    <strong>{child.currentStep}</strong>
+                    <strong>{translate(child.currentStep, locale)}</strong>
                   </div>
                 </div>
               ) : null}
@@ -444,7 +445,7 @@ export default function WorkspaceSubagentCompanion({
                           <StepKindIcon kind={step.kind} title={step.title} />
                         </span>
                         <div className="subagent-companion-step-main">
-                          <span className="subagent-companion-step-title">{step.title}</span>
+                          <span className="subagent-companion-step-title">{translate(step.title, locale)}</span>
                           {step.detail ? (
                             <span className="subagent-companion-step-detail">{step.detail}</span>
                           ) : null}

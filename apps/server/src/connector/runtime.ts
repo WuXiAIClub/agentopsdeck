@@ -125,6 +125,8 @@ function createOwnedRuntime(config: ServerConfig, isAuthorizedRequest: (request:
   const store = new DeckStore({ eventLog: connectorUsers.events,
     sessionDeleted: sessionKey => connectorUsers.commands.sessionDeletion(sessionKey) === 'accepted',
     sessionTitlesFile: config.sessionTitlesFile, sessionThinkingOverridesFile: config.sessionThinkingOverridesFile, hiddenSessionsFile: config.hiddenSessionsFile, archivedSessionsFile: config.archivedSessionsFile, pinnedSessionsFile: config.pinnedSessionsFile });
+  const residencyTimer = setInterval(() => store.maintainMessageResidency(), 30_000);
+  residencyTimer.unref();
   const artifactRegistry = new ArtifactRegistry(config.artifactReceiver.indexFile);
   let openclawQueue: OpenClawTurnQueue;
   let discovery: ReturnType<typeof createConnectorSessionDiscovery> | undefined;
@@ -580,6 +582,7 @@ function createOwnedRuntime(config: ServerConfig, isAuthorizedRequest: (request:
   let closing: Promise<void> | undefined;
   let bindingFailure: Error | undefined;
   const closeOwners = createShutdownCleanup(async () => {
+    clearInterval(residencyTimer);
     const requests = stopAdmissions();
     await contentReplicas?.close();
     await Promise.all([fileBoardRoutes?.close(), fileCardRoutes?.close()]);

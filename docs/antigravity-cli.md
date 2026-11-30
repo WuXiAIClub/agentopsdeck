@@ -34,7 +34,8 @@ On the AOD instance that runs the CLI, open **Layout presets → Antigravity acc
 in the workspace, or open **Antigravity account quota** from the desktop's tools.
 No task board is needed. The standalone card reads `agy --output-format json -p '/usage'`
 using the configured AOD Antigravity home, and shows the remaining percentage
-and reported reset time for each model group and quota window. The card opens
+and intuitive relative countdown (e.g. `In 3d 4h`, `In 5h 20m`, with exact local
+timestamp alongside) for each model group and quota window. The card opens
 directly to the model groups (without a duplicate top banner) and places the
 quota check timestamp inline on the Gemini Models group header row (falling back
 to the first group when Gemini Models is not present). This is account quota,
@@ -154,7 +155,7 @@ session as acceptance inputs.
 
 ## Subagent observation compatibility
 
-ACP `tool_call` / `tool_call_update` events for Antigravity subagent tools (`Run invoke_subagent`, `Run define_subagent`, `Run send_message`, `Run manage_subagents`) are projected onto `ChatMessage['codexSubagent']` (`CodexSubagentObservation`) so the Web UI subagent panel can display Antigravity subagent activity alongside Codex.
+ACP `tool_call` / `tool_call_update` events for Antigravity subagent tools (`invoke_subagent`, `define_subagent`, `send_message`, `manage_subagents`, with or without `Run ` prefixes) are tracked by `AntigravitySubagentTracker` and projected onto `ChatMessage['codexSubagent']` (`CodexSubagentObservation`). The tracker extracts roles, agent types, delegated prompts, correlates child `conversationId` values across follow-up messages and shutdowns (`kill` / `kill_all`), records per-child execution steps, and renders them in the Web UI Subagent Companion with a dedicated **Antigravity** runtime badge. Native token usage for Antigravity uses `includes-cache` accounting, folds separate `thoughtTokens` into output totals when confirmed by `totalTokens`, captures the active ACP `currentModelId` for model breakdowns, and records post-compaction context samples during manual `/compact`.
 
 ## Protocol references
 

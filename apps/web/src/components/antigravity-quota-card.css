@@ -117,7 +117,8 @@
   line-height: 1.25;
 }
 
-.antigravity-quota-reading time { font-variant-numeric: tabular-nums; }
+.antigravity-quota-reading time { font-variant-numeric: tabular-nums; font-weight: 600; }
+.antigravity-quota-reset-exact { opacity: .72; font-variant-numeric: tabular-nums; }
 .antigravity-quota-progress { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
 
 .antigravity-quota-group small {

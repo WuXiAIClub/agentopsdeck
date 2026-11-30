@@ -181,7 +181,7 @@ export class NativeTokenUsageStore {
     const savedCoverage = baseline ? JSON.parse(baseline.data).coverage : undefined;
     const cumulativeCoverage = savedCoverage === undefined ? undefined : validateNativeCumulativeCoverage(savedCoverage);
     return validateNativeTokenUsage({ version: 1, runtime, attribution: 'root-agent', timeBasis: 'observed-at', coverage: 'partial',
-      inputAccounting: runtime === 'codex' ? 'includes-cache' : runtime === 'claude-code' ? 'excludes-cache' : 'provider-defined',
+      inputAccounting: runtime === 'codex' || runtime === 'antigravity' ? 'includes-cache' : runtime === 'claude-code' ? 'excludes-cache' : 'provider-defined',
       from, to, bucketMs, observedSince: first.at, buckets, ...(cumulativeCoverage ? { cumulativeCoverage } : {}) });
   }
 }

@@ -164,3 +164,42 @@ test('AntigravityQuotaPulseTracker skips initial load/older history and emits on
   // Re-observing the same messages does not duplicate pulses.
   assert.deepEqual(tracker.observe('antigravity:s1', slidWindow, false), []);
 });
+
+test('formatQuotaResetRelative formats intuitive relative durations across days, hours, minutes and imminent resets', async () => {
+  const { formatQuotaResetRelative } = await import('./antigravity-quota.js');
+  const { ensureChineseLoaded, translate } = await import('./i18n.js');
+  await ensureChineseLoaded();
+  const tEn = (k: string, p?: Record<string, string | number>) => translate(k, 'en', p);
+  const tZh = (k: string, p?: Record<string, string | number>) => translate(k, 'zh-CN', p);
+  const now = 1_700_000_000_000;
+
+  assert.equal(formatQuotaResetRelative(now - 5_000, now, tEn), 'Resetting soon');
+  assert.equal(formatQuotaResetRelative(now - 5_000, now, tZh), '即将重置');
+  assert.equal(formatQuotaResetRelative(now + 30_000, now, tEn), 'In less than 1 min');
+  assert.equal(formatQuotaResetRelative(now + 30_000, now, tZh), '1 分钟内');
+  assert.equal(formatQuotaResetRelative(now + 45 * 60_000, now, tEn), 'In 45m');
+  assert.equal(formatQuotaResetRelative(now + 45 * 60_000, now, tZh), '45 分钟后');
+  assert.equal(formatQuotaResetRelative(now + (5 * 60 + 20) * 60_000, now, tEn), 'In 5h 20m');
+  assert.equal(formatQuotaResetRelative(now + (5 * 60 + 20) * 60_000, now, tZh), '5 小时 20 分钟后');
+  assert.equal(formatQuotaResetRelative(now + (3 * 24 + 4) * 3_600_000, now, tEn), 'In 3d 4h');
+  assert.equal(formatQuotaResetRelative(now + (3 * 24 + 4) * 3_600_000, now, tZh), '3 天 4 小时后');
+});
+
+test('Code block copy button, Git inline refresh, InputMap, and Antigravity subagent companion are wired', () => {
+  const baseUrl = `file://${process.cwd()}/`;
+  const messagesSrc = readFileSync(new URL('src/components/messages.tsx', baseUrl), 'utf8');
+  assert.equal(messagesSrc.includes('MarkdownCodeBlock'), true);
+  assert.equal(messagesSrc.includes('markdown-code-copy-btn'), true);
+
+  const gitSrc = readFileSync(new URL('src/components/GitRepoStatusPanel.tsx', baseUrl), 'utf8');
+  assert.equal(gitSrc.includes('git-repo-inline-refresh'), true);
+  assert.equal(gitSrc.includes('triggerManualRefresh'), true);
+
+  const mainSrc = readFileSync(new URL('src/main.tsx', baseUrl), 'utf8');
+  assert.equal(mainSrc.includes('SessionInputMap'), true);
+  assert.equal(mainSrc.includes('reconcileCompactNoticeState'), true);
+  assert.equal(mainSrc.includes('baselineMessageIds'), true);
+
+  const companionSrc = readFileSync(new URL('src/components/WorkspaceSubagentCompanion.tsx', baseUrl), 'utf8');
+  assert.equal(companionSrc.includes('is-antigravity'), true);
+});

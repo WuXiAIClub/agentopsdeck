@@ -784,6 +784,63 @@ function MarkdownImage({ src, alt, media }: { src: string; alt?: string | undefi
   return <a href={image.url} target="_blank" rel="noreferrer"><ChatImage item={{ type: 'image', url: image.url, name: alt || t('Image') }} className="max-h-80 max-w-full object-contain" onLoad={undefined} /></a>;
 }
 
+function extractNodeText(node: React.ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(extractNodeText).join('');
+  if (React.isValidElement<{ children?: React.ReactNode }>(node)) {
+    return extractNodeText(node.props.children);
+  }
+  return '';
+}
+
+function extractCodeLanguage(node: React.ReactNode): string | undefined {
+  const element = Array.isArray(node) ? node.find(item => React.isValidElement(item)) : node;
+  if (!React.isValidElement<{ className?: string }>(element)) return undefined;
+  const match = typeof element.props.className === 'string'
+    ? element.props.className.match(/language-([A-Za-z0-9_+#.-]+)/)
+    : null;
+  return match?.[1];
+}
+
+function MarkdownCodeBlock({ children, isUser }: { children: React.ReactNode; isUser: boolean }) {
+  const { t } = useI18n();
+  const [copied, setCopied] = useState(false);
+  const timerRef = useRef<number | undefined>(undefined);
+  useEffect(() => () => { if (timerRef.current !== undefined) window.clearTimeout(timerRef.current); }, []);
+  const language = extractCodeLanguage(children);
+  const handleCopy = async () => {
+    const raw = extractNodeText(children).replace(/\n$/, '');
+    try {
+      await writeClipboardText(raw);
+      setCopied(true);
+      if (timerRef.current !== undefined) window.clearTimeout(timerRef.current);
+      timerRef.current = window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return (
+    <div className={cn('markdown-code-block mb-3 last:mb-0', isUser && 'is-user')}>
+      <div className="markdown-code-block-header">
+        <span className="markdown-code-block-lang">{language ?? t('Code')}</span>
+        <button
+          type="button"
+          className={cn('markdown-code-copy-btn', copied && 'is-copied')}
+          aria-label={t(copied ? 'Copied' : 'Copy code')}
+          title={t(copied ? 'Copied' : 'Copy code')}
+          onClick={() => void handleCopy()}
+        >
+          {copied ? <Check className="h-3 w-3 shrink-0" aria-hidden="true" /> : <Copy className="h-3 w-3 shrink-0" aria-hidden="true" />}
+          <span>{t(copied ? 'Copied' : 'Copy')}</span>
+        </button>
+      </div>
+      <pre className={cn('markdown-code-pre max-w-full min-w-0 overflow-x-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere]', isUser ? 'bg-white/12' : 'bg-slate-50/80')}>
+        {children}
+      </pre>
+    </div>
+  );
+}
+
 const MarkdownTextContent = React.memo(function MarkdownTextContent({ text, tone = 'default', className, media }: { text: string; tone?: 'default' | 'user'; className?: string; media?: ChatMessage['media'] }) {
   const isUser = tone === 'user';
   const components = React.useMemo<Components>(() => ({
@@ -805,15 +862,15 @@ const MarkdownTextContent = React.memo(function MarkdownTextContent({ text, tone
           }
           return <code className={cn(
             isBlock
-              ? 'block overflow-x-auto whitespace-pre-wrap break-words rounded-2xl border p-3 text-xs leading-5 shadow-inner max-w-full min-w-0 [overflow-wrap:anywhere]'
+              ? 'block overflow-x-auto whitespace-pre-wrap break-words p-3 text-xs leading-5 max-w-full min-w-0 [overflow-wrap:anywhere]'
               : 'rounded-md border px-1.5 py-0.5 text-[0.86em] font-semibold break-words break-all whitespace-pre-wrap',
             isBlock
-              ? (isUser ? 'border-white/30 bg-white/88 text-slate-900 shadow-blue-950/10' : 'border-slate-200/80 bg-slate-50/95 text-slate-800 shadow-slate-900/5')
+              ? (isUser ? 'bg-white/88 text-slate-900' : 'bg-slate-50/95 text-slate-800')
               : (isUser ? 'border-white/25 bg-white/22 text-white' : 'border-blue-100 bg-blue-50/80 text-blue-800'),
             codeClassName,
           )} {...props}>{children}</code>;
         },
-        pre: ({ children }) => <pre className={cn('mb-3 max-w-full min-w-0 overflow-x-auto whitespace-pre-wrap break-words rounded-2xl [overflow-wrap:anywhere] last:mb-0', isUser ? 'bg-white/12' : 'bg-slate-50/80')}>{children}</pre>,
+        pre: ({ children }) => <MarkdownCodeBlock isUser={isUser}>{children}</MarkdownCodeBlock>,
         table: ({ children }) => <div className="mb-3 overflow-x-auto rounded-2xl border border-slate-200 last:mb-0 max-w-full min-w-0"><table className="min-w-full text-left text-xs">{children}</table></div>,
         th: ({ children }) => <th className={cn('border-b px-3 py-2 font-bold', isUser ? 'border-white/20' : 'border-slate-200 bg-slate-50')}>{children}</th>,
         td: ({ children }) => <td className={cn('border-b px-3 py-2 align-top last:border-b-0', isUser ? 'border-white/15' : 'border-slate-100')}>{children}</td>,

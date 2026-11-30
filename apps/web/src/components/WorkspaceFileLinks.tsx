@@ -97,12 +97,13 @@ export function CoBoundSessionsBar({
     return tail.length > 14 ? `${tail.slice(0, 12)}…` : tail;
   };
 
-  const isNotebookCaption = pane.kind === 'notebook';
+  const isCaptionIntegrated = pane.kind === 'notebook' || pane.kind === 'taskboard' || pane.kind === 'statuscard';
   const content = (
     <div
-      className={isNotebookCaption ? 'workspace-cobound-bar workspace-cobound-bar--caption' : 'workspace-cobound-bar'}
+      className={isCaptionIntegrated ? 'workspace-cobound-bar workspace-cobound-bar--caption' : 'workspace-cobound-bar'}
       data-cobound-bar
-      data-cobound-placement={isNotebookCaption ? 'caption' : 'bar'}
+      data-cobound-placement={isCaptionIntegrated ? 'caption' : 'bar'}
+      data-caption-priority={isCaptionIntegrated ? 40 : undefined}
       data-bound-count={boundKeys.length}
     >
       <div className="workspace-cobound-pills" role="group" aria-label={t('Co-bound sessions')}>
@@ -163,5 +164,5 @@ export function CoBoundSessionsBar({
     </div>
   );
 
-  return isNotebookCaption ? <ResourceToolbar>{content}</ResourceToolbar> : content;
+  return isCaptionIntegrated ? <ResourceToolbar>{content}</ResourceToolbar> : content;
 }

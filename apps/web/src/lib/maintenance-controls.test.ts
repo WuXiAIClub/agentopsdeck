@@ -1,7 +1,7 @@
 import { ensureChineseLoaded } from './i18n.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { compactResponseNotice, formatMaintenanceResult, readConnectorAdmissionStatus } from './maintenance-controls.js';
+import { COMPACT_NOTICE_IDLE_CLEAR_MS, compactResponseNotice, createCompactNoticeState, formatMaintenanceResult, readConnectorAdmissionStatus, reconcileCompactNoticeState } from './maintenance-controls.js';
 
 test('admission status never treats paused admission or interrupted resume as native idle', () => {
   const initial = readConnectorAdmissionStatus({ state: 'released', boundary: 'admission_only', nativeQuiescent: false });
@@ -94,4 +94,49 @@ test('maintenance labels switch language without translating protocol or error d
   assert.equal(formatMaintenanceResult({ state: 'paused', boundary: 'admission_only', nativeQuiescent: false, resumeInterrupted: true }, 'zh-CN'),
     '已暂停 · 仅接单边界 · 尚未验证原生任务空闲 · 恢复中断，仍保持暂停');
   assert.equal(formatConnectorUpdateStatus({ state: 'new_future_state', rollbackAvailable: false }, 'zh-CN'), 'new_future_state');
+});
+
+test('compact notice clears automatically after compaction completes or settles', () => {
+  const start = 10_000;
+  const initial = createCompactNoticeState(
+    { status: 'compacting', runId: 'compact-1' },
+    'Fallback',
+    { status: 'idle', compactionCount: 2, lastActiveAt: start },
+    start,
+  );
+  assert.equal(initial.pendingConfirmation, true);
+  assert.equal(initial.sawCompacting, false);
+
+  // While compacting runs, notice transitions to sawCompacting = true
+  const running = reconcileCompactNoticeState(
+    initial,
+    { status: 'running', hasActiveRun: true, runtime: { phase: 'running', operation: 'compact', turnId: 'compact-1' } },
+    start + 1_000,
+  );
+  assert.ok(running);
+  assert.equal(running.sawCompacting, true);
+
+  // Once compaction finishes and session returns to idle, notice clears
+  const clearedAfterRun = reconcileCompactNoticeState(
+    running,
+    { status: 'idle', hasActiveRun: false, runtime: { phase: 'completed', operation: 'compact', turnId: 'compact-1' } },
+    start + 2_000,
+  );
+  assert.equal(clearedAfterRun, undefined);
+
+  // Also clears when compactionCount increases even if running phase was missed
+  const clearedByCount = reconcileCompactNoticeState(
+    initial,
+    { status: 'idle', hasActiveRun: false, compactionCount: 3 },
+    start + 1_000,
+  );
+  assert.equal(clearedByCount, undefined);
+
+  // Also clears after idle grace timeout if fast compaction finished between updates
+  const clearedByTimeout = reconcileCompactNoticeState(
+    initial,
+    { status: 'idle', hasActiveRun: false },
+    start + COMPACT_NOTICE_IDLE_CLEAR_MS,
+  );
+  assert.equal(clearedByTimeout, undefined);
 });

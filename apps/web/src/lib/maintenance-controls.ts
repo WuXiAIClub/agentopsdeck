@@ -34,6 +34,121 @@ export function compactResponseNotice(result: { status: string; message?: string
   return result.message || fallback;
 }
 
+export const COMPACT_NOTICE_IDLE_CLEAR_MS = 8_000;
+
+export type CompactNoticeSessionLike = {
+  status?: string;
+  hasActiveRun?: boolean;
+  lastActiveAt?: number;
+  compactionCount?: number;
+  contextSampleBasis?: string;
+  runtime?: {
+    phase?: string;
+    operation?: string;
+    turnId?: string;
+  };
+};
+
+export type CompactNoticeState = {
+  text: string;
+  pendingConfirmation: boolean;
+  runId?: string;
+  startedAt: number;
+  sawCompacting: boolean;
+  initialCompactionCount?: number;
+  initialLastActiveAt?: number;
+};
+
+const COMPACT_ACTIVE_PHASES = new Set(['starting', 'running', 'finalizing']);
+const COMPACT_TERMINAL_PHASES = new Set(['completed', 'failed', 'interrupted']);
+
+function isSessionActivelyCompacting(session: CompactNoticeSessionLike): boolean {
+  const phase = session.runtime?.phase;
+  const busy = phase ? COMPACT_ACTIVE_PHASES.has(phase) : Boolean(session.hasActiveRun || session.status === 'running');
+  return busy && session.runtime?.operation === 'compact';
+}
+
+function isSessionBusyNonCompact(session: CompactNoticeSessionLike): boolean {
+  const phase = session.runtime?.phase;
+  const busy = phase ? COMPACT_ACTIVE_PHASES.has(phase) : Boolean(session.hasActiveRun || session.status === 'running');
+  return busy && session.runtime?.operation !== 'compact';
+}
+
+export function createCompactNoticeState(
+  result: { status: string; message?: string; runId?: string },
+  fallback: string,
+  session: CompactNoticeSessionLike,
+  now = Date.now(),
+): CompactNoticeState {
+  const pendingConfirmation = result.status === 'compacting';
+  return {
+    text: compactResponseNotice(result, fallback),
+    pendingConfirmation,
+    ...(typeof result.runId === 'string' && result.runId ? { runId: result.runId } : {}),
+    startedAt: now,
+    sawCompacting: isSessionActivelyCompacting(session),
+    ...(typeof session.compactionCount === 'number' ? { initialCompactionCount: session.compactionCount } : {}),
+    ...(typeof session.lastActiveAt === 'number' ? { initialLastActiveAt: session.lastActiveAt } : {}),
+  };
+}
+
+export function reconcileCompactNoticeState(
+  current: CompactNoticeState | undefined,
+  session: CompactNoticeSessionLike,
+  now = Date.now(),
+): CompactNoticeState | undefined {
+  if (!current) return undefined;
+  if (!current.pendingConfirmation) return current;
+
+  const activelyCompacting = isSessionActivelyCompacting(session);
+  if (activelyCompacting) {
+    return current.sawCompacting ? current : { ...current, sawCompacting: true };
+  }
+
+  // If the tracked compaction run reached any terminal phase, clear the waiting banner.
+  if (current.runId && session.runtime?.turnId === current.runId && session.runtime.phase && COMPACT_TERMINAL_PHASES.has(session.runtime.phase)) {
+    return undefined;
+  }
+  // If we observed compaction running and it is no longer running, compaction has settled.
+  if (current.sawCompacting) {
+    return undefined;
+  }
+  // A newer compaction count or post-compaction context sample proves compaction completed.
+  if (
+    typeof session.compactionCount === 'number'
+    && typeof current.initialCompactionCount === 'number'
+    && session.compactionCount > current.initialCompactionCount
+  ) {
+    return undefined;
+  }
+  if (
+    session.contextSampleBasis === 'post-compaction'
+    && typeof session.lastActiveAt === 'number'
+    && session.lastActiveAt > (current.initialLastActiveAt ?? current.startedAt)
+  ) {
+    return undefined;
+  }
+  // A new non-compact turn or completed idle turn supersedes the compaction banner.
+  if (isSessionBusyNonCompact(session)) {
+    return undefined;
+  }
+  if (
+    session.runtime?.operation === 'compact'
+    && session.runtime.phase
+    && COMPACT_TERMINAL_PHASES.has(session.runtime.phase)
+    && typeof session.lastActiveAt === 'number'
+    && session.lastActiveAt >= current.startedAt
+  ) {
+    return undefined;
+  }
+  // Safety net: if fast compaction completed between SSE ticks and the session remains idle,
+  // clear the waiting banner once the grace window elapses.
+  if (now - current.startedAt >= COMPACT_NOTICE_IDLE_CLEAR_MS) {
+    return undefined;
+  }
+  return current;
+}
+
 export type ConnectorUpdateApplyPayload = {
   version: string;
   revision?: string | undefined;
