@@ -7658,8 +7658,8 @@
     },
     {
       "path": "apps/server/src/codex/app-server.ts",
-      "sha256": "8312d619bc166e3f7883a703b75d21ef2220560431b569c84ca3876ea8313d33",
-      "size": 424258,
+      "sha256": "105969c8bd7fbb04b8eb063aecf03853acce022400bf049dd34496eb1c3abd21",
+      "size": 428222,
       "module": "codex",
       "kind": "runtime",
       "depth": "semantic",
@@ -8189,8 +8189,8 @@
     },
     {
       "path": "apps/server/src/codex/final-outcome.test.ts",
-      "size": 92844,
-      "sha256": "cd87ed93679fed69fbbce997fe1b8d3e8c31193c8734f95afcd175896722ff3c",
+      "size": 97859,
+      "sha256": "8e37f61d83d8f2ef301b358fb3a10564812ae17f95cadfcb2e95f75ec36678c1",
       "module": "execution",
       "kind": "test",
       "depth": "semantic",

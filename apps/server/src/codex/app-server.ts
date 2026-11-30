@@ -1502,7 +1502,9 @@ export class CodexAppServer {
         authority();
         const nativeStarted = performance.now();
         result = await this.request('thread/read', { threadId, includeTurns: true });
-        if (!options.readOnly) {
+        if (options.readOnly) {
+          result = this.normalizeDirectInputSystemError(sessionKey, result, execution);
+        } else {
           const hasResumeJournal = Boolean(this.maintenanceRecovery.getStore()?.resumes ?? this.options.nativeJournal?.prepareResume);
           result = hasResumeJournal
             ? await this.reloadJournaledErroredTerminal(sessionKey, result)
@@ -2656,7 +2658,8 @@ export class CodexAppServer {
     const defer = () => { this.threadRefreshResult.delete(sessionKey); return false as const; };
     let thread;
     try {
-      thread = historyThread(await this.request('thread/read', { threadId, includeTurns: true }), threadId);
+      thread = historyThread(this.normalizeDirectInputSystemError(sessionKey,
+        await this.request('thread/read', { threadId, includeTurns: true }), execution), threadId);
     } catch {
       check(); // A changed authority or execution still uses its existing failure path.
       return defer();
@@ -2823,7 +2826,8 @@ export class CodexAppServer {
           || previous.nativeHistory.connectionId !== connectionId)
           throw new TurnStartDeferred();
         const threadId = this.threadId(sessionKey);
-        const thread = historyThread(await activity.request('thread/read', { threadId, includeTurns: true }), threadId);
+        const thread = historyThread(this.normalizeDirectInputSystemError(sessionKey,
+          await activity.request('thread/read', { threadId, includeTurns: true }), previous), threadId);
         beforeClaim();
         if (nativeHistoryFingerprint(thread) !== previous.nativeHistory.fingerprint) throw new TurnStartDeferred();
         const proof = await this.inspectNativeHistory(thread, previous, beforeClaim, false, blockedGoalInput, activity.request, false);
@@ -2876,7 +2880,9 @@ export class CodexAppServer {
       };
       const check = async () => { current(); await port.authorize(); current(); };
       current();
-      const thread = historyThread(await this.requestAuthorized('thread/read', { threadId, includeTurns: true }, check, current), threadId);
+      const thread = historyThread(this.normalizeDirectInputSystemError(sessionKey,
+        await this.requestAuthorized('thread/read', { threadId, includeTurns: true }, check, current),
+        { connectionId: snapshot.connectionId, runId: snapshot.previousRunId, phase: 'failed' }), threadId);
       current();
       if (snapshotRuntime(thread, Date.now()).threadActivity !== 'idle') throw new TurnStartDeferred();
       const start = this.payloadRecoveryStart(thread.turns), numTurns = thread.turns.length - start;
@@ -3601,7 +3607,7 @@ export class CodexAppServer {
     this.loadedThreadIds.add(threadId);
   }
 
-  private erroredThreadReloads = new Map<string, { identity: string; effectStarted: boolean; reloading: boolean }>();
+  private erroredThreadReloads = new Map<string, { identity: string; effectStarted: boolean; reloading: boolean; goalAbsent: boolean; directInputFingerprint?: string }>();
 
   private async loadFailedContinuation(
     sessionKey: string,
@@ -3656,6 +3662,26 @@ export class CodexAppServer {
     this.loadedThreadIds.add(threadId);
   }
 
+  private normalizeDirectInputSystemError(sessionKey: string, result: any,
+    expected?: { connectionId?: string | undefined; runId?: string | undefined; phase?: string | undefined } | null) {
+    if (result?.thread?.status?.type !== 'systemError' || result?.thread?.canAcceptDirectInput !== true) return result;
+    const connectionId = this.connectionId;
+    if (!connectionId || !expected?.runId || expected.connectionId !== connectionId) return result;
+    if (expected.phase && expected.phase !== 'failed') return result;
+    const saved = this.erroredThreadReloads.get(sessionKey);
+    if (!saved?.directInputFingerprint || saved.reloading || saved.identity !== `${connectionId}:${expected.runId}`) return result;
+    try {
+      const normalized = { ...result, thread: { ...result.thread, status: { type: 'idle' } } };
+      const thread = historyThread(normalized, this.threadId(sessionKey));
+      const head = thread.turns.at(-1);
+      if (head?.id !== expected.runId || head.status !== 'failed') return result;
+      if (nativeHistoryFingerprint(thread) !== saved.directInputFingerprint) return result;
+      return normalized;
+    } catch {
+      return result;
+    }
+  }
+
   private async reloadErroredTerminal(sessionKey: string, result: any,
     nativeRead: (method: string, params: unknown, timeoutMs?: number) => Promise<any> = this.request.bind(this),
     authorityCheck: () => void = () => {}) {
@@ -3672,11 +3698,16 @@ export class CodexAppServer {
       || expected.preparation || expected.reason || !expected.completedAt) { report('protected'); return result; }
     const identity = `${connectionId}:${expected.runId}`;
     gate = 'single-attempt';
-    if (this.erroredThreadReloads.get(sessionKey)?.identity === identity) { report('protected'); return result; }
+    if (this.erroredThreadReloads.get(sessionKey)?.identity === identity) {
+      const normalized = this.normalizeDirectInputSystemError(sessionKey, result, expected);
+      if (normalized !== result) return normalized;
+      report('protected');
+      return result;
+    }
     // Reserve before awaiting preflight to exclude concurrent recovery. Only a
     // no-effect attempt may be retried: a lost unsubscribe/resume ACK must never
     // turn a repeated history read into a repeated native mutation.
-    const reservation = { identity, effectStarted: false, reloading: true };
+    const reservation: { identity: string; effectStarted: boolean; reloading: boolean; goalAbsent: boolean; directInputFingerprint?: string } = { identity, effectStarted: false, reloading: true, goalAbsent: false };
     this.erroredThreadReloads.set(sessionKey, reservation);
     try {
       const version = this.projectionVersion(sessionKey), threadId = this.threadId(sessionKey);
@@ -3714,6 +3745,7 @@ export class CodexAppServer {
       gate = 'goal';
       const goal = nativeGoalEvidence(await read('thread/goal/get', { threadId }), threadId);
       if (nativeGoalProtection(goal.status)) return skip();
+      reservation.goalAbsent = goal.status === 'absent';
       check();
       gate = 'background-work';
       if ((await backgroundTerminals(read, threadId, check)).length) return skip();
@@ -3734,19 +3766,27 @@ export class CodexAppServer {
       gate = 'confirm';
       const refreshed = await read('thread/read', { threadId, includeTurns: true });
       check(true);
-      const after = historyThread(refreshed, threadId);
+      const directInputSystemError = refreshed?.thread?.status?.type === 'systemError'
+        && refreshed?.thread?.canAcceptDirectInput === true;
+      const normalized = directInputSystemError
+        ? { ...refreshed, thread: { ...refreshed.thread, status: { type: 'idle' } } }
+        : refreshed;
+      const after = historyThread(normalized, threadId);
       gate = 'confirm-status';
       if (after.status?.type !== 'idle') throw new RunControlConflict();
       gate = 'confirm-history';
-      if (nativeHistoryFingerprint(after) !== nativeHistoryFingerprint(before)) throw new RunControlConflict();
+      const fingerprint = nativeHistoryFingerprint(after);
+      if (fingerprint !== nativeHistoryFingerprint(before)) throw new RunControlConflict();
       gate = 'confirm-goal';
       const afterGoal = nativeGoalEvidence(await read('thread/goal/get', { threadId }), threadId);
       if (nativeGoalProtection(afterGoal.status) || afterGoal.version !== goal.version) throw new RunControlConflict();
+      if (directInputSystemError && (await backgroundTerminals(read, threadId, check)).length) throw new RunControlConflict();
       check(true);
+      if (directInputSystemError) reservation.directInputFingerprint = fingerprint;
       this.loadedThreadIds.add(threadId);
       gate = 'recovered';
       report('recovered');
-      return refreshed;
+      return normalized;
     } catch (error) {
       report(error instanceof RunControlConflict ? 'authority-changed' : 'unavailable');
       throw error;
@@ -3781,8 +3821,13 @@ export class CodexAppServer {
     }
     const identity = `${connectionId}:${expected.runId}`;
     gate = 'single-attempt';
-    if (this.erroredThreadReloads.get(sessionKey)?.identity === identity) { report('protected'); return result; }
-    const reservation = { identity, effectStarted: false, reloading: true };
+    if (this.erroredThreadReloads.get(sessionKey)?.identity === identity) {
+      const normalized = this.normalizeDirectInputSystemError(sessionKey, result, expected);
+      if (normalized !== result) return normalized;
+      report('protected');
+      return result;
+    }
+    const reservation: { identity: string; effectStarted: boolean; reloading: boolean; goalAbsent: boolean; directInputFingerprint?: string } = { identity, effectStarted: false, reloading: true, goalAbsent: false };
     this.erroredThreadReloads.set(sessionKey, reservation);
     try {
       const version = this.projectionVersion(sessionKey), threadId = this.threadId(sessionKey);
@@ -3823,6 +3868,7 @@ export class CodexAppServer {
       gate = 'goal';
       const goal = nativeGoalEvidence(await read('thread/goal/get', { threadId }), threadId);
       if (nativeGoalProtection(goal.status)) return skip();
+      reservation.goalAbsent = goal.status === 'absent';
       check();
       gate = 'background-work';
       if ((await backgroundTerminals(read, threadId, check)).length) return skip();
@@ -3844,7 +3890,7 @@ export class CodexAppServer {
           if (thread?.id !== threadId || !['idle', 'active', 'systemError'].includes(thread.status?.type)) {
             throw new NativeHistoryReadError('schema', 'Invalid Codex resume acknowledgement');
           }
-          return thread.status.type;
+          return { status: thread.status.type as string, canAcceptDirectInput: thread.canAcceptDirectInput === true };
         };
         try {
           gate = 'journal-prepare';
@@ -3870,11 +3916,11 @@ export class CodexAppServer {
           if (unloaded?.status === 'unsubscribed' && connectionId === this.connectionId) this.loadedThreadIds.delete(threadId);
           local(); authorityCheck();
           if (unloaded?.status !== 'unsubscribed') throw new RunControlConflict();
-          let resumedStatus = await resume();
+          let resumed = await resume();
           // codex-cli 0.147+ keeps systemError threads loaded across thread/unsubscribe;
           // archive -> unarchive -> resume genuinely evicts the errored in-memory state
           // while preserving turns, path, title, and goal.
-          if (resumedStatus === 'systemError') {
+          if (resumed.status === 'systemError') {
             local(); authorityCheck();
             gate = 'archive';
             await this.request('thread/archive', { threadId }, undefined, undefined,
@@ -3885,12 +3931,14 @@ export class CodexAppServer {
             await this.request('thread/unarchive', { threadId }, undefined, undefined,
               () => { local(); authorityCheck(); dispatched = true; });
             local(); authorityCheck();
-            resumedStatus = await resume();
+            resumed = await resume();
           }
           gate = 'journal-finish';
           if (!await journal.finishResume(receipt, 'acknowledged')) throw new RunControlConflict();
           finished = true;
-          if (resumedStatus === 'systemError') throw new NativeHistoryReadError('system-error', 'Codex thread unavailable');
+          if (resumed.status === 'systemError' && !resumed.canAcceptDirectInput) {
+            throw new NativeHistoryReadError('system-error', 'Codex thread unavailable');
+          }
           local();
         } catch (error) {
           if (preparing) this.invalidateExecution();
@@ -3910,19 +3958,27 @@ export class CodexAppServer {
       gate = 'confirm';
       const refreshed = await read('thread/read', { threadId, includeTurns: true });
       check(true);
-      const after = historyThread(refreshed, threadId);
+      const directInputSystemError = refreshed?.thread?.status?.type === 'systemError'
+        && refreshed?.thread?.canAcceptDirectInput === true;
+      const normalized = directInputSystemError
+        ? { ...refreshed, thread: { ...refreshed.thread, status: { type: 'idle' } } }
+        : refreshed;
+      const after = historyThread(normalized, threadId);
       gate = 'confirm-status';
       if (after.status?.type !== 'idle') throw new RunControlConflict();
       gate = 'confirm-history';
-      if (nativeHistoryFingerprint(after) !== fingerprint) throw new RunControlConflict();
+      const afterFingerprint = nativeHistoryFingerprint(after);
+      if (afterFingerprint !== fingerprint) throw new RunControlConflict();
       gate = 'confirm-goal';
       const afterGoal = nativeGoalEvidence(await read('thread/goal/get', { threadId }), threadId);
       if (nativeGoalProtection(afterGoal.status) || afterGoal.version !== goal.version) throw new RunControlConflict();
+      if (directInputSystemError && (await backgroundTerminals(read, threadId, check)).length) throw new RunControlConflict();
       check(true);
+      if (directInputSystemError) reservation.directInputFingerprint = afterFingerprint;
       this.loadedThreadIds.add(threadId);
       gate = 'recovered';
       report('recovered');
-      return refreshed;
+      return normalized;
     } catch (error) {
       report(error instanceof RunControlConflict ? 'authority-changed'
         : error instanceof NativeHistoryReadError ? error.fault : 'unavailable');
@@ -4518,6 +4574,12 @@ export class CodexAppServer {
     const sessionKey = this.sessionKey(threadId);
     if (method === 'thread/goal/updated' || method === 'thread/goal/cleared') {
       this.projectGoal(sessionKey, method === 'thread/goal/cleared' ? { goal: null } : params, threadId);
+    }
+    const activeReload = this.erroredThreadReloads.get(sessionKey);
+    if (method === 'thread/goal/cleared' && activeReload?.reloading && activeReload.effectStarted
+      && activeReload.goalAbsent && this.connectionId && activeReload.identity.startsWith(`${this.connectionId}:`)) {
+      this.threadRefreshResult.delete(sessionKey);
+      return;
     }
     const compact = this.compactWaiters.get(threadId);
     if (compact && compact.accepting) {
