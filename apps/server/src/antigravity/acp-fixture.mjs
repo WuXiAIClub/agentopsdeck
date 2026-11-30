@@ -91,7 +91,26 @@ inputs.on('line', line => {
       response(input.id, { stopReason: 'end_turn' });
       return;
     }
-    if (text === 'oversize') { process.stdout.write('x'.repeat(1_048_577)); return; }
+    if (text === 'oversize') { process.stdout.write('x'.repeat(16 * 1024 * 1024 + 1)); return; }
+    if (text === 'large-edit') {
+      const largeBody = 'a'.repeat(600_000);
+      write({ jsonrpc: '2.0', method: 'session/update', params: {
+        sessionId, update: {
+          sessionUpdate: 'tool_call', toolCallId: 'tool-large-edit', title: 'Edit large file', status: 'completed', kind: 'edit',
+          content: [{ type: 'diff', path: 'apps/web/src/styles.css', oldText: largeBody, newText: largeBody }],
+        },
+      } });
+      update('large edit ok');
+      response(input.id, { stopReason: 'end_turn' });
+      return;
+    }
+    if (text === 'disconnect-after-partial') {
+      write({ jsonrpc: '2.0', method: 'session/update', params: {
+        sessionId, update: { sessionUpdate: 'tool_call', toolCallId: 'tool-before-disconnect', title: 'Edit', status: 'completed', kind: 'edit' },
+      } });
+      update('partial before process exit');
+      process.exit(1);
+    }
     if (text === 'invalid-utf8') { process.stdout.write(Buffer.from([255, 10])); return; }
     if (text === 'foreign') { update('foreign text', 'foreign-session'); return; }
     if (text === 'malformed') { process.stdout.write('{not json}\n'); return; }

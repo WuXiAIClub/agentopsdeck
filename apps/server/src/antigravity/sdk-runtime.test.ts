@@ -398,6 +398,51 @@ test('Antigravity Connector settles clean ACP error after tool calls as failed w
   }
 });
 
+test('Antigravity Connector settles mid-turn process disconnect as failed without wedging session when cleaned', async () => {
+  const fixture = await createConnectorFixture();
+  try {
+    const created = await fixture.request('/agents/antigravity/sessions', 'POST', { title: 'ACP Disconnect Recovery' }, { 'idempotency-key': 'agy-create-disconnect' });
+    assert.equal(created.status, 201);
+    const { key } = await created.json() as { key: string };
+    const encodedKey = encodeURIComponent(key);
+
+    const first = await fixture.request(`/sessions/${encodedKey}/messages`, 'POST', {
+      message: 'hello before disconnect',
+      idempotencyKey: 'agy-disc-1',
+    });
+    assert.equal(first.status, 200);
+    await waitFor(async () => (fixture.users.antigravityJournal.canStart(key) ? true : undefined));
+
+    const crashed = await fixture.request(`/sessions/${encodedKey}/messages`, 'POST', {
+      message: 'disconnect-after-partial',
+      idempotencyKey: 'agy-disc-2',
+    });
+    assert.equal(crashed.status, 200);
+    await waitFor(async () => {
+      const execution = fixture.users.antigravityJournal.current(key);
+      return execution?.phase === 'failed' && fixture.users.antigravityJournal.canStart(key) ? execution : undefined;
+    });
+
+    const historyAfterCrash = await fixture.request(`/sessions/${encodedKey}/messages`);
+    assert.equal(historyAfterCrash.status, 200);
+    const payload = await historyAfterCrash.json() as { messages: Array<{ role: string; text: string; toolPhase?: string }> };
+    assert.ok(payload.messages.some(item => item.role === 'tool' && item.toolPhase === 'call'));
+    assert.ok(payload.messages.some(item => item.role === 'assistant' && item.text.includes('partial before process exit')));
+
+    const resumed = await fixture.request(`/sessions/${encodedKey}/messages`, 'POST', {
+      message: 'hello after disconnect',
+      idempotencyKey: 'agy-disc-3',
+    });
+    assert.equal(resumed.status, 200);
+    await waitFor(async () => {
+      const execution = fixture.users.antigravityJournal.current(key);
+      return execution?.phase === 'completed' && fixture.users.antigravityJournal.canStart(key) ? true : undefined;
+    });
+  } finally {
+    await fixture.close();
+  }
+});
+
 test('Antigravity Connector recovers unknown session in-process via POST /recovery and returns 409 before recovery', async () => {
   const fixture = await createConnectorFixture();
   try {
@@ -406,17 +451,15 @@ test('Antigravity Connector recovers unknown session in-process via POST /recove
     const { key } = await created.json() as { key: string };
     const encodedKey = encodeURIComponent(key);
 
-    // Establish an initial completed turn so native session binding exists.
     const first = await fixture.request(`/sessions/${encodedKey}/messages`, 'POST', {
-      message: 'hello before disconnect',
+      message: 'hello before foreign update',
       idempotencyKey: 'agy-rec-1',
     });
     assert.equal(first.status, 200);
     await waitFor(async () => (fixture.users.antigravityJournal.canStart(key) ? true : undefined));
 
-    // Trigger hard mid-turn process disconnect -> enters unknown phase.
     const crashed = await fixture.request(`/sessions/${encodedKey}/messages`, 'POST', {
-      message: 'disconnect',
+      message: 'foreign',
       idempotencyKey: 'agy-rec-2',
     });
     assert.equal(crashed.status, 200);
@@ -425,14 +468,12 @@ test('Antigravity Connector recovers unknown session in-process via POST /recove
       return execution?.phase === 'unknown' ? execution.id : undefined;
     });
 
-    // Sending while unknown returns clean 409 Conflict instead of 503.
     const blockedSend = await fixture.request(`/sessions/${encodedKey}/messages`, 'POST', {
       message: 'blocked while unknown',
       idempotencyKey: 'agy-rec-blocked',
     });
     assert.equal(blockedSend.status, 409);
 
-    // Explicit owner-authorized in-process recovery unblocks the session.
     const recovered = await waitFor(async () => {
       const response = await fixture.request(`/sessions/${encodedKey}/recovery`, 'POST', { expectedRunId: unknownRunId });
       return response.status === 200 ? response : undefined;
@@ -440,7 +481,6 @@ test('Antigravity Connector recovers unknown session in-process via POST /recove
     assert.deepEqual(await recovered.json(), { requested: true });
     assert.equal(fixture.users.antigravityJournal.canStart(key), true);
 
-    // Subsequent turn dispatches and completes cleanly without restarting the connector.
     const resumed = await fixture.request(`/sessions/${encodedKey}/messages`, 'POST', {
       message: 'hello after recovery',
       idempotencyKey: 'agy-rec-3',
