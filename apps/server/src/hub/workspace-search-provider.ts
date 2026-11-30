@@ -12,7 +12,7 @@ function stripHtmlTags(input: string): string {
     previous = current;
     current = current.replace(/<[^<>]*>/g, '');
   } while (current !== previous);
-  return current.replace(/[<>]/g, '');
+  return current.replace(/</g, '‹').replace(/>/g, '›');
 }
 
 const plain = (value: unknown, max: number) => typeof value === 'string'

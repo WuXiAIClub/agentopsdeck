@@ -17290,8 +17290,8 @@
     },
     {
       "path": "apps/server/src/connector/connector-owner.test.ts",
-      "size": 49621,
-      "sha256": "333c8ff9748e18aa65504aa2446761743e9a7a7f48b4a1a63abad9cec743e3dc",
+      "size": 49636,
+      "sha256": "cc14d9dbc1807e9534f75b7fae5e93e7fca94fc926a09389cb07434deda35d4d",
       "module": "connector",
       "kind": "test",
       "depth": "semantic",
@@ -27069,8 +27069,8 @@
     },
     {
       "path": "apps/server/src/hub/connector-client.test.ts",
-      "size": 40642,
-      "sha256": "19a301cc5b15a030edf9b85e14a4485dc772acb695cfa4978c628d680ed402ed",
+      "size": 40647,
+      "sha256": "b9218c5bf20f98d24b5a739cc37677158f9548196c17a273a2ef5f71d3dbb232",
       "module": "hub",
       "kind": "test",
       "depth": "semantic",
@@ -34877,8 +34877,8 @@
     },
     {
       "path": "apps/server/src/hub/workspace-search-provider.ts",
-      "size": 3343,
-      "sha256": "4d90c8d210486be91eb9a8741bd209f407e7d302986824b628cd6bdd93ac660d",
+      "size": 3364,
+      "sha256": "9cd5a8b289a5ddaebf447ed1bd2eb029cd6db2fa32fb32fcbdc7db8e521570d2",
       "module": "hub",
       "kind": "runtime",
       "depth": "semantic",
@@ -66528,7 +66528,7 @@
     {
       "path": "scripts/publication-fixtures.json",
       "size": 9516,
-      "sha256": "08f77f1a65b791271fec8efa698794fad161328d5f3d89316526137def29e7aa",
+      "sha256": "ade19f7e481fcc8edc92f4d9c958effb0c49dcd0e763200f9654f2a3ab56e192",
       "module": "governance",
       "kind": "config",
       "depth": "semantic",
