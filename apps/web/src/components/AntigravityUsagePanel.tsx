@@ -4,6 +4,7 @@ import type { AntigravityUsage } from '@agentopsdeck/shared';
 import { api, recoveryScope } from '../api';
 import { isEmptyQuotaFraction, isLowQuotaFraction, resolveQuotaSampleGroupIndex } from '../lib/antigravity-quota';
 import { useAntigravityQuotaFxEnabled } from '../lib/antigravity-quota-fx';
+import { usePrefersReducedMotion } from '../lib/reduced-motion';
 import { useI18n } from '../lib/i18n';
 import { ResourceAction, ResourceTitle, ResourceToolbar } from './ResourceToolbar';
 import './antigravity-quota-card.css';
@@ -13,6 +14,7 @@ const AUTO_REFRESH_INTERVAL_MS = 60_000;
 export default function AntigravityUsagePanel({ scope }: { scope: string }) {
   const { t, locale } = useI18n();
   const [fxEnabled, setFxEnabled] = useAntigravityQuotaFxEnabled();
+  const reducedMotion = usePrefersReducedMotion();
   const [generation, setGeneration] = useState(0);
   const [result, setResult] = useState<{ generation: number; usage: AntigravityUsage | null | undefined }>();
   useEffect(() => {
@@ -48,15 +50,17 @@ export default function AntigravityUsagePanel({ scope }: { scope: string }) {
     <ResourceTitle>{t('Antigravity account quota')}</ResourceTitle>
     <ResourceToolbar>
       <ResourceAction
-        label={t(fxEnabled ? 'Quota flow animation: On' : 'Quota flow animation: Off')}
+        label={t(fxEnabled ? (reducedMotion ? 'Quota flow animation: Paused (system reduced motion is on)' : 'Quota flow animation: On') : 'Quota flow animation: Off')}
         aria-pressed={fxEnabled}
+        data-reduced-motion={fxEnabled && reducedMotion ? 'true' : undefined}
         onClick={() => setFxEnabled(!fxEnabled)}
       >
-        <Sparkles size={14} className={fxEnabled ? 'antigravity-quota-fx-on' : 'antigravity-quota-fx-off'} />
+        <Sparkles size={14} className={fxEnabled ? (reducedMotion ? 'antigravity-quota-fx-paused' : 'antigravity-quota-fx-on') : 'antigravity-quota-fx-off'} />
       </ResourceAction>
       <ResourceAction label={t('Refresh')} disabled={busy || usage === null} onClick={() => setGeneration(value => value + 1)}><RefreshCw size={15} className={busy ? 'antigravity-quota-refreshing' : undefined} /></ResourceAction>
     </ResourceToolbar>
     <div className="antigravity-quota-body">
+      {fxEnabled && reducedMotion ? <p className="antigravity-quota-motion-notice" role="status">{t('System "Reduce motion" (prefers-reduced-motion) is on, so quota flow particles and dial pulse are paused. Re-enable OS animations (see Browser settings → Session completion attention) and refresh.')}</p> : null}
       {busy && usage === undefined && <p role="status">{t('Loading…')}</p>}
       {!busy && usage === undefined && <p role="alert">{t('Antigravity quota unavailable. Try refreshing.')}</p>}
       {usage === null && <p>{t('Antigravity is not configured on this server.')}</p>}

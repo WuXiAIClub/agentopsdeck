@@ -9,6 +9,7 @@ import { passkeyError, passkeyUnavailableReason } from '../lib/passkey-ui';
 import { useI18n, translate, type Locale } from '../lib/i18n';
 import { FontPreferenceControls } from './FontPreferences';
 import { useCompletionEffect, saveCompletionEffect, type CompletionEffect } from '../lib/completion-preference';
+import { usePrefersReducedMotion } from '../lib/reduced-motion';
 import { WorkspaceSyncSettings } from './WorkspaceSyncSettings';
 import { downloadCompletionDiagnostics } from '../lib/completion-diagnostics';
 const WeixinSettings = lazy(() => import('./WeixinSettings'));
@@ -22,6 +23,7 @@ function validatedPasskeys(result: { passkeys: SafePasskey[] }): SafePasskey[] {
 
 export function BrowserSettings() {
   const completionEffect = useCompletionEffect();
+  const reducedMotion = usePrefersReducedMotion();
   const { t, locale, setLocale } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   const backdropPointer = useRef<number | null>(null);
@@ -168,6 +170,21 @@ export function BrowserSettings() {
         </select>
         <small>{t('Focused sessions are quieter. Respects reduced motion. No repeated alerts for past completions.')}</small>
       </label>
+      <div className="reduced-motion-guide" data-active={reducedMotion ? 'true' : undefined}>
+        {reducedMotion ? <p className="reduced-motion-warning" role="status">{t('System reduced motion is active: completion bounce/flash, running border light-stream, unread breathing, and Antigravity quota particles are paused and fall back to static styling.')}</p> : null}
+        <details open={reducedMotion || undefined}>
+          <summary>{t('How to re-enable system animations (prefers-reduced-motion)')}</summary>
+          <p className="reduced-motion-scope">{t('Affects completion swell/bounce & flash, running border light-stream, unread breathing, and Antigravity quota flow particles.')}</p>
+          <ul>
+            <li>{t('Windows 11: Press Win + I → Settings → Accessibility → Visual effects → turn on Animation effects.')}</li>
+            <li>{t('Windows 10: Press Win + I → Settings → Ease of Access → Display → turn on Show animations in Windows.')}</li>
+            <li>{t('Windows Performance Options: Press Win + R → run SystemPropertiesPerformance → check Animate controls and elements inside windows (or Let Windows choose what\'s best for my computer) → OK.')}</li>
+            <li>{t('macOS: System Settings → Accessibility → Display → turn off Reduce motion.')}</li>
+            <li>{t('Linux: GNOME Settings → Accessibility → Seeing → turn off Reduce Animation (or enable animations in KDE System Settings).')}</li>
+            <li>{t('Browser DevTools check: Press F12 → Ctrl + Shift + P (Cmd + Shift + P on macOS) → search prefers-reduced-motion → choose Do not emulate CSS prefers-reduced-motion, then refresh or restart the browser.')}</li>
+          </ul>
+        </details>
+      </div>
       <div className="completion-diagnostic-actions">
         <Button type="button" variant="secondary" onClick={downloadCompletionDiagnostics}>{t('Download animation diagnostics')}</Button>
         <small>{t('Recent state and playback only; no message content. Kept in memory until refresh.')}</small>

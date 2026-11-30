@@ -99,6 +99,18 @@ Recovery never treats elapsed time as stop proof or replays `outcome_unknown`
 work. Read [user guide](docs/user-guide.md), [troubleshooting](docs/troubleshooting.md)
 and [operations](docs/operations.md) before maintaining an active instance.
 
+### Visual animations and reduced motion
+
+AgentOpsDeck respects the operating system and browser `prefers-reduced-motion: reduce`
+preference. If system animation effects are disabled, decorative and status-cue animations
+— including Antigravity quota flow particles, running-pane border light-streams, unread
+breathing highlights, task completion swell/bounce (`heartbeat`) and `flash` effects, and
+card binding flow lines — automatically pause and fall back to static styling without
+affecting core session execution. See [Visual animations and reduced motion](docs/user-guide.md#visual-animations-and-reduced-motion)
+and [Troubleshooting](docs/troubleshooting.md#visual-animations-and-reduced-motion) for
+step-by-step instructions (Windows 11/10, Performance Options, macOS, Linux, and browser
+DevTools) to re-enable animations.
+
 ## Validation
 
 ```sh

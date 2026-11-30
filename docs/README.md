@@ -20,6 +20,7 @@ its permissions. No public image, installer or GitHub repository is assumed here
 | Configure Android LAN priority and HTTPS fallback | [Android Hub connections](../apps/android/README.md#configure-your-hub) |
 | Plan remote access, backup and upgrades | [Operations](operations.md) |
 | Diagnose installation or session problems | [Troubleshooting](troubleshooting.md) |
+| Fix missing particles, running borders, or completion animations | [Visual animations and reduced motion](user-guide.md#visual-animations-and-reduced-motion) |
 | Change code and run tests | [Development](development.md) |
 | Navigate every source module | [Module map](modules.md) |
 | Integrate with the API / OpenAPI inventory | [API reference](api.md) |

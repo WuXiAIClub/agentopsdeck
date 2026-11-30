@@ -20,6 +20,7 @@ AgentOpsDeck（AOD）1.0.0 是从源码运行的、自托管智能体运维工�
 | 配置 Android 局域网优先及 HTTPS 回退 | [Android Hub 连接](../apps/android/README.md#配置-hub) |
 | 规划远程访问、备份及升级 | [运维指南](operations.zh-CN.md) |
 | 排查安装或会话问题 | [故障排查](troubleshooting.zh-CN.md) |
+| 排查粒子、运行边框或完成跳动无动效 | [动态视觉效果与系统动画设置](user-guide.zh-CN.md#动态视觉效果与系统动画设置) |
 | 修改源码及运行测试 | [开发指南](development.zh-CN.md) |
 | 查找全部源码模块 | [模块图](modules.zh-CN.md) |
 | 集成API及查看OpenAPI清单 | [API参考](api.zh-CN.md) |
