@@ -59862,7 +59862,7 @@
     {
       "path": "docs/api/openapi.json",
       "size": 537839,
-      "sha256": "8e1f2196564da36e24de6860795d5b494b1b33c61bf9beef5725e7bdba31d5a8",
+      "sha256": "0a821f3301e49d5e4a79d1a1433d14e790d31be15321594be1961b769b5186ba",
       "module": "release-boundary",
       "kind": "config",
       "depth": "structural",
@@ -66590,8 +66590,8 @@
     },
     {
       "path": "scripts/release.mjs",
-      "size": 24987,
-      "sha256": "53bc71413a47dc10bb3b5e275ec60e6ecffd5c7cac54017ca9f1ccdb8457452c",
+      "size": 25740,
+      "sha256": "f599fde5c1e8d20557c7a7d155cfa76fd338a8f0ecf1b6ef21dd3622b6e45926",
       "module": "scripts",
       "kind": "runtime",
       "depth": "semantic",
@@ -67147,8 +67147,8 @@
     },
     {
       "path": "scripts/test-modules.mjs",
-      "size": 12637,
-      "sha256": "1a6e2d7f8a32ae32cce01d518dff99010cca0bab218280223e930a7bb63df3f9",
+      "size": 12670,
+      "sha256": "995463c8f0416ca01847af4f2ddd2be959d345b57624a79340cc935209d89fac",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",

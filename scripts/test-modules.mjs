@@ -83,7 +83,7 @@ export function classifyServerTest(relativePath) {
   if (normalized.startsWith('projection/') || normalized.startsWith('refresh/')) return 'core:projection';
   if (!normalized.includes('/')) return 'core:application';
 
-  if (normalized.startsWith('routes/')) return 'api:routes';
+  if (normalized.startsWith('routes/') || normalized.startsWith('ahp/')) return 'api:routes';
   if (normalized.startsWith('messages/') || normalized.startsWith('tools/')) return 'api:messages';
   if (normalized.startsWith('commands/')) return 'api:commands';
   if (normalized.startsWith('system/') || normalized.startsWith('diagnostics/') || normalized.startsWith('utils/') || normalized.startsWith('git-status/')) return 'api:system';

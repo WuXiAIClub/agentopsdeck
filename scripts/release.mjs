@@ -19,6 +19,7 @@ export const VERSION_MANIFEST_FILES = [
 ];
 
 export const PROTOCOL_FILE = 'packages/shared/src/protocol.ts';
+export const OPENAPI_FILE = 'docs/api/openapi.json';
 export const DEFAULT_REPO_URL = 'https://github.com/WuXiAIClub/agentopsdeck';
 
 const SEMVER_RE = /^v?(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$/;
@@ -317,6 +318,16 @@ export function syncAllVersionFiles(root, targetVersion) {
       changed.push(PROTOCOL_FILE);
     }
   }
+
+  const openApiPath = join(root, OPENAPI_FILE);
+  if (existsSync(openApiPath)) {
+    const raw = readFileSync(openApiPath, 'utf8');
+    const updated = raw.replace(/("version"\s*:\s*")([^"]+)(")/, `$1${parsed.normalized}$3`);
+    if (updated !== raw) {
+      writeFileSync(openApiPath, updated, 'utf8');
+      changed.push(OPENAPI_FILE);
+    }
+  }
   return changed;
 }
 
@@ -581,6 +592,14 @@ export function tagRelease({ root = defaultRoot, version, push = false, dryRun =
   const protoMatch = /AGENTOPSDECK_VERSION\s*=\s*'([^']+)'/.exec(protoText);
   if (!protoMatch || protoMatch[1] !== resolved.normalized) {
     throw new Error(`Version mismatch in ${PROTOCOL_FILE}`);
+  }
+
+  const openApiPath = join(root, OPENAPI_FILE);
+  if (existsSync(openApiPath)) {
+    const openApiVersion = JSON.parse(readFileSync(openApiPath, 'utf8'))?.info?.version;
+    if (openApiVersion !== resolved.normalized) {
+      throw new Error(`Version mismatch in ${OPENAPI_FILE}: expected ${resolved.normalized}, found ${openApiVersion}`);
+    }
   }
 
   const existing = gitExec(root, ['tag', '--list', resolved.tag]);
