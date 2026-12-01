@@ -3161,6 +3161,7 @@ export const chinese = {
   "Creating continuation session…": "正在创建续接会话…",
   "Syncing notebooks & taskboards…": "正在迁移笔记与任务板绑定…",
   "Sending handoff summary…": "正在注入续接摘要…",
+  "Handoff session": "续接会话",
   "Summarize & Handoff Session": "总结并开启续接会话",
   "Session volume watermark notice": "会话体积水位线提示",
   "Session volume is critically large": "会话体积已严重超载",
