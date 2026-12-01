@@ -207,9 +207,12 @@ export function buildSessionHandoffPrompt(input: BuildHandoffPromptInput): strin
     metricParts.push(`max ${watermark.metrics.turnCompactions} compactions/turn`);
   }
 
+  const reasonPhrase = watermark.triggered
+    ? (metricParts.length ? ` after reaching volume watermark (${metricParts.join(', ')})` : ' after reaching volume watermark')
+    : (metricParts.length ? ` (${metricParts.join(', ')})` : '');
   const lines: string[] = [
     '[Session Handoff / 无缝续接上下文]',
-    `This is a clean continuation session forked from "${title}" (${sourceSession.sessionKey})${metricParts.length ? ` after reaching volume watermark (${metricParts.join(', ')})` : ''}.`,
+    `This is a clean continuation session forked from "${title}" (${sourceSession.sessionKey})${reasonPhrase}.`,
     '',
   ];
 

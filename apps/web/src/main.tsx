@@ -259,6 +259,8 @@ const LazySessionInteractions = lazy(() => import('./components/SessionInteracti
 const SessionInteractions = (props: React.ComponentProps<typeof LazySessionInteractions>) => <Suspense fallback={null}><LazySessionInteractions {...props} /></Suspense>;
 const LazySessionVolumeWatermarkBanner = lazy(() => import('./components/SessionVolumeWatermarkBanner').then(module => ({ default: module.SessionVolumeWatermarkBanner })));
 const SessionVolumeWatermarkBanner = (props: React.ComponentProps<typeof LazySessionVolumeWatermarkBanner>) => <Suspense fallback={null}><LazySessionVolumeWatermarkBanner {...props} /></Suspense>;
+const LazySessionHandoffButton = lazy(() => import('./components/SessionHandoffButton').then(module => ({ default: module.SessionHandoffButton })));
+const SessionHandoffButton = (props: React.ComponentProps<typeof LazySessionHandoffButton>) => <Suspense fallback={null}><LazySessionHandoffButton {...props} /></Suspense>;
 function shouldMountSessionWatermark(session: SessionSummary, loadedMessagesCount: number) {
   const rolloutBytes = Math.max(0, session.rolloutBytes ?? 0);
   const messageCount = Math.max(0, session.messageCount ?? 0, loadedMessagesCount);
@@ -2976,6 +2978,7 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
       {session.source === 'codex' ? <SessionSkills caption key={`skills:${recoveryScope()}:${session.sessionKey}`} sessionKey={session.sessionKey} /> : null}
       {session.source === 'codex' ? <SessionSharing key={`${recoveryScope()}:${session.sessionKey}`} sessionKey={session.sessionKey} placement="toolbar" /> : null}
       <AutoScrollControl enabled={autoScrollEnabled} onChange={toggleAutoScroll} />
+      <SessionHandoffButton caption key={`handoff:${recoveryScope()}:${session.sessionKey}`} session={session} messages={conversationMessages} deliveryMode={deliveryMode} maxMessageChars={COMPOSER_MAX_MESSAGE_CHARS} onError={setSendError} />
       <button type="button" data-caption-priority={30} className="pane-compact-control" disabled={compacting || isSessionBusy(session) || !sessionRuntimeUi(session).compact}
         onClick={() => void compactSession()} aria-label={tr('Compact session')}
         title={tr(!sessionRuntimeUi(session).compact ? 'This Agent does not support manual compaction' : 'Compact session')}><Sparkles size={13} /></button>
@@ -4193,6 +4196,7 @@ function SessionDetail({ syncError, olderHistoryError, maxMessageChars, session,
           aria-pressed={Boolean(session.pinned)}
           aria-label={tr(session.pinned ? 'Unpin session' : 'Pin session')}
         >{pinning ? '...' : tr(session.pinned ? 'Unpin' : 'Pin')}</Button>
+        <SessionHandoffButton key={`handoff:${recoveryScope()}:${session.sessionKey}`} session={session} messages={conversationMessages} deliveryMode={deliveryMode} maxMessageChars={COMPOSER_MAX_MESSAGE_CHARS} onError={setVoiceError} />
         <Button
           type="button"
           variant="secondary"
