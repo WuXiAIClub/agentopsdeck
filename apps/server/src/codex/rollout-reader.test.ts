@@ -212,7 +212,7 @@ test('partial trailing record is reparsed when completed, including UTF-8', asyn
 
 test('over-budget record never certifies an incomplete projection', async context => {
   const { file, reader } = fixture(context);
-  writeFileSync(file, record('response_item', { type: 'function_call_output', output: 'x'.repeat(8 * 1024 * 1024) }));
+  writeFileSync(file, record('response_item', { type: 'function_call_output', output: 'x'.repeat(32 * 1024 * 1024) }));
   await assert.rejects(reader.read(file), /record budget/);
 });
 

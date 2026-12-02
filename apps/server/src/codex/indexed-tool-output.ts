@@ -3,7 +3,7 @@ import { open } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import type { ChatMessage } from '@agentopsdeck/shared';
 import { compactToolHistoryContent } from './tool-history-content.js';
-import { maxRolloutFileBytes } from './rollout-limits.js';
+import { maxRolloutFileBytes, maxRolloutRecordBytes } from './rollout-limits.js';
 
 // These references are local projection state, not client-supplied paths or a
 // new file-access API. JSON/SSE/persistence never serialize the symbol binding.
@@ -39,7 +39,7 @@ export async function readIndexedToolMessage(message: ChatMessage): Promise<Chat
   if (!source) return message;
   const { reference: ref } = source;
   if (!Number.isSafeInteger(ref.offset) || ref.offset < 0 || !Number.isSafeInteger(ref.bytes)
-    || ref.bytes <= 0 || ref.bytes > 8 * 1024 * 1024 || ref.offset + ref.bytes > maxRolloutFileBytes) {
+    || ref.bytes <= 0 || ref.bytes > maxRolloutRecordBytes || ref.offset + ref.bytes > maxRolloutFileBytes) {
     throw new Error('Invalid tool record reference');
   }
   const handle = await open(source.file, constants.O_RDONLY | constants.O_NONBLOCK);

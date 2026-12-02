@@ -8,7 +8,8 @@ const MAX_PENDING = 128;
 const MAX_BYTES = 8 * 1024 * 1024;
 // Unknown methods are effects, not implicitly safe reads. An exact interrupt
 // retains its original run/connection proof and must remain usable for recovery.
-const UNFENCED_METHODS = new Set(['initialize', 'thread/loaded/list', 'thread/read', 'thread/list',
+const UNFENCED_METHODS = new Set(['initialize', 'thread/loaded/list', 'thread/read', 'thread/turns/list',
+  'thread/items/list', 'thread/list',
   'thread/backgroundTerminals/list', 'thread/goal/get', 'skills/list', 'model/list', 'turn/interrupt', 'thread/unsubscribe']);
 export const codexRpcNeedsObservationBarrier = (method: string) => !UNFENCED_METHODS.has(method);
 
