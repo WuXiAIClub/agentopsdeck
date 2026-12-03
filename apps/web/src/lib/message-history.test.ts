@@ -63,6 +63,15 @@ test('expanded history retains older pages even when latest page shifts past pre
   assert.equal(next.items.at(-1)?.id, '800');
 });
 
+test('refreshHistory preserves current head anchor while older history is loading', () => {
+  const current = { items: rows(600, 800), historyExpanded: false, historyLoading: true };
+  const next = refreshHistory(current, { messages: rows(602, 802), hiddenCount: 602 });
+  assert.equal(next.items[0]?.id, '600', 'in-flight before anchor stays intact while live suffix advances');
+  assert.equal(next.items.at(-1)?.id, '801');
+  assert.equal(next.items.length, 202);
+  assert.equal(next.hiddenCount, 600);
+});
+
 test('shouldTriggerHistoryLoadAtTop triggers older load and pauses follow when upward gesture occurs at scrollTop 0', () => {
   assert.deepEqual(
     shouldTriggerHistoryLoadAtTop({ scrollTop: 0, visibleCount: 10, totalCount: 10, hiddenCount: 120, hasLoadMore: true, pending: false, loading: false }),

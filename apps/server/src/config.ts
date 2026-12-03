@@ -14,6 +14,7 @@ import { isIP } from 'node:net';
 import { parseAuthTrustedProxies } from './auth/request-source.js';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { isSafeGitBranchName } from '@agentopsdeck/shared';
 import { fileURLToPath } from 'node:url';
 import { hermesConfig, type HermesConfig } from './hermes/config.js';
 import { claudeConfig, type ClaudeConfig } from './claude/config.js';
@@ -165,6 +166,17 @@ export type ServerConfig = {
     approvalPolicy: 'never' | 'on-request' | 'untrusted';
     queueFile: string;
     runtimeOverridesFile: string;
+  };
+  selfUpdate: {
+    enabled: boolean;
+    repoDir: string | undefined;
+    remote: string;
+    branch: string;
+    releasesDir: string | undefined;
+    currentSymlink: string | undefined;
+    systemdUnit: string | undefined;
+    stateFile: string;
+    ignoreScripts: boolean;
   };
 };
 
@@ -378,6 +390,7 @@ export function loadConfig(env = process.env): ServerConfig {
       queueFile: env.AOD_CODEX_QUEUE_FILE ?? join(dirname(env.AOD_QUEUE_FILE ?? join(stateDirectory, '.agentopsdeck-queue.json')), '.agentopsdeck-codex-queue.json'),
       runtimeOverridesFile: env.AOD_CODEX_RUNTIME_OVERRIDES_FILE ?? join(dirname(env.AOD_QUEUE_FILE ?? join(stateDirectory, '.agentopsdeck-queue.json')), '.agentopsdeck-codex-runtime-overrides.json'),
     },
+    selfUpdate: parseSelfUpdateConfig(env, stateDirectory, emptyToUndefined(env.AOD_CURRENT_SYMLINK)),
 };
 }
 
@@ -452,11 +465,72 @@ export function redactedConfig(config: ServerConfig) {
           ...(config.codex.toolImageCompatibility.retryStaleConnectionItems ? { retryStaleConnectionItems: true } : {}),
         } : undefined,
     },
+    selfUpdate: {
+      enabled: config.selfUpdate.enabled,
+      remote: config.selfUpdate.remote,
+      branch: config.selfUpdate.branch,
+      hasRepoDir: Boolean(config.selfUpdate.repoDir),
+      hasReleasesDir: Boolean(config.selfUpdate.releasesDir),
+      hasCurrentSymlink: Boolean(config.selfUpdate.currentSymlink),
+      ...(config.selfUpdate.systemdUnit ? { systemdUnit: config.selfUpdate.systemdUnit } : {}),
+      ignoreScripts: config.selfUpdate.ignoreScripts,
+    },
   };
 }
 
 function parseServerRole(value: string | undefined): ServerRole {
   return value === 'hub' || value === 'connector' || value === 'all' ? value : 'all';
+}
+
+const SAFE_GIT_REMOTE_RE = /^[A-Za-z0-9._-]{1,64}$/;
+const SAFE_SYSTEMD_UNIT_RE = /^[A-Za-z0-9_.@-]{1,128}\.service$/;
+
+function parseSelfUpdateConfig(
+  env: NodeJS.ProcessEnv,
+  stateDirectory: string,
+  fallbackCurrentSymlink: string | undefined,
+): ServerConfig['selfUpdate'] {
+  const enabled = env.AOD_SELF_UPDATE_ENABLED === 'true';
+  const rawRepoDir = emptyToUndefined(env.AOD_SELF_UPDATE_REPO_DIR);
+  const repoDir = rawRepoDir && isAbsolute(rawRepoDir) ? resolve(rawRepoDir) : undefined;
+  if (rawRepoDir && !repoDir) {
+    throw new Error('AOD_SELF_UPDATE_REPO_DIR must be an absolute path');
+  }
+  const rawRemote = emptyToUndefined(env.AOD_SELF_UPDATE_REMOTE) ?? 'origin';
+  if (!SAFE_GIT_REMOTE_RE.test(rawRemote) || rawRemote.startsWith('-')) {
+    throw new Error('AOD_SELF_UPDATE_REMOTE must be a valid git remote name');
+  }
+  const rawBranch = emptyToUndefined(env.AOD_SELF_UPDATE_BRANCH) ?? 'main';
+  if (!isSafeGitBranchName(rawBranch)) {
+    throw new Error('AOD_SELF_UPDATE_BRANCH must be a valid git branch name');
+  }
+  const rawCurrentSymlink = emptyToUndefined(env.AOD_SELF_UPDATE_CURRENT_SYMLINK) ?? fallbackCurrentSymlink;
+  const currentSymlink = rawCurrentSymlink && isAbsolute(rawCurrentSymlink) ? resolve(rawCurrentSymlink) : undefined;
+  if (env.AOD_SELF_UPDATE_CURRENT_SYMLINK?.trim() && !currentSymlink) {
+    throw new Error('AOD_SELF_UPDATE_CURRENT_SYMLINK must be an absolute path');
+  }
+  const rawReleasesDir = emptyToUndefined(env.AOD_SELF_UPDATE_RELEASES_DIR) ?? (currentSymlink ? dirname(currentSymlink) : undefined);
+  const releasesDir = rawReleasesDir && isAbsolute(rawReleasesDir) ? resolve(rawReleasesDir) : undefined;
+  if (env.AOD_SELF_UPDATE_RELEASES_DIR?.trim() && !releasesDir) {
+    throw new Error('AOD_SELF_UPDATE_RELEASES_DIR must be an absolute path');
+  }
+  const rawUnit = emptyToUndefined(env.AOD_SELF_UPDATE_SYSTEMD_UNIT);
+  if (rawUnit && !SAFE_SYSTEMD_UNIT_RE.test(rawUnit)) {
+    throw new Error('AOD_SELF_UPDATE_SYSTEMD_UNIT must be a valid *.service unit name');
+  }
+  const rawStateFile = emptyToUndefined(env.AOD_SELF_UPDATE_STATE_FILE);
+  const stateFile = rawStateFile ? resolve(rawStateFile) : join(stateDirectory, '.agentopsdeck-self-update.json');
+  return {
+    enabled,
+    repoDir,
+    remote: rawRemote,
+    branch: rawBranch,
+    releasesDir,
+    currentSymlink,
+    systemdUnit: rawUnit,
+    stateFile,
+    ignoreScripts: env.AOD_SELF_UPDATE_IGNORE_SCRIPTS === 'true',
+  };
 }
 
 function parseCsv(value: string | undefined) {

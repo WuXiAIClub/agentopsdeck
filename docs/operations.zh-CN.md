@@ -71,5 +71,17 @@ AOD_CONFIG_FILE=/etc/agentopsdeck/server.env node apps/server/dist/index.js
 - 失败后不盲目重跑一次性控制器，不用旧状态覆盖新工作。授权回退前证明
   数据兼容与执行结果，必要时恢复匹配的代码／数据组合。
 
+### 网页一键自更新（显式启用）
+
+显式启用 `AOD_SELF_UPDATE_ENABLED=true` 并配置 `AOD_SELF_UPDATE_REPO_DIR` 后，
+本机管理员可在 **Gateway / 系统** 页面、主导航更新入口或通过本机管理接口检查远程
+`main` 更新并一键触发快进拉取、依赖安装、构建、可选候选版本打包切换
+（`AOD_SELF_UPDATE_RELEASES_DIR` / `AOD_SELF_UPDATE_CURRENT_SYMLINK`）以及延迟重启
+用户态服务（`AOD_SELF_UPDATE_SYSTEMD_UNIT`）：
+
+- `GET /api/system/update/status` — 读取当前版本/修订、远程差异摘要、当前阶段与脱敏日志。
+- `POST /api/system/update/check` — 拉取配置远程分支（`git -c core.hooksPath=/dev/null fetch`）并统计待更新提交，不改动工作区。
+- `POST /api/system/update/apply` — 启动单实例异步更新任务（返回 `202 Accepted`），自动拒绝脏工作区及并发重复触发（`409`）。
+
 1.0.0 在分发权、发行物声明、授权干净提交及部署验收完成前仍是源码草稿。
 发布扫描是启发式检查，不是法律或生产批准。

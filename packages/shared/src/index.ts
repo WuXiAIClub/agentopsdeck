@@ -26,6 +26,16 @@ export { readSessionSettingsResult, type SessionSettingsResult } from './session
 export { BOARD_MAX_TASKS, BOARD_MAX_CHARS, BOARD_MAX_BODY_BYTES, BOARD_STATUSES, BOARD_PRIORITIES, copyBoardTask, validBoardDueDate, validBoardId, validBoardUuid, validBoardContent, validBoardWrite, summarizeBoard, type BoardSummary, type BoardStatus, type BoardPriority, type BoardTask, type BoardContent, type BoardDocument, type BoardWrite } from './workspace-board.js';
 export { AGENTOPSDECK_VERSION, AGENTOPSDECK_PRODUCT_NAME, CONNECTOR_PROTOCOL, CONNECTOR_PROTOCOL_HEADER, negotiateConnectorProtocol, acceptsConnectorProtocolHeader, type ProtocolRange } from './protocol.js';
 export { AGENTOPSDECK_BUILD } from './build-info.generated.js';
+export {
+  AOD_SELF_UPDATE_ACTIVE_PHASES,
+  isAodSelfUpdateActivePhase,
+  isSafeGitBranchName,
+  parseAodSelfUpdateApplyRequest,
+  type AodSelfUpdateApplyRequest,
+  type AodSelfUpdateCommit,
+  type AodSelfUpdatePhase,
+  type AodSelfUpdateSnapshot,
+} from './self-update.js';
 export { WORKSPACE_SYNC_VERSION, WORKSPACE_SYNC_MAX_ITEMS, WORKSPACE_SYNC_MAX_FRAME_BYTES, parseWorkspaceSyncRequest, type WorkspaceSyncItem, type WorkspaceSyncFrame } from './workspace-sync.js';
 export { createConditionalHistoryCache, restoreConditionalHistory, restoreHistoryDelta, HISTORY_DELTA_HEADER, type HistoryTransportPage, type SessionHistoryStatus } from './history-transport.js';
 export { HISTORY_ASYNC_HEADER, HISTORY_PENDING_CODE, historyPendingBody, isHistoryPending } from './history-pending.js';

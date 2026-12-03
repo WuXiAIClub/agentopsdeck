@@ -234,4 +234,16 @@ test('Left session selector panel is deprecated and hidden; co-bound sessions in
 
   const waitBannerSrc = readFileSync(new URL('src/components/AntigravityQuotaWaitBanner.tsx', baseUrl), 'utf8');
   assert.equal(waitBannerSrc.includes("wait.kind === 'weekly_reserve'"), true);
+
+  // Round 2 contracts: hub sidebar grouping & dedicated context menus, history load button, notebook caption CSS, AOD self-update panel
+  assert.equal(hubSrc.includes('onContextMenuCapture={handleSidebarContextMenu}'), true);
+  assert.equal(hubSrc.includes('data-hub-session-key={session.sessionKey}'), true);
+  assert.equal(hubSrc.includes('data-hub-group-id={section.groupId ?? section.id}'), true);
+  assert.equal(hubSrc.includes('<SessionOrganizationActions sessionKey={session.sessionKey} />'), true);
+  assert.equal(workspaceViewSrc.includes('.workspace-session-hub-list'), true);
+  assert.equal(mainSrc.includes('history-load-more-btn'), true);
+  assert.equal(mainSrc.includes('LazyAodSelfUpdatePanel'), true);
+
+  const stylesSrc = readFileSync(new URL('src/styles.css', baseUrl), 'utf8');
+  assert.equal(stylesSrc.includes(':not(.workspace-cobound-pill):not(.workspace-cobound-manage-btn)'), true);
 });

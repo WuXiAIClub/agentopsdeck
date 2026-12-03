@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { computeResizeFollowScrollTop, shouldReenterBottomFollow } from './use-chat-auto-scroll.js';
+import { computeResizeFollowScrollTop, didScrollUpward, shouldReenterBottomFollow } from './use-chat-auto-scroll.js';
 
 test('shouldReenterBottomFollow re-arms follow when user scrolls down into bottom zone even after content growth', () => {
   const decision = shouldReenterBottomFollow({
@@ -105,4 +105,31 @@ test('shouldReenterBottomFollow does not re-arm on upward scroll inside the bott
   });
   assert.equal(decision.reenter, false);
   assert.equal(decision.snapToBottom, false);
+});
+
+test('didScrollUpward detects scrollbar/momentum upward scroll while ignoring content shrinkage', () => {
+  assert.equal(
+    didScrollUpward({
+      previous: { top: 500, height: 1200, viewport: 600 },
+      next: { top: 420, height: 1200, viewport: 600 },
+      gap: 180,
+    }),
+    true,
+  );
+  assert.equal(
+    didScrollUpward({
+      previous: { top: 500, height: 1200, viewport: 600 },
+      next: { top: 420, height: 1020, viewport: 600 },
+      gap: 0,
+    }),
+    false,
+  );
+  assert.equal(
+    didScrollUpward({
+      previous: { top: 500, height: 1200, viewport: 600 },
+      next: { top: 500, height: 1200, viewport: 600 },
+      gap: 100,
+    }),
+    false,
+  );
 });

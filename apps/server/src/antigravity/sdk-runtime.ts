@@ -419,8 +419,10 @@ export class AntigravitySdkTurn implements SdkOwnedTurn {
   private outcome: SdkTerminalOutcome | undefined;
   private agySessionId: string | undefined;
   private sequence = 0;
+  private assistantSegmentIndex = 0;
   private assistantText = '';
   private assistantTruncated = false;
+  private latestAssistantText = '';
   private promptAdmitted = false;
   private streamDirty = false;
   private streamTimer: ReturnType<typeof setTimeout> | undefined;
@@ -470,16 +472,53 @@ export class AntigravitySdkTurn implements SdkOwnedTurn {
     return Number.isSafeInteger(value) && value >= 0 ? value : Date.now();
   }
 
+  private currentAssistantMessageId(): string {
+    return sanitizeId(
+      this.assistantSegmentIndex === 0
+        ? `assistant_${this.options.execution.id}`
+        : `assistant_${this.options.execution.id}_${this.assistantSegmentIndex}`,
+    );
+  }
+
+  private currentAssistantEventId(): string {
+    return sanitizeId(
+      this.assistantSegmentIndex === 0
+        ? `evt_${this.options.execution.id}_assistant`
+        : `evt_${this.options.execution.id}_assistant_${this.assistantSegmentIndex}`,
+    );
+  }
+
   private flushStream(): void {
     clearTimeout(this.streamTimer);
     this.streamTimer = undefined;
     if (!this.streamDirty || this.failed) return;
     this.streamDirty = false;
     this.options.projection.stream({
-      messageId: sanitizeId(`assistant_${this.options.execution.id}`),
+      messageId: this.currentAssistantMessageId(),
       text: this.assistantText,
       truncated: this.assistantTruncated,
     });
+  }
+
+  private persistAssistantSegmentIfPresent(): void {
+    clearTimeout(this.streamTimer);
+    this.streamTimer = undefined;
+    this.streamDirty = false;
+    if (this.failed || this.assistantText.trim().length === 0) return;
+    const text = this.assistantText;
+    const truncated = this.assistantTruncated;
+    this.latestAssistantText = text;
+    this.options.projection.project({
+      nativeEventId: this.currentAssistantEventId(),
+      role: 'assistant',
+      messageId: this.currentAssistantMessageId(),
+      text,
+      truncated,
+      createdAt: this.now(),
+    });
+    this.assistantText = '';
+    this.assistantTruncated = false;
+    this.assistantSegmentIndex += 1;
   }
 
   private handleUpdate(event: AntigravitySessionUpdate): void {
@@ -504,8 +543,8 @@ export class AntigravitySdkTurn implements SdkOwnedTurn {
         }
         return;
       }
-      this.flushStream();
       if (update.sessionUpdate === 'usage_update') {
+        this.flushStream();
         this.observedContextUpdate = true;
         const metricSequence = ++this.sequence;
         try {
@@ -517,6 +556,10 @@ export class AntigravitySdkTurn implements SdkOwnedTurn {
         } catch { /* Advisory usage telemetry must never abort an active turn. */ }
         return;
       }
+      // Persist any preceding assistant commentary before tool rows so
+      // multi-step turns preserve chronological order instead of concatenating
+      // every text chunk into a single message at the end of the turn.
+      this.persistAssistantSegmentIfPresent();
       const toolCallId = sanitizeId(update.toolCallId);
       if (update.title) this.toolTitles.set(toolCallId, update.title);
       const toolTitle = update.title ?? this.toolTitles.get(toolCallId);
@@ -590,7 +633,6 @@ export class AntigravitySdkTurn implements SdkOwnedTurn {
   private async run(): Promise<void> {
     const { config, execution, text, projection, assertOwnership } = this.options;
     const userMessageId = sanitizeId(execution.id);
-    const assistantMessageId = sanitizeId(`assistant_${execution.id}`);
     try {
       assertOwnership();
       await this.worker.initialize();
@@ -647,21 +689,23 @@ export class AntigravitySdkTurn implements SdkOwnedTurn {
           ...(!this.observedContextUpdate ? { context: { used: normalizedUsage.inputTokens, basis: 'last-request-input' as const } } : {}),
         });
       }
-      const fallbackText = this.assistantText.length === 0 && result.stopReason === 'cancelled' && !this.stopRequested
+      const fallbackText = this.assistantText.length === 0 && this.assistantSegmentIndex === 0 && result.stopReason === 'cancelled' && !this.stopRequested
         ? 'Antigravity requested a tool permission that is disabled in this sandboxed connector.'
         : this.assistantText;
-      if (fallbackText.length > 0 || result.stopReason === 'end_turn' || !knownStopReason) {
+      if (fallbackText.length > 0 || ((result.stopReason === 'end_turn' || !knownStopReason) && this.assistantSegmentIndex === 0)) {
+        if (fallbackText.length > 0) this.latestAssistantText = fallbackText;
         projection.project({
-          nativeEventId: sanitizeId(`evt_${execution.id}_assistant`),
+          nativeEventId: this.currentAssistantEventId(),
           role: 'assistant',
-          messageId: assistantMessageId,
+          messageId: this.currentAssistantMessageId(),
           text: fallbackText,
           truncated: this.assistantTruncated,
           createdAt: this.now(),
         });
       }
       if (!this.stopRequested) {
-        this.detectedQuotaWait = parseAntigravityQuotaWait(this.assistantText, this.now());
+        const quotaCandidate = this.assistantText || this.latestAssistantText;
+        this.detectedQuotaWait = parseAntigravityQuotaWait(quotaCandidate, this.now());
       }
       this.outcome = this.stopRequested ? 'interrupted' : 'completed';
     } catch (error) {
@@ -679,11 +723,12 @@ export class AntigravitySdkTurn implements SdkOwnedTurn {
       })();
       if (recoverableMidTurnFailure) {
         if (this.assistantText.length > 0) {
+          this.latestAssistantText = this.assistantText;
           try {
             projection.project({
-              nativeEventId: sanitizeId(`evt_${execution.id}_assistant`),
+              nativeEventId: this.currentAssistantEventId(),
               role: 'assistant',
-              messageId: assistantMessageId,
+              messageId: this.currentAssistantMessageId(),
               text: this.assistantText,
               truncated: this.assistantTruncated,
               createdAt: this.now(),
@@ -695,8 +740,9 @@ export class AntigravitySdkTurn implements SdkOwnedTurn {
         }
         if (!this.failed) {
           if (!this.stopRequested) {
+            const quotaCandidate = this.assistantText || this.latestAssistantText;
             this.detectedQuotaWait = (error instanceof AntigravityAcpError ? error.quotaWait : undefined)
-              ?? parseAntigravityQuotaWait(this.assistantText, this.now());
+              ?? parseAntigravityQuotaWait(quotaCandidate, this.now());
           }
           this.outcome = 'failed';
         }
@@ -948,6 +994,7 @@ export type AntigravityStarter = (execution: SdkExecution, text: string, project
 export class AntigravityOwnedRuntime extends SdkOwnedRuntime<'antigravity', AntigravityConfig, AntigravityExecutionDriver> {
   private readonly quotaRetries: AntigravityQuotaRetryManager;
   private readonly quotaGuard: AntigravityWeeklyQuotaGuard | undefined;
+  private readonly resolveQuotaModel: (key: string) => string | undefined;
   private readonly unsubscribeQuotaGuard: (() => void) | undefined;
 
   constructor(options: AntigravityOwnedOptions,
@@ -1054,6 +1101,7 @@ export class AntigravityOwnedRuntime extends SdkOwnedRuntime<'antigravity', Anti
     });
     this.quotaRetries = quotaRetries;
     this.quotaGuard = quotaGuard;
+    this.resolveQuotaModel = sessionModel;
     this.unsubscribeQuotaGuard = quotaGuard?.subscribe({
       onTrip: () => {
         runtimeDriver?.pauseActiveRuns();
@@ -1070,12 +1118,8 @@ export class AntigravityOwnedRuntime extends SdkOwnedRuntime<'antigravity', Anti
   }
 
   getQuotaWait(key: string): AntigravityQuotaWaitState | undefined {
-    const model = this.optionsModelForQuota(key);
+    const model = this.resolveQuotaModel(key);
     return this.quotaRetries.get(key) ?? this.quotaGuard?.getQuotaWait(model);
-  }
-
-  private optionsModelForQuota(_key: string): string | undefined {
-    return undefined;
   }
 
   cancelQuotaWait(key: string): boolean {

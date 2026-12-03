@@ -24,6 +24,18 @@ export function computeResizeFollowScrollTop(input: {
   return targetTop;
 }
 
+export function didScrollUpward(input: {
+  previous: ReturnType<typeof position> | null;
+  next: ReturnType<typeof position>;
+  gap: number;
+}): boolean {
+  const { previous, next, gap } = input;
+  if (!previous || gap <= 4) return false;
+  // Require non-shrinking content height so a collapsed section or layout
+  // shift does not look like a user scrolling upward.
+  return next.top < previous.top - 1 && next.height >= previous.height - 1;
+}
+
 export function shouldReenterBottomFollow(input: {
   downwardIntent: boolean;
   previous: ReturnType<typeof position> | null;
@@ -107,6 +119,11 @@ export function useChatAutoScroll({ containerRef, followingRef, enabled, selecti
     const previous = previousPositionRef.current;
     previousPositionRef.current = next;
     const gap = bottomGap(container);
+    if (followingRef.current && didScrollUpward({ previous, next, gap })) {
+      followingRef.current = false;
+      manualRef.current = false;
+      downwardIntentRef.current = false;
+    }
     const decision = shouldReenterBottomFollow({
       downwardIntent: downwardIntentRef.current,
       previous,
@@ -185,7 +202,12 @@ export function useChatAutoScroll({ containerRef, followingRef, enabled, selecti
     };
     const pointerDown = (event: PointerEvent) => {
       downwardIntentRef.current = false;
-      if (event.target === container && event.clientX >= container.getBoundingClientRect().left + container.clientWidth) {
+      const rect = container.getBoundingClientRect();
+      const onScrollbar = event.target === container && (
+        event.clientX >= rect.left + container.clientWidth
+        || (container.scrollHeight > container.clientHeight + 1 && event.clientX >= rect.right - 20)
+      );
+      if (onScrollbar) {
         pause();
         downwardIntentRef.current = true; // Actual scroll direction is checked in handleScroll.
         return;

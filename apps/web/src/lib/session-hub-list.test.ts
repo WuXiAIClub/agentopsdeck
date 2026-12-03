@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { SessionSummary, WorkspacePreferences } from '@agentopsdeck/shared';
+import {
+  buildHubSessionGroups,
+  filterAndSortHubSessions,
+  resolveHubContextTarget,
+} from './session-hub-list.js';
+
+function session(id: string, overrides: Partial<SessionSummary> = {}): SessionSummary {
+  return {
+    sessionKey: id,
+    title: id,
+    status: 'idle',
+    lastActiveAt: 1000,
+    ...overrides,
+  };
+}
+
+test('filterAndSortHubSessions respects hidden/archived options, filters, and pin/running sort order', () => {
+  const list = [
+    session('idle-old', { lastActiveAt: 100 }),
+    session('running-one', { status: 'running', lastActiveAt: 50 }),
+    session('pinned-one', { pinned: true, lastActiveAt: 10 }),
+    session('hidden-one', { hidden: true, lastActiveAt: 999 }),
+    session('archived-one', { archived: true, lastActiveAt: 999 }),
+  ];
+
+  assert.deepEqual(
+    filterAndSortHubSessions(list, '', 'all').map(s => s.sessionKey),
+    ['pinned-one', 'running-one', 'idle-old'],
+  );
+  assert.deepEqual(
+    filterAndSortHubSessions(list, '', 'all', { includeHidden: true }).map(s => s.sessionKey),
+    ['pinned-one', 'running-one', 'hidden-one', 'idle-old'],
+  );
+  assert.deepEqual(
+    filterAndSortHubSessions(list, '', 'all', { includeArchived: true }).map(s => s.sessionKey),
+    ['pinned-one', 'running-one', 'archived-one', 'idle-old'],
+  );
+  assert.deepEqual(
+    filterAndSortHubSessions(list, '', 'pinned').map(s => s.sessionKey),
+    ['pinned-one'],
+  );
+});
+
+test('buildHubSessionGroups groups sessions into Pinned, custom groups, and Ungrouped while respecting flat mode', () => {
+  const list = [
+    session('s-pinned', { pinned: true, lastActiveAt: 100 }),
+    session('s-work-b', { lastActiveAt: 200 }),
+    session('s-work-a', { lastActiveAt: 300 }),
+    session('s-free', { lastActiveAt: 400 }),
+  ];
+  const prefs: WorkspacePreferences = {
+    revision: 1,
+    groups: [
+      { id: 'g-work', name: 'Work', collapsed: false },
+      { id: 'g-empty', name: 'Empty', collapsed: true },
+    ],
+    sessions: {
+      's-work-b': { groupId: 'g-work', order: 0 },
+      's-work-a': { groupId: 'g-work', order: 1 },
+    },
+  };
+
+  const grouped = buildHubSessionGroups(list, prefs, {
+    flat: false,
+    filter: 'all',
+    searching: false,
+    labels: { pinned: 'Pinned sessions', ungrouped: 'Ungrouped' },
+  });
+  assert.deepEqual(
+    grouped.map(g => ({ id: g.id, kind: g.kind, collapsed: g.collapsed, keys: g.sessions.map(s => s.sessionKey) })),
+    [
+      { id: '__pinned__', kind: 'pinned', collapsed: false, keys: ['s-pinned'] },
+      { id: 'group:g-work', kind: 'custom', collapsed: false, keys: ['s-work-b', 's-work-a'] },
+      { id: 'group:g-empty', kind: 'custom', collapsed: true, keys: [] },
+      { id: '__ungrouped__', kind: 'ungrouped', collapsed: false, keys: ['s-free'] },
+    ],
+  );
+
+  // Empty custom groups hide while searching
+  const searchingGroups = buildHubSessionGroups(list, prefs, {
+    flat: false,
+    filter: 'all',
+    searching: true,
+    labels: { pinned: 'Pinned sessions', ungrouped: 'Ungrouped' },
+  });
+  assert.equal(searchingGroups.some(g => g.groupId === 'g-empty'), false);
+
+  // Flat view disables grouping
+  assert.deepEqual(
+    buildHubSessionGroups(list, prefs, {
+      flat: true,
+      labels: { pinned: 'Pinned sessions', ungrouped: 'Ungrouped' },
+    }),
+    [],
+  );
+});
+
+test('resolveHubContextTarget distinguishes session items, group headers, and blank sidebar space', () => {
+  const mockEl = (map: Record<string, Record<string, string>>) => ({
+    closest(selector: string) {
+      const attrs = map[selector];
+      if (!attrs) return null;
+      return { getAttribute: (name: string) => attrs[name] ?? null };
+    },
+  });
+
+  assert.deepEqual(
+    resolveHubContextTarget(mockEl({ '[data-hub-session-key]': { 'data-hub-session-key': 'local:abc' } })),
+    { kind: 'session', sessionKey: 'local:abc' },
+  );
+  assert.deepEqual(
+    resolveHubContextTarget(mockEl({
+      '[data-hub-group-id]': { 'data-hub-group-id': 'g-1', 'data-hub-group-kind': 'custom' },
+    })),
+    { kind: 'group', groupId: 'g-1', groupKind: 'custom' },
+  );
+  assert.deepEqual(resolveHubContextTarget(mockEl({})), { kind: 'blank' });
+  assert.deepEqual(resolveHubContextTarget(null), { kind: 'blank' });
+});

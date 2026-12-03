@@ -59,6 +59,15 @@ public resource origins separately when using an external server config.
 | `AOD_WEB_RESOURCE_ORIGINS` | Web resource origins, read during Vite build/dev. |
 | `AOD_CODEX_COMMAND` | Optional explicit path to the Codex CLI executable. |
 | `AOD_CODEX_ENV_PASSTHROUGH` | Optional comma-separated provider variable names passed from the service environment to Codex. |
+| `AOD_SELF_UPDATE_ENABLED` | Enable one-click web/API AOD self-update from git; default `false`. |
+| `AOD_SELF_UPDATE_REPO_DIR` | Absolute path to the clean git checkout used by AOD self-update. |
+| `AOD_SELF_UPDATE_REMOTE` | Git remote name for AOD self-update; default `origin`. |
+| `AOD_SELF_UPDATE_BRANCH` | Git branch name for AOD self-update; default `main`. |
+| `AOD_SELF_UPDATE_RELEASES_DIR` | Optional absolute directory for staged candidate releases. |
+| `AOD_SELF_UPDATE_CURRENT_SYMLINK` | Optional absolute symlink path updated atomically after release staging. |
+| `AOD_SELF_UPDATE_SYSTEMD_UNIT` | Optional user `systemd` `*.service` unit restarted after update staging. |
+| `AOD_SELF_UPDATE_STATE_FILE` | Optional JSON state file path for persisted self-update status and logs. |
+| `AOD_SELF_UPDATE_IGNORE_SCRIPTS` | Pass `--ignore-scripts` during self-update `pnpm install`; default `false`. |
 
 Example independent local instance (private key configured separately):
 

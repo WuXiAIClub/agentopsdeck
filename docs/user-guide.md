@@ -103,6 +103,20 @@ repositories.
   in your private environment; tokens stay on the server and are never sent to
   the browser.
 
+## Multi-session switcher grouping and context menus
+
+Inside the **Multi-session switcher** card's left sidebar:
+
+- **Right-click a session** to open a dedicated session menu: **Quick message**,
+  **Pop out to standalone card**, **Session model**, color/group/tag organization,
+  **Rename session**, **Pin / Unpin**, **Hide / Restore**, **Archive / Unarchive**,
+  and **Delete session**.
+- **Right-click a group header** to create a session or group, collapse/expand,
+  rename, reorder up/down, or remove the group (keeping its sessions under Ungrouped).
+- **Right-click blank space** in the sidebar to create a **New session**, create a
+  **New group**, switch between grouped and **Flat view**, or toggle hidden/archived
+  sessions. Drag sessions onto group headers to move them between groups.
+
 ## Visual animations and reduced motion
 
 AgentOpsDeck respects the operating system and browser `prefers-reduced-motion: reduce`

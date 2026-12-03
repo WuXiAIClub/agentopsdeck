@@ -1,25 +1,77 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type DragEvent as ReactDragEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { SessionSummary } from '@agentopsdeck/shared';
 import {
+  Archive,
+  ArchiveRestore,
+  ArrowDown,
+  ArrowUp,
   Bot,
+  ChevronDown,
+  ChevronRight,
   ExternalLink,
+  Eye,
+  EyeOff,
+  Folder,
+  FolderPlus,
+  LayoutList,
   MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
+  Pencil,
   Pin,
+  PinOff,
   Plus,
   Search,
+  Send,
+  Trash2,
 } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
-import { displayTitle, effectiveSessionStatus, formatAgo, matchesSessionSearch, sessionStatusLabel } from '../lib/session-utils';
+import { displayTitle, effectiveSessionStatus, formatAgo, sessionStatusLabel } from '../lib/session-utils';
 import { hasQueueBlockingRun } from '../lib/live-session';
 import { useVisibleSessions } from '../lib/visible-sessions';
+import { sessionRuntimeUi } from '../lib/session-runtime-ui';
+import { handleContextMenuKeyDown, useContextMenuPosition } from '../lib/context-menu-position';
+import { beginSessionCardDrag, endSessionCardDrag, sessionCardDragType } from '../lib/session-card-drag';
+import { moveWorkspaceGroup, moveWorkspaceSession, removeWorkspaceGroup } from '../lib/workspace-organization';
+import {
+  buildHubSessionGroups,
+  filterAndSortHubSessions,
+  resolveHubContextTarget,
+  type HubFilterTab,
+} from '../lib/session-hub-list';
+import { useWorkspacePreferences } from './WorkspacePreferences';
+import { SessionOrganizationActions } from './SessionOrganization';
 import { PaneToolbarScope } from './PaneToolbar';
 import { CaptionOverflow } from './CaptionOverflow';
 import { ResourceAction, ResourceTitle, ResourceToolbar } from './ResourceToolbar';
+import { editText } from './ui/edit-text';
+import { confirmAction } from './ui/confirm';
 import './workspace-session-hub.css';
 
-type FilterTab = 'all' | 'running' | 'pinned';
+export { filterAndSortHubSessions };
+
+export type SessionHubActions = {
+  savingSessionKey?: string | undefined;
+  showHidden?: boolean | undefined;
+  showArchived?: boolean | undefined;
+  onToggleShowHidden?: (() => void) | undefined;
+  onToggleShowArchived?: (() => void) | undefined;
+  onPinChange?: ((session: SessionSummary, pinned: boolean) => void) | undefined;
+  onHideChange?: ((session: SessionSummary, hidden: boolean) => void) | undefined;
+  onArchiveChange?: ((session: SessionSummary, archived: boolean) => void) | undefined;
+  onDelete?: ((session: SessionSummary) => void) | undefined;
+  onRename?: ((session: SessionSummary) => void) | undefined;
+  onQuickMessage?: ((session: SessionSummary) => void) | undefined;
+  onModel?: ((session: SessionSummary) => void) | undefined;
+};
+
+type HubContextMenuState =
+  | { kind: 'session'; sessionKey: string; x: number; y: number }
+  | { kind: 'group'; groupId: string; groupKind: 'pinned' | 'custom' | 'ungrouped'; x: number; y: number }
+  | { kind: 'blank'; x: number; y: number };
+
+const dragType = sessionCardDragType;
 
 function storageKeyFor(scope: string, cardId: string, suffix: string) {
   return `agentopsdeck.session-hub:${JSON.stringify([scope || 'default', cardId, suffix])}`;
@@ -53,28 +105,401 @@ const HubSessionStage = memo(function HubSessionStage({
   return <>{renderPane(session, { active })}</>;
 });
 
-export function filterAndSortHubSessions(
-  sessions: readonly SessionSummary[],
-  query: string,
-  filter: FilterTab,
-): SessionSummary[] {
-  const filtered = sessions.filter(session => {
-    if (session.hidden || session.archived) return false;
-    if (filter === 'pinned' && !session.pinned) return false;
-    if (filter === 'running') {
-      const running = effectiveSessionStatus(session) === 'running' || hasQueueBlockingRun(session);
-      if (!running) return false;
-    }
-    return query.trim() ? matchesSessionSearch(session, query) : true;
-  });
-  return filtered.sort((left, right) => {
-    const pinDiff = Number(Boolean(right.pinned)) - Number(Boolean(left.pinned));
-    if (pinDiff !== 0) return pinDiff;
-    const leftRunning = effectiveSessionStatus(left) === 'running' || hasQueueBlockingRun(left);
-    const rightRunning = effectiveSessionStatus(right) === 'running' || hasQueueBlockingRun(right);
-    if (leftRunning !== rightRunning) return Number(rightRunning) - Number(leftRunning);
-    return (right.lastActiveAt ?? 0) - (left.lastActiveAt ?? 0);
-  });
+function HubContextMenu({
+  menu,
+  sessions,
+  flat,
+  onToggleFlat,
+  onCreateSession,
+  onCreateGroup,
+  onRenameGroup,
+  onToggleGroupCollapsed,
+  onMoveGroup,
+  onRemoveGroup,
+  onOpenStandalone,
+  sessionActions,
+  onClose,
+}: {
+  menu: HubContextMenuState;
+  sessions: readonly SessionSummary[];
+  flat: boolean;
+  onToggleFlat: () => void;
+  onCreateSession?: (() => void) | undefined;
+  onCreateGroup: () => void;
+  onRenameGroup: (groupId: string) => void;
+  onToggleGroupCollapsed: (groupKind: 'custom' | 'ungrouped', groupId?: string) => void;
+  onMoveGroup: (groupId: string, direction: -1 | 1) => void;
+  onRemoveGroup: (groupId: string) => void;
+  onOpenStandalone?: ((session: SessionSummary) => void) | undefined;
+  sessionActions?: SessionHubActions | undefined;
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+  const { value: preferences, ready: prefsReady, saving: prefsSaving } = useWorkspacePreferences();
+  const menuRef = useRef<HTMLDivElement>(null);
+  useContextMenuPosition(true, menu, menuRef, { autoFocus: true });
+
+  useEffect(() => {
+    const closeOnOutside = (event: PointerEvent) => {
+      if (menuRef.current && event.target instanceof Node && menuRef.current.contains(event.target)) return;
+      onClose();
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    const closeOnViewport = () => onClose();
+    document.addEventListener('pointerdown', closeOnOutside, true);
+    window.addEventListener('keydown', closeOnEscape, true);
+    window.addEventListener('resize', closeOnViewport);
+    window.addEventListener('agentopsdeck:auth-required', closeOnViewport);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutside, true);
+      window.removeEventListener('keydown', closeOnEscape, true);
+      window.removeEventListener('resize', closeOnViewport);
+      window.removeEventListener('agentopsdeck:auth-required', closeOnViewport);
+    };
+  }, [onClose]);
+
+  if (menu.kind === 'session') {
+    const session = sessions.find(item => item.sessionKey === menu.sessionKey);
+    if (!session) return null;
+    const isHidden = Boolean(session.hidden);
+    const isArchived = Boolean(session.archived);
+    const isPinned = Boolean(session.pinned);
+    const saving = sessionActions?.savingSessionKey === session.sessionKey;
+    const canDelete = sessionRuntimeUi(session).deleteSession;
+    return createPortal(
+      <div
+        ref={menuRef}
+        data-font-area="sessions"
+        data-hub-context-menu="session"
+        className="cp-context-menu session-list-context-menu workspace-session-hub-menu"
+        style={{ left: menu.x, top: menu.y }}
+        role="menu"
+        aria-label={t('Session actions')}
+        onPointerDown={event => event.stopPropagation()}
+        onClick={event => event.stopPropagation()}
+        onContextMenu={event => event.preventDefault()}
+        onKeyDown={event => handleContextMenuKeyDown(event, onClose)}
+      >
+        <div className="session-list-context-head">
+          <span className="session-list-context-head-icon" aria-hidden="true"><Bot size={14} /></span>
+          <div className="session-list-context-head-text">
+            <strong>{displayTitle(session)}</strong>
+            <small>{session.agentId ?? session.sessionRef?.runtimeId ?? session.model ?? t('Session')}</small>
+          </div>
+        </div>
+        {sessionActions?.onQuickMessage && (
+          <button
+            type="button"
+            role="menuitem"
+            disabled={saving || isArchived}
+            className="session-list-context-item is-primary"
+            onClick={() => { sessionActions.onQuickMessage?.(session); onClose(); }}
+          >
+            <span className="session-list-context-item-main"><Send size={14} aria-hidden="true" /><span>{t('Quick message')}</span></span>
+          </button>
+        )}
+        {onOpenStandalone && (
+          <button
+            type="button"
+            role="menuitem"
+            className="session-list-context-item"
+            onClick={() => { onOpenStandalone(session); onClose(); }}
+          >
+            <span className="session-list-context-item-main"><ExternalLink size={14} aria-hidden="true" /><span>{t('Pop out to standalone card')}</span></span>
+          </button>
+        )}
+        {sessionActions?.onModel && (
+          <button
+            type="button"
+            role="menuitem"
+            disabled={saving}
+            className="session-list-context-item"
+            onClick={() => { sessionActions.onModel?.(session); onClose(); }}
+          >
+            <span className="session-list-context-item-main"><Bot size={14} aria-hidden="true" /><span>{t('Session model')}</span></span>
+          </button>
+        )}
+        <SessionOrganizationActions sessionKey={session.sessionKey} />
+        <div className="session-list-context-divider" role="separator" />
+        {sessionActions?.onRename && (
+          <button
+            type="button"
+            role="menuitem"
+            disabled={saving}
+            className="session-list-context-item"
+            onClick={() => { sessionActions.onRename?.(session); onClose(); }}
+          >
+            <span className="session-list-context-item-main"><Pencil size={14} aria-hidden="true" /><span>{t('Rename session')}</span></span>
+          </button>
+        )}
+        {sessionActions?.onPinChange && (
+          <button
+            type="button"
+            role="menuitem"
+            disabled={saving}
+            className="session-list-context-item"
+            onClick={() => { sessionActions.onPinChange?.(session, !isPinned); onClose(); }}
+          >
+            <span className="session-list-context-item-main">
+              {isPinned ? <PinOff size={14} aria-hidden="true" /> : <Pin size={14} aria-hidden="true" />}
+              <span>{t(isPinned ? 'Unpin session' : 'Pin session')}</span>
+            </span>
+          </button>
+        )}
+        {sessionActions?.onHideChange && (
+          <button
+            type="button"
+            role="menuitem"
+            disabled={saving}
+            className="session-list-context-item"
+            onClick={() => { sessionActions.onHideChange?.(session, !isHidden); onClose(); }}
+          >
+            <span className="session-list-context-item-main">
+              {isHidden ? <Eye size={14} aria-hidden="true" /> : <EyeOff size={14} aria-hidden="true" />}
+              <span>{t(isHidden ? 'Restore session' : 'Hide session')}</span>
+            </span>
+          </button>
+        )}
+        {sessionActions?.onArchiveChange && (
+          <button
+            type="button"
+            role="menuitem"
+            disabled={saving}
+            className="session-list-context-item"
+            onClick={() => { sessionActions.onArchiveChange?.(session, !isArchived); onClose(); }}
+          >
+            <span className="session-list-context-item-main">
+              {isArchived ? <ArchiveRestore size={14} aria-hidden="true" /> : <Archive size={14} aria-hidden="true" />}
+              <span>{t(isArchived ? 'Unarchive session' : 'Archive session')}</span>
+            </span>
+          </button>
+        )}
+        {sessionActions?.onDelete && (
+          <>
+            <div className="session-list-context-divider" role="separator" />
+            <button
+              type="button"
+              role="menuitem"
+              disabled={saving || !canDelete}
+              title={!canDelete ? t('Native session deletion is not supported by this Agent') : undefined}
+              className="session-list-context-item is-danger"
+              onClick={() => { sessionActions.onDelete?.(session); onClose(); }}
+            >
+              <span className="session-list-context-item-main"><Trash2 size={14} aria-hidden="true" /><span>{t('Delete session…')}</span></span>
+            </button>
+          </>
+        )}
+      </div>,
+      document.body,
+    );
+  }
+
+  if (menu.kind === 'group') {
+    const customIndex = menu.groupKind === 'custom'
+      ? preferences.groups.findIndex(group => group.id === menu.groupId)
+      : -1;
+    const customGroup = customIndex >= 0 ? preferences.groups[customIndex] : undefined;
+    const isCollapsed = menu.groupKind === 'custom'
+      ? Boolean(customGroup?.collapsed)
+      : menu.groupKind === 'ungrouped'
+        ? Boolean(preferences.ungroupedCollapsed)
+        : false;
+    const groupTitle = menu.groupKind === 'custom'
+      ? (customGroup?.name ?? t('Group'))
+      : menu.groupKind === 'pinned'
+        ? t('Pinned sessions')
+        : t('Ungrouped');
+    return createPortal(
+      <div
+        ref={menuRef}
+        data-font-area="sessions"
+        data-hub-context-menu="group"
+        className="cp-context-menu session-list-context-menu workspace-session-hub-menu"
+        style={{ left: menu.x, top: menu.y }}
+        role="menu"
+        aria-label={t('Group actions')}
+        onPointerDown={event => event.stopPropagation()}
+        onClick={event => event.stopPropagation()}
+        onContextMenu={event => event.preventDefault()}
+        onKeyDown={event => handleContextMenuKeyDown(event, onClose)}
+      >
+        <div className="session-list-context-head">
+          <span className="session-list-context-head-icon" aria-hidden="true"><Folder size={14} /></span>
+          <div className="session-list-context-head-text">
+            <strong>{groupTitle}</strong>
+            <small>{t('Session group')}</small>
+          </div>
+        </div>
+        {onCreateSession && (
+          <button
+            type="button"
+            role="menuitem"
+            className="session-list-context-item is-primary"
+            onClick={() => { onCreateSession(); onClose(); }}
+          >
+            <span className="session-list-context-item-main"><Plus size={14} aria-hidden="true" /><span>{t('New session')}</span></span>
+          </button>
+        )}
+        <button
+          type="button"
+          role="menuitem"
+          disabled={!prefsReady || prefsSaving || preferences.groups.length >= 100}
+          className="session-list-context-item"
+          onClick={() => { onClose(); onCreateGroup(); }}
+        >
+          <span className="session-list-context-item-main"><FolderPlus size={14} aria-hidden="true" /><span>{t('New group')}</span></span>
+        </button>
+        {(menu.groupKind === 'custom' || menu.groupKind === 'ungrouped') && (
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!prefsReady || prefsSaving}
+            className="session-list-context-item"
+            onClick={() => {
+              onToggleGroupCollapsed(menu.groupKind === 'custom' ? 'custom' : 'ungrouped', customGroup?.id);
+              onClose();
+            }}
+          >
+            <span className="session-list-context-item-main">
+              {isCollapsed ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
+              <span>{t(isCollapsed ? 'Expand group' : 'Collapse group')}</span>
+            </span>
+          </button>
+        )}
+        {customGroup && (
+          <>
+            <div className="session-list-context-divider" role="separator" />
+            <button
+              type="button"
+              role="menuitem"
+              disabled={!prefsReady || prefsSaving}
+              className="session-list-context-item"
+              onClick={() => { onClose(); onRenameGroup(customGroup.id); }}
+            >
+              <span className="session-list-context-item-main"><Pencil size={14} aria-hidden="true" /><span>{t('Rename group')}</span></span>
+            </button>
+            {customIndex > 0 && (
+              <button
+                type="button"
+                role="menuitem"
+                disabled={!prefsReady || prefsSaving}
+                className="session-list-context-item"
+                onClick={() => { onMoveGroup(customGroup.id, -1); onClose(); }}
+              >
+                <span className="session-list-context-item-main"><ArrowUp size={14} aria-hidden="true" /><span>{t('Move group up')}</span></span>
+              </button>
+            )}
+            {customIndex >= 0 && customIndex < preferences.groups.length - 1 && (
+              <button
+                type="button"
+                role="menuitem"
+                disabled={!prefsReady || prefsSaving}
+                className="session-list-context-item"
+                onClick={() => { onMoveGroup(customGroup.id, 1); onClose(); }}
+              >
+                <span className="session-list-context-item-main"><ArrowDown size={14} aria-hidden="true" /><span>{t('Move group down')}</span></span>
+              </button>
+            )}
+            <div className="session-list-context-divider" role="separator" />
+            <button
+              type="button"
+              role="menuitem"
+              disabled={!prefsReady || prefsSaving}
+              className="session-list-context-item is-danger"
+              onClick={() => { onClose(); onRemoveGroup(customGroup.id); }}
+            >
+              <span className="session-list-context-item-main"><Trash2 size={14} aria-hidden="true" /><span>{t('Remove group')}</span></span>
+            </button>
+          </>
+        )}
+      </div>,
+      document.body,
+    );
+  }
+
+  // Blank area menu
+  return createPortal(
+    <div
+      ref={menuRef}
+      data-font-area="sessions"
+      data-hub-context-menu="blank"
+      className="cp-context-menu session-list-context-menu workspace-session-hub-menu"
+      style={{ left: menu.x, top: menu.y }}
+      role="menu"
+      aria-label={t('Session list actions')}
+      onPointerDown={event => event.stopPropagation()}
+      onClick={event => event.stopPropagation()}
+      onContextMenu={event => event.preventDefault()}
+      onKeyDown={event => handleContextMenuKeyDown(event, onClose)}
+    >
+      {onCreateSession && (
+        <button
+          type="button"
+          role="menuitem"
+          className="session-list-context-item is-primary"
+          onClick={() => { onCreateSession(); onClose(); }}
+        >
+          <span className="session-list-context-item-main"><Plus size={14} aria-hidden="true" /><span>{t('New session')}</span></span>
+        </button>
+      )}
+      <button
+        type="button"
+        role="menuitem"
+        disabled={!prefsReady || prefsSaving || preferences.groups.length >= 100}
+        className="session-list-context-item"
+        onClick={() => { onClose(); onCreateGroup(); }}
+      >
+        <span className="session-list-context-item-main"><FolderPlus size={14} aria-hidden="true" /><span>{t('New group')}</span></span>
+      </button>
+      {preferences.groups.length > 0 && (
+        <>
+          <div className="session-list-context-divider" role="separator" />
+          <button
+            type="button"
+            role="menuitem"
+            className="session-list-context-item"
+            onClick={() => { onToggleFlat(); onClose(); }}
+          >
+            <span className="session-list-context-item-main"><LayoutList size={14} aria-hidden="true" /><span>{t(flat ? 'Show groups' : 'Flat view')}</span></span>
+          </button>
+        </>
+      )}
+      {(sessionActions?.onToggleShowHidden || sessionActions?.onToggleShowArchived) && (
+        <>
+          <div className="session-list-context-divider" role="separator" />
+          {sessionActions.onToggleShowHidden && (
+            <button
+              type="button"
+              role="menuitem"
+              className="session-list-context-item"
+              onClick={() => { sessionActions.onToggleShowHidden?.(); onClose(); }}
+            >
+              <span className="session-list-context-item-main">
+                {sessionActions.showHidden ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
+                <span>{t(sessionActions.showHidden ? 'Hide hidden' : 'Show hidden')}</span>
+              </span>
+            </button>
+          )}
+          {sessionActions.onToggleShowArchived && (
+            <button
+              type="button"
+              role="menuitem"
+              className="session-list-context-item"
+              onClick={() => { sessionActions.onToggleShowArchived?.(); onClose(); }}
+            >
+              <span className="session-list-context-item-main">
+                {sessionActions.showArchived ? <ArchiveRestore size={14} aria-hidden="true" /> : <Archive size={14} aria-hidden="true" />}
+                <span>{t(sessionActions.showArchived ? 'Hide archived' : 'Show archived')}</span>
+              </span>
+            </button>
+          )}
+        </>
+      )}
+    </div>,
+    document.body,
+  );
 }
 
 export default function WorkspaceSessionHub({
@@ -89,6 +514,7 @@ export default function WorkspaceSessionHub({
   onOpenStandalone,
   onCreateSession,
   onActiveSessionChange,
+  sessionActions,
 }: {
   scope: string;
   cardId: string;
@@ -101,25 +527,46 @@ export default function WorkspaceSessionHub({
   onOpenStandalone?: ((session: SessionSummary) => void) | undefined;
   onCreateSession?: (() => void) | undefined;
   onActiveSessionChange?: ((sessionKey: string | undefined) => void) | undefined;
+  sessionActions?: SessionHubActions | undefined;
 }) {
   const { t } = useI18n();
+  const { value: preferences, ready: prefsReady, saving: prefsSaving, change: changePreferences } = useWorkspacePreferences();
   const selectedKeyStorage = storageKeyFor(scope, cardId, 'selected');
   const collapsedStorage = storageKeyFor(scope, cardId, 'sidebar-collapsed');
+  const flatStorage = storageKeyFor(scope, cardId, 'flat-view');
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<FilterTab>('all');
+  const [filter, setFilter] = useState<HubFilterTab>('all');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readStoredString(collapsedStorage) === 'true');
+  const [flat, setFlat] = useState(() => readStoredString(flatStorage) === 'true');
   const [selectedKey, setSelectedKey] = useState<string | undefined>(
     () => readStoredString(selectedKeyStorage) ?? initialSessionKey,
   );
+  const [contextMenu, setContextMenu] = useState<HubContextMenuState>();
+  const [dragOverGroup, setDragOverGroup] = useState<string>();
+
+  const filterOptions = useMemo(() => ({
+    includeHidden: Boolean(sessionActions?.showHidden),
+    includeArchived: Boolean(sessionActions?.showArchived),
+  }), [sessionActions?.showHidden, sessionActions?.showArchived]);
 
   const visibleSessions = useMemo(
-    () => filterAndSortHubSessions(sessions, search, filter),
-    [sessions, search, filter],
+    () => filterAndSortHubSessions(sessions, search, filter, filterOptions),
+    [sessions, search, filter, filterOptions],
   );
 
   const allActiveSessions = useMemo(
-    () => filterAndSortHubSessions(sessions, '', 'all'),
-    [sessions],
+    () => filterAndSortHubSessions(sessions, '', 'all', filterOptions),
+    [sessions, filterOptions],
+  );
+
+  const groupedSections = useMemo(
+    () => buildHubSessionGroups(visibleSessions, preferences, {
+      flat,
+      filter,
+      searching: search.trim().length > 0,
+      labels: { pinned: t('Pinned sessions'), ungrouped: t('Ungrouped') },
+    }),
+    [visibleSessions, preferences, flat, filter, search, t],
   );
 
   const activeSession = useMemo(() => {
@@ -165,6 +612,103 @@ export default function WorkspaceSessionHub({
     });
   };
 
+  const toggleFlat = useCallback(() => {
+    setFlat(prev => {
+      const next = !prev;
+      writeStoredString(flatStorage, String(next));
+      return next;
+    });
+  }, [flatStorage]);
+
+  const nameGroup = useCallback((id?: string) => {
+    editText({
+      title: t(id ? 'Rename group' : 'New group'),
+      initial: preferences.groups.find(group => group.id === id)?.name ?? '',
+      maxLength: 80,
+      onSave: async name => {
+        const saved = await changePreferences(current => {
+          if (id) {
+            const group = current.groups.find(item => item.id === id);
+            if (group) group.name = name;
+          } else {
+            current.groups.push({ id: crypto.randomUUID(), name });
+          }
+          return current;
+        });
+        if (!saved) throw new Error(t('Could not save. Close this dialog and reload preferences.'));
+      },
+    });
+  }, [preferences.groups, changePreferences, t]);
+
+  const toggleGroupCollapsed = useCallback((groupKind: 'custom' | 'ungrouped', groupId?: string) => {
+    void changePreferences(current => {
+      if (groupKind === 'ungrouped') {
+        current.ungroupedCollapsed = !current.ungroupedCollapsed;
+      } else if (groupId) {
+        const group = current.groups.find(item => item.id === groupId);
+        if (group) group.collapsed = !group.collapsed;
+      }
+      return current;
+    });
+  }, [changePreferences]);
+
+  const moveGroupByDelta = useCallback((groupId: string, delta: -1 | 1) => {
+    void changePreferences(current => {
+      const idx = current.groups.findIndex(item => item.id === groupId);
+      if (idx < 0) return current;
+      const targetIndex = idx + delta;
+      if (targetIndex < 0 || targetIndex >= current.groups.length) return current;
+      const beforeId = delta < 0 ? current.groups[targetIndex]?.id : current.groups[targetIndex + 1]?.id;
+      return moveWorkspaceGroup(current, groupId, beforeId);
+    });
+  }, [changePreferences]);
+
+  const removeGroupWithConfirm = useCallback((groupId: string) => {
+    const group = preferences.groups.find(item => item.id === groupId);
+    if (!group) return;
+    void confirmAction({
+      title: t('Remove this group?'),
+      description: t('Sessions stay available under Ungrouped.'),
+      confirmLabel: t('Remove group'),
+    }).then(confirmed => {
+      if (confirmed) void changePreferences(current => removeWorkspaceGroup(current, groupId));
+    });
+  }, [preferences.groups, changePreferences, t]);
+
+  const handleSidebarContextMenu = useCallback((event: ReactMouseEvent<HTMLElement>) => {
+    const target = event.target;
+    if (target instanceof Element && target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    const resolved = resolveHubContextTarget(target instanceof Element ? target : null);
+    if (resolved.kind === 'session') {
+      setContextMenu({ kind: 'session', sessionKey: resolved.sessionKey, x: event.clientX, y: event.clientY });
+    } else if (resolved.kind === 'group') {
+      setContextMenu({ kind: 'group', groupId: resolved.groupId, groupKind: resolved.groupKind, x: event.clientX, y: event.clientY });
+    } else {
+      setContextMenu({ kind: 'blank', x: event.clientX, y: event.clientY });
+    }
+  }, []);
+
+  const handleDropOnGroup = useCallback((event: ReactDragEvent<HTMLElement>, groupId?: string, beforeKey?: string) => {
+    endSessionCardDrag();
+    setDragOverGroup(undefined);
+    if (!prefsReady || prefsSaving || !event.dataTransfer.types.includes(dragType)) return;
+    const key = event.dataTransfer.getData(dragType);
+    if (!key || key === beforeKey || !sessions.some(session => session.sessionKey === key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void changePreferences(current => {
+      visibleSessions.forEach((session, order) => {
+        const style = current.sessions[session.sessionKey] ??= {};
+        style.order ??= order;
+      });
+      return moveWorkspaceSession(current, key, groupId, beforeKey);
+    });
+  }, [prefsReady, prefsSaving, sessions, visibleSessions, changePreferences]);
+
   const runningCount = useMemo(
     () => allActiveSessions.filter(s => effectiveSessionStatus(s) === 'running' || hasQueueBlockingRun(s)).length,
     [allActiveSessions],
@@ -173,6 +717,67 @@ export default function WorkspaceSessionHub({
   const cardTitle = activeSession
     ? `${t('Multi-session switcher')} · ${displayTitle(activeSession)}`
     : t('Multi-session switcher');
+
+  const renderSessionItem = (session: SessionSummary, groupId?: string) => {
+    const status = effectiveSessionStatus(session);
+    const isRunning = status === 'running' || hasQueueBlockingRun(session);
+    const isWaiting = status === 'waiting';
+    const isFailed = status === 'failed';
+    const isUnread = Boolean(completedSessionKeys?.has(session.sessionKey));
+    const isActive = activeSession?.sessionKey === session.sessionKey;
+    const runtimeLabel = session.sessionRef?.runtimeId || session.agentId || session.source || t('Session');
+    const customColor = preferences.sessions[session.sessionKey]?.color;
+    return (
+      <button
+        key={session.sessionKey}
+        type="button"
+        role="option"
+        aria-selected={isActive}
+        data-hub-session-key={session.sessionKey}
+        draggable={prefsReady && !prefsSaving}
+        onDragStart={event => {
+          event.dataTransfer.setData(dragType, session.sessionKey);
+          event.dataTransfer.effectAllowed = 'move';
+          beginSessionCardDrag(session.sessionKey);
+        }}
+        onDragEnd={() => { endSessionCardDrag(); setDragOverGroup(undefined); }}
+        onDragOver={event => {
+          if (prefsReady && !prefsSaving && event.dataTransfer.types.includes(dragType)) {
+            event.preventDefault();
+          }
+        }}
+        onDrop={event => handleDropOnGroup(event, groupId, session.sessionKey)}
+        className={`workspace-session-hub-item${isActive ? ' is-active' : ''}${session.hidden || session.archived ? ' is-muted' : ''}`}
+        style={customColor ? { borderLeftColor: customColor, borderLeftWidth: 3 } : undefined}
+        onClick={() => selectSession(session.sessionKey)}
+      >
+        <span className="workspace-session-hub-avatar" aria-hidden="true">
+          <Bot size={14} />
+          {isRunning ? <span className="workspace-session-hub-dot is-running" />
+            : isWaiting ? <span className="workspace-session-hub-dot is-waiting" />
+              : isFailed ? <span className="workspace-session-hub-dot is-failed" />
+                : isUnread ? <span className="workspace-session-hub-dot is-unread" /> : null}
+        </span>
+        <span className="workspace-session-hub-item-body">
+          <span className="workspace-session-hub-item-top">
+            <strong className="workspace-session-hub-item-title">
+              {session.pinned && <Pin size={10} className="workspace-session-hub-pin" aria-hidden="true" />}
+              <span>{displayTitle(session)}</span>
+            </strong>
+            <time>{formatAgo(session.lastActiveAt)}</time>
+          </span>
+          <span className="workspace-session-hub-item-sub">
+            <span className="workspace-session-hub-runtime">{runtimeLabel}</span>
+            {session.hidden && <span className="workspace-session-hub-flag is-hidden">{t('hidden')}</span>}
+            {session.archived && <span className="workspace-session-hub-flag is-archived">{t('archived')}</span>}
+            <span className="workspace-session-hub-status" data-status={status}>
+              {isRunning ? t('Running') : isWaiting ? t('Waiting') : isUnread ? t('Updated') : sessionStatusLabel(status)}
+            </span>
+          </span>
+        </span>
+      </button>
+    );
+  };
 
   return (
     <section
@@ -195,6 +800,13 @@ export default function WorkspaceSessionHub({
             <Plus size={15} />
           </ResourceAction>
         )}
+        <ResourceAction
+          label={t('New group')}
+          disabled={!prefsReady || prefsSaving || preferences.groups.length >= 100}
+          onClick={() => nameGroup()}
+        >
+          <FolderPlus size={14} />
+        </ResourceAction>
         {activeSession && onOpenStandalone && (
           <ResourceAction
             label={t('Pop out to standalone card')}
@@ -207,7 +819,11 @@ export default function WorkspaceSessionHub({
 
       <div className="workspace-session-hub-body">
         {!sidebarCollapsed && (
-          <aside className="workspace-session-hub-list" aria-label={t('Sessions')}>
+          <aside
+            className="workspace-session-hub-list"
+            aria-label={t('Sessions')}
+            onContextMenuCapture={handleSidebarContextMenu}
+          >
             <div className="workspace-session-hub-search">
               <Search size={13} aria-hidden="true" />
               <input
@@ -235,51 +851,61 @@ export default function WorkspaceSessionHub({
             </div>
 
             <div className="workspace-session-hub-items" role="listbox" aria-label={t('Sessions')}>
-              {visibleSessions.length === 0 ? (
+              {visibleSessions.length === 0 && groupedSections.length === 0 ? (
                 <p className="workspace-session-hub-empty-list">{t('No matching sessions')}</p>
-              ) : (
-                visibleSessions.map(session => {
-                  const status = effectiveSessionStatus(session);
-                  const isRunning = status === 'running' || hasQueueBlockingRun(session);
-                  const isWaiting = status === 'waiting';
-                  const isFailed = status === 'failed';
-                  const isUnread = Boolean(completedSessionKeys?.has(session.sessionKey));
-                  const isActive = activeSession?.sessionKey === session.sessionKey;
-                  const runtimeLabel = session.sessionRef?.runtimeId || session.agentId || session.source || t('Session');
+              ) : groupedSections.length > 0 ? (
+                groupedSections.map(section => {
+                  const isDropTarget = dragOverGroup === section.id;
+                  const canToggle = section.kind === 'custom' || section.kind === 'ungrouped';
                   return (
-                    <button
-                      key={session.sessionKey}
-                      type="button"
-                      role="option"
-                      aria-selected={isActive}
-                      className={`workspace-session-hub-item${isActive ? ' is-active' : ''}`}
-                      onClick={() => selectSession(session.sessionKey)}
+                    <div
+                      key={section.id}
+                      className={`workspace-session-hub-group${isDropTarget ? ' is-drop-target' : ''}`}
+                      onDragOver={event => {
+                        if (section.kind === 'pinned' || !prefsReady || prefsSaving || !event.dataTransfer.types.includes(dragType)) return;
+                        event.preventDefault();
+                        setDragOverGroup(section.id);
+                      }}
+                      onDragLeave={event => {
+                        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                          setDragOverGroup(current => (current === section.id ? undefined : current));
+                        }
+                      }}
+                      onDrop={event => {
+                        if (section.kind === 'pinned') return;
+                        handleDropOnGroup(event, section.groupId);
+                      }}
                     >
-                      <span className="workspace-session-hub-avatar" aria-hidden="true">
-                        <Bot size={14} />
-                        {isRunning ? <span className="workspace-session-hub-dot is-running" />
-                          : isWaiting ? <span className="workspace-session-hub-dot is-waiting" />
-                            : isFailed ? <span className="workspace-session-hub-dot is-failed" />
-                              : isUnread ? <span className="workspace-session-hub-dot is-unread" /> : null}
-                      </span>
-                      <span className="workspace-session-hub-item-body">
-                        <span className="workspace-session-hub-item-top">
-                          <strong className="workspace-session-hub-item-title">
-                            {session.pinned && <Pin size={10} className="workspace-session-hub-pin" aria-hidden="true" />}
-                            <span>{displayTitle(session)}</span>
-                          </strong>
-                          <time>{formatAgo(session.lastActiveAt)}</time>
+                      <button
+                        type="button"
+                        className="workspace-session-hub-group-head"
+                        data-hub-group-id={section.groupId ?? section.id}
+                        data-hub-group-kind={section.kind}
+                        aria-expanded={!section.collapsed}
+                        onClick={() => {
+                          if (canToggle) toggleGroupCollapsed(section.kind === 'custom' ? 'custom' : 'ungrouped', section.groupId);
+                        }}
+                      >
+                        <span className="workspace-session-hub-group-chevron" aria-hidden="true">
+                          {section.collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
                         </span>
-                        <span className="workspace-session-hub-item-sub">
-                          <span className="workspace-session-hub-runtime">{runtimeLabel}</span>
-                          <span className="workspace-session-hub-status" data-status={status}>
-                            {isRunning ? t('Running') : isWaiting ? t('Waiting') : isUnread ? t('Updated') : sessionStatusLabel(status)}
-                          </span>
-                        </span>
-                      </span>
-                    </button>
+                        <span className="workspace-session-hub-group-name">{section.name}</span>
+                        <span className="workspace-session-hub-count">{section.sessions.length}</span>
+                      </button>
+                      {!section.collapsed && (
+                        <div className="workspace-session-hub-group-items">
+                          {section.sessions.length === 0 ? (
+                            <p className="workspace-session-hub-empty-group">{t('Empty group')}</p>
+                          ) : (
+                            section.sessions.map(session => renderSessionItem(session, section.groupId))
+                          )}
+                        </div>
+                      )}
+                    </div>
                   );
                 })
+              ) : (
+                visibleSessions.map(session => renderSessionItem(session))
               )}
             </div>
           </aside>
@@ -317,6 +943,24 @@ export default function WorkspaceSessionHub({
           )}
         </div>
       </div>
+
+      {contextMenu && (
+        <HubContextMenu
+          menu={contextMenu}
+          sessions={sessions}
+          flat={flat}
+          onToggleFlat={toggleFlat}
+          onCreateSession={onCreateSession}
+          onCreateGroup={() => nameGroup()}
+          onRenameGroup={groupId => nameGroup(groupId)}
+          onToggleGroupCollapsed={toggleGroupCollapsed}
+          onMoveGroup={moveGroupByDelta}
+          onRemoveGroup={removeGroupWithConfirm}
+          onOpenStandalone={onOpenStandalone}
+          sessionActions={sessionActions}
+          onClose={() => setContextMenu(undefined)}
+        />
+      )}
     </section>
   );
 }

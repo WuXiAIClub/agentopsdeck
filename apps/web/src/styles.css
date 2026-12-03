@@ -3507,9 +3507,11 @@ article:has(> .message-delivery[data-delivery="submitting"]) { background: #304b
 .session-pane-controller > .h-full { flex: 1; height: auto; min-height: 0; }
 .session-pane-caption { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .2rem .7rem; color: #64748b; background: #ffffff80; font-size: .68rem; }
 .session-pane-caption > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.session-pane-caption button:not(.caption-popover *) { display: grid; place-items: center; flex-shrink: 0; min-width: 0; min-height: 0; width: 1.4rem; height: 1.4rem; padding: 0; border: 0; border-radius: .4rem; background: transparent; color: inherit; box-shadow: none; }
-.session-pane-caption button:not(.caption-popover *) > svg { width: 15px; height: 15px; flex: none; stroke-width: 2; }
-.session-pane-caption button:not(.caption-popover *):hover { background: #ffffff80; color: #0f172a; }
+.session-pane-caption button:not(.caption-popover *):not(.workspace-cobound-pill):not(.workspace-cobound-manage-btn) { display: grid; place-items: center; flex-shrink: 0; min-width: 0; min-height: 0; width: 1.4rem; height: 1.4rem; padding: 0; border: 0; border-radius: .4rem; background: transparent; color: inherit; box-shadow: none; }
+.session-pane-caption button:not(.caption-popover *):not(.workspace-cobound-pill):not(.workspace-cobound-manage-btn) > svg { width: 15px; height: 15px; flex: none; stroke-width: 2; }
+.session-pane-caption button:not(.caption-popover *):not(.workspace-cobound-pill):not(.workspace-cobound-manage-btn):hover { background: #ffffff80; color: #0f172a; }
+.history-load-more-btn { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; padding: .28rem .85rem; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent, #2563eb) 28%, transparent); background: color-mix(in srgb, var(--accent, #2563eb) 10%, var(--surface-solid, #ffffff)); color: var(--accent, #2563eb); font-size: .72rem; font-weight: 650; cursor: pointer; transition: background .14s ease, border-color .14s ease; }
+.history-load-more-btn:hover { background: color-mix(in srgb, var(--accent, #2563eb) 18%, var(--surface-solid, #ffffff)); border-color: color-mix(in srgb, var(--accent, #2563eb) 46%, transparent); }
 .session-pane-caption .session-pane-drag { cursor: grab; touch-action: none; }
 .session-pane-caption .session-pane-drag:active { cursor: grabbing; }
 .session-pane-drag-title { cursor: grab; touch-action: none; user-select: none; }
