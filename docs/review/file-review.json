@@ -6848,8 +6848,8 @@
     },
     {
       "path": "apps/server/src/claude/home-lease.test.ts",
-      "size": 6461,
-      "sha256": "1ddada5475d6eeb6429d71970bc2b5f0a3550866271cb4e47f1b119b5d58380a",
+      "size": 6512,
+      "sha256": "11a572d1e66034c680c0ee707b6fb55f7d4fb04c7c55fd571e39fe7e74e538f0",
       "module": "execution",
       "kind": "test",
       "depth": "semantic",
@@ -17361,7 +17361,7 @@
     {
       "path": "apps/server/src/connector/connector-owner.test.ts",
       "size": 49636,
-      "sha256": "cc14d9dbc1807e9534f75b7fae5e93e7fca94fc926a09389cb07434deda35d4d",
+      "sha256": "6fe1a720d71bbcb413c6feda866df862e887d275b395acea0681bb28a360b3e1",
       "module": "connector",
       "kind": "test",
       "depth": "semantic",
