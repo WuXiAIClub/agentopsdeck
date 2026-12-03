@@ -163,8 +163,8 @@
     },
     {
       "path": ".github/workflows/ci.yml",
-      "size": 2046,
-      "sha256": "5d9006bab5e3537699ea3b20617c66ca32553737bd74c540cfdf3f411d74b6a0",
+      "size": 2126,
+      "sha256": "143c6ee35db907ea2230e8610e3549043b9ba421aedb3b974525ea579c1eb2f0",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -66707,8 +66707,8 @@
     },
     {
       "path": "scripts/publication-check.mjs",
-      "sha256": "4b3fd76563d7fde214a3b96ce08df77535edb5b6224078713e58dd91aea0ef81",
-      "size": 12469,
+      "sha256": "edcb0ab37b5483785e395536c53a84066672e2c3bd7054aca1ebcfa702ab46bf",
+      "size": 12586,
       "module": "release-boundary",
       "kind": "runtime",
       "depth": "semantic",
@@ -66724,8 +66724,8 @@
     },
     {
       "path": "scripts/publication-check.test.mjs",
-      "sha256": "977f1fa1a188c094ac7221420601e4822328aa4feb126b7a87dc1bfac0e0e447",
-      "size": 14382,
+      "sha256": "d0f92bad3ea8c0bd220cc46cdc189923f2941d15e4f52527e1d42aa950514dc3",
+      "size": 15722,
       "module": "release-boundary",
       "kind": "test",
       "depth": "semantic",

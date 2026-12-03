@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 1
+          fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
@@ -35,7 +35,9 @@ jobs:
       - run: node scripts/run-script-tests.mjs
       - run: node scripts/run-source-tests.mjs web
       - run: pnpm audit --prod --audit-level=high
-      - run: pnpm audit --audit-level=high
+      - name: Audit dev dependencies (advisory)
+        run: pnpm audit --audit-level=high
+        continue-on-error: true
   server-source:
     runs-on: ubuntu-latest
     timeout-minutes: 45

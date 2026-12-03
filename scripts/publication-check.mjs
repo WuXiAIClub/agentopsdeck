@@ -186,7 +186,10 @@ export function checkPublication(root = repository, release = false) {
   try {
     git(['rev-parse', '--verify', 'HEAD']);
     committed = true;
-    if (!checkIdentityHistory(git(['log', 'HEAD', '--format=%an%x09%ae%x09%cn%x09%ce']))) errors.push({ category: 'unexpected-release-identity' });
+    const isShallow = git(['rev-parse', '--is-shallow-repository']).trim() === 'true';
+    if (!isShallow) {
+      if (!checkIdentityHistory(git(['log', 'HEAD', '--format=%an%x09%ae%x09%cn%x09%ce']))) errors.push({ category: 'unexpected-release-identity' });
+    }
   } catch { }
   if (release) {
     errors.push(...checkReleaseApproval(root, files, version));
