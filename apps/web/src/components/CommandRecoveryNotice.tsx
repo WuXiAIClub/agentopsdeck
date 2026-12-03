@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, X } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronUp, Loader2, X } from 'lucide-react';
 import { api, invalidateSnapshotReads, recoveryEpoch, recoveryScope } from '../api';
 import { CommandJournal, commandIdentity, creationReceiptState, messageReceiptResponse, recoverSavedCommand, type CreationTarget, type PendingCommand } from '../lib/command-recovery';
 import { publishRecoveredMessage } from '../lib/message-submission';
@@ -32,6 +32,8 @@ function RecoveryForSession({ sessionKey, onRecovered, onCreated }: RecoveryProp
   const [busy, setBusy] = useState(false);
   const [page, setPage] = useState(0);
   const [createdPage, setCreatedPage] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+  const missingCounts = useRef<Map<string, number>>(new Map());
   const run = useRef<AbortController | null>(null);
   const mounted = useRef(false);
   const onRecoveredRef = useRef(onRecovered);
@@ -89,6 +91,7 @@ function RecoveryForSession({ sessionKey, onRecovered, onCreated }: RecoveryProp
           if (recoveredResponse && row.sessionKey) publishRecoveredMessage(scope, row.sessionKey, row.key, recoveredResponse);
           if (openCreated && row.creation && state !== 'accepted') throw new Error('Session link not confirmed');
           if ((row.settings || row.compact) && state === 'accepted') invalidateSnapshotReads();
+          missingCounts.current.delete(commandIdentity(row));
           const changed = row.state !== state && (state === 'accepted' || state === 'rejected');
           resolved ||= changed || !!recoveredResponse;
           setObservedOutcomes(previous => {
@@ -110,6 +113,20 @@ function RecoveryForSession({ sessionKey, onRecovered, onCreated }: RecoveryProp
         } catch (failure) {
           if (!controller.signal.aborted && mounted.current && recoveryScope() === scope) {
             const kind = receiptFailureKind(failure);
+            const rowId = commandIdentity(row);
+            const isPlainMessage = Boolean(row.sessionKey && !row.creation && !row.queue && !row.deletion && !row.settings && !row.compact && !row.maintenance && !row.lifecycle);
+            if (kind === 'missing' && isPlainMessage && row.state === 'outcome_unknown') {
+              const seen = (missingCounts.current.get(rowId) ?? 0) + 1;
+              missingCounts.current.set(rowId, seen);
+              if (seen >= 2 && Date.now() - row.createdAt >= 120_000) {
+                try {
+                  new CommandJournal(window.sessionStorage).forget(row);
+                  missingCounts.current.delete(rowId);
+                  window.dispatchEvent(new CustomEvent('agentopsdeck:commands-changed'));
+                  continue;
+                } catch { /* fall through to normal failure notice */ }
+              }
+            }
             const key: TranslationKey = row.state !== 'outcome_unknown'
               ? row.state === 'accepted' ? 'Receipt unavailable. The saved accepted outcome is unchanged; nothing was resent.'
                 : 'Receipt unavailable. The saved rejected outcome is unchanged; nothing was resent.'
@@ -209,30 +226,45 @@ function RecoveryForSession({ sessionKey, onRecovered, onCreated }: RecoveryProp
       </div> : null}
     </section> : null}
     {error ? <div className="mb-2 text-xs text-slate-600"><p role="status">{t(error.key)}</p>{error.raw ? <details><summary>{t('Technical details')}</summary>{error.raw}</details> : null}</div> : null}
-    {recovery.length ? <section className="mb-2 min-w-0 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950" aria-label={t('Command delivery recovery')}>
-    <p role="status">{t('Delivery recovery · {count} saved', { count: recovery.length })}{busy ? ` · ${t('checking receipts…')}` : ''}</p>
-    {recovery.slice(currentPage * 4, currentPage * 4 + 4).map((row) => <div key={JSON.stringify([row.creation, row.sessionKey, row.key])} className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
-      <span className="min-w-0 flex-1 break-words" title={row.key}>
-        {observedOutcomes[commandIdentity(row)] ? t(observedOutcomes[commandIdentity(row)] === 'accepted'
-          ? 'Accepted — execution may still be queued or running.' : 'Rejected — this command was not admitted.')
-          : row.creation ? t('Session creation ({connection} / {agent}) — {outcome}', { connection: row.creation.connectionId, agent: row.creation.agentId,
-            outcome: t(row.state === 'rejected' ? 'rejected; review before trying again.' : 'outcome unknown; check receipt, do not create again.') })
-          : row.queue ? t('{operation} — {outcome}', { operation: t(row.queue.action === 'edit' ? 'Queue edit' : 'Queue cancellation'), outcome: t(row.state === 'accepted' ? 'applied.' : row.state === 'rejected' ? 'rejected; refresh before a new change.' : 'outcome unknown; check receipt, do not repeat.') })
-          : row.deletion ? t('{operation} — {outcome}', { operation: t('Session deletion'), outcome: t(row.state === 'accepted' ? 'accepted; view cleanup may still be pending.' : row.state === 'rejected' ? 'rejected; review before trying again.' : 'outcome unknown; check receipt, do not delete again.') })
-          : row.settings ? t('{operation} — {outcome}', { operation: t('Session settings'), outcome: t(row.settingsStartReleased ? 'Original outcome remains unknown; starts were released by an audited recovery. Reload before a new change.' : row.state === 'accepted' ? 'applied; the view may still be catching up.' : row.state === 'rejected' ? 'rejected; review before trying again.' : 'outcome unknown; check receipt, do not repeat.') })
-          : row.compact ? t('{operation} — {outcome}', { operation: t('Compact'), outcome: t(row.state === 'accepted' ? 'Compaction accepted; waiting for native completion.' : row.state === 'rejected' ? 'rejected; review before trying again.' : 'outcome unknown; check receipt, do not repeat.') })
-          : t(row.state === 'accepted' ? 'Accepted — execution may still be queued or running.' : row.state === 'rejected' ? 'Rejected — this command was not admitted.' : 'Delivery unknown — may already be running; not resent.')}
-        <span className="ml-1 opacity-70">{row.key.slice(-8)}</span>
-        {failures[commandIdentity(row)] ? <span className="mt-1 block text-xs font-normal" role="status">{t(failures[commandIdentity(row)]!)}</span> : null}
-      </span>
-      {row.state === 'outcome_unknown' ? <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => void check([row])}>{t('Check receipt')}</Button> : null}
-      {row.state === 'outcome_unknown' && row.sessionKey && !row.queue && !row.deletion && !row.settings && !row.compact && !row.lifecycle && !row.maintenance && <ResendMessage sessionKey={row.sessionKey} commandKey={row.key} />}
-      {!((row.queue || row.deletion || row.settings || row.compact) && row.state === 'outcome_unknown') ? <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void forget(row)}>{t(row.state === 'outcome_unknown' ? 'Forget locally' : 'Dismiss')}</Button> : null}
-    </div>)}
-    {recovery.length > 4 ? <div className="mt-2 flex items-center gap-2">
-      <Button type="button" size="sm" variant="ghost" disabled={currentPage === 0 || busy} onClick={() => setPage(currentPage - 1)}>{t('Previous')}</Button>
-      <span>{currentPage + 1} / {Math.ceil(recovery.length / 4)}</span>
-      <Button type="button" size="sm" variant="ghost" disabled={(currentPage + 1) * 4 >= recovery.length || busy} onClick={() => setPage(currentPage + 1)}>{t('Next')}</Button>
-    </div> : null}
-  </section> : null}</>;
+    {recovery.length ? (() => {
+      const hasUrgent = recovery.some(row => row.state === 'rejected' || Boolean(row.queue || row.deletion || row.settings || row.compact || row.creation));
+      const hasFailure = recovery.some(row => Boolean(failures[commandIdentity(row)]));
+      const showDetails = expanded || hasUrgent || hasFailure;
+      return <section className="mb-2 min-w-0 rounded-lg border border-slate-200/80 bg-slate-50/75 px-3 py-1.5 text-xs text-slate-600" aria-label={t('Command delivery recovery')}>
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <p role="status" className="flex min-w-0 items-center gap-1.5 truncate text-slate-600">
+            {busy ? <Loader2 size={12} className="shrink-0 animate-spin text-slate-400" aria-hidden="true" /> : null}
+            <span className="truncate">{t('Delivery recovery · {count} saved', { count: recovery.length })}{busy ? ` · ${t('checking receipts…')}` : ''}</span>
+          </p>
+          <Button type="button" size="sm" variant="ghost" className="h-6 shrink-0 px-1.5 text-xs text-slate-500 hover:text-slate-800" aria-expanded={showDetails} onClick={() => setExpanded(value => !value)}>
+            {showDetails ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
+          </Button>
+        </div>
+        {showDetails ? <>
+          {recovery.slice(currentPage * 4, currentPage * 4 + 4).map((row) => <div key={JSON.stringify([row.creation, row.sessionKey, row.key])} className="mt-1.5 flex min-w-0 flex-wrap items-center gap-2 border-t border-slate-200/60 pt-1.5">
+            <span className="min-w-0 flex-1 break-words text-slate-700" title={row.key}>
+              {observedOutcomes[commandIdentity(row)] ? t(observedOutcomes[commandIdentity(row)] === 'accepted'
+                ? 'Accepted — execution may still be queued or running.' : 'Rejected — this command was not admitted.')
+                : row.creation ? t('Session creation ({connection} / {agent}) — {outcome}', { connection: row.creation.connectionId, agent: row.creation.agentId,
+                  outcome: t(row.state === 'rejected' ? 'rejected; review before trying again.' : 'outcome unknown; check receipt, do not create again.') })
+                : row.queue ? t('{operation} — {outcome}', { operation: t(row.queue.action === 'edit' ? 'Queue edit' : 'Queue cancellation'), outcome: t(row.state === 'accepted' ? 'applied.' : row.state === 'rejected' ? 'rejected; refresh before a new change.' : 'outcome unknown; check receipt, do not repeat.') })
+                : row.deletion ? t('{operation} — {outcome}', { operation: t('Session deletion'), outcome: t(row.state === 'accepted' ? 'accepted; view cleanup may still be pending.' : row.state === 'rejected' ? 'rejected; review before trying again.' : 'outcome unknown; check receipt, do not delete again.') })
+                : row.settings ? t('{operation} — {outcome}', { operation: t('Session settings'), outcome: t(row.settingsStartReleased ? 'Original outcome remains unknown; starts were released by an audited recovery. Reload before a new change.' : row.state === 'accepted' ? 'applied; the view may still be catching up.' : row.state === 'rejected' ? 'rejected; review before trying again.' : 'outcome unknown; check receipt, do not repeat.') })
+                : row.compact ? t('{operation} — {outcome}', { operation: t('Compact'), outcome: t(row.state === 'accepted' ? 'Compaction accepted; waiting for native completion.' : row.state === 'rejected' ? 'rejected; review before trying again.' : 'outcome unknown; check receipt, do not repeat.') })
+                : t(row.state === 'accepted' ? 'Accepted — execution may still be queued or running.' : row.state === 'rejected' ? 'Rejected — this command was not admitted.' : 'Delivery unknown — may already be running; not resent.')}
+              <span className="ml-1 opacity-60">{row.key.slice(-8)}</span>
+              {failures[commandIdentity(row)] ? <span className="mt-0.5 block text-xs font-normal text-slate-500" role="status">{t(failures[commandIdentity(row)]!)}</span> : null}
+            </span>
+            {row.state === 'outcome_unknown' ? <Button type="button" size="sm" variant="secondary" className="h-7 px-2 text-xs" disabled={busy} onClick={() => void check([row])}>{t('Check receipt')}</Button> : null}
+            {row.state === 'outcome_unknown' && row.sessionKey && !row.queue && !row.deletion && !row.settings && !row.compact && !row.lifecycle && !row.maintenance && <ResendMessage sessionKey={row.sessionKey} commandKey={row.key} />}
+            {!((row.queue || row.deletion || row.settings || row.compact) && row.state === 'outcome_unknown') ? <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs text-slate-500" disabled={busy} onClick={() => void forget(row)}>{t(row.state === 'outcome_unknown' ? 'Forget locally' : 'Dismiss')}</Button> : null}
+          </div>)}
+          {recovery.length > 4 ? <div className="mt-1.5 flex items-center gap-2">
+            <Button type="button" size="sm" variant="ghost" disabled={currentPage === 0 || busy} onClick={() => setPage(currentPage - 1)}>{t('Previous')}</Button>
+            <span>{currentPage + 1} / {Math.ceil(recovery.length / 4)}</span>
+            <Button type="button" size="sm" variant="ghost" disabled={(currentPage + 1) * 4 >= recovery.length || busy} onClick={() => setPage(currentPage + 1)}>{t('Next')}</Button>
+          </div> : null}
+        </> : null}
+      </section>;
+    })() : null}</>;
 }
