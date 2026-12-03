@@ -24,7 +24,7 @@
     "nanoid": "^5.1.16",
     "node-pty": "1.1.0",
     "playwright-core": "1.63.0",
-    "ws": "^8.18.0"
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@types/ws": "^8.5.13",
