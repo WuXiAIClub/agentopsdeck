@@ -82,19 +82,37 @@ export class AsyncSdkProjection {
     trace.add('step', step); trace.add('unknown', 1); trace.finish(true);
     try { this.options.faulted?.({ ...lane.ref }); } catch { /* Observations cannot release protection. */ }
   }
+  private isolateLane(lane: Lane, step: number) {
+    if (lane.failed) return;
+    lane.failed = true;
+    const trace = guardedTrace(this.options.diagnostics ?? performanceDiagnostics, 'sdk-async-projection');
+    trace.add('step', step); trace.add('unknown', 1); trace.finish(true);
+    try { this.options.unknown?.({ ...lane.ref }); } catch { /* Observations cannot release protection. */ }
+  }
   private enqueue<K extends Kind>(lane: Lane, kind: K, input: ConnectorOwnerCommands[K]['input'], closing = false) {
     if (lane.closed || !closing && !this.accepting) return;
     if (lane.failed && !closing) return;
     let fixed: ConnectorOwnerCommands[K]['input'], size: number;
+    let inputInvalid = false;
     try {
       const body = encodeConnectorOwnerJson(input, connectorOwnerCommandBytes(kind));
       fixed = JSON.parse(body); size = Buffer.byteLength(body);
-      if (!validConnectorOwnerInput(kind, fixed)) throw Error('connector_storage_unavailable');
+      if (!validConnectorOwnerInput(kind, fixed)) {
+        inputInvalid = true;
+        throw Error('connector_storage_unavailable');
+      }
       if (this.pending >= CONNECTOR_PENDING_LIMIT || this.bytes + size > CONNECTOR_PENDING_INPUT_BYTES) {
         if (kind === 'sdkTranscriptStream') return;
         throw Error('connector_storage_unavailable');
       }
-    } catch { this.fail(lane, connectorOwnerSteps[kind]); return; }
+    } catch {
+      if (inputInvalid && !closing && this.options.unknown) {
+        this.isolateLane(lane, connectorOwnerSteps[kind]);
+      } else {
+        this.fail(lane, connectorOwnerSteps[kind]);
+      }
+      return;
+    }
     this.pending++; this.bytes += size;
     lane.tail = lane.tail.then(async () => {
       if (lane.failed && !closing) return;

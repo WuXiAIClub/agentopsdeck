@@ -47,7 +47,7 @@ test('Claude HOME lease requires canonical private Linux paths and never follows
   } finally { f.cleanup(); }
 });
 
-test('Claude HOME abandoned by an exited process is not reclaimed by PID or elapsed time', () => {
+test('Claude HOME abandoned by an exited process is reclaimed when same-boot owner PID is dead', async () => {
   const f = fixture();
   try {
     const source = new URL('./home-lease.js', import.meta.url).href;
@@ -59,7 +59,9 @@ test('Claude HOME abandoned by an exited process is not reclaimed by PID or elap
       env: { PATH: process.env.PATH, HOME: f.root, TMPDIR: f.root },
     });
     assert.equal(child.status, 0, child.stderr); assert.equal(child.stdout, 'owned');
-    assert.equal(existsSync(f.lock), true); assert.throws(f.acquire, /offline recovery/);
+    assert.equal(existsSync(f.lock), true);
+    const reclaimed = f.acquire();
+    await reclaimed.releaseAfter(async () => {});
   } finally { f.cleanup(); }
 });
 

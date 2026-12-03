@@ -232,6 +232,35 @@ test('rejected durable append isolates only the affected session lane as unknown
   assert.equal(await projection.close(), true);
 });
 
+test('invalid projection payload isolates only the affected session lane when unknown callback is wired', async () => {
+  const ref = refFor('antigravity'), peer = { ...refFor('antigravity'), key: 'antigravity:peer', nativeSessionId: 'peer-native' };
+  let faults = 0;
+  const unknowns: SdkCompactRef[] = [];
+  const owner = { command: (async (_kind, input) => {
+    const target = (input as { ref: SdkCompactRef }).ref;
+    return { runtime: 'antigravity', ref: target, applied: true };
+  }) as AsyncConnectorOwner['command'] };
+  const projection = new AsyncSdkProjection({
+    owner,
+    runtime: 'antigravity',
+    faulted: () => { faults++; },
+    unknown: value => { unknowns.push(value); },
+    diagnostics: silence,
+  });
+  const callbacks = projection.antigravity(ref, 'prompt'), peerCallbacks = projection.antigravity(peer, 'peer prompt');
+  callbacks.project({ ...row('bad', 'm1'), text: 123 as never });
+  assert.equal(faults, 0);
+  assert.equal(projection.snapshot().faulted, false);
+  assert.equal(unknowns.length, 1);
+  assert.deepEqual(unknowns[0], ref);
+  assert.equal(await projection.flush(ref), false);
+  assert.equal(await projection.release(ref), false);
+  peerCallbacks.project(row('peer ok', 'p1'));
+  assert.equal(await projection.flush(peer), true);
+  assert.equal(await projection.release(peer), true);
+  assert.equal(await projection.close(), true);
+});
+
 test('aggregate UTF-8 input bytes bound callbacks before individual command budget is exhausted', async () => {
   const gate = deferred<unknown>(), ref = refFor('claude-code'); let calls = 0;
   const owner = { command: (async () => { calls++; return gate.promise; }) as AsyncConnectorOwner['command'] };

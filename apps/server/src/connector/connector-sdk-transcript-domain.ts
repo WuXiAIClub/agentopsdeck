@@ -34,6 +34,8 @@ export const isConnectorSdkTranscriptKind = (k: string): k is ConnectorSdkTransc
 const fields = (v: unknown, required: string[], optional: string[] = []): v is Record<string, unknown> => !!v
   && typeof v === 'object' && !Array.isArray(v) && required.every(k => Object.hasOwn(v, k))
   && Object.keys(v).every(k => required.includes(k) || optional.includes(k));
+const requiredFields = (v: unknown, required: string[]): v is Record<string, unknown> => !!v
+  && typeof v === 'object' && !Array.isArray(v) && required.every(k => Object.hasOwn(v, k));
 const id = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 512 && !/[\u0000-\u001f\u007f]/.test(v);
 const ref = (v: unknown): v is SdkCompactRef => fields(v, ['key', 'id', 'epoch', 'nativeSessionId'])
   && id(v.key) && id(v.id) && id(v.epoch) && id(v.nativeSessionId);
@@ -42,8 +44,7 @@ export const sameSdkTranscriptRef = (a: SdkCompactRef, b: SdkCompactRef) =>
 const scope = (v: Record<string, unknown>) => ref(v.ref) && (v.runtime === 'claude-code' || v.runtime === 'ghcp' || v.runtime === 'antigravity')
   && sessionRuntimeId(v.ref.key) === v.runtime && v.ref.key !== `${v.runtime}:`;
 const claudeRows = (rows: unknown): rows is ClaudeProjectedMessage[] => Array.isArray(rows) && rows.length <= 256
-  && rows.every(row => fields(row, ['nativeMessageId', 'blockIndex', 'parentToolUseId', 'role', 'text', 'truncated', 'detailAvailable'],
-    ['toolCallId', 'toolName', 'toolPhase', 'toolError', 'sourceFiles']));
+  && rows.every(row => requiredFields(row, ['nativeMessageId', 'blockIndex', 'parentToolUseId', 'role', 'text', 'truncated', 'detailAvailable']));
 export function validConnectorSdkTranscriptInput(k: ConnectorSdkTranscriptKind, v: unknown): boolean {
   try {
     if (!v || typeof v !== 'object' || Array.isArray(v) || !scope(v as Record<string, unknown>)) return false;
@@ -74,8 +75,7 @@ export function validConnectorSdkTranscriptInput(k: ConnectorSdkTranscriptKind, 
     } else {
       if (!fields(v, ['runtime', 'ref', 'row', 'submittedText'], ['detail'])
         || typeof p.submittedText !== 'string' || p.submittedText.length > MAX_MESSAGE_CHARS
-        || !fields(p.row, ['nativeEventId', 'role', 'text', 'truncated', 'createdAt'],
-          ['agentId', 'parentToolCallId', 'messageId', 'toolCallId', 'toolName', 'toolPhase', 'toolError', 'sourceFiles', 'codexSubagent'])) return false;
+        || !requiredFields(p.row, ['nativeEventId', 'role', 'text', 'truncated', 'createdAt'])) return false;
       const row = validateCopilotStoredProjection(p.row as CopilotProjectedMessage);
       if (p.detail !== undefined && !fields(p.detail, ['text', 'truncated'])) return false;
       validateCopilotToolDetail(p.detail, row);
