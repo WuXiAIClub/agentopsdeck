@@ -192,7 +192,7 @@ function Notebook({ sessionKey, globalId, title, renderTrigger, layout, onLayout
   const inheritedTitleTarget = usePaneTitleTarget();
   // Global notes keep their original React root when docked, so their caption
   // slots are resolved from the stable host, not from a different context tree.
-  const hostPane = workspaceHost?.closest('.session-workspace-pane');
+  const hostPane = workspaceHost?.closest('.session-workspace-pane, .os-desktop-window');
   const toolbar = hostPane?.querySelector('.session-pane-custom-actions') ?? inheritedToolbar;
   const titleSlot = hostPane?.querySelector('.session-pane-title-slot') ?? inheritedTitleTarget;
   const { t } = useI18n();

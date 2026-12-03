@@ -19,6 +19,8 @@ import type { SdkMessageStopRequest } from './connector-sdk-stop-domain.js';
 export type AsyncSdkDriverOptions<T extends SdkOwnedTurn> = {
   owner: Pick<AsyncConnectorOwner, 'command'>; runtime: SdkAgentId; deadlineMs: number;
   admissionReady: () => boolean;
+  /** Optional non-maintenance dispatch gate (e.g. weekly quota reserve). Returning false holds queued turns safely in SQLite without marking the runtime unavailable. */
+  canDispatch?: (key: string) => boolean | Promise<boolean>;
   interactions?: SdkInteractionRuntime;
   compact?: AsyncSdkCompactOptions;
   turnContext?: (key: string, actor: SdkTextInput) => SdkTurnContext | Promise<SdkTurnContext>;
@@ -185,7 +187,10 @@ export class AsyncSdkExecutionDriver<T extends SdkOwnedTurn> {
             this.intents.delete(key);
           }
         }
-        if (!this.intents.has(key) && !this.compaction?.has(key) && this.available()) await this.dispatch.dispatch(key);
+        if (!this.intents.has(key) && !this.compaction?.has(key) && this.available()) {
+          const allowed = this.options.canDispatch ? await this.options.canDispatch(key) === true : true;
+          if (allowed) await this.dispatch.dispatch(key);
+        }
         this.notify(key);
       }
     }).catch(() => { this.fence(8); const intent = this.intents.get(key); if (intent) this.markUnknown(intent.ref); })
@@ -239,6 +244,22 @@ export class AsyncSdkExecutionDriver<T extends SdkOwnedTurn> {
       },
     };
     this.pauseLease = lease; return lease;
+  }
+  /** Re-scans queued sessions after a non-maintenance dispatch hold lifts (e.g. weekly quota reserve). */
+  resumeQueued(): void {
+    if (this.closed || this.paused || this.faulted || this.cleanupUnconfirmed) return;
+    this.scanSessions();
+  }
+  /** Cleanly requests cancellation of currently running turns when a quota reserve guard trips. */
+  pauseActiveRuns(): void {
+    if (this.closed) return;
+    for (const [key, intent] of this.intents.entries()) {
+      const turn = intent.turn as (T & { interrupt?: () => Promise<void> }) | undefined;
+      if (turn?.interrupt && !intent.cleaned) {
+        void Promise.resolve(turn.interrupt()).catch(() => { /* Turn cleanup/settlement handles cancellation failures. */ });
+        this.notify(key);
+      }
+    }
   }
   private scanSessions() {
     const epoch = ++this.scanEpoch;

@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { SessionSummary } from '@agentopsdeck/shared';
 import {
   Bot,
@@ -13,6 +13,7 @@ import {
 import { useI18n } from '../lib/i18n';
 import { displayTitle, effectiveSessionStatus, formatAgo, matchesSessionSearch, sessionStatusLabel } from '../lib/session-utils';
 import { hasQueueBlockingRun } from '../lib/live-session';
+import { useVisibleSessions } from '../lib/visible-sessions';
 import { PaneToolbarScope } from './PaneToolbar';
 import { CaptionOverflow } from './CaptionOverflow';
 import { ResourceAction, ResourceTitle, ResourceToolbar } from './ResourceToolbar';
@@ -42,12 +43,14 @@ function writeStoredString(key: string, value: string) {
 
 const HubSessionStage = memo(function HubSessionStage({
   session,
+  active,
   renderPane,
 }: {
   session: SessionSummary;
-  renderPane: (session: SessionSummary) => ReactNode;
+  active: boolean;
+  renderPane: (session: SessionSummary, options?: { active?: boolean }) => ReactNode;
 }) {
-  return <>{renderPane(session)}</>;
+  return <>{renderPane(session, { active })}</>;
 });
 
 export function filterAndSortHubSessions(
@@ -80,18 +83,24 @@ export default function WorkspaceSessionHub({
   sessions,
   completedSessionKeys,
   initialSessionKey,
+  visible = true,
+  active = false,
   renderPane,
   onOpenStandalone,
   onCreateSession,
+  onActiveSessionChange,
 }: {
   scope: string;
   cardId: string;
   sessions: readonly SessionSummary[];
   completedSessionKeys?: ReadonlySet<string> | undefined;
   initialSessionKey?: string | undefined;
-  renderPane: (session: SessionSummary) => ReactNode;
+  visible?: boolean | undefined;
+  active?: boolean | undefined;
+  renderPane: (session: SessionSummary, options?: { active?: boolean }) => ReactNode;
   onOpenStandalone?: ((session: SessionSummary) => void) | undefined;
   onCreateSession?: (() => void) | undefined;
+  onActiveSessionChange?: ((sessionKey: string | undefined) => void) | undefined;
 }) {
   const { t } = useI18n();
   const selectedKeyStorage = storageKeyFor(scope, cardId, 'selected');
@@ -131,6 +140,22 @@ export default function WorkspaceSessionHub({
       setSelectedKey(activeSession.sessionKey);
     }
   }, [selectedKey, activeSession]);
+
+  // Register the staged session with the global visible-session registry so
+  // DesktopSessionPane's startLiveRefresh loop runs initial reads, SSE updates,
+  // metadata catchup, and post-send reconciliation instead of treating it hidden.
+  useVisibleSessions(visible && activeSession ? [activeSession.sessionKey] : []);
+
+  const onActiveSessionChangeRef = useRef(onActiveSessionChange);
+  onActiveSessionChangeRef.current = onActiveSessionChange;
+
+  useEffect(() => {
+    onActiveSessionChangeRef.current?.(visible ? activeSession?.sessionKey : undefined);
+  }, [visible, activeSession?.sessionKey]);
+
+  useEffect(() => () => {
+    onActiveSessionChangeRef.current?.(undefined);
+  }, []);
 
   const toggleSidebar = () => {
     setSidebarCollapsed(prev => {
@@ -278,7 +303,7 @@ export default function WorkspaceSessionHub({
                     </CaptionOverflow>
                   </div>
                   <div className="workspace-session-hub-stage-body">
-                    <HubSessionStage session={activeSession} renderPane={renderPane} />
+                    <HubSessionStage session={activeSession} active={Boolean(visible && active)} renderPane={renderPane} />
                   </div>
                 </>
               )}

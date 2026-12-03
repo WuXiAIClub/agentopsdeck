@@ -60,9 +60,13 @@ See [troubleshooting](troubleshooting.md) if a state does not resolve.
 
 ## Boards, notes and files
 
-Use workspace cards for boards, notes and permitted resources. Placed notebook
-cards integrate their multi-session co-binding controls into the top-right card
-header to maximize editor space, and support double-clicking the card title (or
+Use workspace cards for boards, notes and permitted resources. The legacy left
+desktop session selector panel is deprecated and hidden in favor of **Layout
+presets** and the **Multi-session switcher** card (which keeps the active
+staged session live-synced with real-time messages and completion states).
+Placed notebook cards integrate their multi-session co-binding controls directly
+into the top-right card caption (never rendering a separate bar above the
+editor) to maximize editor space, and support double-clicking the card title (or
 pressing `F2`) to rename inline. You can also open **Layout presets → Multi-session switcher**
 in classic workspace mode for a compact split-view card with a collapsible
 session list on the left and the active conversation on the right without

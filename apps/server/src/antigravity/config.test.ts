@@ -59,6 +59,22 @@ test('Antigravity validates startup bounds without printing supplied values', ()
   assert.deepEqual(withModels?.modelChoices, ['gemini-4-neon-high', 'gemini-4-neon-xhigh', 'gemini-4-hydrogen-high']);
   assert.throws(() => antigravityConfig({ ...valid(), AOD_ANTIGRAVITY_MODEL: 'bad model' }),
     /AOD_ANTIGRAVITY_MODEL must be a valid model identifier/);
+  assert.equal(antigravityConfig(valid())?.weeklyQuotaReservePercent, undefined);
+  assert.equal(antigravityConfig(valid())?.weeklyQuotaReserveAction, undefined);
+  const withQuotaGuard = antigravityConfig({
+    ...valid(),
+    AOD_ANTIGRAVITY_WEEKLY_QUOTA_RESERVE_PERCENT: '20',
+    AOD_ANTIGRAVITY_WEEKLY_QUOTA_RESERVE_ACTION: 'reject',
+  });
+  assert.equal(withQuotaGuard?.weeklyQuotaReservePercent, 20);
+  assert.equal(withQuotaGuard?.weeklyQuotaReserveAction, 'reject');
+  assert.equal(antigravityConfig({ ...valid(), AOD_ANTIGRAVITY_WEEKLY_QUOTA_RESERVE_PERCENT: '0', AOD_ANTIGRAVITY_WEEKLY_QUOTA_RESERVE_ACTION: 'queue' })?.weeklyQuotaReservePercent, 0);
+  for (const badPercent of ['-1', '101', '12.5', 'abc']) {
+    assert.throws(() => antigravityConfig({ ...valid(), AOD_ANTIGRAVITY_WEEKLY_QUOTA_RESERVE_PERCENT: badPercent }),
+      /AOD_ANTIGRAVITY_WEEKLY_QUOTA_RESERVE_PERCENT must be an integer between 0 and 100/);
+  }
+  assert.throws(() => antigravityConfig({ ...valid(), AOD_ANTIGRAVITY_WEEKLY_QUOTA_RESERVE_ACTION: 'pause' }),
+    /AOD_ANTIGRAVITY_WEEKLY_QUOTA_RESERVE_ACTION must be queue or reject/);
 });
 
 test('Antigravity environment does not inherit host authentication or settings', { skip: process.platform !== 'linux' }, () => {
