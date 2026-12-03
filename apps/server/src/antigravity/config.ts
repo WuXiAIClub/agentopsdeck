@@ -1,4 +1,5 @@
 import { posix, win32 } from 'node:path';
+import type { AntigravityWeeklyQuotaGuardAction } from '@agentopsdeck/shared';
 import { sdkCompactTimeout } from '../connector/sdk-compact-config.js';
 import { parseSdkModelChoices, validSdkModel } from '../connector/sdk-models.js';
 
@@ -11,6 +12,8 @@ export type AntigravityConfig = {
   permissionMode?: 'deny' | 'allow';
   model?: string;
   modelChoices?: string[];
+  weeklyQuotaReservePercent?: number;
+  weeklyQuotaReserveAction?: AntigravityWeeklyQuotaGuardAction;
 };
 
 const prefix = 'AOD_ANTIGRAVITY_';
@@ -78,6 +81,23 @@ export function antigravityConfig(env: NodeJS.ProcessEnv, platform: NodeJS.Platf
       ? parseSdkModelChoices(model, rawModelChoices)
       : parseSdkModelChoices('default', rawModelChoices).filter(item => item !== 'default'))
     : undefined;
+  const rawReservePercent = env[`${prefix}WEEKLY_QUOTA_RESERVE_PERCENT`]?.trim();
+  let weeklyQuotaReservePercent: number | undefined;
+  if (rawReservePercent !== undefined && rawReservePercent !== '') {
+    const parsedReserve = Number(rawReservePercent);
+    if (!/^\d+$/.test(rawReservePercent) || !Number.isSafeInteger(parsedReserve) || parsedReserve < 0 || parsedReserve > 100) {
+      throw Error('AOD_ANTIGRAVITY_WEEKLY_QUOTA_RESERVE_PERCENT must be an integer between 0 and 100');
+    }
+    weeklyQuotaReservePercent = parsedReserve;
+  }
+  const rawReserveAction = env[`${prefix}WEEKLY_QUOTA_RESERVE_ACTION`]?.trim();
+  let weeklyQuotaReserveAction: AntigravityWeeklyQuotaGuardAction | undefined;
+  if (rawReserveAction !== undefined && rawReserveAction !== '') {
+    if (rawReserveAction !== 'queue' && rawReserveAction !== 'reject') {
+      throw Error('AOD_ANTIGRAVITY_WEEKLY_QUOTA_RESERVE_ACTION must be queue or reject');
+    }
+    weeklyQuotaReserveAction = rawReserveAction;
+  }
   return {
     command,
     homeDirectory,
@@ -87,5 +107,7 @@ export function antigravityConfig(env: NodeJS.ProcessEnv, platform: NodeJS.Platf
     permissionMode: rawPermissionMode,
     ...(model ? { model } : {}),
     ...(modelChoices?.length ? { modelChoices } : {}),
+    ...(weeklyQuotaReservePercent !== undefined ? { weeklyQuotaReservePercent } : {}),
+    ...(weeklyQuotaReserveAction !== undefined ? { weeklyQuotaReserveAction } : {}),
   };
 }

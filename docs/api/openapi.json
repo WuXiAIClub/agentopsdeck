@@ -78,6 +78,60 @@
         "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
       }
     },
+    "/api/antigravity/quota-guard": {
+      "get": {
+        "operationId": "route_2918a6a9979c9a48",
+        "summary": "GET /api/antigravity/quota-guard",
+        "tags": [
+          "Application"
+        ],
+        "description": "Source route inventory, not a complete request/response or authorization contract. Read x-aod-sources and the bilingual API guide before calling. Role-specific and internal registrations can share this path.",
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "Implementation-defined status, payload and streaming behavior; inspect the linked source and route tests."
+          }
+        },
+        "x-aod-sources": [
+          {
+            "file": "apps/server/src/application-system-reads-http.ts",
+            "line": 109
+          },
+          {
+            "file": "apps/server/src/application-system-reads-http.ts",
+            "line": 153
+          }
+        ],
+        "x-aod-raw-path": "/api/antigravity/quota-guard",
+        "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
+      },
+      "put": {
+        "operationId": "route_3d5fc4c8f7e53b96",
+        "summary": "PUT /api/antigravity/quota-guard",
+        "tags": [
+          "Application"
+        ],
+        "description": "Source route inventory, not a complete request/response or authorization contract. Read x-aod-sources and the bilingual API guide before calling. Role-specific and internal registrations can share this path.",
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "Implementation-defined status, payload and streaming behavior; inspect the linked source and route tests."
+          }
+        },
+        "x-aod-sources": [
+          {
+            "file": "apps/server/src/application-system-reads-http.ts",
+            "line": 118
+          },
+          {
+            "file": "apps/server/src/application-system-reads-http.ts",
+            "line": 154
+          }
+        ],
+        "x-aod-raw-path": "/api/antigravity/quota-guard",
+        "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
+      }
+    },
     "/api/antigravity/usage": {
       "get": {
         "operationId": "route_f5ad7bc9f11beadd",
@@ -95,11 +149,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 76
+            "line": 102
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 99
+            "line": 153
           }
         ],
         "x-aod-raw-path": "/api/antigravity/usage",
@@ -433,7 +487,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 99
+            "line": 153
           },
           {
             "file": "apps/server/src/routes/system.ts",
@@ -3524,7 +3578,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 100
+            "line": 155
           },
           {
             "file": "apps/server/src/routes/system.ts",
@@ -3552,7 +3606,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 99
+            "line": 153
           },
           {
             "file": "apps/server/src/routes/system.ts",
@@ -3580,11 +3634,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 81
+            "line": 135
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 99
+            "line": 153
           }
         ],
         "x-aod-raw-path": "/api/git/accounts",
@@ -3608,11 +3662,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 84
+            "line": 138
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 99
+            "line": 153
           }
         ],
         "x-aod-raw-path": "/api/git/repo-status",
@@ -3640,7 +3694,7 @@
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 99
+            "line": 153
           },
           {
             "file": "apps/server/src/application.ts",
@@ -13415,7 +13469,7 @@
       }
     }
   },
-  "x-aod-static-registrations": 498,
+  "x-aod-static-registrations": 502,
   "x-aod-unresolved-registrations": [
     {
       "method": "patch",

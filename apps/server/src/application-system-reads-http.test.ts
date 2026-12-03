@@ -72,8 +72,23 @@ test('Antigravity account quota rejects unauthorized and transport credentials, 
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('cache-control'), 'no-store');
   assert.deepEqual(await response.json(), { usage: null });
+  const guardDisabled = await fixtureApp.request('antigravity/quota-guard');
+  assert.equal(guardDisabled.status, 200);
+  assert.deepEqual(await guardDisabled.json(), { quotaGuard: null });
+  const guardUpdateDisabled = await fixtureApp.app.request('/api/antigravity/quota-guard', {
+    method: 'PUT',
+    headers: { ...fixtureApp.headers, 'content-type': 'application/json' },
+    body: JSON.stringify({ reservePercent: 20, action: 'queue' }),
+  });
+  assert.equal(guardUpdateDisabled.status, 404);
+  assert.equal((await fixtureApp.app.request('/api/antigravity/quota-guard', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ reservePercent: 20, action: 'queue' }),
+  })).status, 403);
   await fixtureApp.revoke();
   assert.equal((await fixtureApp.request(path)).status, 403);
+  assert.equal((await fixtureApp.request('antigravity/quota-guard')).status, 403);
 });
 
 test('Git repository status routes require user authority, reject transport credentials, and validate input', async context => {

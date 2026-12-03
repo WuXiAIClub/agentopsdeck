@@ -3653,7 +3653,7 @@ article:has(> .message-delivery[data-delivery="submitting"]) { background: #304b
   /* Optional actions now collapse into a top-layer overflow menu. */
   .session-pane-caption > .session-pane-status-actions { flex: none; overflow: visible; }
   .session-pane-caption > .session-pane-status-actions, .session-pane-caption .session-pane-custom-actions { gap: 1px; }
-  .session-pane-caption button:not(.caption-popover *) { width: 18px; }
+  .session-pane-caption button:not(.caption-popover *):not(.workspace-cobound-pill):not(.workspace-cobound-manage-btn) { width: 18px; }
   .session-pane-caption .pane-status-indicator { padding-inline: 1px; }
 }
 .caption-overflow { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 3px; }
@@ -3668,11 +3668,11 @@ article:has(> .message-delivery[data-delivery="submitting"]) { background: #304b
 .caption-overflow-content:not(:popover-open) [data-caption-hidden] { position: absolute !important; left: -10000px !important; visibility: hidden !important; pointer-events: none !important; }
 .caption-overflow-content:popover-open { display: flex; flex-wrap: wrap; gap: 10px; width: 260px; max-width: calc(100vw - 16px); overflow: visible; padding: 12px; border: 1px solid #cbd5e1; border-radius: 12px; background: #f8fafc; color: #334155; box-shadow: 0 12px 36px #0f172a33; cursor: default; }
 .caption-overflow-content:popover-open [data-caption-inline] { position: fixed !important; left: var(--caption-inline-left) !important; top: var(--caption-inline-top) !important; width: var(--caption-inline-width) !important; height: var(--caption-inline-height) !important; color: var(--caption-inline-color); }
-.session-pane-caption .caption-overflow-content:popover-open :is(button[data-caption-hidden], [data-caption-hidden] button):not(.caption-popover *) { width: 30px; height: 30px; border-radius: 7px; }
+.session-pane-caption .caption-overflow-content:popover-open :is(button[data-caption-hidden], [data-caption-hidden] button):not(.caption-popover *):not(.workspace-cobound-pill):not(.workspace-cobound-manage-btn) { width: 30px; height: 30px; border-radius: 7px; }
 .session-pane-caption .caption-overflow-content:popover-open :is(button[data-caption-hidden], [data-caption-hidden] button):not(.caption-popover *):hover { background: #e2e8f0; }
 .session-pane-caption .caption-overflow-content:popover-open [data-caption-hidden] .pane-status-indicator { max-width: none; }
 @media (pointer: coarse) {
-  .session-pane-caption .caption-overflow-content:popover-open :is(button[data-caption-hidden], [data-caption-hidden] button):not(.caption-popover *) { min-width: 44px; min-height: 44px; }
+  .session-pane-caption .caption-overflow-content:popover-open :is(button[data-caption-hidden], [data-caption-hidden] button):not(.caption-popover *):not(.workspace-cobound-pill):not(.workspace-cobound-manage-btn) { min-width: 44px; min-height: 44px; }
 }
 .session-files-dialog { margin: auto; padding: 0; border: 1px solid #cbd5e1; border-radius: 1rem; width: min(960px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 32px); background: #f8fafc; color: #334155; box-shadow: 0 24px 80px #0f172a30; font-size: .875rem; }
 .session-files-dialog::backdrop { background: #0f172a38; backdrop-filter: blur(3px); }
@@ -6019,11 +6019,6 @@ details.workspace-research-ai[open] > :not(summary) { margin-top: 8px; }
   font-size: 10.5px;
   border-radius: 6px;
 }
-.os-desktop-window .co-bound-sessions-bar {
-  padding: 3px 10px;
-  background: rgba(241, 245, 249, 0.78);
-  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
-}
 .os-desktop-window .session-pane-content {
   border: 0;
   border-radius: 0;
@@ -8226,7 +8221,7 @@ html[data-os-desktop-immersive="true"] .desktop-session-main,
   border: 1px solid rgba(148, 163, 184, 0.3) !important;
   border-radius: 7px !important;
 }
-.os-desktop-window .os-window-subtoolbar[data-unified-window-bar="true"] .resource-card-tools button,
+.os-desktop-window .os-window-subtoolbar[data-unified-window-bar="true"] .resource-card-tools button:not(.workspace-cobound-pill):not(.workspace-cobound-manage-btn),
 .os-desktop-window .os-window-subtoolbar[data-unified-window-bar="true"] .file-link-btn,
 .os-desktop-window .os-window-subtoolbar[data-unified-window-bar="true"] .card-connections-btn,
 .os-desktop-window .os-window-subtoolbar[data-unified-window-bar="true"] .caption-overflow > button {
@@ -8238,6 +8233,14 @@ html[data-os-desktop-immersive="true"] .desktop-session-main,
   color: #e2e8f0 !important;
   border: 1px solid rgba(148, 163, 184, 0.28) !important;
   border-radius: 7px !important;
+}
+.os-desktop-window .os-window-subtoolbar[data-unified-window-bar="true"] .workspace-cobound-bar--caption :is(.workspace-cobound-pill, .workspace-cobound-manage-btn) {
+  height: 22px !important;
+  min-height: 22px !important;
+  padding: 0 7px !important;
+  font-size: 10.5px !important;
+  border-radius: 999px !important;
+  color: #e2e8f0 !important;
 }
 
 /* #6 Resizable Bottom Taskbar & #7 Taskbar Quick Actions */
@@ -12258,7 +12261,7 @@ html[data-color-mode="dark"] .multi-screen-peer-item {
 }
 
 .os-desktop-shell.color-mode-light .os-window-subtoolbar[data-unified-window-bar="true"] :is(
-  .resource-card-tools button,
+  .resource-card-tools button:not(.workspace-cobound-pill):not(.workspace-cobound-manage-btn),
   .file-link-btn,
   .card-connections-btn,
   .caption-overflow > button,
@@ -12269,8 +12272,14 @@ html[data-color-mode="dark"] .multi-screen-peer-item {
   border: 1px solid rgba(148, 163, 184, 0.38) !important;
 }
 
+.os-desktop-shell.color-mode-light .os-window-subtoolbar[data-unified-window-bar="true"] .workspace-cobound-bar--caption :is(.workspace-cobound-pill, .workspace-cobound-manage-btn) {
+  background: rgba(255, 255, 255, 0.9) !important;
+  color: #1e293b !important;
+  border-color: rgba(148, 163, 184, 0.45) !important;
+}
+
 .os-desktop-shell.color-mode-light .os-window-subtoolbar[data-unified-window-bar="true"] :is(
-  .resource-card-tools button:hover,
+  .resource-card-tools button:not(.workspace-cobound-pill):not(.workspace-cobound-manage-btn):hover,
   .file-link-btn:hover,
   .card-connections-btn:hover,
   .caption-overflow > button:hover,

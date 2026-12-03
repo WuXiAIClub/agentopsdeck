@@ -4,6 +4,7 @@ import { createAsyncClaudeConnectorRuntime, type AsyncClaudeOwnedOptions, type A
 import { createAsyncCopilotConnectorRuntime, type AsyncCopilotOwnedOptions, type AsyncCopilotOwnedPorts } from '../copilot/async-owned-runtime.js';
 import { createAsyncAntigravityConnectorRuntime, type AsyncAntigravityOwnedOptions, type AsyncAntigravityOwnedPorts } from '../antigravity/sdk-runtime.js';
 import { createAntigravityModelsReader } from '../antigravity/models.js';
+import { AntigravityWeeklyQuotaGuard } from '../antigravity/quota-guard.js';
 import type { DeckStore } from '../projection/deck-store.js';
 import type { ConnectorAgentLifecycle } from './agent-runtimes.js';
 import type { AsyncConnectorOwner } from './async-connector-owner.js';
@@ -81,6 +82,7 @@ export class AsyncSdkApplication {
   readonly claude: Runtime | undefined;
   readonly copilot: Runtime | undefined;
   readonly antigravity: Runtime | undefined;
+  readonly antigravityQuotaGuard: AntigravityWeeklyQuotaGuard | undefined;
   readonly http: AsyncSdkApplicationHttp & { sdkMessages: { messages: Pick<AsyncSdkMessages, 'sendPhysical' | 'readReceiptPhysical' | 'readSendReceiptPhysical'>;
     stopPhysical: NonNullable<ApplicationStopParticipants['sdk']>['stopPhysical']; status: AsyncSdkStatus };
     sdkCompact: NonNullable<ApplicationCompactParticipants['sdk']>;
@@ -108,10 +110,14 @@ export class AsyncSdkApplication {
       ...(options.turnContext ? { turnContext: options.turnContext } : {}) };
     this.claude = options.claude ? createAsyncClaudeConnectorRuntime({ ...common, config: structuredClone(options.claude) }, ports.claude) : undefined;
     this.copilot = options.copilot ? createAsyncCopilotConnectorRuntime({ ...common, config: structuredClone(options.copilot) }, ports.copilot) : undefined;
+    this.antigravityQuotaGuard = options.antigravity
+      ? new AntigravityWeeklyQuotaGuard({ config: structuredClone(options.antigravity) })
+      : undefined;
     this.antigravity = options.antigravity ? createAsyncAntigravityConnectorRuntime({
       owner: options.owner, projection: options.projection, diagnostics: this.diagnostics,
       ...(options.changed ? { changed: options.changed } : {}),
       ...(options.turnContext ? { turnContext: options.turnContext } : {}),
+      ...(this.antigravityQuotaGuard ? { quotaGuard: this.antigravityQuotaGuard } : {}),
       config: structuredClone(options.antigravity),
     }, ports.antigravity) : undefined;
     const runtime = (id: SdkAgentId) => id === 'claude-code' ? this.claude : id === 'ghcp' ? this.copilot : this.antigravity;
@@ -139,7 +145,19 @@ export class AsyncSdkApplication {
       }), wake ? 1 : 2);
     };
     const local = new AsyncSdkLocal(owner, (id, key) => notify(id, key, false));
-    const messages = this.messages = new AsyncSdkMessages(owner, (id, key) => notify(id, key, true), this.diagnostics);
+    const messages = this.messages = new AsyncSdkMessages(
+      owner,
+      (id, key) => notify(id, key, true),
+      this.diagnostics,
+      this.antigravityQuotaGuard
+        ? async (id, key) => {
+          if (id !== 'antigravity') return undefined;
+          const model = options.projection.getSession(key)?.model ?? options.antigravity?.model;
+          const decision = await this.antigravityQuotaGuard!.shouldRejectInput(model);
+          return decision.active ? 'quota_reserve' : undefined;
+        }
+        : undefined,
+    );
     const status = new AsyncSdkStatus(owner, (id, key) => {
       const session = options.projection.getSession(key);
       // Copy display fields only; never pass projection status/authority to SQL.
@@ -251,6 +269,7 @@ export class AsyncSdkApplication {
   close(): Promise<void> {
     if (this.closing) return this.closing;
     this.closed = true;
+    this.antigravityQuotaGuard?.close();
     this.interactions.freeze();
     const history = this.history.close();
     const usage = this.usage.close();

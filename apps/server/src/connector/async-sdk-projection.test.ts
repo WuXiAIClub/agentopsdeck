@@ -232,6 +232,35 @@ test('rejected durable append isolates only the affected session lane as unknown
   assert.equal(await projection.close(), true);
 });
 
+test('invalid projection payload isolates only the affected session lane when unknown callback is wired', async () => {
+  const ref = refFor('antigravity'), peer = { ...refFor('antigravity'), key: 'antigravity:peer', nativeSessionId: 'peer-native' };
+  let faults = 0;
+  const unknowns: SdkCompactRef[] = [];
+  const owner = { command: (async (_kind, input) => {
+    const target = (input as { ref: SdkCompactRef }).ref;
+    return { runtime: 'antigravity', ref: target, applied: true };
+  }) as AsyncConnectorOwner['command'] };
+  const projection = new AsyncSdkProjection({
+    owner,
+    runtime: 'antigravity',
+    faulted: () => { faults++; },
+    unknown: value => { unknowns.push(value); },
+    diagnostics: silence,
+  });
+  const callbacks = projection.antigravity(ref, 'prompt'), peerCallbacks = projection.antigravity(peer, 'peer prompt');
+  callbacks.project({ ...row('bad', 'm1'), text: 123 as never });
+  assert.equal(faults, 0);
+  assert.equal(projection.snapshot().faulted, false);
+  assert.equal(unknowns.length, 1);
+  assert.deepEqual(unknowns[0], ref);
+  assert.equal(await projection.flush(ref), false);
+  assert.equal(await projection.release(ref), false);
+  peerCallbacks.project(row('peer ok', 'p1'));
+  assert.equal(await projection.flush(peer), true);
+  assert.equal(await projection.release(peer), true);
+  assert.equal(await projection.close(), true);
+});
+
 test('aggregate UTF-8 input bytes bound callbacks before individual command budget is exhausted', async () => {
   const gate = deferred<unknown>(), ref = refFor('claude-code'); let calls = 0;
   const owner = { command: (async () => { calls++; return gate.promise; }) as AsyncConnectorOwner['command'] };
@@ -272,3 +301,50 @@ for (const stage of ['terminal', 'settlement', 'timeout', 'epoch'] as const) {
     } finally { clearInterval(keepAlive); gate.resolve(false); f.close(); }
   });
 }
+
+test('sdkTranscriptAppend accepts Antigravity tool rows with codexSubagent and rejects invalid ones', () => {
+  const ref = { key: 'antigravity:sess-1', id: 'exec-1', epoch: 'epoch-1', nativeSessionId: 'native-1' };
+  const baseRow = {
+    nativeEventId: 'evt-sub-1',
+    role: 'tool' as const,
+    text: 'invoke_subagent',
+    truncated: false,
+    createdAt: 1700000000000,
+    toolCallId: 'call_sub_1',
+    toolName: 'invoke_subagent',
+    toolPhase: 'call' as const,
+  };
+  const validObservation = {
+    action: 'spawnAgent' as const,
+    source: 'live' as const,
+    observedAt: 1700000000000,
+    task: 'Check logs',
+    agents: [{ id: 'sub-1', status: 'running' as const, path: 'explorer' }],
+  };
+  assert.equal(validConnectorSdkTranscriptInput('sdkTranscriptAppend', {
+    runtime: 'antigravity',
+    ref,
+    submittedText: 'check logs',
+    row: { ...baseRow, codexSubagent: validObservation },
+  }), true);
+  assert.equal(validConnectorSdkTranscriptInput('sdkTranscriptAppend', {
+    runtime: 'antigravity',
+    ref,
+    submittedText: 'check logs',
+    row: { ...baseRow, codexSubagent: { action: 'invalid', source: 'live', agents: [] } },
+  }), false);
+  assert.equal(validConnectorSdkTranscriptInput('sdkTranscriptAppend', {
+    runtime: 'antigravity',
+    ref,
+    submittedText: 'check logs',
+    row: {
+      nativeEventId: 'evt-ast-1',
+      role: 'assistant' as const,
+      messageId: 'msg-1',
+      text: 'done',
+      truncated: false,
+      createdAt: 1700000000000,
+      codexSubagent: validObservation,
+    },
+  }), false);
+});

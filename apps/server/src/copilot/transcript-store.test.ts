@@ -198,3 +198,34 @@ test('failed display write rolls back event claim and permits one exact retry', 
     assert.equal(f.store.page(f.key)!.totalCount, 1);
   } finally { f.db.close(); }
 });
+
+test('tool rows accept and persist validated codexSubagent observations for Antigravity', () => {
+  const f = fixture();
+  try {
+    const observation = {
+      action: 'spawnAgent' as const,
+      source: 'live' as const,
+      observedAt: 6000,
+      task: 'Explore repository',
+      agents: [{
+        id: 'tc-subagent-1',
+        status: 'running' as const,
+        currentStep: 'Running explorer',
+        steps: [{ id: 'step-1', kind: 'status' as const, title: 'Invoke explorer', status: 'running' as const, updatedAt: 6000 }],
+      }],
+    };
+    const callRow = {
+      ...projectCopilotMessage({
+        id: 'evt-subagent-call',
+        type: 'tool.execution_start',
+        timestamp: new Date(6000).toISOString(),
+        data: { toolCallId: 'tc-subagent-1', toolName: 'spawn_agent' },
+      })!,
+      codexSubagent: observation,
+    };
+    f.store.append(f.ref, callRow);
+    const page = f.store.page(f.key)!;
+    assert.equal(page.messages.length, 1);
+    assert.deepEqual(page.messages[0]!.codexSubagent, observation);
+  } finally { f.db.close(); }
+});

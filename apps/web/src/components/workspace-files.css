@@ -209,6 +209,15 @@
   border: 1px dashed color-mix(in srgb, var(--ink, #334155) 26%, transparent);
   border-radius: 999px;
 }
+.session-pane-caption .caption-overflow-content:popover-open .workspace-cobound-bar--caption .workspace-cobound-pills {
+  flex-wrap: wrap;
+}
+.session-pane-caption .caption-overflow-content:popover-open .workspace-cobound-bar--caption :is(button.workspace-cobound-pill, button.workspace-cobound-manage-btn) {
+  width: auto;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+}
 .session-pane-caption .workspace-cobound-bar--caption button > svg {
   width: 12px;
   height: 12px;

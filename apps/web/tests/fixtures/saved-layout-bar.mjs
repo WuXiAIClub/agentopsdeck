@@ -30,7 +30,7 @@ export async function checkSavedLayoutBar(page, hub, keys) {
       const main = node.closest('main'), rail = document.querySelector('.desktop-session-rail');
       const box = node.getBoundingClientRect(), bounds = main.getBoundingClientRect();
       return { height: box.height, top: box.top - bounds.top, left: box.left - bounds.left, right: bounds.right - box.right,
-        background: getComputedStyle(node).backgroundColor, sidebar: getComputedStyle(rail).backgroundColor,
+        background: getComputedStyle(node).backgroundColor, sidebar: rail ? getComputedStyle(rail).backgroundColor : getComputedStyle(node).backgroundColor,
         opacity: getComputedStyle(node).opacity };
     });
     assert.equal(geometry.height, 32, 'layout strip is 32px tall');

@@ -13,12 +13,38 @@ const names = {
 } as const;
 const failed = () => new Error('Private Agent home ownership is unconfirmed; keep state and use offline recovery');
 const BOOT_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const STARTTIME_RE = /^[0-9]{1,32}$/;
 function readLinuxBootId(): string | undefined {
   if (process.platform !== 'linux') return undefined;
   try {
     const value = readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
     return BOOT_ID_RE.test(value) ? value : undefined;
   } catch { return undefined; }
+}
+function readLinuxProcessStartTime(pid: number): string | undefined {
+  if (process.platform !== 'linux' || !Number.isSafeInteger(pid) || pid <= 0) return undefined;
+  try {
+    const raw = readFileSync(`/proc/${pid}/stat`, 'utf8');
+    const closeParen = raw.lastIndexOf(')');
+    if (closeParen < 0) return undefined;
+    const fields = raw.slice(closeParen + 2).trim().split(/\s+/);
+    const startTime = fields[19];
+    return typeof startTime === 'string' && STARTTIME_RE.test(startTime) ? startTime : undefined;
+  } catch { return undefined; }
+}
+function isStaleSameBootOwner(pid: unknown, startTime: unknown): boolean {
+  if (process.platform !== 'linux' || typeof pid !== 'number' || !Number.isSafeInteger(pid) || pid <= 0) return false;
+  if (pid === process.pid) return false;
+  if (typeof startTime !== 'string' || !STARTTIME_RE.test(startTime)) return false;
+  try {
+    process.kill(pid, 0);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ESRCH') return true;
+    if (code !== 'EPERM') return false;
+  }
+  const currentStartTime = readLinuxProcessStartTime(pid);
+  return currentStartTime !== undefined && currentStartTime !== startTime;
 }
 function readVerifiedPrivateText(path: string, maxBytes: number): { stat: Stats; text: string } | undefined {
   let fd: number | undefined;
@@ -95,10 +121,11 @@ export class PrivateAgentHomeLease {
       const binding = JSON.stringify({ format: 1, nodeId, storeFile });
       const bindingPath = join(home, bindingName);
       const bootId = readLinuxBootId();
-      // EEXIST is never reclaimed within the same OS boot. On Linux, an owner
-      // marker recorded under a different kernel boot_id proves every prior
-      // process and native descendant died at reboot; reclaim only when the
-      // persistent binding and marker nodeId both match this exact owner.
+      const startTime = readLinuxProcessStartTime(process.pid);
+      // On Linux, reclaim an abandoned owner marker when the persistent binding
+      // and marker nodeId both match this exact owner and either (a) the marker
+      // is from a prior kernel boot_id, or (b) the recorded same-boot owner PID
+      // is proven dead (ESRCH) or recycled (different /proc/<pid>/stat starttime).
       try {
         lockFd = openSync(lockPath, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | fileFlags, 0o600);
       } catch (error) {
@@ -111,8 +138,10 @@ export class PrivateAgentHomeLease {
         catch { throw error; }
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)
           || parsed.format !== 1 || parsed.nodeId !== nodeId
-          || typeof parsed.bootId !== 'string' || !BOOT_ID_RE.test(parsed.bootId)
-          || parsed.bootId === bootId) throw error;
+          || typeof parsed.bootId !== 'string' || !BOOT_ID_RE.test(parsed.bootId)) throw error;
+        const priorBoot = parsed.bootId !== bootId;
+        const deadSameBoot = parsed.bootId === bootId && isStaleSameBootOwner(parsed.pid, parsed.startTime);
+        if (!priorBoot && !deadSameBoot) throw error;
         if (!sameFile(lstatSync(home), fstatSync(directoryFd)) || !sameFile(lstatSync(lockPath), existingLock.stat)) throw error;
         unlinkSync(lockPath);
         syncDirectory(directoryFd);
@@ -121,7 +150,14 @@ export class PrivateAgentHomeLease {
       const lockStat = fstatSync(lockFd);
       ownedStat = lockStat;
       if (!validPrivateFile(lockStat, lockPath)) throw failed();
-      const marker = JSON.stringify({ format: 1, token: randomUUID(), pid: process.pid, nodeId, ...(bootId ? { bootId } : {}) });
+      const marker = JSON.stringify({
+        format: 1,
+        token: randomUUID(),
+        pid: process.pid,
+        nodeId,
+        ...(bootId ? { bootId } : {}),
+        ...(startTime ? { startTime } : {}),
+      });
       if (writeSync(lockFd, marker) !== Buffer.byteLength(marker)) throw failed();
       fsyncSync(lockFd); syncDirectory(directoryFd);
       // Both runtimes check before and after their exclusive marker. A

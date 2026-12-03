@@ -272,6 +272,72 @@ for (const runtime of ['claude-code', 'ghcp'] as const) {
       await assert.rejects(f.build(), /ownership/);
     } finally { await original?.close().catch(() => {}); await f.close(); }
   });
+
+  test(`${runtime}: quiescent unknown session auto-recovers on startup without replaying old turn`, { timeout: 15_000 }, async () => {
+    const f = await fixture(runtime); let original;
+    try {
+      await f.owner.close();
+      const prep = new ConnectorUserStore(f.file, undefined, { runtimeOwner: true });
+      const journal = runtime === 'ghcp' ? prep.copilotJournal : prep.claudeJournal;
+      await prep.turns.enqueueAsync(runtime, { id: 'crashed-turn', sessionKey: f.key, createdAt: 10, payload: { text: 'do not replay', actorId: 'fixture' } });
+      const ref = { key: f.key, id: randomUUID(), epoch: randomUUID() };
+      journal.begin(ref, ['crashed-turn'], prep.turns);
+      journal.markUnknown(ref, prep.turns);
+      assert.equal(journal.current(f.key)?.phase, 'unknown');
+      assert.equal(journal.canStart(f.key), false);
+      prep.close();
+      const reopened = new AsyncConnectorOwner({ file: f.file, tokenFile: join(f.root, 'tokens.json'), bootstrapToken: token,
+        sdkModels: { 'claude-code': { model: 'default' }, ghcp: { model: 'default' } } }, silence);
+      await reopened.open();
+      try {
+        let starts = 0;
+        const input = { owner: reopened, config: f.config, projection: f.deck, diagnostics: silence };
+        const ports = { start: () => { starts++; return assert.fail('Must not replay crashed turn'); }, check: passed, deleteNative: passed };
+        original = runtime === 'ghcp' ? await createAsyncCopilotOwnedRuntime(input, ports) : await createAsyncClaudeOwnedRuntime(input, ports);
+        assert.equal(await original.initialize(), true);
+        const snap = await reopened.command('sdkSnapshotRead', { runtime, key: f.key });
+        assert.equal(snap.execution?.phase, 'failed');
+        assert.equal(snap.canStart, true);
+        assert.equal(starts, 0);
+        await original.close();
+        original = undefined;
+      } finally { await original?.close().catch(() => {}); await reopened.close(); }
+    } finally { rmSync(f.root, { recursive: true, force: true }); }
+  });
+
+  test(`${runtime}: non-quiescent unknown session is NOT auto-recovered while occupied`, { timeout: 15_000 }, async () => {
+    const f = await fixture(runtime); let original;
+    try {
+      await f.owner.close();
+      const prep = new ConnectorUserStore(f.file, undefined, { runtimeOwner: true });
+      const journal = runtime === 'ghcp' ? prep.copilotJournal : prep.claudeJournal;
+      await prep.turns.enqueueAsync(runtime, { id: 'occupied-turn', sessionKey: f.key, createdAt: 10, payload: { text: 'still draining', actorId: 'fixture' } });
+      const ref = { key: f.key, id: randomUUID(), epoch: randomUUID() };
+      journal.begin(ref, ['occupied-turn'], prep.turns);
+      journal.markUnknown(ref, prep.turns);
+      prep.close();
+      const reopened = new AsyncConnectorOwner({ file: f.file, tokenFile: join(f.root, 'tokens.json'), bootstrapToken: token,
+        sdkModels: { 'claude-code': { model: 'default' }, ghcp: { model: 'default' } } }, silence);
+      await reopened.open();
+      try {
+        const input = { owner: reopened, config: f.config, projection: f.deck, diagnostics: silence };
+        const ports = { start: () => assert.fail('No replay'), check: passed, deleteNative: passed };
+        original = runtime === 'ghcp' ? await createAsyncCopilotOwnedRuntime(input, ports) : await createAsyncClaudeOwnedRuntime(input, ports);
+        const origCanRecover = original.driver.canRecover.bind(original.driver);
+        let allowRecover = false;
+        original.driver.canRecover = (key, runId) => allowRecover && origCanRecover(key, runId);
+        assert.equal(await original.initialize(), true);
+        assert.equal((await reopened.command('sdkSnapshotRead', { runtime, key: f.key })).execution?.phase, 'unknown');
+        allowRecover = true;
+        assert.equal(await original.autoRecoverSession(f.key), true);
+        const recovered = await reopened.command('sdkSnapshotRead', { runtime, key: f.key });
+        assert.equal(recovered.execution?.phase, 'failed');
+        assert.equal(recovered.canStart, true);
+        await original.close();
+        original = undefined;
+      } finally { await original?.close().catch(() => {}); await reopened.close(); }
+    } finally { rmSync(f.root, { recursive: true, force: true }); }
+  });
 }
 
 test('trusted owner file is unavailable before ready, after failure and after close; swapped history retires owner', async () => {

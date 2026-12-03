@@ -73,3 +73,56 @@ test('Linux owner lock from a prior OS boot is reclaimed only when binding and n
   writeFileSync(lockPath, JSON.stringify({ format: 1, token: randomUUID(), pid: 999999, nodeId: `node_${randomUUID()}`, bootId: priorBootId }), { mode: 0o600 });
   assert.throws(original.acquire);
 });
+
+test('Linux same-boot owner lock is reclaimed when recorded owner PID is dead or recycled, but never when live or same-process', supported, async context => {
+  const original = fixture(context);
+  const first = original.acquire();
+  const lockPath = join(original.home, '.agentopsdeck-antigravity-owner');
+  const recorded = JSON.parse(readFileSync(lockPath, 'utf8'));
+  assert.match(recorded.bootId, /^[0-9a-f-]{36}$/i);
+  assert.match(recorded.startTime, /^[0-9]+$/);
+  await first.releaseAfter(async () => {});
+
+  // Same-boot lock from a dead PID (guaranteed non-existent PID) is reclaimed.
+  writeFileSync(lockPath, JSON.stringify({
+    format: 1,
+    token: randomUUID(),
+    pid: 2_147_483_000,
+    nodeId: original.nodeId,
+    bootId: recorded.bootId,
+    startTime: '12345',
+  }), { mode: 0o600 });
+  const reclaimedDead = original.acquire();
+  reclaimedDead.assertHeld();
+  assert.equal(JSON.parse(readFileSync(lockPath, 'utf8')).pid, process.pid);
+  await reclaimedDead.releaseAfter(async () => {});
+
+  // Same-boot lock whose PID belongs to a different process (mismatched startTime) is reclaimed.
+  writeFileSync(lockPath, JSON.stringify({
+    format: 1,
+    token: randomUUID(),
+    pid: 1,
+    nodeId: original.nodeId,
+    bootId: recorded.bootId,
+    startTime: '999999999999999999',
+  }), { mode: 0o600 });
+  const reclaimedRecycled = original.acquire();
+  reclaimedRecycled.assertHeld();
+  await reclaimedRecycled.releaseAfter(async () => {});
+
+  // Same-boot lock without startTime is NOT reclaimed (preserves conservative behavior for legacy markers).
+  writeFileSync(lockPath, JSON.stringify({
+    format: 1,
+    token: randomUUID(),
+    pid: 2_147_483_000,
+    nodeId: original.nodeId,
+    bootId: recorded.bootId,
+  }), { mode: 0o600 });
+  assert.throws(original.acquire);
+  rmSync(lockPath);
+
+  // Same-boot lock owned by current process is NEVER reclaimed.
+  const held = original.acquire();
+  assert.throws(original.acquire);
+  await held.releaseAfter(async () => {});
+});

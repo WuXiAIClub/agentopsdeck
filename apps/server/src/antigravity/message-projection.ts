@@ -181,34 +181,44 @@ export function projectAntigravityUpdate(value: unknown): AntigravityProjectedUp
   if (value.sessionUpdate === 'agent_message_chunk') {
     if (!record(value.content) || typeof value.content.type !== 'string') throw failure();
     if (value.content.type !== 'text') return;
-    if (typeof value.content.text !== 'string' || Buffer.byteLength(value.content.text) > 524_288) throw failure();
-    return { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: value.content.text } };
+    if (typeof value.content.text !== 'string') throw failure();
+    let text = value.content.text;
+    if (Buffer.byteLength(text) > 524_288) {
+      const buf = Buffer.from(text, 'utf8');
+      let end = 524_288;
+      while (end > 0 && (buf[end]! & 0xc0) === 0x80) end--;
+      text = buf.subarray(0, end).toString('utf8');
+    }
+    return { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } };
   }
   if (value.sessionUpdate === 'usage_update') {
     if (!nonNegativeInt(value.used) || !nonNegativeInt(value.size) || value.size <= 0) return;
     return { sessionUpdate: 'usage_update', used: value.used, size: value.size };
   }
   if (value.sessionUpdate !== 'tool_call' && value.sessionUpdate !== 'tool_call_update') return;
-  const rawTitle = value.title === null ? undefined : value.title;
-  const rawStatus = value.status === null ? undefined : value.status;
-  const rawKind = value.kind === null ? undefined : value.kind;
-  if (!metadataText(value.toolCallId)
-    || rawTitle !== undefined && typeof rawTitle !== 'string'
-    || rawStatus !== undefined && (typeof rawStatus !== 'string' || !statuses.has(rawStatus))
-    || rawKind !== undefined && (typeof rawKind !== 'string' || !kinds.has(rawKind))) throw failure();
-  const title = rawTitle !== undefined ? normalizeToolTitle(rawTitle) : undefined;
+  const toolCallId = metadataText(value.toolCallId) ? value.toolCallId : normalizeToolTitle(value.toolCallId);
+  if (!toolCallId) return;
+  const title = typeof value.title === 'string' ? normalizeToolTitle(value.title) : undefined;
+  const status = typeof value.status === 'string' && statuses.has(value.status)
+    ? value.status as 'pending' | 'in_progress' | 'completed' | 'failed'
+    : undefined;
+  const kind = typeof value.kind === 'string'
+    ? (kinds.has(value.kind)
+      ? value.kind as 'read' | 'edit' | 'delete' | 'move' | 'search' | 'execute' | 'think' | 'fetch' | 'switch_mode' | 'other'
+      : 'other')
+    : undefined;
   const locations = extractLocations(value);
   const inputParams = extractSafeInputParams(value);
   const subagentIds = extractSubagentIds(value);
-  const isTerminal = rawStatus === 'completed' || rawStatus === 'failed';
+  const isTerminal = status === 'completed' || status === 'failed';
   const diffs = isTerminal ? extractDiffs(value) : undefined;
   const exitCode = isTerminal ? extractExitCode(value) : undefined;
   const output = isTerminal ? extractToolOutput(value) : undefined;
   return {
-    sessionUpdate: value.sessionUpdate, toolCallId: value.toolCallId,
+    sessionUpdate: value.sessionUpdate, toolCallId,
     ...(title !== undefined ? { title } : {}),
-    ...(rawStatus !== undefined ? { status: rawStatus as 'pending' | 'in_progress' | 'completed' | 'failed' } : {}),
-    ...(rawKind !== undefined ? { kind: rawKind as 'read' | 'edit' | 'delete' | 'move' | 'search' | 'execute' | 'think' | 'fetch' | 'switch_mode' | 'other' } : {}),
+    ...(status !== undefined ? { status } : {}),
+    ...(kind !== undefined ? { kind } : {}),
     ...(locations ? { locations } : {}),
     ...(inputParams ? { inputParams } : {}),
     ...(subagentIds ? { subagentIds } : {}),

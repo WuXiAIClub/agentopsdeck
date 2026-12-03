@@ -216,6 +216,7 @@ export async function createAsyncCombinedLayer(config: ServerConfig, options: Co
         if (originalSurface.system) systemReads = registerApplicationSystemReadsHttp(hub.app, {
           ...originalSurface.system, config, store: originalSurface.deck, commands,
           observeActor: hub.observeActor, available: ready, diagnostics,
+          ...(originalSurface.runtimes.sdk.antigravityQuotaGuard ? { antigravityQuotaGuard: originalSurface.runtimes.sdk.antigravityQuotaGuard } : {}),
           normalizeError: error => error instanceof Error ? error.message : String(error),
         });
         if (originalSurface.media) media = registerApplicationMediaHttp(hub.app, {

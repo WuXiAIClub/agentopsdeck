@@ -1,6 +1,18 @@
 export * from './agent-interaction.js';
 export type { AntigravityQuotaWindow, AntigravityUsage } from './antigravity-usage.js';
 export { parseAntigravityQuotaWait, parseQuotaDurationMs, formatQuotaCountdown, type AntigravityQuotaWaitState } from './antigravity-quota-wait.js';
+export {
+  ANTIGRAVITY_WEEKLY_QUOTA_MIN_REMAINING_MS,
+  DEFAULT_ANTIGRAVITY_WEEKLY_QUOTA_GUARD_ACTION,
+  evaluateAntigravityWeeklyQuotaGuard,
+  parseAntigravityWeeklyQuotaGuardPolicy,
+  resolveAntigravityQuotaGroupName,
+  weeklyQuotaGuardToWaitState,
+  type AntigravityQuotaGuardSnapshot,
+  type AntigravityWeeklyQuotaGuardAction,
+  type AntigravityWeeklyQuotaGuardPolicy,
+  type AntigravityWeeklyQuotaGuardStatus,
+} from './antigravity-quota-guard.js';
 export type { GitRepoAccountOption, GitRepoPullRequestSummary, GitRepoStatus, GitRepoWorkflowRun } from './git-repo-status.js';
 export * from './shared-message-input.js';
 export { readCodexGoal, type CodexGoal } from './codex-goal.js';
