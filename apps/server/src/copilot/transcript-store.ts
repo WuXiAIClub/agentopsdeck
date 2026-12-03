@@ -101,6 +101,7 @@ export class CopilotTranscriptStore {
           toolDetailAvailable: !!detail, ...(row.toolError ? { status: 'failed' } : {}),
           ...(row.toolPhase === 'result' && row.toolError === false ? { status: 'sent' as const,
             ...(row.sourceFiles?.length ? { sourceFiles: row.sourceFiles } : {}) } : {}),
+          ...(row.codexSubagent ? { codexSubagent: row.codexSubagent } : {}),
         });
         let messages = [base];
         if (rootUser) {

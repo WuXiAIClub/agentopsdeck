@@ -2512,7 +2512,7 @@
     {
       "path": "apps/server/package.json",
       "size": 1078,
-      "sha256": "d535814f4d4125e976bbf428829567bfc38cbec5627671f720bb301e4eb48207",
+      "sha256": "f77a367509a428e3fec056b7c3fba82a8c8d365132cd501ea7c7f70af2b82e78",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -14925,8 +14925,8 @@
     },
     {
       "path": "apps/server/src/connector/async-sdk-projection.test.ts",
-      "size": 18876,
-      "sha256": "2e545e1522ccf3ec96672e0ed7059a6362689daa346dd7e4503b6574ad15585f",
+      "size": 20433,
+      "sha256": "a588d7eaeabe78a8916809310166de2df30571f6637632d763f312977a77cd1a",
       "module": "connector",
       "kind": "test",
       "depth": "semantic",
@@ -17821,8 +17821,8 @@
     },
     {
       "path": "apps/server/src/connector/connector-sdk-transcript-domain.ts",
-      "size": 8908,
-      "sha256": "03ac3edf0e062bce885a024349c98084a15d0994ec9f092caa1aa42155f34df1",
+      "size": 8925,
+      "sha256": "5265883dcf13a0e40de29671e7b36120dc76723d6cc5e500f9548e5c3cf05db3",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -22898,8 +22898,8 @@
     },
     {
       "path": "apps/server/src/copilot/message-projection.test.ts",
-      "size": 2849,
-      "sha256": "e2738307d52fd6d9ecb0aa15e0de3f663326c6d19e36687ca14e49f9ed769f88",
+      "size": 4438,
+      "sha256": "e26f5df3cda5c287b6bb03f6d66233abffc613f90788a7d29b1afe1e0a297b0f",
       "module": "execution",
       "kind": "test",
       "depth": "semantic",
@@ -22918,8 +22918,8 @@
     },
     {
       "path": "apps/server/src/copilot/message-projection.ts",
-      "size": 4983,
-      "sha256": "e6612ae9ef282e98f82089f15b36b1fc4f7a244510af8dd35046eac4f1d59123",
+      "size": 9757,
+      "sha256": "018ba8a03e1200e4332a6ec05c774e125775ce6af9ec7be0d748b1be555ced7c",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -23190,8 +23190,8 @@
     },
     {
       "path": "apps/server/src/copilot/transcript-store.test.ts",
-      "size": 11197,
-      "sha256": "4e3aa0afdb9b36fcf7c1afc3c421d7908101738812bf1645c781dfb95331c978",
+      "size": 12269,
+      "sha256": "fec63c32dd1135de1245ee05f1c7f2205cf97a5aa4f7cfc2ecfd29e1751c5018",
       "module": "execution",
       "kind": "test",
       "depth": "semantic",
@@ -23210,8 +23210,8 @@
     },
     {
       "path": "apps/server/src/copilot/transcript-store.ts",
-      "size": 18751,
-      "sha256": "4837c30b369691d1ed7a3f024bca0b643e80b9ce7d11a24e6bb4f7aa7e09d48e",
+      "size": 18829,
+      "sha256": "37dc38e61d5cf0a4925326dcce1ec553ac55aa1349a7c513c1dbce47740fe87e",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -63437,7 +63437,7 @@
     {
       "path": "pnpm-lock.yaml",
       "size": 125344,
-      "sha256": "e679135c74450d7eb84b875ab3679d05e3312678135509f0e6b8022650ea895b",
+      "sha256": "5eb2bca18ec27bde51759b799835ceb3ba6ed9932fa791716e62a549ec916b3d",
       "module": "governance",
       "kind": "config",
       "depth": "semantic",
