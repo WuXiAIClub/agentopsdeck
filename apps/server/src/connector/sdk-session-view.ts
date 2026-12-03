@@ -7,7 +7,7 @@ const terminal = (phase: AgentRuntime['phase']) => ['completed', 'failed', 'inte
  * route. Transport/readiness failures do not rewrite known execution outcomes;
  * neither a result event nor a quiet transcript is proof of completion. */
 export function sdkSessionView(runtime: SdkAgentId, session: SdkSession, execution: SdkExecution | undefined,
-  ready: boolean, extra?: { messageCount?: number; quotaWait?: AntigravityQuotaWaitState }): SessionSummary {
+  ready: boolean, extra?: { messageCount?: number; quotaWait?: AntigravityQuotaWaitState; lastActivityAt?: number }): SessionSummary {
   if (!session.key.startsWith(`${runtime}:`) || session.key.length <= runtime.length + 1 || execution && (execution.key !== session.key
     || execution.nativeSessionId !== session.nativeSessionId)) throw new Error('SDK session projection identity is invalid');
   let phase: AgentRuntime['phase'] | undefined;
@@ -17,11 +17,16 @@ export function sdkSessionView(runtime: SdkAgentId, session: SdkSession, executi
   if (session.nativeState === 'unknown' || session.nativeState === 'starting' && !execution) phase = 'unknown';
   const busy = phase === 'starting' || phase === 'running' || phase === 'finalizing';
   const quotaWait = !busy && phase !== 'unknown' ? extra?.quotaWait : undefined;
+  const baseTimestamp = execution?.updatedAt ?? session.createdAt;
+  const liveActivityAt = busy && extra?.lastActivityAt !== undefined
+    && Number.isSafeInteger(extra.lastActivityAt) && extra.lastActivityAt >= 0
+    ? Math.max(baseTimestamp, extra.lastActivityAt)
+    : baseTimestamp;
   const summary: SessionSummary = {
     sessionKey: session.key, agentId: runtime, source: runtime, title: session.title,
     status: busy ? 'running' : quotaWait ? 'waiting' : phase === 'unknown' ? 'unknown' : phase === 'failed' ? 'failed'
       : !phase && !ready ? 'unknown' : 'idle',
-    hasActiveRun: busy, lastActiveAt: execution?.updatedAt ?? session.createdAt,
+    hasActiveRun: busy, lastActiveAt: liveActivityAt,
     controlCapabilities: { compact: ready && session.nativeState === 'ready',
       attachments: ready },
   };
@@ -34,7 +39,7 @@ export function sdkSessionView(runtime: SdkAgentId, session: SdkSession, executi
       phase: resolvedPhase,
       connection: ready ? 'connected' : 'disconnected',
       sync: 'current',
-      lastEventAt: quotaWait ? Math.max(quotaWait.detectedAt, execution?.updatedAt ?? session.createdAt) : (execution?.updatedAt ?? session.createdAt),
+      lastEventAt: quotaWait ? Math.max(quotaWait.detectedAt, baseTimestamp) : liveActivityAt,
       threadActivity: busy ? 'running' : quotaWait ? 'waiting' : resolvedPhase === 'unknown' ? 'unknown' : 'idle',
       ...(quotaWait ? { reason: quotaWait.reason } : {}),
     };

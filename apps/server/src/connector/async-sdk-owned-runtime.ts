@@ -227,7 +227,7 @@ export class AsyncSdkOwnedRuntime<R extends SdkAgentId, C extends Config, D exte
       if (this.closed) return;
       if (entry.generation !== generation) continue;
       this.assertOwnership();
-      const { snapshot, page, messageCount } = value, target = this.options.projection;
+      const { snapshot, page, messageCount, lastActivityAt } = value, target = this.options.projection;
       if (snapshot.deletion?.phase === 'deleted' || !snapshot.session) {
         this.fingerprints.delete(key); target?.removeSession(key); return;
       }
@@ -235,6 +235,7 @@ export class AsyncSdkOwnedRuntime<R extends SdkAgentId, C extends Config, D exte
       const quotaWait = this.options.getQuotaWait?.(key);
       const summary = sdkSessionView(this.id, session, snapshot.execution ?? undefined, this.startupState === 'ready' && this.canExecute(), {
         ...(messageCount !== undefined ? { messageCount } : {}),
+        ...(lastActivityAt !== undefined ? { lastActivityAt } : {}),
         ...(quotaWait ? { quotaWait } : {}),
       });
       const resolvedModel = session.model ?? this.config.model;
