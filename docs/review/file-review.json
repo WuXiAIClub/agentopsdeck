@@ -273,8 +273,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size": 2462,
-      "sha256": "81c74df14d1b3bb9d8e6d6480aadf0a1b889b48167bf02ca4141ee15df873c35",
+      "size": 4012,
+      "sha256": "3834100885b989206f3a771d9257a1ca89128f35c5615f073ce4b6f45cd91aa5",
       "module": "governance",
       "kind": "docs",
       "depth": "semantic",
@@ -287,8 +287,8 @@
     },
     {
       "path": "CHANGELOG.zh-CN.md",
-      "size": 2538,
-      "sha256": "c68733102cefec1a076bf7bc33df7e7b4f3b7a28391d0b431d9a93db75663c1a",
+      "size": 4007,
+      "sha256": "022981f022026798f10162578ed62f9e5fc91c403f33c9177a4cd2a22b11302b",
       "module": "governance",
       "kind": "docs",
       "depth": "semantic",
