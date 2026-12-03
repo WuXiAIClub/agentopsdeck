@@ -121,9 +121,11 @@ resume automatically.
   durable transcript rows followed by active stream and queued rows) across Hub
   message proxy, workspace sync, and shared read routes so `before` pagination
   anchors remain valid during long tool-heavy turns and while messages are
-  queued. On the Web UI, upward scroll gestures at `scrollTop === 0` (including
-  panes whose collapsed tool timelines fit inside the viewport) trigger older
-  history loading directly and pause bottom-following to keep reading position.
+  queued. Persist interleaved assistant commentary chronologically before tool
+  calls (preventing multi-step turns from merging all text at the end), protect
+  the in-flight `before` anchor during concurrent live refreshes, detect upward
+  overlay-scrollbar dragging, and show an explicit **Load older messages**
+  button alongside top-edge scroll-up pagination whenever older history exists.
 
 `assertOwnership` and `persistIntent` are integration boundaries, not an
 implemented journal or permission system. ACP cancellation results and

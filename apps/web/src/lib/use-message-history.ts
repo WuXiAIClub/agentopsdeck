@@ -64,10 +64,20 @@ export function useMessageHistory({ messages, hiddenCount, loading, loadMore, co
       bottomPin.current = waitForPage && headId !== undefined ? { waitingForHeadId: headId } : {};
     }
   };
-  const loadOlder = async () => {
+  const loadOlder = async (explicit = false) => {
+    if (explicit) {
+      upwardIntent.current = true;
+      if (followingRef.current) followingRef.current = false;
+      bottomPin.current = undefined;
+    }
     if (upwardIntent.current && automatic.current) {
       automatic.current.expedited = true;
       automatic.current.scheduled?.expedite();
+      if (explicit) {
+        // Explicit user upward intent takes priority over bottom-following so
+        // an in-flight automatic backfill will anchor instead of snapping down.
+        bottomPin.current = undefined;
+      }
     }
     if (manualLoad.current) return manualLoad.current;
     const state = latest.current;
@@ -89,12 +99,14 @@ export function useMessageHistory({ messages, hiddenCount, loading, loadMore, co
     manualLoad.current = work;
     return work;
   };
+  const loadOlderNow = () => loadOlder(true);
   const loadOlderRef = useRef(loadOlder);
   loadOlderRef.current = loadOlder;
   useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
     let touchY = 0;
+    let lastScrollTop = container.scrollTop;
     const nestedScrollUp = (target: EventTarget | null) => {
       for (let node = target instanceof Element ? target : null; node && node !== container; node = node.parentElement) {
         const style = getComputedStyle(node);
@@ -118,7 +130,10 @@ export function useMessageHistory({ messages, hiddenCount, loading, loadMore, co
         loading: Boolean(state.loading),
       });
       if (!decision.trigger) return;
-      if (decision.pauseFollowing && followingRef.current) followingRef.current = false;
+      if ((decision.pauseFollowing || pending.current) && followingRef.current) {
+        followingRef.current = false;
+        bottomPin.current = undefined;
+      }
       void loadOlderRef.current();
     };
     const wheel = (event: WheelEvent) => {
@@ -145,17 +160,31 @@ export function useMessageHistory({ messages, hiddenCount, loading, loadMore, co
       }
     };
     const pointer = (event: PointerEvent) => {
-      if (event.target === container && event.clientX >= container.getBoundingClientRect().left + container.clientWidth) upwardIntent.current = true;
+      const rect = container.getBoundingClientRect();
+      if (event.target === container && (
+        event.clientX >= rect.left + container.clientWidth
+        || (container.scrollHeight > container.clientHeight + 1 && event.clientX >= rect.right - 20)
+      )) {
+        upwardIntent.current = true;
+      }
+    };
+    const scroll = () => {
+      const nextTop = container.scrollTop;
+      if (nextTop < lastScrollTop - 1) {
+        upwardIntent.current = true;
+      }
+      lastScrollTop = nextTop;
     };
     container.addEventListener('wheel', wheel, { passive: true });
     container.addEventListener('touchstart', touchStart, { passive: true });
     container.addEventListener('touchmove', touchMove, { passive: true });
     container.addEventListener('keydown', key);
     container.addEventListener('pointerdown', pointer);
+    container.addEventListener('scroll', scroll, { passive: true });
     return () => {
       container.removeEventListener('wheel', wheel); container.removeEventListener('touchstart', touchStart);
       container.removeEventListener('touchmove', touchMove); container.removeEventListener('keydown', key);
-      container.removeEventListener('pointerdown', pointer);
+      container.removeEventListener('pointerdown', pointer); container.removeEventListener('scroll', scroll);
     };
   }, [containerRef, followingRef]);
   useLayoutEffect(() => {
@@ -262,5 +291,5 @@ export function useMessageHistory({ messages, hiddenCount, loading, loadMore, co
       }
     });
   }, [messages, hiddenCount, loading, loadMore, retryRevision]);
-  return { visible, loadOlder };
+  return { visible, loadOlder, loadOlderNow };
 }

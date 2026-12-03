@@ -118,6 +118,49 @@ test('Git repository status routes require user authority, reject transport cred
   assert.equal((await fixtureApp.request('git/repo-status?repo=WuXiAIClub/agentopsdeck')).status, 403);
 });
 
+test('AOD self-update routes enforce user authority, reject transport credentials, validate body, and return 202 when accepted', async context => {
+  const fixtureApp = await fixture(context, 'hub', 'json', true, 5000, true);
+  for (const [method, path] of [
+    ['GET', 'system/update/status'],
+    ['POST', 'system/update/check'],
+    ['POST', 'system/update/apply'],
+  ] as const) {
+    assert.equal((await fixtureApp.app.request(`/api/${path}`, { method })).status, 403);
+    assert.equal((await fixtureApp.request(path, { [EXPECTED_NODE_HEADER]: 'forged' }, undefined, method)).status, 403);
+    assert.equal((await fixtureApp.request(path, { 'x-agentopsdeck-execution-grant': 'forged' }, undefined, method)).status, 403);
+  }
+
+  const statusRes = await fixtureApp.request('system/update/status');
+  assert.equal(statusRes.status, 200);
+  assert.equal(statusRes.headers.get('cache-control'), 'no-store');
+  const statusBody = await statusRes.json() as { update: { enabled: boolean; configured: boolean; phase: string } };
+  assert.equal(statusBody.update.enabled, false);
+  assert.equal(statusBody.update.configured, false);
+  assert.equal(statusBody.update.phase, 'idle');
+
+  const checkDisabled = await fixtureApp.request('system/update/check', {}, undefined, 'POST');
+  assert.equal(checkDisabled.status, 409);
+
+  const invalidApply = await fixtureApp.app.request('/api/system/update/apply', {
+    method: 'POST',
+    headers: { ...fixtureApp.headers, 'content-type': 'application/json' },
+    body: JSON.stringify({ branch: '../escape' }),
+  });
+  assert.equal(invalidApply.status, 400);
+
+  const applyDisabled = await fixtureApp.app.request('/api/system/update/apply', {
+    method: 'POST',
+    headers: { ...fixtureApp.headers, 'content-type': 'application/json' },
+    body: JSON.stringify({}),
+  });
+  assert.equal(applyDisabled.status, 409);
+
+  await fixtureApp.revoke();
+  assert.equal((await fixtureApp.request('system/update/status')).status, 403);
+  assert.equal((await fixtureApp.request('system/update/check', {}, undefined, 'POST')).status, 403);
+  assert.equal((await fixtureApp.request('system/update/apply', {}, undefined, 'POST')).status, 403);
+});
+
 for (const role of ['hub', 'standalone'] as const) for (const mode of ['sqlite', 'json'] as const) for (const keyed of [true, false])
   test(`${role}/${mode}/${keyed ? 'Cookie' : 'no Key'} original Gateway restart management chain`, async t => {
     const f = await fixture(t, role, mode, keyed, 5000, true);

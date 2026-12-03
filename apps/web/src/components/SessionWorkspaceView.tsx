@@ -56,6 +56,7 @@ const WorkspaceTaskboard = lazy(() => import('./WorkspaceTaskboard'));
 const WorkspaceStatusCard = lazy(() => import('./WorkspaceStatusCard'));
 const AntigravityUsagePanel = lazy(() => import('./AntigravityUsagePanel'));
 const GitRepoStatusPanel = lazy(() => import('./GitRepoStatusPanel'));
+import type { SessionHubActions } from './WorkspaceSessionHub';
 const WorkspaceSessionHub = lazy(() => import('./WorkspaceSessionHub'));
 const WorkspaceDrawing = lazy(() => import('./WorkspaceDrawing'));
 const WorkspaceNativeDrawio = lazy(() => import('./WorkspaceNativeDrawio'));
@@ -88,6 +89,7 @@ type WorkspaceProps = {
   sourceStates?: SessionSourceState[] | undefined;
   onCreateSession?: () => void;
   onCreateTemplateSession?: ((title: string) => Promise<string | undefined>) | undefined;
+  sessionHubActions?: SessionHubActions | undefined;
 };
 // Geometry updates belong to the host, not the session controller. Compare both
 // inputs normally: fresh metadata or render closures must still propagate.
@@ -99,7 +101,7 @@ export function SessionWorkspaceView(props: WorkspaceProps) {
   const scope = useSyncExternalStore(subscribeRecoveryScope, recoveryScope);
   return <SessionWorkspace key={scope ?? 'anonymous'} {...props} scope={scope} />;
 }
-function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceStates, onSelect, onActivate = onSelect, onOpenKeys, onCreateSession, onCreateTemplateSession, renderPane, emptyState, scope }: WorkspaceProps & { scope: string | undefined }) {
+function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceStates, onSelect, onActivate = onSelect, onOpenKeys, onCreateSession, onCreateTemplateSession, sessionHubActions, renderPane, emptyState, scope }: WorkspaceProps & { scope: string | undefined }) {
   const { t } = useI18n();
   const [contextPoint, setContextPoint] = useState<{ x: number; y: number; pane?: HTMLElement | undefined }>();
   const [quickSwitchHost, setQuickSwitchHost] = useState<HTMLDivElement | null>(null);
@@ -285,7 +287,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
     // parent, so use the physical workspace boundary for its context menu.
     const context = (event: MouseEvent) => {
       const target = event.target;
-      if (!(target instanceof Element) || event.defaultPrevented || target.closest('.os-desktop-shell, input, textarea, select, [contenteditable]:not([contenteditable="false"]), a, .workspace-task-card')) return;
+      if (!(target instanceof Element) || event.defaultPrevented || target.closest('.os-desktop-shell, input, textarea, select, [contenteditable]:not([contenteditable="false"]), a, .workspace-task-card, .workspace-session-hub-list')) return;
       // A selection elsewhere must not disable the entire workspace's menu.
       // Keep the browser's copy menu only when right-clicking selected content.
       const selection = window.getSelection();
@@ -1240,7 +1242,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
   const renderPaneBody = (pane: typeof visible[number], collapsed: boolean) => (
     pane.antigravityQuota ? <Suspense fallback={<p role="status">{t('Loading…')}</p>}><AntigravityUsagePanel key={scope} scope={scope ?? ''} /></Suspense> :
     pane.gitRepoStatus ? <Suspense fallback={<p role="status">{t('Loading…')}</p>}><GitRepoStatusPanel key={`${scope}:${pane.gitRepoStatus.resourceId}`} scope={scope ?? ''} cardId={pane.gitRepoStatus.resourceId} /></Suspense> :
-    pane.sessionHub ? <Suspense fallback={<p role="status">{t('Loading…')}</p>}><WorkspaceSessionHub key={`${scope}:${pane.sessionHub.resourceId}`} scope={scope ?? ''} cardId={pane.sessionHub.resourceId} sessions={overviewSessions} completedSessionKeys={osDesktopCompletedSet} initialSessionKey={selected?.sessionKey} visible={!collapsed && (!maximized || maximized === pane.id)} active={!collapsed && (!maximized || maximized === pane.id) && active?.id === pane.id} renderPane={renderPane} onOpenStandalone={openSession} onCreateSession={onCreateSession} onActiveSessionChange={sessionKey => handleHubActiveSessionChange(pane.id, sessionKey)} /></Suspense> :
+    pane.sessionHub ? <Suspense fallback={<p role="status">{t('Loading…')}</p>}><WorkspaceSessionHub key={`${scope}:${pane.sessionHub.resourceId}`} scope={scope ?? ''} cardId={pane.sessionHub.resourceId} sessions={overviewSessions} completedSessionKeys={osDesktopCompletedSet} initialSessionKey={selected?.sessionKey} visible={!collapsed && (!maximized || maximized === pane.id)} active={!collapsed && (!maximized || maximized === pane.id) && active?.id === pane.id} renderPane={renderPane} onOpenStandalone={openSession} onCreateSession={onCreateSession} sessionActions={sessionHubActions} onActiveSessionChange={sessionKey => handleHubActiveSessionChange(pane.id, sessionKey)} /></Suspense> :
     pane.session ? <WorkspaceSessionContent session={pane.session} renderPane={renderPane} /> : pane.website ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><WorkspaceWebsite key={`${scope}:${pane.website.resourceId}`} scope={scope ?? ""} resourceId={pane.website.resourceId} onOpen={openBoardResource} /></Suspense> : pane.nativeDrawio ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><WorkspaceNativeDrawio key={`${scope}:${pane.nativeDrawio.resourceId}`} scope={scope ?? ""} resourceId={pane.nativeDrawio.resourceId} onOpen={openBoardResource} /></Suspense> : pane.drawing ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><WorkspaceDrawing key={`${scope}:${pane.drawing.resourceId}`} scope={scope ?? ""} resourceId={pane.drawing.resourceId} onOpen={openBoardResource} /></Suspense> : pane.board ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}>{pane.board.kind === "taskboard"
       ? <WorkspaceTaskboard key={`${scope}:${pane.board.resourceId}`} scope={scope ?? ""} resourceId={pane.board.resourceId} onOpen={openBoardResource} />
       : <WorkspaceStatusCard key={`${scope}:${pane.board.resourceId}`} scope={scope ?? ""} resourceId={pane.board.resourceId} onOpen={openBoardResource} />}</Suspense> : pane.notebook ? (

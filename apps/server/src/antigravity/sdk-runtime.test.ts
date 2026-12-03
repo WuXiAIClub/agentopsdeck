@@ -772,3 +772,88 @@ test('Async Antigravity owned runtime runs manual compaction with dynamic model 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('AntigravitySdkTurn persists interleaved assistant commentary chronologically around tool calls', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'aod-ag-segments-')));
+  const homeDirectory = join(root, 'home');
+  const workspace = join(root, 'workspace');
+  const command = createExecutableWrapper(root);
+  mkdirSync(homeDirectory, { mode: 0o700, recursive: true });
+  for (const name of ['config', 'cache', 'data', 'tmp']) {
+    mkdirSync(join(homeDirectory, name), { mode: 0o700 });
+  }
+  mkdirSync(workspace, { mode: 0o700, recursive: true });
+  try {
+    const projected: Array<{ role: string; text: string; messageId?: string; toolPhase?: string }> = [];
+    const execution = {
+      id: 'exec-seg-1',
+      key: 'antigravity:session-seg',
+      epoch: 'epoch-1',
+      nativeSessionId: '00000000-0000-4000-8000-000000000099',
+      nativeMode: 'create' as const,
+      phase: 'running' as const,
+      kind: 'message' as const,
+      members: ['input-1'],
+      stopRequested: false,
+      createdAt: 1000,
+      updatedAt: 1000,
+    };
+    const turn = new AntigravitySdkTurn({
+      config: {
+        command,
+        homeDirectory,
+        workspace,
+        startupTimeoutMs: 5000,
+        permissionMode: 'allow',
+        weeklyQuotaReservePercent: 0,
+        weeklyQuotaReserveAction: 'queue',
+      },
+      execution,
+      text: 'inspect and summarize',
+      projection: {
+        project: row => {
+          projected.push({
+            role: row.role,
+            text: row.text,
+            ...(row.messageId ? { messageId: row.messageId } : {}),
+            ...(row.toolPhase ? { toolPhase: row.toolPhase } : {}),
+          });
+        },
+        stream: () => {},
+      },
+      assertOwnership: () => {},
+      createWorker: ({ update }) => ({
+        initialize: async () => ({ protocolVersion: 1, agentCapabilities: {} }),
+        newSession: async () => 'agy-seg-session',
+        resumeOwnedSession: async () => {},
+        setModel: async () => {},
+        prompt: async (_input, persistIntent) => {
+          await persistIntent('agy-seg-session');
+          update({ sessionId: 'agy-seg-session', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Checking files first.' } } });
+          update({ sessionId: 'agy-seg-session', update: { sessionUpdate: 'tool_call', toolCallId: 'tc-1', title: 'read_file src/index.ts', status: 'in_progress', kind: 'read' } });
+          update({ sessionId: 'agy-seg-session', update: { sessionUpdate: 'tool_call_update', toolCallId: 'tc-1', status: 'completed', outputText: 'ok' } });
+          update({ sessionId: 'agy-seg-session', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Done inspecting.' } } });
+          return { stopReason: 'end_turn' };
+        },
+        cancel: () => {},
+        stopAndDrain: async () => ({ cleaned: true, quiescent: true }),
+      }),
+    });
+    await turn.finished;
+    assert.equal(turn.terminalOutcome(), 'completed');
+    assert.deepEqual(
+      projected.map(row => [row.role, row.toolPhase ?? row.text]),
+      [
+        ['user', 'inspect and summarize'],
+        ['assistant', 'Checking files first.'],
+        ['tool', 'call'],
+        ['tool', 'result'],
+        ['assistant', 'Done inspecting.'],
+      ],
+    );
+    assert.equal(projected[1]?.messageId, 'assistant_exec-seg-1');
+    assert.equal(projected[4]?.messageId, 'assistant_exec-seg-1_1');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

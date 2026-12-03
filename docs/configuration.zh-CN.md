@@ -53,6 +53,15 @@ Cookie 不按端口隔离；不同认证实例需不同主机名或浏览器配�
 | `AOD_WEB_RESOURCE_ORIGINS` | 网页资源来源，在 Vite 构建／开发时读取。 |
 | `AOD_CODEX_COMMAND` | 可选 Codex CLI 可执行文件的显式路径。 |
 | `AOD_CODEX_ENV_PASSTHROUGH` | 可选逗号分隔的供应商环境变量名列表，从服务进程环境透传给 Codex。 |
+| `AOD_SELF_UPDATE_ENABLED` | 启用网页与接口一键拉取 Git 更新 AOD，默认 `false`。 |
+| `AOD_SELF_UPDATE_REPO_DIR` | AOD 一键更新使用的干净 Git 仓库绝对路径。 |
+| `AOD_SELF_UPDATE_REMOTE` | AOD 一键更新使用的 Git 远程名称，默认 `origin`。 |
+| `AOD_SELF_UPDATE_BRANCH` | AOD 一键更新使用的 Git 分支名称，默认 `main`。 |
+| `AOD_SELF_UPDATE_RELEASES_DIR` | 可选候选版本打包目录的绝对路径。 |
+| `AOD_SELF_UPDATE_CURRENT_SYMLINK` | 可选发布切换软链接的绝对路径，打包完成后原子切换。 |
+| `AOD_SELF_UPDATE_SYSTEMD_UNIT` | 可选用户态 `systemd` `*.service` 单元名，构建完成后延迟重启。 |
+| `AOD_SELF_UPDATE_STATE_FILE` | 可选更新状态与日志的 JSON 持久化文件路径。 |
+| `AOD_SELF_UPDATE_IGNORE_SCRIPTS` | 自更新 `pnpm install` 时传入 `--ignore-scripts`，默认 `false`。 |
 
 独立本机配置示例，密钥另行私有配置：
 

@@ -86,6 +86,19 @@ them to public issues or ship them with source.
   old state. Prove data compatibility and execution outcomes before an authorized
   rollback; restore matching code/data when required.
 
+### Web one-click self-update (opt-in)
+
+When explicitly enabled (`AOD_SELF_UPDATE_ENABLED=true` and `AOD_SELF_UPDATE_REPO_DIR`),
+local administrators can inspect remote `main` updates and trigger an automated
+fast-forward pull, dependency install, build, optional candidate release staging
+(`AOD_SELF_UPDATE_RELEASES_DIR` / `AOD_SELF_UPDATE_CURRENT_SYMLINK`), and delayed
+user-service restart (`AOD_SELF_UPDATE_SYSTEMD_UNIT`) from the **Gateway / System**
+tab, the primary navigation update button, or the local administrator API:
+
+- `GET /api/system/update/status` — current version/revision, remote diff summary, active phase, and sanitized logs.
+- `POST /api/system/update/check` — fetches the configured remote branch (`git -c core.hooksPath=/dev/null fetch`) without modifying the working tree.
+- `POST /api/system/update/apply` — starts a single-flight asynchronous update job (`202 Accepted`), refusing dirty working trees and concurrent runs (`409`).
+
 1.0.0 remains a source draft until rights, artifact notices, authorized clean
 commits and deployment acceptance are complete. A publication scan is heuristic,
 not legal or production approval.

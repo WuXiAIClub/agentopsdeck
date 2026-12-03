@@ -1,0 +1,643 @@
+import { execFile, spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { promisify } from 'node:util';
+import {
+  AGENTOPSDECK_BUILD,
+  AGENTOPSDECK_VERSION,
+  isAodSelfUpdateActivePhase,
+  isSafeGitBranchName,
+  type AodSelfUpdateApplyRequest,
+  type AodSelfUpdateCommit,
+  type AodSelfUpdatePhase,
+  type AodSelfUpdateSnapshot,
+} from '@agentopsdeck/shared';
+import type { ServerConfig } from '../config.js';
+
+const execFileAsync = promisify(execFile);
+
+const MAX_LOG_LINES = 80;
+const MAX_LOG_LINE_CHARS = 320;
+const MAX_ERROR_CHARS = 500;
+const DEFAULT_GIT_TIMEOUT_MS = 60_000;
+const DEFAULT_BUILD_TIMEOUT_MS = 10 * 60_000;
+
+export class AodSelfUpdateError extends Error {
+  constructor(
+    readonly status: 400 | 403 | 409 | 500 | 503,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export type SelfUpdateCommandResult = {
+  stdout: string;
+  stderr: string;
+};
+
+export type SelfUpdateCommandRunner = (options: {
+  file: string;
+  args: string[];
+  cwd: string;
+  timeoutMs: number;
+  signal?: AbortSignal | undefined;
+}) => Promise<SelfUpdateCommandResult>;
+
+export type SelfUpdateStageRelease = (options: {
+  repoDir: string;
+  destination: string;
+}) => Promise<{ destination: string; files?: number }>;
+
+export type SelfUpdateDependencies = {
+  config: ServerConfig['selfUpdate'];
+  currentVersion?: string;
+  currentRevision?: string;
+  currentBuildTime?: string;
+  now?: () => number;
+  runCommand?: SelfUpdateCommandRunner;
+  stageRelease?: SelfUpdateStageRelease;
+  swapSymlink?: (targetDir: string, symlinkPath: string) => void;
+  scheduleRestart?: (unit: string) => void;
+  verifyRepoDir?: (repoDir: string) => boolean;
+};
+
+type PersistedSelfUpdateState = {
+  phase: AodSelfUpdatePhase;
+  jobId?: string;
+  startedAt?: number;
+  finishedAt?: number;
+  lastCheckedAt?: number;
+  localCommit?: string;
+  remoteCommit?: string;
+  behindCount?: number;
+  aheadCount?: number;
+  upToDate?: boolean;
+  commits?: AodSelfUpdateCommit[];
+  workingTreeDirty?: boolean;
+  targetCommit?: string;
+  stagedReleaseDir?: string;
+  error?: string;
+  logs: string[];
+};
+
+const SAFE_ENV_KEYS = new Set([
+  'PATH',
+  'HOME',
+  'USER',
+  'LOGNAME',
+  'LANG',
+  'LC_ALL',
+  'TMPDIR',
+  'TEMP',
+  'TMP',
+  'SSH_AUTH_SOCK',
+  'GIT_SSH_COMMAND',
+  'GIT_CONFIG_GLOBAL',
+  'GH_CONFIG_DIR',
+  'XDG_RUNTIME_DIR',
+  'DBUS_SESSION_BUS_ADDRESS',
+  'NODE_OPTIONS',
+  'COREPACK_HOME',
+  'PNPM_HOME',
+]);
+
+function filteredCommandEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {
+    GIT_TERMINAL_PROMPT: '0',
+    CI: 'true',
+  };
+  for (const key of SAFE_ENV_KEYS) {
+    const value = process.env[key];
+    if (value !== undefined) env[key] = value;
+  }
+  return env;
+}
+
+function sanitizeLine(input: string, maxLen = MAX_LOG_LINE_CHARS): string {
+  return input
+    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '')
+    .replace(/(https?:\/\/)[^@\s/]+@/gi, '$1***@')
+    .replace(/\b(gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[A-Za-z0-9_]{12,}|Bearer\s+[A-Za-z0-9._-]{12,})\b/gi, '***')
+    .trim()
+    .slice(0, maxLen);
+}
+
+async function defaultRunCommand(options: {
+  file: string;
+  args: string[];
+  cwd: string;
+  timeoutMs: number;
+  signal?: AbortSignal | undefined;
+}): Promise<SelfUpdateCommandResult> {
+  const { stdout, stderr } = await execFileAsync(options.file, options.args, {
+    cwd: options.cwd,
+    env: filteredCommandEnv(),
+    timeout: options.timeoutMs,
+    maxBuffer: 8 * 1024 * 1024,
+    ...(options.signal ? { signal: options.signal } : {}),
+  });
+  return { stdout: String(stdout ?? ''), stderr: String(stderr ?? '') };
+}
+
+async function defaultStageRelease(options: {
+  repoDir: string;
+  destination: string;
+}): Promise<{ destination: string; files?: number }> {
+  const scriptPath = join(options.repoDir, 'scripts', 'stage-candidate-release.mjs');
+  const { stdout } = await execFileAsync(process.execPath, [scriptPath, options.destination], {
+    cwd: options.repoDir,
+    env: filteredCommandEnv(),
+    timeout: DEFAULT_BUILD_TIMEOUT_MS,
+    maxBuffer: 8 * 1024 * 1024,
+  });
+  const parsed = JSON.parse(String(stdout ?? '').trim()) as { destination?: unknown; files?: unknown };
+  if (typeof parsed.destination !== 'string' || !parsed.destination) {
+    throw new Error('stage-candidate-release.mjs returned invalid staging metadata');
+  }
+  return {
+    destination: parsed.destination,
+    ...(typeof parsed.files === 'number' ? { files: parsed.files } : {}),
+  };
+}
+
+function defaultSwapSymlink(targetDir: string, symlinkPath: string): void {
+  const parent = dirname(symlinkPath);
+  mkdirSync(parent, { recursive: true });
+  const tempLink = join(parent, `.current-swap-${randomUUID()}`);
+  symlinkSync(targetDir, tempLink);
+  renameSync(tempLink, symlinkPath);
+}
+
+function defaultScheduleRestart(unit: string): void {
+  // Spawn a detached Node one-liner with shell: false so the HTTP response
+  // finishes cleanly (~1.5s) before systemd restarts the host service.
+  const child = spawn(
+    process.execPath,
+    [
+      '-e',
+      'const { execFileSync } = require("node:child_process"); const unit = process.argv[1]; setTimeout(() => { try { execFileSync("systemctl", ["--user", "restart", unit], { stdio: "ignore" }); } catch {} }, 1500);',
+      unit,
+    ],
+    {
+      detached: true,
+      stdio: 'ignore',
+      env: filteredCommandEnv(),
+    },
+  );
+  child.unref();
+}
+
+function parseAheadBehind(stdout: string): { aheadCount: number; behindCount: number } {
+  const parts = stdout.trim().split(/\s+/);
+  const aheadCount = Number(parts[0] ?? 0);
+  const behindCount = Number(parts[1] ?? 0);
+  return {
+    aheadCount: Number.isSafeInteger(aheadCount) && aheadCount >= 0 ? aheadCount : 0,
+    behindCount: Number.isSafeInteger(behindCount) && behindCount >= 0 ? behindCount : 0,
+  };
+}
+
+function parseCommits(stdout: string): AodSelfUpdateCommit[] {
+  const commits: AodSelfUpdateCommit[] = [];
+  for (const rawLine of stdout.split('\n')) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const [hash, shortHash, subject, authoredAt] = line.split('\x1f');
+    if (!hash || !shortHash) continue;
+    commits.push({
+      hash: hash.slice(0, 64),
+      shortHash: shortHash.slice(0, 16),
+      subject: sanitizeLine(subject ?? '', 180),
+      ...(authoredAt ? { authoredAt: authoredAt.slice(0, 48) } : {}),
+    });
+  }
+  return commits;
+}
+
+function extractCommandFailureMessage(error: unknown): string {
+  if (error && typeof error === 'object') {
+    const record = error as { stderr?: unknown; stdout?: unknown; message?: unknown };
+    const stderr = typeof record.stderr === 'string' ? record.stderr.trim() : '';
+    if (stderr) {
+      const lines = stderr.split('\n').map(line => line.trim()).filter(Boolean);
+      const tail = lines.slice(-3).join(' | ');
+      if (tail) return sanitizeLine(tail, MAX_ERROR_CHARS);
+    }
+    if (typeof record.message === 'string' && record.message.trim()) {
+      return sanitizeLine(record.message, MAX_ERROR_CHARS);
+    }
+  }
+  return sanitizeLine(String(error ?? 'Update failed'), MAX_ERROR_CHARS);
+}
+
+function isMissingNativeBuildToolError(error: unknown): boolean {
+  const combined = [
+    error && typeof error === 'object' && typeof (error as { stderr?: unknown }).stderr === 'string' ? (error as { stderr: string }).stderr : '',
+    error && typeof error === 'object' && typeof (error as { stdout?: unknown }).stdout === 'string' ? (error as { stdout: string }).stdout : '',
+    error instanceof Error ? error.message : '',
+  ].join('\n');
+  return /not found:\s*make|gyp ERR!|node-pty/i.test(combined);
+}
+
+export class AodSelfUpdateService {
+  private readonly config: ServerConfig['selfUpdate'];
+  private readonly currentVersion: string;
+  private readonly currentRevision: string;
+  private readonly currentBuildTime: string | undefined;
+  private readonly now: () => number;
+  private readonly runCommand: SelfUpdateCommandRunner;
+  private readonly stageRelease: SelfUpdateStageRelease;
+  private readonly swapSymlink: (targetDir: string, symlinkPath: string) => void;
+  private readonly scheduleRestart: (unit: string) => void;
+  private readonly verifyRepoDir: (repoDir: string) => boolean;
+  private state: PersistedSelfUpdateState;
+  private activeJob: Promise<void> | undefined;
+  private activeCheck: Promise<AodSelfUpdateSnapshot> | undefined;
+  private closed = false;
+
+  constructor(deps: SelfUpdateDependencies) {
+    this.config = deps.config;
+    this.currentVersion = deps.currentVersion ?? AGENTOPSDECK_VERSION;
+    this.currentRevision = deps.currentRevision ?? AGENTOPSDECK_BUILD.revision;
+    this.currentBuildTime = deps.currentBuildTime ?? AGENTOPSDECK_BUILD.builtAt;
+    this.now = deps.now ?? Date.now;
+    this.runCommand = deps.runCommand ?? defaultRunCommand;
+    this.stageRelease = deps.stageRelease ?? defaultStageRelease;
+    this.swapSymlink = deps.swapSymlink ?? defaultSwapSymlink;
+    this.scheduleRestart = deps.scheduleRestart ?? defaultScheduleRestart;
+    this.verifyRepoDir = deps.verifyRepoDir ?? (dir => existsSync(join(dir, '.git')));
+    this.state = this.loadState();
+    this.reconcileOnStartup();
+  }
+
+  private loadState(): PersistedSelfUpdateState {
+    try {
+      if (!existsSync(this.config.stateFile)) {
+        return { phase: 'idle', logs: [] };
+      }
+      const raw = JSON.parse(readFileSync(this.config.stateFile, 'utf8')) as Partial<PersistedSelfUpdateState>;
+      if (!raw || typeof raw !== 'object') return { phase: 'idle', logs: [] };
+      return {
+        phase: typeof raw.phase === 'string' ? (raw.phase as AodSelfUpdatePhase) : 'idle',
+        ...(typeof raw.jobId === 'string' ? { jobId: raw.jobId } : {}),
+        ...(typeof raw.startedAt === 'number' ? { startedAt: raw.startedAt } : {}),
+        ...(typeof raw.finishedAt === 'number' ? { finishedAt: raw.finishedAt } : {}),
+        ...(typeof raw.lastCheckedAt === 'number' ? { lastCheckedAt: raw.lastCheckedAt } : {}),
+        ...(typeof raw.localCommit === 'string' ? { localCommit: raw.localCommit } : {}),
+        ...(typeof raw.remoteCommit === 'string' ? { remoteCommit: raw.remoteCommit } : {}),
+        ...(typeof raw.behindCount === 'number' ? { behindCount: raw.behindCount } : {}),
+        ...(typeof raw.aheadCount === 'number' ? { aheadCount: raw.aheadCount } : {}),
+        ...(typeof raw.upToDate === 'boolean' ? { upToDate: raw.upToDate } : {}),
+        ...(Array.isArray(raw.commits) ? { commits: raw.commits } : {}),
+        ...(typeof raw.workingTreeDirty === 'boolean' ? { workingTreeDirty: raw.workingTreeDirty } : {}),
+        ...(typeof raw.targetCommit === 'string' ? { targetCommit: raw.targetCommit } : {}),
+        ...(typeof raw.stagedReleaseDir === 'string' ? { stagedReleaseDir: raw.stagedReleaseDir } : {}),
+        ...(typeof raw.error === 'string' ? { error: raw.error } : {}),
+        logs: Array.isArray(raw.logs) ? raw.logs.filter((line): line is string => typeof line === 'string').slice(-MAX_LOG_LINES) : [],
+      };
+    } catch {
+      return { phase: 'idle', logs: [] };
+    }
+  }
+
+  private persistState(): void {
+    try {
+      mkdirSync(dirname(this.config.stateFile), { recursive: true, mode: 0o700 });
+      const tmp = `${this.config.stateFile}.${randomUUID()}.tmp`;
+      writeFileSync(tmp, JSON.stringify(this.state, null, 2), { mode: 0o600 });
+      renameSync(tmp, this.config.stateFile);
+    } catch {
+      /* State persistence is best-effort and must not abort update flow */
+    }
+  }
+
+  private reconcileOnStartup(): void {
+    if (this.state.phase === 'restarting') {
+      const target = this.state.targetCommit?.trim();
+      const current = this.currentRevision?.trim();
+      const revisionMatches = Boolean(
+        target
+        && current
+        && current !== 'unknown'
+        && (target === current || target.startsWith(current) || current.startsWith(target)),
+      );
+      if (revisionMatches || !target) {
+        this.state.phase = 'succeeded';
+        this.state.finishedAt = this.now();
+        this.state.localCommit = target ?? current;
+        this.state.upToDate = true;
+        this.state.behindCount = 0;
+        this.state.commits = [];
+        delete this.state.error;
+        this.appendLog(`Service restarted cleanly on revision ${current || target || 'latest'}.`);
+      } else {
+        this.state.phase = 'failed';
+        this.state.finishedAt = this.now();
+        this.state.error = `Service restarted on revision ${current || 'unknown'} instead of expected ${target.slice(0, 7)}.`;
+        this.appendLog(this.state.error);
+      }
+      this.persistState();
+    } else if (isAodSelfUpdateActivePhase(this.state.phase)) {
+      this.state.phase = 'failed';
+      this.state.finishedAt = this.now();
+      this.state.error = 'Previous update was interrupted before completion.';
+      this.appendLog(this.state.error);
+      this.persistState();
+    }
+  }
+
+  private appendLog(message: string): void {
+    const clean = sanitizeLine(message);
+    if (!clean) return;
+    const stamp = new Date(this.now()).toISOString().slice(11, 19);
+    this.state.logs = [...this.state.logs, `[${stamp}] ${clean}`].slice(-MAX_LOG_LINES);
+  }
+
+  private resolveConfiguredRepoDir(): string | undefined {
+    const dir = this.config.repoDir;
+    if (!dir) return undefined;
+    return this.verifyRepoDir(dir) ? dir : undefined;
+  }
+
+  private isConfigured(): { configured: boolean; reason?: string; repoDir?: string } {
+    if (!this.config.enabled) {
+      return { configured: false, reason: 'Self-update is disabled. Set AOD_SELF_UPDATE_ENABLED=true and AOD_SELF_UPDATE_REPO_DIR to enable web updates.' };
+    }
+    if (!this.config.repoDir) {
+      return { configured: false, reason: 'AOD_SELF_UPDATE_REPO_DIR is not configured.' };
+    }
+    const repoDir = this.resolveConfiguredRepoDir();
+    if (!repoDir) {
+      return { configured: false, reason: 'Configured repository directory is not a valid git checkout.' };
+    }
+    return { configured: true, repoDir };
+  }
+
+  snapshot(): AodSelfUpdateSnapshot {
+    const check = this.isConfigured();
+    return {
+      enabled: this.config.enabled,
+      configured: check.configured,
+      ...(check.reason ? { reason: check.reason } : {}),
+      currentVersion: this.currentVersion,
+      currentRevision: this.currentRevision,
+      ...(this.currentBuildTime ? { currentBuildTime: this.currentBuildTime } : {}),
+      remote: this.config.remote,
+      branch: this.config.branch,
+      ...(this.state.localCommit !== undefined ? { localCommit: this.state.localCommit } : {}),
+      ...(this.state.remoteCommit !== undefined ? { remoteCommit: this.state.remoteCommit } : {}),
+      ...(this.state.behindCount !== undefined ? { behindCount: this.state.behindCount } : {}),
+      ...(this.state.aheadCount !== undefined ? { aheadCount: this.state.aheadCount } : {}),
+      ...(this.state.upToDate !== undefined ? { upToDate: this.state.upToDate } : {}),
+      ...(this.state.commits !== undefined ? { commits: this.state.commits } : {}),
+      ...(this.state.workingTreeDirty !== undefined ? { workingTreeDirty: this.state.workingTreeDirty } : {}),
+      hasReleaseStaging: Boolean(this.config.releasesDir && this.config.currentSymlink),
+      hasRestartUnit: Boolean(this.config.systemdUnit),
+      phase: this.state.phase,
+      ...(this.state.jobId !== undefined ? { jobId: this.state.jobId } : {}),
+      ...(this.state.startedAt !== undefined ? { startedAt: this.state.startedAt } : {}),
+      ...(this.state.finishedAt !== undefined ? { finishedAt: this.state.finishedAt } : {}),
+      ...(this.state.lastCheckedAt !== undefined ? { lastCheckedAt: this.state.lastCheckedAt } : {}),
+      ...(this.state.targetCommit !== undefined ? { targetCommit: this.state.targetCommit } : {}),
+      ...(this.state.stagedReleaseDir !== undefined ? { stagedReleaseDir: this.state.stagedReleaseDir } : {}),
+      ...(this.state.error !== undefined ? { error: this.state.error } : {}),
+      logs: [...this.state.logs],
+    };
+  }
+
+  private async git(repoDir: string, args: string[], timeoutMs = DEFAULT_GIT_TIMEOUT_MS, signal?: AbortSignal): Promise<SelfUpdateCommandResult> {
+    return this.runCommand({
+      file: 'git',
+      args: ['-c', 'core.hooksPath=/dev/null', ...args],
+      cwd: repoDir,
+      timeoutMs,
+      signal,
+    });
+  }
+
+  async check(signal?: AbortSignal): Promise<AodSelfUpdateSnapshot> {
+    if (this.closed) throw new AodSelfUpdateError(503, 'server_draining', 'Server is shutting down');
+    const cfg = this.isConfigured();
+    if (!cfg.configured || !cfg.repoDir) {
+      throw new AodSelfUpdateError(409, 'self_update_not_configured', cfg.reason ?? 'Self-update is not configured');
+    }
+    if (this.activeJob) {
+      throw new AodSelfUpdateError(409, 'update_already_running', 'An update is currently in progress');
+    }
+    if (this.activeCheck) return this.activeCheck;
+
+    const repoDir = cfg.repoDir;
+    const remote = this.config.remote;
+    const branch = this.config.branch;
+    const previousPhase = this.state.phase;
+    this.state.phase = 'checking';
+    delete this.state.error;
+
+    const run = (async () => {
+      try {
+        await this.git(repoDir, ['fetch', '--prune', remote, branch], DEFAULT_GIT_TIMEOUT_MS, signal);
+        const [localHead, remoteHead, revCounts, commitLog, statusOut] = await Promise.all([
+          this.git(repoDir, ['rev-parse', 'HEAD'], DEFAULT_GIT_TIMEOUT_MS, signal),
+          this.git(repoDir, ['rev-parse', `${remote}/${branch}`], DEFAULT_GIT_TIMEOUT_MS, signal),
+          this.git(repoDir, ['rev-list', '--left-right', '--count', `HEAD...${remote}/${branch}`], DEFAULT_GIT_TIMEOUT_MS, signal),
+          this.git(repoDir, ['log', '--format=%H%x1f%h%x1f%s%x1f%aI', '-n', '20', `HEAD..${remote}/${branch}`], DEFAULT_GIT_TIMEOUT_MS, signal),
+          this.git(repoDir, ['status', '--porcelain'], DEFAULT_GIT_TIMEOUT_MS, signal),
+        ]);
+        const localCommit = localHead.stdout.trim();
+        const remoteCommit = remoteHead.stdout.trim();
+        const { aheadCount, behindCount } = parseAheadBehind(revCounts.stdout);
+        const commits = parseCommits(commitLog.stdout);
+        const workingTreeDirty = statusOut.stdout.trim().length > 0;
+        const checkedAt = this.now();
+        this.state.localCommit = localCommit;
+        this.state.remoteCommit = remoteCommit;
+        this.state.aheadCount = aheadCount;
+        this.state.behindCount = behindCount;
+        this.state.upToDate = behindCount === 0 && localCommit === remoteCommit;
+        this.state.commits = commits;
+        this.state.workingTreeDirty = workingTreeDirty;
+        this.state.lastCheckedAt = checkedAt;
+        this.state.phase = previousPhase === 'succeeded' ? 'succeeded' : 'idle';
+        this.appendLog(
+          this.state.upToDate
+            ? `Up to date on ${branch} (${localCommit.slice(0, 7)}).`
+            : `Found ${behindCount} new commit(s) on ${remote}/${branch} (${localCommit.slice(0, 7)} -> ${remoteCommit.slice(0, 7)}).`,
+        );
+        this.persistState();
+        return this.snapshot();
+      } catch (error) {
+        const message = extractCommandFailureMessage(error);
+        this.state.phase = previousPhase === 'succeeded' ? 'succeeded' : 'idle';
+        this.state.error = message;
+        this.appendLog(`Check failed: ${message}`);
+        this.persistState();
+        throw new AodSelfUpdateError(503, 'self_update_check_failed', message);
+      }
+    })().finally(() => {
+      if (this.activeCheck === run) this.activeCheck = undefined;
+    });
+
+    this.activeCheck = run;
+    return run;
+  }
+
+  startUpdate(options: AodSelfUpdateApplyRequest = {}): { accepted: true; jobId: string; update: AodSelfUpdateSnapshot } {
+    if (this.closed) throw new AodSelfUpdateError(503, 'server_draining', 'Server is shutting down');
+    const cfg = this.isConfigured();
+    if (!cfg.configured || !cfg.repoDir) {
+      throw new AodSelfUpdateError(409, 'self_update_not_configured', cfg.reason ?? 'Self-update is not configured');
+    }
+    if (this.activeJob || this.activeCheck) {
+      throw new AodSelfUpdateError(409, 'update_already_running', 'An update or check is already in progress');
+    }
+    const branch = options.branch ?? this.config.branch;
+    if (!isSafeGitBranchName(branch)) {
+      throw new AodSelfUpdateError(400, 'invalid_update_branch', 'Invalid git branch name');
+    }
+
+    const jobId = randomUUID();
+    const startedAt = this.now();
+    this.state = {
+      ...this.state,
+      phase: 'fetching',
+      jobId,
+      startedAt,
+      logs: [],
+    };
+    delete this.state.finishedAt;
+    delete this.state.error;
+    delete this.state.targetCommit;
+    delete this.state.stagedReleaseDir;
+    this.appendLog(`Starting AOD update from ${this.config.remote}/${branch} (job ${jobId.slice(0, 8)}).`);
+    this.persistState();
+
+    const repoDir = cfg.repoDir;
+    const job = this.executeUpdate(repoDir, branch, options).finally(() => {
+      if (this.activeJob === job) this.activeJob = undefined;
+    });
+    this.activeJob = job;
+
+    return { accepted: true, jobId, update: this.snapshot() };
+  }
+
+  /** Exposed for unit tests to await completion of an in-flight update job. */
+  waitForIdle(): Promise<void> {
+    return this.activeJob ?? Promise.resolve();
+  }
+
+  private async executeUpdate(repoDir: string, branch: string, options: AodSelfUpdateApplyRequest): Promise<void> {
+    const remote = this.config.remote;
+    try {
+      this.state.phase = 'fetching';
+      this.persistState();
+      await this.git(repoDir, ['fetch', '--prune', remote, branch]);
+      const statusOut = await this.git(repoDir, ['status', '--porcelain']);
+      const dirty = statusOut.stdout.trim().length > 0;
+      this.state.workingTreeDirty = dirty;
+      if (dirty) {
+        throw new Error('Repository working tree has uncommitted changes; clean or stash them before updating.');
+      }
+
+      this.state.phase = 'pulling';
+      this.appendLog(`Fast-forwarding ${branch} from ${remote}/${branch}…`);
+      this.persistState();
+      const currentBranchOut = await this.git(repoDir, ['rev-parse', '--abbrev-ref', 'HEAD']);
+      if (currentBranchOut.stdout.trim() !== branch) {
+        await this.git(repoDir, ['checkout', branch]);
+      }
+      await this.git(repoDir, ['merge', '--ff-only', `${remote}/${branch}`]);
+      const newHeadOut = await this.git(repoDir, ['rev-parse', 'HEAD']);
+      const targetCommit = newHeadOut.stdout.trim();
+      this.state.targetCommit = targetCommit;
+      this.state.localCommit = targetCommit;
+      this.state.remoteCommit = targetCommit;
+      this.state.behindCount = 0;
+      this.state.aheadCount = 0;
+      this.state.upToDate = true;
+      this.state.commits = [];
+      this.appendLog(`Checked out ${branch} at ${targetCommit.slice(0, 7)}.`);
+      this.persistState();
+
+      if (!options.skipInstall) {
+        this.state.phase = 'installing';
+        this.appendLog('Installing workspace dependencies with pnpm…');
+        this.persistState();
+        const installArgs = ['install', '--frozen-lockfile', '--prod=false'];
+        if (this.config.ignoreScripts) installArgs.push('--ignore-scripts');
+        try {
+          await this.runCommand({
+            file: 'pnpm',
+            args: installArgs,
+            cwd: repoDir,
+            timeoutMs: DEFAULT_BUILD_TIMEOUT_MS,
+          });
+        } catch (installErr) {
+          if (!this.config.ignoreScripts && isMissingNativeBuildToolError(installErr)) {
+            this.appendLog('Native build tool unavailable during pnpm install; retrying with --ignore-scripts…');
+            this.persistState();
+            await this.runCommand({
+              file: 'pnpm',
+              args: ['install', '--frozen-lockfile', '--prod=false', '--ignore-scripts'],
+              cwd: repoDir,
+              timeoutMs: DEFAULT_BUILD_TIMEOUT_MS,
+            });
+          } else {
+            throw installErr;
+          }
+        }
+      }
+
+      this.state.phase = 'building';
+      this.appendLog('Building shared, server, and web workspaces…');
+      this.persistState();
+      await this.runCommand({
+        file: 'pnpm',
+        args: ['--workspace-concurrency=1', '-r', 'build'],
+        cwd: repoDir,
+        timeoutMs: DEFAULT_BUILD_TIMEOUT_MS,
+      });
+
+      if (this.config.releasesDir && this.config.currentSymlink && !options.dryRun) {
+        this.state.phase = 'staging';
+        const safeBranch = branch.replace(/[^A-Za-z0-9._-]/g, '-');
+        const destination = resolve(this.config.releasesDir, `${safeBranch}-${targetCommit.slice(0, 7)}-${this.now()}`);
+        this.appendLog(`Staging candidate release at ${destination}…`);
+        this.persistState();
+        const staged = await this.stageRelease({ repoDir, destination });
+        this.state.stagedReleaseDir = staged.destination;
+        this.swapSymlink(staged.destination, this.config.currentSymlink);
+        this.appendLog(`Switched current release symlink to ${staged.destination}.`);
+        this.persistState();
+      }
+
+      if (this.config.systemdUnit && options.restart !== false && !options.dryRun) {
+        this.state.phase = 'restarting';
+        this.appendLog(`Scheduling restart of ${this.config.systemdUnit}…`);
+        this.persistState();
+        this.scheduleRestart(this.config.systemdUnit);
+        return;
+      }
+
+      this.state.phase = 'succeeded';
+      this.state.finishedAt = this.now();
+      this.appendLog(options.dryRun
+        ? `Dry-run build succeeded at ${targetCommit.slice(0, 7)} (release swap and restart skipped).`
+        : `Update completed at ${targetCommit.slice(0, 7)}.`);
+      this.persistState();
+    } catch (error) {
+      const message = extractCommandFailureMessage(error);
+      this.state.phase = 'failed';
+      this.state.finishedAt = this.now();
+      this.state.error = message;
+      this.appendLog(`Update failed: ${message}`);
+      this.persistState();
+    }
+  }
+
+  close(): void {
+    this.closed = true;
+  }
+}

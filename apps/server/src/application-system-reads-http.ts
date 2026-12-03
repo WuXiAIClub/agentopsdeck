@@ -6,10 +6,11 @@ import { ConnectorOwnerUnavailable } from './connector/connector-owner-domain.js
 import { EXPECTED_NODE_HEADER } from './connector/node-identity.js';
 import { ReadRequestError } from './lifecycle/read-request-owner.js';
 import { registerSystemRoutes, SystemRestartFenceError, type SystemReadDependencies } from './routes/system.js';
-import { parseAntigravityWeeklyQuotaGuardPolicy } from '@agentopsdeck/shared';
+import { parseAntigravityWeeklyQuotaGuardPolicy, parseAodSelfUpdateApplyRequest } from '@agentopsdeck/shared';
 import { AntigravityWeeklyQuotaGuard } from './antigravity/quota-guard.js';
 import { publicGitAccountOptions } from './git-status/config.js';
 import { createGitRepoStatusReader, GitRepoStatusError } from './git-status/service.js';
+import { AodSelfUpdateError, AodSelfUpdateService } from './system/self-update.js';
 import { readJsonBody } from './utils/http-body.js';
 
 /** Full original frontend read chain. Native work belongs to the original
@@ -19,11 +20,14 @@ export function registerApplicationSystemReadsHttp(app: Hono, deps: SystemReadDe
   available(): boolean;
   commands?: Pick<ReturnType<typeof createApplicationCommandScopes>, 'run'>;
   antigravityQuotaGuard?: AntigravityWeeklyQuotaGuard;
+  selfUpdate?: AodSelfUpdateService;
 }) {
   let closed = false;
   const ownsQuotaGuard = !deps.antigravityQuotaGuard && Boolean(deps.config.antigravity);
   const quotaGuard = deps.antigravityQuotaGuard
     ?? (deps.config.antigravity ? new AntigravityWeeklyQuotaGuard({ config: deps.config.antigravity }) : undefined);
+  const ownsSelfUpdate = !deps.selfUpdate;
+  const selfUpdate = deps.selfUpdate ?? new AodSelfUpdateService({ config: deps.config.selfUpdate });
   const gitAccounts = deps.config.gitStatusAccounts ?? [];
   const readGitRepoStatus = createGitRepoStatusReader(gitAccounts);
   const available = () => !closed && deps.available();
@@ -79,6 +83,28 @@ export function registerApplicationSystemReadsHttp(app: Hono, deps: SystemReadDe
               status: 400,
               headers: { 'content-type': 'application/json' },
             });
+          }
+          await check();
+          const forwardHeaders = new Headers(headers);
+          forwardHeaders.set('content-type', 'application/json');
+          forward = new Request(c.req.url, {
+            method: c.req.method,
+            headers: forwardHeaders,
+            body: JSON.stringify(parsed),
+            signal: c.req.raw.signal,
+          });
+        } else if (c.req.method === 'POST' && c.req.path === '/api/system/update/apply') {
+          const rawContentType = c.req.header('content-type') ?? '';
+          let parsed: unknown = {};
+          if (rawContentType.includes('application/json')) {
+            try {
+              parsed = await readJsonBody(c.req.raw, 4096, 5000);
+            } catch {
+              return new Response(JSON.stringify({ error: 'invalid_self_update_request' }), {
+                status: 400,
+                headers: { 'content-type': 'application/json' },
+              });
+            }
           }
           await check();
           const forwardHeaders = new Headers(headers);
@@ -150,13 +176,76 @@ export function registerApplicationSystemReadsHttp(app: Hono, deps: SystemReadDe
       return context.json({ error: 'git_repo_status_unavailable' }, 503);
     }
   });
-  for (const route of ['/api/health', '/api/config/debug', '/api/gateway/status', '/api/antigravity/usage', '/api/antigravity/quota-guard', '/api/git/accounts', '/api/git/repo-status']) app.get(route, dispatch);
+  original.get('/api/system/update/status', context => {
+    return context.json({ update: selfUpdate.snapshot() });
+  });
+  original.post('/api/system/update/check', async context => {
+    try {
+      const update = await selfUpdate.check(context.req.raw.signal);
+      return context.json({ update });
+    } catch (error) {
+      if (error instanceof AodSelfUpdateError) {
+        return context.json({ error: error.code, message: error.message, update: selfUpdate.snapshot() }, error.status);
+      }
+      return context.json({ error: 'self_update_check_failed' }, 503);
+    }
+  });
+  original.post('/api/system/update/apply', async context => {
+    const check = originals.get(context.req.raw);
+    if (!deps.commands || !available() || !check) {
+      return context.json({ error: 'self_update_unavailable' }, 503);
+    }
+    let rawBody: unknown = {};
+    try {
+      rawBody = await context.req.json();
+    } catch {
+      rawBody = {};
+    }
+    const parsed = parseAodSelfUpdateApplyRequest(rawBody);
+    if (!parsed) {
+      return context.json({ error: 'invalid_self_update_request' }, 400);
+    }
+    try {
+      const result = await deps.commands.run(context.req.raw, {
+        action: 'settings',
+        runtime: 'openclaw',
+        resource: 'aod-self-update',
+        commandKey: randomUUID(),
+        payloadDigest: createHash('sha256').update(JSON.stringify(parsed)).digest('hex'),
+      }, async scope => {
+        await scope.authorize('prepare');
+        await check();
+        scope.local();
+        await scope.authorize('effect');
+        await check();
+        scope.local();
+        return selfUpdate.startUpdate(parsed);
+      });
+      return context.json(result, 202);
+    } catch (error) {
+      if (error instanceof AodSelfUpdateError) {
+        return context.json({ error: error.code, message: error.message, update: selfUpdate.snapshot() }, error.status);
+      }
+      if (error instanceof ApplicationCommandScopeError || error instanceof ReadRequestError) {
+        const status = error instanceof ReadRequestError ? error.status
+          : error.code === 'unauthorized' ? 403 : error.code === 'cancelled' ? 408 : error.code === 'invalid' ? 400 : 503;
+        return context.json({ error: 'self_update_unauthorized' }, status);
+      }
+      return context.json({ error: 'self_update_failed' }, 500);
+    }
+  });
+  for (const route of ['/api/health', '/api/config/debug', '/api/gateway/status', '/api/antigravity/usage', '/api/antigravity/quota-guard', '/api/git/accounts', '/api/git/repo-status', '/api/system/update/status']) app.get(route, dispatch);
   app.put('/api/antigravity/quota-guard', dispatch);
-  if (deps.commands) app.post('/api/gateway/restart', dispatch);
+  app.post('/api/system/update/check', dispatch);
+  if (deps.commands) {
+    app.post('/api/gateway/restart', dispatch);
+    app.post('/api/system/update/apply', dispatch);
+  }
   let closing: Promise<void> | undefined;
   return Object.freeze({ close: () => {
     closed = true;
     if (ownsQuotaGuard) quotaGuard?.close();
+    if (ownsSelfUpdate) selfUpdate.close();
     // Both admission lanes freeze synchronously; retain physical provider work
     // in addition to any bounded request that already returned a deadline.
     return closing ??= Promise.all([authority.close(), system.close()]).then(() => undefined);

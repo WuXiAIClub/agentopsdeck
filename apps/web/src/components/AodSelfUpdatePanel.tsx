@@ -1,0 +1,352 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  isAodSelfUpdateActivePhase,
+  type AodSelfUpdatePhase,
+  type AodSelfUpdateSnapshot,
+} from '@agentopsdeck/shared';
+import {
+  AlertTriangle,
+  ArrowUpCircle,
+  CheckCircle2,
+  GitBranch,
+  Loader2,
+  RefreshCw,
+  RotateCw,
+  Terminal,
+  X,
+} from 'lucide-react';
+import { api } from '../api';
+import { useI18n } from '../lib/i18n';
+import type { TranslationKey } from '../lib/translations';
+import { confirmAction } from './ui/confirm';
+import './aod-self-update.css';
+
+function phaseLabelKey(phase: AodSelfUpdatePhase): TranslationKey {
+  switch (phase) {
+    case 'checking': return 'Checking for updates…';
+    case 'fetching': return 'Fetching latest main…';
+    case 'pulling': return 'Pulling latest commits…';
+    case 'installing': return 'Installing dependencies…';
+    case 'building': return 'Building AgentOpsDeck…';
+    case 'staging': return 'Staging candidate release…';
+    case 'restarting': return 'Restarting AgentOpsDeck…';
+    case 'succeeded': return 'Update complete';
+    case 'failed': return 'Update failed';
+    default: return 'Ready';
+  }
+}
+
+function shortCommit(hash: string | undefined): string {
+  if (!hash) return '—';
+  return hash.slice(0, 7);
+}
+
+export default function AodSelfUpdatePanel({
+  mode = 'card',
+  onClose,
+}: {
+  mode?: 'card' | 'dialog';
+  onClose?: (() => void) | undefined;
+}) {
+  const { t } = useI18n();
+  const [snapshot, setSnapshot] = useState<AodSelfUpdateSnapshot>();
+  const [loading, setLoading] = useState(true);
+  const [checking, setChecking] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState<string>();
+  const [reconnected, setReconnected] = useState(false);
+  const [showLogs, setShowLogs] = useState(false);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  useEffect(() => {
+    if (mode !== 'dialog') return;
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) {
+      try { dialog.showModal(); } catch { /* ignore */ }
+    }
+    return () => {
+      if (dialog?.open) dialog.close();
+    };
+  }, [mode]);
+
+  const loadStatus = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const res = await api.systemUpdateStatus(signal);
+      if (!mounted.current) return;
+      setSnapshot(res.update);
+      setError(undefined);
+      setLoading(false);
+      return res.update;
+    } catch (err) {
+      if (!mounted.current || (err instanceof DOMException && err.name === 'AbortError')) return;
+      setError(err instanceof Error ? err.message : String(err));
+      setLoading(false);
+      return undefined;
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadStatus(controller.signal);
+    return () => controller.abort();
+  }, [loadStatus]);
+
+  const isActive = snapshot ? isAodSelfUpdateActivePhase(snapshot.phase) : false;
+
+  useEffect(() => {
+    if (!snapshot || !isAodSelfUpdateActivePhase(snapshot.phase)) return;
+    let cancelled = false;
+    const expectedRevision = snapshot.targetCommit;
+    const wasRestarting = snapshot.phase === 'restarting';
+    const timer = window.setInterval(() => {
+      if (cancelled) return;
+      void api.systemUpdateStatus().then(res => {
+        if (cancelled || !mounted.current) return;
+        setSnapshot(res.update);
+        if (
+          wasRestarting
+          && (res.update.phase === 'succeeded'
+            || (expectedRevision && res.update.currentRevision && expectedRevision.startsWith(res.update.currentRevision)))
+        ) {
+          setReconnected(true);
+        }
+      }).catch(() => {
+        /* Expected transiently while the server restarts */
+      });
+    }, 2000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [snapshot?.phase, snapshot?.targetCommit]);
+
+  const handleCheck = async () => {
+    if (checking || isActive) return;
+    setChecking(true);
+    setError(undefined);
+    try {
+      const res = await api.checkSystemUpdate();
+      if (!mounted.current) return;
+      setSnapshot(res.update);
+    } catch (err) {
+      if (!mounted.current) return;
+      setError(err instanceof Error ? err.message : String(err));
+      void loadStatus();
+    } finally {
+      if (mounted.current) setChecking(false);
+    }
+  };
+
+  const handleApply = async () => {
+    if (!snapshot || starting || isActive) return;
+    const confirmed = await confirmAction({
+      title: t('Update AgentOpsDeck now?'),
+      description: snapshot.hasRestartUnit
+        ? t('This will pull the latest commits from {remote}/{branch}, rebuild AgentOpsDeck, and restart the service.', { remote: snapshot.remote, branch: snapshot.branch })
+        : t('This will pull the latest commits from {remote}/{branch} and rebuild AgentOpsDeck.', { remote: snapshot.remote, branch: snapshot.branch }),
+      confirmLabel: t('Update AOD'),
+    });
+    if (!confirmed || !mounted.current) return;
+    setStarting(true);
+    setShowLogs(true);
+    setReconnected(false);
+    setError(undefined);
+    try {
+      const res = await api.applySystemUpdate();
+      if (!mounted.current) return;
+      setSnapshot(res.update);
+    } catch (err) {
+      if (!mounted.current) return;
+      setError(err instanceof Error ? err.message : String(err));
+      void loadStatus();
+    } finally {
+      if (mounted.current) setStarting(false);
+    }
+  };
+
+  const behindCount = snapshot?.behindCount ?? 0;
+  const hasUpdates = Boolean(snapshot?.configured && behindCount > 0);
+  const canApply = Boolean(snapshot?.configured && !isActive && !starting && !checking && !snapshot.workingTreeDirty);
+
+  const body = (
+    <div className="aod-self-update-card" data-aod-self-update>
+      <div className="aod-self-update-head">
+        <div className="aod-self-update-title">
+          <ArrowUpCircle size={18} aria-hidden="true" />
+          <div>
+            <h3>{t('AgentOpsDeck Update')}</h3>
+            <p className="aod-self-update-sub">
+              {snapshot
+                ? t('Version {version} · rev {revision} · {remote}/{branch}', {
+                  version: snapshot.currentVersion,
+                  revision: shortCommit(snapshot.currentRevision),
+                  remote: snapshot.remote,
+                  branch: snapshot.branch,
+                })
+                : t('Loading update status…')}
+            </p>
+          </div>
+        </div>
+        <div className="aod-self-update-head-actions">
+          {snapshot && (
+            <span
+              className={`aod-self-update-pill is-${isActive ? 'active' : snapshot.phase === 'failed' ? 'failed' : hasUpdates ? 'available' : snapshot.upToDate ? 'current' : 'idle'}`}
+              data-update-phase={snapshot.phase}
+            >
+              {isActive ? <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+                : snapshot.phase === 'failed' ? <AlertTriangle size={12} aria-hidden="true" />
+                  : snapshot.upToDate ? <CheckCircle2 size={12} aria-hidden="true" />
+                    : <GitBranch size={12} aria-hidden="true" />}
+              <span>
+                {isActive
+                  ? t(phaseLabelKey(snapshot.phase))
+                  : hasUpdates
+                    ? t('{count} update(s) available', { count: behindCount })
+                    : snapshot.upToDate
+                      ? t('Up to date')
+                      : t(phaseLabelKey(snapshot.phase))}
+              </span>
+            </span>
+          )}
+          {mode === 'dialog' && onClose && (
+            <button type="button" className="aod-self-update-close" onClick={onClose} aria-label={t('Close')}>
+              <X size={15} />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {loading && !snapshot ? (
+        <p className="aod-self-update-note">{t('Loading update status…')}</p>
+      ) : snapshot && !snapshot.configured ? (
+        <div className="aod-self-update-notice">
+          <AlertTriangle size={14} aria-hidden="true" />
+          <div>
+            <strong>{t('Web self-update is not enabled')}</strong>
+            <p>{snapshot.reason ?? t('Set AOD_SELF_UPDATE_ENABLED=true and AOD_SELF_UPDATE_REPO_DIR on the server to enable one-click updates.')}</p>
+          </div>
+        </div>
+      ) : snapshot ? (
+        <>
+          <div className="aod-self-update-meta">
+            <div>
+              <span>{t('Local commit')}</span>
+              <code>{shortCommit(snapshot.localCommit ?? snapshot.currentRevision)}</code>
+            </div>
+            <div>
+              <span>{t('Remote latest')}</span>
+              <code>{shortCommit(snapshot.remoteCommit)}</code>
+            </div>
+            <div>
+              <span>{t('Release staging')}</span>
+              <strong>{t(snapshot.hasReleaseStaging ? 'Configured' : 'In-place')}</strong>
+            </div>
+            <div>
+              <span>{t('Auto restart')}</span>
+              <strong>{t(snapshot.hasRestartUnit ? 'Enabled' : 'Manual')}</strong>
+            </div>
+          </div>
+
+          {snapshot.workingTreeDirty && (
+            <div className="aod-self-update-notice is-warn" role="status">
+              <AlertTriangle size={14} aria-hidden="true" />
+              <span>{t('Repository working tree has uncommitted changes. Clean or stash them before updating.')}</span>
+            </div>
+          )}
+
+          {reconnected && (
+            <div className="aod-self-update-notice is-success" role="status">
+              <CheckCircle2 size={14} aria-hidden="true" />
+              <span>{t('AgentOpsDeck restarted on the latest build.')}</span>
+              <button type="button" className="aod-self-update-reload-btn" onClick={() => window.location.reload()}>
+                <RotateCw size={12} aria-hidden="true" />
+                <span>{t('Reload page')}</span>
+              </button>
+            </div>
+          )}
+
+          {(error || snapshot.error) && (
+            <div className="aod-self-update-notice is-error" role="alert">
+              <AlertTriangle size={14} aria-hidden="true" />
+              <span>{error ?? snapshot.error}</span>
+            </div>
+          )}
+
+          {snapshot.commits && snapshot.commits.length > 0 && (
+            <div className="aod-self-update-commits">
+              <h4>{t('Pending commits on {remote}/{branch}', { remote: snapshot.remote, branch: snapshot.branch })}</h4>
+              <ul>
+                {snapshot.commits.slice(0, 8).map(commit => (
+                  <li key={commit.hash}>
+                    <code>{commit.shortHash}</code>
+                    <span>{commit.subject}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <div className="aod-self-update-actions">
+            <button
+              type="button"
+              className="aod-self-update-btn"
+              disabled={checking || isActive}
+              onClick={() => void handleCheck()}
+            >
+              <RefreshCw size={13} className={checking ? 'animate-spin' : undefined} aria-hidden="true" />
+              <span>{t(checking ? 'Checking…' : 'Check for updates')}</span>
+            </button>
+            <button
+              type="button"
+              className="aod-self-update-btn is-primary"
+              disabled={!canApply}
+              onClick={() => void handleApply()}
+            >
+              {isActive || starting ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <ArrowUpCircle size={13} aria-hidden="true" />}
+              <span>{t(isActive ? phaseLabelKey(snapshot.phase) : 'Update AOD')}</span>
+            </button>
+            {snapshot.logs.length > 0 && (
+              <button
+                type="button"
+                className="aod-self-update-btn is-subtle"
+                aria-expanded={showLogs}
+                onClick={() => setShowLogs(prev => !prev)}
+              >
+                <Terminal size={13} aria-hidden="true" />
+                <span>{t(showLogs ? 'Hide logs' : 'View logs')}</span>
+              </button>
+            )}
+          </div>
+
+          {showLogs && snapshot.logs.length > 0 && (
+            <pre className="aod-self-update-logs" aria-label={t('Update logs')}>
+              {snapshot.logs.join('\n')}
+            </pre>
+          )}
+        </>
+      ) : null}
+    </div>
+  );
+
+  if (mode === 'dialog') {
+    return (
+      <dialog
+        ref={dialogRef}
+        className="aod-self-update-dialog"
+        aria-label={t('AgentOpsDeck Update')}
+        onCancel={event => { event.preventDefault(); onClose?.(); }}
+        onClick={event => { if (event.target === dialogRef.current) onClose?.(); }}
+      >
+        {body}
+      </dialog>
+    );
+  }
+
+  return body;
+}

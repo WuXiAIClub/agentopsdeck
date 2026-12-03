@@ -5,8 +5,8 @@ type Page = { messages: ChatMessage[]; hiddenCount?: number };
 
 // Keep explicitly loaded older pages, but let the latest snapshot replace its
 // own suffix (including removals). No overlap means a reset, not an invented gap.
-export function refreshHistory(current: { items: ChatMessage[]; historyExpanded?: boolean }, page: Page) {
-  const preserveOlder = current.historyExpanded || current.items.length > page.messages.length;
+export function refreshHistory(current: { items: ChatMessage[]; historyExpanded?: boolean; historyLoading?: boolean }, page: Page) {
+  const preserveOlder = current.historyExpanded || current.historyLoading || current.items.length > page.messages.length;
   let index = -1;
   let pageMatchIndex = 0;
   if (preserveOlder && page.messages.length > 0) {

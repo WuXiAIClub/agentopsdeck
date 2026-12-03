@@ -95,11 +95,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 109
+            "line": 135
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 153
+            "line": 237
           }
         ],
         "x-aod-raw-path": "/api/antigravity/quota-guard",
@@ -121,11 +121,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 118
+            "line": 144
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 154
+            "line": 238
           }
         ],
         "x-aod-raw-path": "/api/antigravity/quota-guard",
@@ -149,11 +149,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 102
+            "line": 128
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 153
+            "line": 237
           }
         ],
         "x-aod-raw-path": "/api/antigravity/usage",
@@ -487,7 +487,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 153
+            "line": 237
           },
           {
             "file": "apps/server/src/routes/system.ts",
@@ -3578,7 +3578,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 155
+            "line": 241
           },
           {
             "file": "apps/server/src/routes/system.ts",
@@ -3606,7 +3606,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 153
+            "line": 237
           },
           {
             "file": "apps/server/src/routes/system.ts",
@@ -3634,11 +3634,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 135
+            "line": 161
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 153
+            "line": 237
           }
         ],
         "x-aod-raw-path": "/api/git/accounts",
@@ -3662,11 +3662,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 138
+            "line": 164
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 153
+            "line": 237
           }
         ],
         "x-aod-raw-path": "/api/git/repo-status",
@@ -3694,7 +3694,7 @@
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 153
+            "line": 237
           },
           {
             "file": "apps/server/src/application.ts",
@@ -13375,6 +13375,90 @@
         "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
       }
     },
+    "/api/system/update/apply": {
+      "post": {
+        "operationId": "route_4f394304b9925940",
+        "summary": "POST /api/system/update/apply",
+        "tags": [
+          "Application"
+        ],
+        "description": "Source route inventory, not a complete request/response or authorization contract. Read x-aod-sources and the bilingual API guide before calling. Role-specific and internal registrations can share this path.",
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "Implementation-defined status, payload and streaming behavior; inspect the linked source and route tests."
+          }
+        },
+        "x-aod-sources": [
+          {
+            "file": "apps/server/src/application-system-reads-http.ts",
+            "line": 193
+          },
+          {
+            "file": "apps/server/src/application-system-reads-http.ts",
+            "line": 242
+          }
+        ],
+        "x-aod-raw-path": "/api/system/update/apply",
+        "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
+      }
+    },
+    "/api/system/update/check": {
+      "post": {
+        "operationId": "route_aa0017366051f340",
+        "summary": "POST /api/system/update/check",
+        "tags": [
+          "Application"
+        ],
+        "description": "Source route inventory, not a complete request/response or authorization contract. Read x-aod-sources and the bilingual API guide before calling. Role-specific and internal registrations can share this path.",
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "Implementation-defined status, payload and streaming behavior; inspect the linked source and route tests."
+          }
+        },
+        "x-aod-sources": [
+          {
+            "file": "apps/server/src/application-system-reads-http.ts",
+            "line": 182
+          },
+          {
+            "file": "apps/server/src/application-system-reads-http.ts",
+            "line": 239
+          }
+        ],
+        "x-aod-raw-path": "/api/system/update/check",
+        "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
+      }
+    },
+    "/api/system/update/status": {
+      "get": {
+        "operationId": "route_90193b6ab5bc4c57",
+        "summary": "GET /api/system/update/status",
+        "tags": [
+          "Application"
+        ],
+        "description": "Source route inventory, not a complete request/response or authorization contract. Read x-aod-sources and the bilingual API guide before calling. Role-specific and internal registrations can share this path.",
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "Implementation-defined status, payload and streaming behavior; inspect the linked source and route tests."
+          }
+        },
+        "x-aod-sources": [
+          {
+            "file": "apps/server/src/application-system-reads-http.ts",
+            "line": 179
+          },
+          {
+            "file": "apps/server/src/application-system-reads-http.ts",
+            "line": 237
+          }
+        ],
+        "x-aod-raw-path": "/api/system/update/status",
+        "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
+      }
+    },
     "/api/workspace-agent/v1/notebook": {
       "get": {
         "operationId": "route_2e3833f72d7595ea",
@@ -13469,7 +13553,7 @@
       }
     }
   },
-  "x-aod-static-registrations": 502,
+  "x-aod-static-registrations": 508,
   "x-aod-unresolved-registrations": [
     {
       "method": "patch",

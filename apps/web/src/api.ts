@@ -1115,6 +1115,25 @@ export const api = {
     '/api/antigravity/quota-guard',
     { method: 'PUT', body: JSON.stringify(policy), ...(signal ? { signal } : {}) },
   ),
+  systemUpdateStatus: (signal?: AbortSignal) => readJson<{
+    update: import('@agentopsdeck/shared').AodSelfUpdateSnapshot;
+  }>('/api/system/update/status', { ...(signal ? { signal } : {}), timeoutMs: 12_000 }),
+  checkSystemUpdate: (signal?: AbortSignal) => json<{
+    update: import('@agentopsdeck/shared').AodSelfUpdateSnapshot;
+  }>('/api/system/update/check', { method: 'POST', ...(signal ? { signal } : {}), timeoutMs: 65_000 }),
+  applySystemUpdate: (
+    options: import('@agentopsdeck/shared').AodSelfUpdateApplyRequest = {},
+    signal?: AbortSignal,
+  ) => json<{
+    accepted: true;
+    jobId: string;
+    update: import('@agentopsdeck/shared').AodSelfUpdateSnapshot;
+  }>('/api/system/update/apply', {
+    method: 'POST',
+    body: JSON.stringify(options),
+    ...(signal ? { signal } : {}),
+    timeoutMs: 25_000,
+  }),
   gitAccounts: (signal: AbortSignal) => readJson<{ accounts: import('@agentopsdeck/shared').GitRepoAccountOption[] }>(
     '/api/git/accounts', { signal, timeoutMs: 12_000 }),
   gitRepoStatus: (repo: string, accountId: string | undefined, signal: AbortSignal, refresh = false) => {

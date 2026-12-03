@@ -222,6 +222,22 @@ import { INVALID_ASSISTANT_OUTPUT_LABEL } from './lib/assistant-output';
 import { HistorySyncIssue } from './components/HistorySyncIssue';
 import { mergeSelectionSafeMessages } from './lib/message-selection';
 const LazySharedSessionBoundary = lazy(() => import('./components/SharedSessionView').then(module => ({ default: module.SharedSessionBoundary })));
+const LazyAodSelfUpdatePanel = lazy(() => import('./components/AodSelfUpdatePanel'));
+function AodSelfUpdateTrigger() {
+  const { t: tr } = useI18n();
+  const [open, setOpen] = useState(false);
+  return <>
+    <Button
+      variant="ghost"
+      size="icon"
+      className="h-10 w-10 rounded-[1.05rem] text-slate-500 hover:bg-white/70 hover:text-blue-700 xl:h-12 xl:w-12 xl:rounded-[1.15rem]"
+      onClick={() => setOpen(true)}
+      aria-label={tr('AgentOpsDeck Update')}
+      title={tr('AgentOpsDeck Update')}
+    ><RefreshCcw size={17} /></Button>
+    {open ? <Suspense fallback={null}><LazyAodSelfUpdatePanel mode="dialog" onClose={() => setOpen(false)} /></Suspense> : null}
+  </>;
+}
 function SharedSessionBoundary({ children, paused = false }: { children: React.ReactNode; paused?: boolean }) {
   const [route, setRoute] = useState(() => sharedSessionRoute(window.location.hash));
   useEffect(() => {
@@ -755,6 +771,8 @@ const DesktopSessionPane = memo(function DesktopSessionPane({ session, active, r
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [messageState, setMessageState] = useState<MessageState>(() => messageStateForSession(selectedKey, MESSAGE_DESKTOP_INITIAL_LOAD_LIMIT));
+  const messageStateRef = useRef(messageState);
+  messageStateRef.current = messageState;
   const [readHealth, setReadHealth] = useState(healthyRead);
   const hasVisibleMessages = useRef(false);
   hasVisibleMessages.current = messageState.items.length > 0;
@@ -888,7 +906,7 @@ const DesktopSessionPane = memo(function DesktopSessionPane({ session, active, r
   async function loadMoreHistory(schedule?: HistoryReadSchedule, signal?: AbortSignal): Promise<HistoryBackfillOutcome> {
     if (!selected) return;
     const sessionKey = selected.sessionKey;
-    const currentState = messageState.sessionKey === sessionKey ? messageState : undefined;
+    const currentState = messageStateRef.current.sessionKey === sessionKey ? messageStateRef.current : undefined;
     if (!currentState || currentState.historyLoading || (currentState.hiddenCount ?? 0) <= 0) return;
     const before = currentState.items[0]?.id;
     if (!before) return;
@@ -898,7 +916,16 @@ const DesktopSessionPane = memo(function DesktopSessionPane({ session, active, r
       const data = await api.sessionMessages(sessionKey, MESSAGE_HISTORY_PAGE_SIZE, signal, before, false, schedule);
       if (!mounted.current || selectedKeyRef.current !== sessionKey) return 'superseded';
       setOlderError(undefined);
-      setMessageState((current) => current.sessionKey === sessionKey ? { ...current, ...prependHistory(current.items, data, before), historyLoading: false } : current);
+      let applied = false;
+      setMessageState((current) => {
+        if (current.sessionKey !== sessionKey) return current;
+        const prepended = prependHistory(current.items, data, before);
+        if (prepended) applied = true;
+        return { ...current, ...prepended, historyLoading: false };
+      });
+      if (!applied && messageStateRef.current.sessionKey === sessionKey && messageStateRef.current.items[0]?.id !== before) {
+        return 'superseded';
+      }
     } catch (err) {
       if (signal?.aborted || !mounted.current) return;
       // Stream-open may invalidate queued transport before it reaches the wire.
@@ -1419,6 +1446,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
       <div id="workspace-layout-tools" />
       <div className="mt-auto" />
       <BrowserSettings />
+      <AodSelfUpdateTrigger />
       <GlobalNotebookTrigger />
       <Button variant="ghost" size="icon" className="h-10 w-10 rounded-[1.05rem] text-slate-500 hover:bg-white/70 hover:text-red-700 xl:h-12 xl:w-12 xl:rounded-[1.15rem]" onClick={() => void confirmSignOut()} aria-label={tr("Sign out")} title={tr("Sign out")}><LogOut size={17} /></Button>
       </div>
@@ -1578,6 +1606,20 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
         });
         return createdKey;
       }} selected={selected} selectedKey={selectedKey} sessions={allSessions} sourceStates={sessionsState.sourceStates} dismissed={dismissedPanes} onSelect={selectSession} onActivate={activateSession} onOpenKeys={rememberOpenPanes} emptyState={<DesktopEmptyState creating={creatingSession} onCreate={() => setCreateDialogOpen(true)} />}
+        sessionHubActions={{
+          savingSessionKey: sessionActionSavingKey,
+          showHidden: showHiddenSessions,
+          showArchived: showArchivedSessions,
+          onToggleShowHidden: () => setShowHiddenSessions(current => !current),
+          onToggleShowArchived: () => setShowArchivedSessions(current => !current),
+          onPinChange: (session, pinned) => void setSessionPinnedFromList(session, pinned),
+          onHideChange: (session, hidden) => void setSessionHiddenFromList(session, hidden),
+          onArchiveChange: (session, archived) => void setSessionArchivedFromList(session, archived),
+          onDelete: session => void deleteSessionFromList(session),
+          onRename: session => renameSessionDialog(session, applyRenamedSession),
+          onQuickMessage: session => setQuickMessageSession(session),
+          onModel: session => setModelSessionKey(session.sessionKey),
+        }}
         renderPane={renderSessionPane} /> : null}
       {createDialogOpen ? <NewSessionDialog
         open={createDialogOpen}
@@ -2533,10 +2575,12 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
       pauseFollowing();
     }
   };
-  const { visible: desktopVisibleMessages, loadOlder: loadOlderMessages } = useMessageHistory({ messages: conversationMessages,
+  const { visible: desktopVisibleMessages, loadOlder: loadOlderMessages, loadOlderNow: loadOlderMessagesNow } = useMessageHistory({ messages: conversationMessages,
     hiddenCount: serverHiddenCount, loading: historyLoading || messagesLoading, loadMore: onLoadMoreHistory,
     containerRef: scrollContainerRef, followingRef: stickToBottomRef, autoScrollEnabled,
     automaticReadPriority: () => active ? 3 : isSessionVisible(session.sessionKey) ? 4 : 5 });
+  const olderHistoryAvailable = desktopVisibleMessages.length < conversationMessages.length || (serverHiddenCount > 0 && Boolean(onLoadMoreHistory));
+  const olderHistoryTotal = Math.max(0, conversationMessages.length - desktopVisibleMessages.length) + Math.max(0, serverHiddenCount);
   useEffect(() => observeDesktopHistoryLayout(scrollContainerRef.current), []);
   const desktopProjector = useMemo(() => createDesktopMessageProjector(), [session.sessionKey]);
   const desktopSearch = useMemo(() => createMessageSearch(messageSearchText), [session.sessionKey]);
@@ -2945,7 +2989,8 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
     <div ref={contentRef} className="flow-root space-y-1.5">
     {messagesLoading && conversationMessages.length === 0 ? <LoadingCard text="Loading messages…" className="mx-auto mt-10 max-w-sm" /> : null}
     {!messagesLoading && conversationMessages.length === 0 ? <Card className="mx-auto mt-10 max-w-sm border-dashed border-blue-200 bg-blue-50/55 p-5 text-center text-sm leading-6 text-blue-800">{tr("No messages yet. Send a message to start this web session.")}</Card> : null}
-    {historyLoading ? <div className="mx-auto w-fit rounded-full border border-blue-100 bg-blue-50 px-3 py-1 text-[0.68rem] font-bold text-blue-700">{tr("Loading older history…")}</div> : null}
+    {historyLoading ? <div className="mx-auto w-fit rounded-full border border-blue-100 bg-blue-50 px-3 py-1 text-[0.68rem] font-bold text-blue-700">{tr("Loading older history…")}</div>
+      : olderHistoryAvailable && conversationMessages.length > 0 ? <div className="flex justify-center py-1"><button type="button" className="history-load-more-btn" onClick={() => void loadOlderMessagesNow()}>{olderHistoryTotal > 0 ? tr('Load older messages ({count})', { count: olderHistoryTotal }) : tr('Load older messages')}</button></div> : null}
     {desktopRenderItems.map((item) => item.kind === 'toolGroup'
       ? <DesktopToolTimeline messages={item.messages} key={`tool-group-${item.messages[0]?.toolCallId ?? item.messages[0]?.id ?? item.startIndex}`} />
       : <div
@@ -2962,7 +3007,7 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
     <SessionInputMap messages={desktopVisibleMessages} scrollContainerRef={scrollContainerRef} onJumpToMessage={jumpToInputMessage} />
     <div data-chat-activity className="flex min-h-10 shrink-0 items-center justify-center px-3 py-1"><RunProgressNotice session={displaySession} messages={messages} syncError={syncError} refreshing={Boolean(messagesRefreshing)} onRechecked={onSent} /></div>
     {hasMessagesBelow ? <button type="button" className="newer-messages-pill" onClick={() => scrollToBottom('auto', true)} aria-label={tr("Jump to latest messages")}>{tr('New messages below')} ↓</button> : null}
-  </div></ToolDetailCacheContext.Provider>, [desktopDetailCache, finalReply, inputMapJumpId, jumpToInputMessage, COMPOSER_MAX_MESSAGE_CHARS, tr, activeSearchMessageId, autoScrollEnabled, conversationMessages.length, desktopRenderItems, desktopVisibleMessages, hasMessagesBelow, historyLoading, messages, serverHiddenCount, syncError, messagesLoading, messagesRefreshing, onLoadMoreHistory, onSent, renderedScrollKey, searchMatchIds, displaySession, queueActive, queueDraft, setQueueDraft, desktopQueueControls, handleDesktopMediaLoad]);
+  </div></ToolDetailCacheContext.Provider>, [desktopDetailCache, finalReply, inputMapJumpId, jumpToInputMessage, COMPOSER_MAX_MESSAGE_CHARS, tr, activeSearchMessageId, autoScrollEnabled, conversationMessages.length, desktopRenderItems, desktopVisibleMessages, hasMessagesBelow, historyLoading, loadOlderMessagesNow, messages, olderHistoryAvailable, olderHistoryTotal, serverHiddenCount, syncError, messagesLoading, messagesRefreshing, onLoadMoreHistory, onSent, renderedScrollKey, searchMatchIds, displaySession, queueActive, queueDraft, setQueueDraft, desktopQueueControls, handleDesktopMediaLoad]);
 
   return <section data-font-area="chat" className="desktop-session-frame flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-[1.4rem] border border-white/70 bg-white/64 md:rounded-[1.6rem] xl:rounded-[2rem]">
     <PaneStatusControls>
@@ -3129,6 +3174,8 @@ function MobileApp() {
   const [messageState, setMessageState] = useState<MessageState>(() =>
     initialMobileSession ? messageStateForSession(initialMobileSession.sessionKey, MESSAGE_MOBILE_INITIAL_LOAD_LIMIT) : { items: [], loading: true }
   );
+  const messageStateRef = useRef(messageState);
+  messageStateRef.current = messageState;
   const [error, setError] = useState<string>();
   const [creatingSession, setCreatingSession] = useState(false);
   const [newSessionGroupId, setNewSessionGroupId] = useState('');
@@ -3440,7 +3487,7 @@ function MobileApp() {
   async function loadMoreHistory(schedule?: HistoryReadSchedule, signal?: AbortSignal): Promise<HistoryBackfillOutcome> {
     if (!selected) return;
     const sessionKey = selected.sessionKey;
-    const currentState = messageState.sessionKey === sessionKey ? messageState : undefined;
+    const currentState = messageStateRef.current.sessionKey === sessionKey ? messageStateRef.current : undefined;
     if (!currentState || currentState.historyLoading || (currentState.hiddenCount ?? 0) <= 0) return;
     const before = currentState.items[0]?.id;
     if (!before) return;
@@ -3450,7 +3497,16 @@ function MobileApp() {
       const data = await api.sessionMessages(sessionKey, MESSAGE_HISTORY_PAGE_SIZE, signal, before, false, schedule);
       if (selectedKeyRef.current !== sessionKey) return 'superseded';
       setOlderHistoryIssue(undefined);
-      setMessageState((current) => current.sessionKey === sessionKey ? { ...current, ...prependHistory(current.items, data, before), historyLoading: false } : current);
+      let applied = false;
+      setMessageState((current) => {
+        if (current.sessionKey !== sessionKey) return current;
+        const prepended = prependHistory(current.items, data, before);
+        if (prepended) applied = true;
+        return { ...current, ...prepended, historyLoading: false };
+      });
+      if (!applied && messageStateRef.current.sessionKey === sessionKey && messageStateRef.current.items[0]?.id !== before) {
+        return 'superseded';
+      }
     } catch (err) {
       if (selectedKeyRef.current !== sessionKey || isCancelledRead(err)) return 'superseded';
       if (!isCancelledRead(err)) setOlderHistoryIssue({ key: sessionKey, detail: err instanceof Error ? err.message : String(err) });
@@ -3689,9 +3745,11 @@ function SessionDetail({ syncError, olderHistoryError, maxMessageChars, session,
   useEffect(() => {
     publishLiveSessionMessages(session.sessionKey, session, conversationMessages, Boolean(syncError));
   }, [session.sessionKey, session, conversationMessages, syncError]);
-  const { visible: visibleMobileMessages, loadOlder: loadOlderMessages } = useMessageHistory({ messages: conversationMessages,
+  const { visible: visibleMobileMessages, loadOlder: loadOlderMessages, loadOlderNow: loadOlderMessagesNow } = useMessageHistory({ messages: conversationMessages,
     hiddenCount: serverHiddenCount, loading: historyLoading || messagesLoading, loadMore: onLoadMoreHistory,
     containerRef: scrollContainerRef, followingRef: stickToBottomRef, autoScrollEnabled });
+  const olderHistoryAvailable = visibleMobileMessages.length < conversationMessages.length || (serverHiddenCount > 0 && Boolean(onLoadMoreHistory));
+  const olderHistoryTotal = Math.max(0, conversationMessages.length - visibleMobileMessages.length) + Math.max(0, serverHiddenCount);
   const mobileProjector = useMemo(() => createDesktopMessageProjector(), [session.sessionKey]);
   const deferredMessageSearch = useDeferredValue(messageSearch);
   const searchMatches = useMemo(() => messageSearchMatches(visibleMobileMessages, deferredMessageSearch), [visibleMobileMessages, deferredMessageSearch]);
@@ -4251,7 +4309,8 @@ function SessionDetail({ syncError, olderHistoryError, maxMessageChars, session,
         <strong className="block text-base text-slate-800">{tr("No messages yet")}</strong>
         <span className="mt-1 block">{tr("Send a message to start this web session.")}</span>
       </Card> : null}
-      {historyLoading ? <div className="mx-auto w-fit rounded-full border border-blue-100 bg-blue-50 px-3 py-1 text-[0.68rem] font-bold text-blue-700">{tr("Loading older history…")}</div> : null}
+      {historyLoading ? <div className="mx-auto w-fit rounded-full border border-blue-100 bg-blue-50 px-3 py-1 text-[0.68rem] font-bold text-blue-700">{tr("Loading older history…")}</div>
+        : olderHistoryAvailable && conversationMessages.length > 0 ? <div className="flex justify-center py-1"><button type="button" className="history-load-more-btn" onClick={() => void loadOlderMessagesNow()}>{olderHistoryTotal > 0 ? tr('Load older messages ({count})', { count: olderHistoryTotal }) : tr('Load older messages')}</button></div> : null}
       {queuedMessageIds.length > 1 ? <div className="flex justify-end">
         <button
           type="button"
@@ -5421,6 +5480,7 @@ function GatewayPage({ gateway, hubConnections }: { gateway: GatewayHealth | und
   const { t: tr } = useI18n();
   return <div className="space-y-4">
     <GatewayStatus gateway={gateway} />
+    <Suspense fallback={null}><LazyAodSelfUpdatePanel mode="card" /></Suspense>
     {hubConnections && hubConnections.length > 0 ? <EnvironmentHealthSummary connections={hubConnections} /> : null}
     <HubConnectionsPanel {...(hubConnections ? { initialConnections: hubConnections } : {})} />
     <FileBrowser
