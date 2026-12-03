@@ -560,7 +560,7 @@ export class AntigravitySdkTurn implements SdkOwnedTurn {
         }, resultDetail);
       }
     } catch {
-      this.failed = true;
+      /* Degrade gracefully on unexpected tool/update projection payloads instead of aborting the turn. */
     }
   }
 
@@ -629,7 +629,7 @@ export class AntigravitySdkTurn implements SdkOwnedTurn {
         this.promptAdmitted = true;
       });
       if (this.failed) throw failure();
-      if (!['end_turn', 'cancelled', 'refusal', 'max_tokens', 'max_turn_requests'].includes(result.stopReason)) throw failure();
+      const knownStopReason = ['end_turn', 'cancelled', 'refusal', 'max_tokens', 'max_turn_requests'].includes(result.stopReason);
       clearTimeout(this.streamTimer);
       this.streamTimer = undefined;
       this.streamDirty = false;
@@ -649,7 +649,7 @@ export class AntigravitySdkTurn implements SdkOwnedTurn {
       const fallbackText = this.assistantText.length === 0 && result.stopReason === 'cancelled' && !this.stopRequested
         ? 'Antigravity requested a tool permission that is disabled in this sandboxed connector.'
         : this.assistantText;
-      if (fallbackText.length > 0 || result.stopReason === 'end_turn') {
+      if (fallbackText.length > 0 || result.stopReason === 'end_turn' || !knownStopReason) {
         projection.project({
           nativeEventId: sanitizeId(`evt_${execution.id}_assistant`),
           role: 'assistant',

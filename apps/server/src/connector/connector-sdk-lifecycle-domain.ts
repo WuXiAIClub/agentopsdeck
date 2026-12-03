@@ -28,10 +28,14 @@ export type ConnectorSdkLifecycleCommands = {
     input: Scope & { authorization: string; expectedRunId: string; hasNativeBinding?: boolean };
     output: { error: 401 | 403 | 404 | 409 } | { requested: true };
   };
+  sdkSessionAutoRecover: {
+    input: Scope & { expectedRunId: string; hasNativeBinding?: boolean };
+    output: { recovered: boolean };
+  };
 };
 export type ConnectorSdkLifecycleKind = keyof ConnectorSdkLifecycleCommands;
 export const connectorSdkLifecycleSteps = Object.freeze({ sdkLifecycleRead: 106, sdkDeletionClaim: 107,
-  sdkDeletionReady: 108, sdkDeletionSettle: 109, sdkDeletionReceiptRead: 110, sdkSessionRecover: 371 });
+  sdkDeletionReady: 108, sdkDeletionSettle: 109, sdkDeletionReceiptRead: 110, sdkSessionRecover: 371, sdkSessionAutoRecover: 372 });
 export const isConnectorSdkLifecycleKind = (v: string): v is ConnectorSdkLifecycleKind => Object.hasOwn(connectorSdkLifecycleSteps, v);
 const fields = (v: unknown, keys: string[], optional: string[] = []): v is Record<string, unknown> => !!v
   && typeof v === 'object' && !Array.isArray(v) && keys.every(k => Object.hasOwn(v, k))
@@ -51,6 +55,9 @@ export function validConnectorSdkLifecycleInput(k: ConnectorSdkLifecycleKind, v:
   if (k === 'sdkSessionRecover') return fields(v, ['runtime', 'key', 'authorization', 'expectedRunId'], ['hasNativeBinding'])
     && authorization(p.authorization) && id(p.expectedRunId)
     && (!Object.hasOwn(p, 'hasNativeBinding') || typeof p.hasNativeBinding === 'boolean');
+  if (k === 'sdkSessionAutoRecover') return fields(v, ['runtime', 'key', 'expectedRunId'], ['hasNativeBinding'])
+    && id(p.expectedRunId)
+    && (!Object.hasOwn(p, 'hasNativeBinding') || typeof p.hasNativeBinding === 'boolean');
   if (k === 'sdkDeletionClaim' || k === 'sdkDeletionReceiptRead') return fields(v, ['runtime', 'key', 'authorization', 'commandKey'], k === 'sdkDeletionClaim' ? ['application'] : [])
     && authorization(p.authorization) && commandKey(p.commandKey) && (!Object.hasOwn(p, 'application') || validApplicationTransactionEvidence(p.application));
   return intent(p.intent, p.key) && id(p.receiptId) && (k === 'sdkDeletionReady'
@@ -63,6 +70,7 @@ export function validConnectorSdkLifecycleOutput(k: ConnectorSdkLifecycleKind, v
     if (fields(v, ['error'])) return typeof v.error === 'number' && [401, 403, 404, 409].includes(v.error);
     return fields(v, ['requested']) && v.requested === true;
   }
+  if (k === 'sdkSessionAutoRecover') return fields(v, ['recovered']) && typeof v.recovered === 'boolean';
   if (k === 'sdkDeletionReceiptRead') {
     if (fields(v, ['error'])) return v.error === 401 || v.error === 403;
     return fields(v, ['runtime', 'key', 'commandKey', 'receipt']) && scope(v) && commandKey(v.commandKey)
@@ -134,6 +142,20 @@ export async function executeConnectorSdkLifecycle<K extends ConnectorSdkLifecyc
       }
       value = { requested: true };
     } else value = { error: 409 };
+  } else if (kind === 'sdkSessionAutoRecover') {
+    const v = input as ConnectorSdkLifecycleCommands['sdkSessionAutoRecover']['input'];
+    if (!owner.sdkCommandAdmissionOpen || owner.commands.sessionDeletion(v.key) || !journal.session(v.key) || journal.deletion(v.key)?.phase === 'deleted') {
+      value = { recovered: false };
+    } else if (journal.recoverUnknownSession(v.key, v.expectedRunId, owner.turns, v.hasNativeBinding)) {
+      for (const scope of owner.interactions.unresolvedScopes(v.key)) {
+        if (scope.nodeId === owner.nodeId && scope.runId === v.expectedRunId) {
+          owner.interactions.retireRun(scope, Date.now());
+        }
+      }
+      value = { recovered: true };
+    } else {
+      value = { recovered: false };
+    }
   } else if (kind === 'sdkLifecycleRead') {
     // No await: journal and bounded transcript share the original worker event.
     const snapshot = journal.readSnapshot(input.key);

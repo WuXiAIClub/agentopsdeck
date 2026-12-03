@@ -39,9 +39,10 @@ export function projectCopilotMessage(value: unknown): CopilotProjectedMessage |
   }
   if (!copilotIdentifier(frame.data.toolCallId)) throw invalid();
   if (frame.type === 'tool.execution_start') {
-    if (typeof event.data.toolName !== 'string' || !/^[A-Za-z0-9_.:/-]{1,512}$/.test(event.data.toolName)) throw invalid();
-    return { ...base, role: 'tool', toolCallId: frame.data.toolCallId, toolName: event.data.toolName,
-      toolPhase: 'call', text: event.data.toolName, truncated: false };
+    const rawName = typeof event.data.toolName === 'string' ? event.data.toolName : '';
+    const cleanedName = rawName.replace(/[^A-Za-z0-9_.:/-]/g, '_').slice(0, 512) || 'tool';
+    return { ...base, role: 'tool', toolCallId: frame.data.toolCallId, toolName: cleanedName,
+      toolPhase: 'call', text: cleanedName, truncated: false };
   }
   if (typeof frame.data.success !== 'boolean') throw invalid();
   // Raw results/errors/binary attachments are deliberately not eager history.

@@ -31,6 +31,7 @@ export type AsyncSdkOwnedOptions<R extends SdkAgentId, C extends Config, D exten
   changed?: (key: string) => void;
   getQuotaWait?: (key: string) => AntigravityQuotaWaitState | undefined;
   hasNativeBinding?: (config: C, nativeSessionId: string) => boolean;
+  autoRecoverUnknown?: boolean;
   check: (config: C) => SdkPreflight;
   deleteNative: (config: C, request: PrivateWorkerDeletion) => SdkPreflight;
   driver: (hooks: { admissionReady: () => boolean; assertOwnership: () => void; changed: (key: string) => void }) => D;
@@ -62,6 +63,7 @@ export class AsyncSdkOwnedRuntime<R extends SdkAgentId, C extends Config, D exte
   private readonly deletions = new Set<Promise<SdkDeletionAdmission | { error: 401 | 403 | 409 | 503 }>>();
   private readonly deleting = new Set<string>();
   private readonly recoveries = new Set<Promise<{ error: 401 | 403 | 404 | 409 } | { requested: true }>>();
+  private readonly autoRecovering = new Set<string>();
   private readonly workers = new Set<SdkPreflight>();
   private constructor(private readonly options: AsyncSdkOwnedOptions<R, C, D>,
     private readonly file: string, private readonly lease: PrivateAgentHomeLease) {
@@ -71,7 +73,13 @@ export class AsyncSdkOwnedRuntime<R extends SdkAgentId, C extends Config, D exte
       changed: key => {
         if (this.closed) return;
         this.historyReady.delete(key);
-        void this.read(key, true).then(() => { try { options.changed?.(key); } catch { /* committed fact survives notifier */ } }, () => this.fence(3));
+        void this.read(key, true).then(
+          () => {
+            try { options.changed?.(key); } catch { /* committed fact survives notifier */ }
+            if (this.options.autoRecoverUnknown !== false) void this.autoRecoverSession(key);
+          },
+          () => { this.observe(3, true); },
+        );
       } });
   }
 
@@ -132,7 +140,10 @@ export class AsyncSdkOwnedRuntime<R extends SdkAgentId, C extends Config, D exte
         if (passed !== true || this.preflight.inspectQuiescence() !== true || this.closed) throw failed();
         this.assertOwnership(); this.startupState = 'recovering';
         await this.refreshDirectory();
-        await this.directory(async key => { if (this.canExecute()) await this.driver.wake(key); });
+        await this.directory(async key => {
+          if (this.options.autoRecoverUnknown !== false && this.canExecute()) await this.autoRecoverSession(key);
+          if (this.canExecute()) await this.driver.wake(key);
+        });
         if (this.closed || this.faulted) throw failed();
         this.startupState = 'ready';
         await this.refreshDirectory();
@@ -275,6 +286,42 @@ export class AsyncSdkOwnedRuntime<R extends SdkAgentId, C extends Config, D exte
       return result;
     }).finally(() => { this.recoveries.delete(job); });
     this.recoveries.add(job); return job;
+  }
+  autoRecoverSession(key: string): Promise<boolean> {
+    if (this.closed || this.faulted || this.deleting.has(key) || this.autoRecovering.has(key) || !this.canExecute()) {
+      return Promise.resolve(false);
+    }
+    this.autoRecovering.add(key);
+    return Promise.resolve().then(async () => {
+      const view = await this.options.owner.command('sdkLifecycleRead', { runtime: this.id, key, history: false });
+      const session = view.snapshot.session;
+      const execution = view.snapshot.execution;
+      if (!session || !execution || view.snapshot.deletion) return false;
+      if (execution.phase !== 'unknown' && session.nativeState !== 'unknown') return false;
+      const expectedRunId = execution.id;
+      const blocked = this.driver.canRecover
+        ? !this.driver.canRecover(key, expectedRunId)
+        : Boolean(this.driver.isOccupied?.(key));
+      if (blocked || !this.canExecute() || this.deleting.has(key)) return false;
+      this.assertOwnership();
+      const hasNativeBinding = this.options.hasNativeBinding
+        ? this.options.hasNativeBinding(structuredClone(this.config), session.nativeSessionId)
+        : undefined;
+      const result = await this.options.owner.command('sdkSessionAutoRecover', {
+        runtime: this.id, key, expectedRunId,
+        ...(hasNativeBinding === undefined ? {} : { hasNativeBinding }),
+      });
+      if (!result.recovered) return false;
+      await this.driver.releaseRecovered?.(key, expectedRunId);
+      this.historyReady.delete(key);
+      if (!this.closed) {
+        await this.read(key, true);
+        try { this.options.changed?.(key); } catch { /* committed fact survives notifier */ }
+        if (this.canExecute()) void this.driver.wake(key);
+      }
+      return true;
+    }).catch(() => false)
+      .finally(() => { this.autoRecovering.delete(key); });
   }
   private async removeOwned(key: string, commandKey: string, authorization: string, signal?: AbortSignal,
     application?: ApplicationTransactionEvidence, authority?: ApplicationCommandScope) {
