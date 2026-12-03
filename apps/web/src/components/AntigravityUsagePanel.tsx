@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Clock3, RefreshCw, ShieldAlert, ShieldCheck, Sparkles } from 'lucide-react';
+import { Clock3, RefreshCw, ShieldAlert, ShieldCheck, Sparkles, X } from 'lucide-react';
 import type {
   AntigravityQuotaGuardSnapshot,
   AntigravityUsage,
@@ -31,6 +31,7 @@ export default function AntigravityUsagePanel({ scope }: { scope: string }) {
   const [guardDirty, setGuardDirty] = useState(false);
   const [savingGuard, setSavingGuard] = useState(false);
   const [guardError, setGuardError] = useState(false);
+  const [guardSettingsOpen, setGuardSettingsOpen] = useState(false);
   useEffect(() => {
     if (!scope || scope !== recoveryScope()) return;
     const interval = window.setInterval(() => {
@@ -93,9 +94,31 @@ export default function AntigravityUsagePanel({ scope }: { scope: string }) {
   const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
   const sampleGroupIndex = usage ? resolveQuotaSampleGroupIndex(usage.groups) : -1;
   const sampledAt = usage ? <div className="antigravity-quota-sample" role="status"><Clock3 size={13} aria-hidden="true" /><span>{t('Quota checked at')} · <time dateTime={new Date(usage.sampledAt).toISOString()}>{new Date(usage.sampledAt).toLocaleString(locale)}</time></span></div> : null;
+  const guardStatusLabel = quotaGuard
+    ? quotaGuard.status.active
+      ? t('Reserve active · Paused')
+      : quotaGuard.policy.reservePercent > 0
+        ? t('Armed ({percent}%)', { percent: quotaGuard.policy.reservePercent })
+        : t('Off')
+    : undefined;
   return <section className="antigravity-quota-card" aria-label={t('Antigravity account quota')} aria-busy={busy}>
     <ResourceTitle>{t('Antigravity account quota')}</ResourceTitle>
     <ResourceToolbar>
+      {quotaGuard ? (
+        <ResourceAction
+          label={`${t('Weekly quota reserve')} · ${guardStatusLabel}`}
+          aria-expanded={guardSettingsOpen}
+          aria-pressed={guardSettingsOpen}
+          data-antigravity-quota-guard-trigger
+          data-guard-active={quotaGuard.status.active ? 'true' : undefined}
+          data-guard-armed={quotaGuard.policy.reservePercent > 0 ? 'true' : undefined}
+          onClick={() => setGuardSettingsOpen(open => !open)}
+        >
+          {quotaGuard.status.active
+            ? <ShieldAlert size={14} className="antigravity-quota-guard-icon-active" />
+            : <ShieldCheck size={14} className={quotaGuard.policy.reservePercent > 0 ? 'antigravity-quota-guard-icon-armed' : 'antigravity-quota-guard-icon-off'} />}
+        </ResourceAction>
+      ) : null}
       <ResourceAction
         label={t(fxEnabled ? (reducedMotion ? 'Quota flow animation: Paused (system reduced motion is on)' : 'Quota flow animation: On') : 'Quota flow animation: Off')}
         aria-pressed={fxEnabled}
@@ -112,7 +135,25 @@ export default function AntigravityUsagePanel({ scope }: { scope: string }) {
       {!busy && usage === undefined && <p role="alert">{t('Antigravity quota unavailable. Try refreshing.')}</p>}
       {usage === null && <p>{t('Antigravity is not configured on this server.')}</p>}
       {usage && <>
-        {quotaGuard && (
+        {quotaGuard && quotaGuard.status.active && !guardSettingsOpen && (
+          <button
+            type="button"
+            className="antigravity-quota-guard-alert-strip"
+            data-antigravity-quota-guard-strip
+            onClick={() => setGuardSettingsOpen(true)}
+          >
+            <ShieldAlert size={14} aria-hidden="true" />
+            <span>
+              {quotaGuard.status.resumeAt
+                ? t('Weekly reserve triggered ({remaining}% remaining). Auto-resumes at {time}.', {
+                  remaining: quotaGuard.status.remainingPercent ?? 0,
+                  time: new Date(quotaGuard.status.resumeAt).toLocaleString(locale),
+                })
+                : t('Reserve active · Paused')}
+            </span>
+          </button>
+        )}
+        {quotaGuard && guardSettingsOpen && (
           <div
             className="antigravity-quota-guard"
             data-antigravity-quota-guard
@@ -125,13 +166,19 @@ export default function AntigravityUsagePanel({ scope }: { scope: string }) {
                   : <ShieldCheck size={14} aria-hidden="true" />}
                 <span>{t('Weekly quota reserve')}</span>
               </strong>
-              <span className="antigravity-quota-guard-badge" data-active={quotaGuard.status.active || undefined}>
-                {quotaGuard.status.active
-                  ? t('Reserve active · Paused')
-                  : quotaGuard.policy.reservePercent > 0
-                    ? t('Armed ({percent}%)', { percent: quotaGuard.policy.reservePercent })
-                    : t('Off')}
-              </span>
+              <div className="antigravity-quota-guard-head-actions">
+                <span className="antigravity-quota-guard-badge" data-active={quotaGuard.status.active || undefined}>
+                  {guardStatusLabel}
+                </span>
+                <button
+                  type="button"
+                  className="antigravity-quota-guard-close"
+                  aria-label={t('Close')}
+                  onClick={() => setGuardSettingsOpen(false)}
+                >
+                  <X size={13} aria-hidden="true" />
+                </button>
+              </div>
             </div>
             <p className="antigravity-quota-guard-desc">
               {t('When weekly reset is more than 24h away and remaining quota reaches the reserve threshold, pause tasks and queue or reject new inputs.')}

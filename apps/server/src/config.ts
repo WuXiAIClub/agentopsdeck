@@ -177,6 +177,7 @@ export type ServerConfig = {
     systemdUnit: string | undefined;
     stateFile: string;
     ignoreScripts: boolean;
+    autoCheckIntervalMs: number;
   };
 };
 
@@ -474,6 +475,7 @@ export function redactedConfig(config: ServerConfig) {
       hasCurrentSymlink: Boolean(config.selfUpdate.currentSymlink),
       ...(config.selfUpdate.systemdUnit ? { systemdUnit: config.selfUpdate.systemdUnit } : {}),
       ignoreScripts: config.selfUpdate.ignoreScripts,
+      autoCheckIntervalMs: config.selfUpdate.autoCheckIntervalMs,
     },
   };
 }
@@ -520,6 +522,15 @@ function parseSelfUpdateConfig(
   }
   const rawStateFile = emptyToUndefined(env.AOD_SELF_UPDATE_STATE_FILE);
   const stateFile = rawStateFile ? resolve(rawStateFile) : join(stateDirectory, '.agentopsdeck-self-update.json');
+  const rawAutoCheckMinutes = emptyToUndefined(env.AOD_SELF_UPDATE_AUTO_CHECK_MINUTES);
+  let autoCheckIntervalMs = 30 * 60_000;
+  if (rawAutoCheckMinutes !== undefined) {
+    const parsedMinutes = Number(rawAutoCheckMinutes);
+    if (!Number.isFinite(parsedMinutes) || parsedMinutes < 0 || parsedMinutes > 24 * 60) {
+      throw new Error('AOD_SELF_UPDATE_AUTO_CHECK_MINUTES must be a number between 0 and 1440');
+    }
+    autoCheckIntervalMs = parsedMinutes === 0 ? 0 : Math.max(60_000, Math.round(parsedMinutes * 60_000));
+  }
   return {
     enabled,
     repoDir,
@@ -530,6 +541,7 @@ function parseSelfUpdateConfig(
     systemdUnit: rawUnit,
     stateFile,
     ignoreScripts: env.AOD_SELF_UPDATE_IGNORE_SCRIPTS === 'true',
+    autoCheckIntervalMs,
   };
 }
 

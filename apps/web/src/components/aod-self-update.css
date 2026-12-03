@@ -178,6 +178,12 @@
   border: 1px solid #bbf7d0;
 }
 
+.aod-self-update-notice.is-release {
+  background: #eff6ff;
+  color: #1e40af;
+  border: 1px solid #bfdbfe;
+}
+
 .aod-self-update-reload-btn {
   margin-left: auto;
   display: inline-flex;

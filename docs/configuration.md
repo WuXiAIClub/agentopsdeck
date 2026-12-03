@@ -68,6 +68,7 @@ public resource origins separately when using an external server config.
 | `AOD_SELF_UPDATE_SYSTEMD_UNIT` | Optional user `systemd` `*.service` unit restarted after update staging. |
 | `AOD_SELF_UPDATE_STATE_FILE` | Optional JSON state file path for persisted self-update status and logs. |
 | `AOD_SELF_UPDATE_IGNORE_SCRIPTS` | Pass `--ignore-scripts` during self-update `pnpm install`; default `false`. |
+| `AOD_SELF_UPDATE_AUTO_CHECK_MINUTES` | Background release-tag auto-check interval in minutes (`0` disables, `1..1440`); default `30`. |
 
 Example independent local instance (private key configured separately):
 
