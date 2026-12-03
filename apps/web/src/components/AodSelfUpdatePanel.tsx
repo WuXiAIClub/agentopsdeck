@@ -172,6 +172,7 @@ export default function AodSelfUpdatePanel({
 
   const behindCount = snapshot?.behindCount ?? 0;
   const hasUpdates = Boolean(snapshot?.configured && behindCount > 0);
+  const hasNewReleaseTag = Boolean(snapshot?.configured && snapshot.hasNewReleaseTag && snapshot.latestTag);
   const canApply = Boolean(snapshot?.configured && !isActive && !starting && !checking && !snapshot.workingTreeDirty);
 
   const body = (
@@ -196,21 +197,23 @@ export default function AodSelfUpdatePanel({
         <div className="aod-self-update-head-actions">
           {snapshot && (
             <span
-              className={`aod-self-update-pill is-${isActive ? 'active' : snapshot.phase === 'failed' ? 'failed' : hasUpdates ? 'available' : snapshot.upToDate ? 'current' : 'idle'}`}
+              className={`aod-self-update-pill is-${isActive ? 'active' : snapshot.phase === 'failed' ? 'failed' : (hasNewReleaseTag || hasUpdates) ? 'available' : snapshot.upToDate ? 'current' : 'idle'}`}
               data-update-phase={snapshot.phase}
             >
               {isActive ? <Loader2 size={12} className="animate-spin" aria-hidden="true" />
                 : snapshot.phase === 'failed' ? <AlertTriangle size={12} aria-hidden="true" />
-                  : snapshot.upToDate ? <CheckCircle2 size={12} aria-hidden="true" />
+                  : !hasNewReleaseTag && snapshot.upToDate ? <CheckCircle2 size={12} aria-hidden="true" />
                     : <GitBranch size={12} aria-hidden="true" />}
               <span>
                 {isActive
                   ? t(phaseLabelKey(snapshot.phase))
-                  : hasUpdates
-                    ? t('{count} update(s) available', { count: behindCount })
-                    : snapshot.upToDate
-                      ? t('Up to date')
-                      : t(phaseLabelKey(snapshot.phase))}
+                  : hasNewReleaseTag
+                    ? t('New release {tag}', { tag: snapshot.latestTag ?? '' })
+                    : hasUpdates
+                      ? t('{count} update(s) available', { count: behindCount })
+                      : snapshot.upToDate
+                        ? t('Up to date')
+                        : t(phaseLabelKey(snapshot.phase))}
               </span>
             </span>
           )}
@@ -236,6 +239,14 @@ export default function AodSelfUpdatePanel({
         <>
           <div className="aod-self-update-meta">
             <div>
+              <span>{t('Current release')}</span>
+              <code>{snapshot.currentTag ?? `v${snapshot.currentVersion}`}</code>
+            </div>
+            <div>
+              <span>{t('Latest release tag')}</span>
+              <code>{snapshot.latestTag ?? '—'}</code>
+            </div>
+            <div>
               <span>{t('Local commit')}</span>
               <code>{shortCommit(snapshot.localCommit ?? snapshot.currentRevision)}</code>
             </div>
@@ -252,6 +263,16 @@ export default function AodSelfUpdatePanel({
               <strong>{t(snapshot.hasRestartUnit ? 'Enabled' : 'Manual')}</strong>
             </div>
           </div>
+
+          {hasNewReleaseTag && (
+            <div className="aod-self-update-notice is-release" role="status" data-new-release-tag={snapshot.latestTag}>
+              <ArrowUpCircle size={14} aria-hidden="true" />
+              <div>
+                <strong>{t('New release {tag} is available', { tag: snapshot.latestTag ?? '' })}</strong>
+                <p>{t('Auto-update alerts follow release tags rather than individual branch commits.')}</p>
+              </div>
+            </div>
+          )}
 
           {snapshot.workingTreeDirty && (
             <div className="aod-self-update-notice is-warn" role="status">

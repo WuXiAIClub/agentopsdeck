@@ -230,6 +230,8 @@ test('Left session selector panel is deprecated and hidden; co-bound sessions in
 
   const usagePanelSrc = readFileSync(new URL('src/components/AntigravityUsagePanel.tsx', baseUrl), 'utf8');
   assert.equal(usagePanelSrc.includes('data-antigravity-quota-guard'), true);
+  assert.equal(usagePanelSrc.includes('data-antigravity-quota-guard-trigger'), true);
+  assert.equal(usagePanelSrc.includes('guardSettingsOpen'), true);
   assert.equal(usagePanelSrc.includes('updateAntigravityQuotaGuard'), true);
 
   const waitBannerSrc = readFileSync(new URL('src/components/AntigravityQuotaWaitBanner.tsx', baseUrl), 'utf8');
@@ -243,6 +245,12 @@ test('Left session selector panel is deprecated and hidden; co-bound sessions in
   assert.equal(workspaceViewSrc.includes('.workspace-session-hub-list'), true);
   assert.equal(mainSrc.includes('history-load-more-btn'), true);
   assert.equal(mainSrc.includes('LazyAodSelfUpdatePanel'), true);
+  assert.equal(mainSrc.includes('data-aod-update-available'), true);
+  assert.equal(mainSrc.includes('data-aod-update-badge'), true);
+
+  const selfUpdatePanelSrc = readFileSync(new URL('src/components/AodSelfUpdatePanel.tsx', baseUrl), 'utf8');
+  assert.equal(selfUpdatePanelSrc.includes('hasNewReleaseTag'), true);
+  assert.equal(selfUpdatePanelSrc.includes('data-new-release-tag'), true);
 
   const stylesSrc = readFileSync(new URL('src/styles.css', baseUrl), 'utf8');
   assert.equal(stylesSrc.includes(':not(.workspace-cobound-pill):not(.workspace-cobound-manage-btn)'), true);

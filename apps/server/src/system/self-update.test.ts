@@ -3,9 +3,20 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { isSafeGitBranchName, parseAodSelfUpdateApplyRequest } from '@agentopsdeck/shared';
+import {
+  compareReleaseTags,
+  isNewerReleaseTag,
+  isSafeGitBranchName,
+  parseAodSelfUpdateApplyRequest,
+  selectLatestReleaseTag,
+} from '@agentopsdeck/shared';
 import { loadConfig } from '../config.js';
-import { AodSelfUpdateError, AodSelfUpdateService, type SelfUpdateCommandResult } from './self-update.js';
+import {
+  AodSelfUpdateError,
+  AodSelfUpdateService,
+  parseLsRemoteTags,
+  type SelfUpdateCommandResult,
+} from './self-update.js';
 
 function createTempDir() {
   return mkdtempSync(join(tmpdir(), 'aod-self-update-test-'));
@@ -44,6 +55,7 @@ test('loadConfig validates AOD_SELF_UPDATE_* environment variables', () => {
       AOD_SELF_UPDATE_CURRENT_SYMLINK: join(dir, 'releases', 'current'),
       AOD_SELF_UPDATE_SYSTEMD_UNIT: 'agentopsdeck.service',
       AOD_SELF_UPDATE_IGNORE_SCRIPTS: 'true',
+      AOD_SELF_UPDATE_AUTO_CHECK_MINUTES: '15',
     });
     assert.equal(cfg.selfUpdate.enabled, true);
     assert.equal(cfg.selfUpdate.repoDir, dir);
@@ -51,10 +63,12 @@ test('loadConfig validates AOD_SELF_UPDATE_* environment variables', () => {
     assert.equal(cfg.selfUpdate.branch, 'main');
     assert.equal(cfg.selfUpdate.systemdUnit, 'agentopsdeck.service');
     assert.equal(cfg.selfUpdate.ignoreScripts, true);
+    assert.equal(cfg.selfUpdate.autoCheckIntervalMs, 15 * 60_000);
 
     assert.throws(() => loadConfig({ HOME: dir, AOD_SELF_UPDATE_REPO_DIR: 'relative/path' }), /absolute path/);
     assert.throws(() => loadConfig({ HOME: dir, AOD_SELF_UPDATE_SYSTEMD_UNIT: 'bad unit; rm -rf /' }), /\.service/);
     assert.throws(() => loadConfig({ HOME: dir, AOD_SELF_UPDATE_BRANCH: '../escape' }), /branch/);
+    assert.throws(() => loadConfig({ HOME: dir, AOD_SELF_UPDATE_AUTO_CHECK_MINUTES: '-5' }), /0 and 1440/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -74,6 +88,7 @@ test('AodSelfUpdateService fails closed when disabled and checks remote commits 
         systemdUnit: undefined,
         stateFile: join(dir, 'disabled-state.json'),
         ignoreScripts: false,
+        autoCheckIntervalMs: 0,
       },
     });
     assert.equal(disabled.snapshot().configured, false);
@@ -92,6 +107,7 @@ test('AodSelfUpdateService fails closed when disabled and checks remote commits 
         systemdUnit: undefined,
         stateFile: join(dir, 'state.json'),
         ignoreScripts: false,
+        autoCheckIntervalMs: 0,
       },
       currentVersion: '1.0.0',
       currentRevision: '1111111',
@@ -151,6 +167,7 @@ test('AodSelfUpdateService runs pull, install fallback, build, release staging, 
         systemdUnit: 'agentopsdeck.service',
         stateFile,
         ignoreScripts: false,
+        autoCheckIntervalMs: 0,
       },
       currentVersion: '1.0.0',
       currentRevision: 'aaaaaaa',
@@ -200,6 +217,7 @@ test('AodSelfUpdateService runs pull, install fallback, build, release staging, 
         systemdUnit: 'agentopsdeck.service',
         stateFile,
         ignoreScripts: false,
+        autoCheckIntervalMs: 0,
       },
       currentVersion: '1.0.0',
       currentRevision: 'bbbbbbb',
@@ -221,6 +239,7 @@ test('AodSelfUpdateService runs pull, install fallback, build, release staging, 
         systemdUnit: 'agentopsdeck.service',
         stateFile,
         ignoreScripts: false,
+        autoCheckIntervalMs: 0,
       },
       currentVersion: '1.0.0',
       currentRevision: 'bbbbbbb',
@@ -248,6 +267,7 @@ test('AodSelfUpdateService refuses to overwrite a dirty git working tree', async
         systemdUnit: undefined,
         stateFile: join(dir, 'dirty-state.json'),
         ignoreScripts: false,
+        autoCheckIntervalMs: 0,
       },
       verifyRepoDir: () => true,
       runCommand: async ({ args }) => {
@@ -261,6 +281,77 @@ test('AodSelfUpdateService refuses to overwrite a dirty git working tree', async
     assert.equal(snap.phase, 'failed');
     assert.equal(snap.workingTreeDirty, true);
     assert.match(snap.error ?? '', /uncommitted changes/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('release-tag helpers parse semver tags, ignore non-semver refs, and only flag newer tags', () => {
+  assert.equal(compareReleaseTags('v1.2.0', 'v1.1.9'), 1);
+  assert.equal(compareReleaseTags('v1.0.0', '1.0.0'), 0);
+  assert.equal(compareReleaseTags('v1.0.0', 'v1.0.0-rc.1'), 1);
+  assert.equal(isNewerReleaseTag('v1.0.1', '1.0.0'), true);
+  assert.equal(isNewerReleaseTag('v1.0.0', '1.0.0'), false);
+  assert.equal(isNewerReleaseTag('v0.9.9', '1.0.0'), false);
+
+  const parsed = parseLsRemoteTags([
+    '1111111111111111111111111111111111111111\trefs/tags/v1.0.0',
+    '2222222222222222222222222222222222222222\trefs/tags/v1.1.0',
+    '3333333333333333333333333333333333333333\trefs/tags/v1.1.0^{}',
+    '4444444444444444444444444444444444444444\trefs/tags/nightly-20261203',
+  ].join('\n'));
+  const latest = selectLatestReleaseTag(parsed);
+  assert.equal(latest?.tag, 'v1.1.0');
+  assert.equal(latest?.commit, '3333333333333333333333333333333333333333');
+});
+
+test('AodSelfUpdateService auto-check tracks newer release tags without flagging commit-only changes', async () => {
+  const dir = createTempDir();
+  try {
+    let remoteTagsOutput = '1111111111111111111111111111111111111111\trefs/tags/v1.0.0\n';
+    const service = new AodSelfUpdateService({
+      config: {
+        enabled: true,
+        repoDir: dir,
+        remote: 'origin',
+        branch: 'main',
+        releasesDir: undefined,
+        currentSymlink: undefined,
+        systemdUnit: undefined,
+        stateFile: join(dir, 'tag-state.json'),
+        ignoreScripts: false,
+        autoCheckIntervalMs: 0,
+      },
+      currentVersion: '1.0.0',
+      currentRevision: '1111111',
+      now: () => 1_700_000_000_000,
+      verifyRepoDir: () => true,
+      runCommand: async ({ args }): Promise<SelfUpdateCommandResult> => {
+        const joined = args.join(' ');
+        if (joined.includes('tag --points-at HEAD')) return { stdout: 'v1.0.0\n', stderr: '' };
+        if (joined.includes('ls-remote --tags')) return { stdout: remoteTagsOutput, stderr: '' };
+        if (joined.includes('rev-parse HEAD')) return { stdout: '1111111111111111111111111111111111111111\n', stderr: '' };
+        if (joined.includes('rev-parse origin/main')) return { stdout: '2222222222222222222222222222222222222222\n', stderr: '' };
+        if (joined.includes('rev-list')) return { stdout: '0\t3\n', stderr: '' };
+        return { stdout: '', stderr: '' };
+      },
+    });
+
+    // New commits exist on main (behindCount=3), but no newer tag -> hasNewReleaseTag stays false
+    const checkedSameTag = await service.check();
+    assert.equal(checkedSameTag.behindCount, 3);
+    assert.equal(checkedSameTag.currentTag, 'v1.0.0');
+    assert.equal(checkedSameTag.latestTag, 'v1.0.0');
+    assert.equal(checkedSameTag.hasNewReleaseTag, false);
+
+    // Publish a newer release tag -> checkReleaseTags flags hasNewReleaseTag=true
+    remoteTagsOutput += '9999999999999999999999999999999999999999\trefs/tags/v1.0.1\n';
+    const checkedNewTag = await service.checkReleaseTags();
+    assert.equal(checkedNewTag.latestTag, 'v1.0.1');
+    assert.equal(checkedNewTag.latestTagCommit, '9999999999999999999999999999999999999999');
+    assert.equal(checkedNewTag.hasNewReleaseTag, true);
+    assert.equal(checkedNewTag.lastAutoCheckedAt, 1_700_000_000_000);
+    service.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

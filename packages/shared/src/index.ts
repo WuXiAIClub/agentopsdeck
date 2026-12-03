@@ -28,13 +28,18 @@ export { AGENTOPSDECK_VERSION, AGENTOPSDECK_PRODUCT_NAME, CONNECTOR_PROTOCOL, CO
 export { AGENTOPSDECK_BUILD } from './build-info.generated.js';
 export {
   AOD_SELF_UPDATE_ACTIVE_PHASES,
+  compareReleaseTags,
   isAodSelfUpdateActivePhase,
+  isNewerReleaseTag,
   isSafeGitBranchName,
   parseAodSelfUpdateApplyRequest,
+  parseReleaseTag,
+  selectLatestReleaseTag,
   type AodSelfUpdateApplyRequest,
   type AodSelfUpdateCommit,
   type AodSelfUpdatePhase,
   type AodSelfUpdateSnapshot,
+  type ParsedReleaseTag,
 } from './self-update.js';
 export { WORKSPACE_SYNC_VERSION, WORKSPACE_SYNC_MAX_ITEMS, WORKSPACE_SYNC_MAX_FRAME_BYTES, parseWorkspaceSyncRequest, type WorkspaceSyncItem, type WorkspaceSyncFrame } from './workspace-sync.js';
 export { createConditionalHistoryCache, restoreConditionalHistory, restoreHistoryDelta, HISTORY_DELTA_HEADER, type HistoryTransportPage, type SessionHistoryStatus } from './history-transport.js';

@@ -31,6 +31,12 @@ export type AodSelfUpdateSnapshot = {
   behindCount?: number;
   aheadCount?: number;
   upToDate?: boolean;
+  currentTag?: string;
+  latestTag?: string;
+  latestTagCommit?: string;
+  hasNewReleaseTag?: boolean;
+  lastAutoCheckedAt?: number;
+  autoCheckIntervalMs?: number;
   commits?: AodSelfUpdateCommit[];
   workingTreeDirty?: boolean;
   hasReleaseStaging: boolean;
@@ -78,6 +84,87 @@ export function isSafeGitBranchName(value: unknown): value is string {
     && !value.includes('..')
     && !value.includes('//')
     && !value.endsWith('.lock');
+}
+
+export type ParsedReleaseTag = {
+  raw: string;
+  major: number;
+  minor: number;
+  patch: number;
+  prerelease: string[];
+};
+
+const SEMVER_TAG_RE = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
+
+export function parseReleaseTag(raw: string | undefined): ParsedReleaseTag | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  const match = SEMVER_TAG_RE.exec(trimmed);
+  if (!match) return undefined;
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  const patch = Number(match[3]);
+  if (!Number.isSafeInteger(major) || !Number.isSafeInteger(minor) || !Number.isSafeInteger(patch)) {
+    return undefined;
+  }
+  const prerelease = match[4] ? match[4].split('.').filter(Boolean) : [];
+  return { raw: trimmed, major, minor, patch, prerelease };
+}
+
+function comparePrerelease(a: string[], b: string[]): number {
+  if (a.length === 0 && b.length === 0) return 0;
+  if (a.length === 0) return 1;
+  if (b.length === 0) return -1;
+  const len = Math.max(a.length, b.length);
+  for (let index = 0; index < len; index += 1) {
+    const left = a[index];
+    const right = b[index];
+    if (left === undefined) return -1;
+    if (right === undefined) return 1;
+    if (left === right) continue;
+    const leftNum = /^\d+$/.test(left);
+    const rightNum = /^\d+$/.test(right);
+    if (leftNum && rightNum) {
+      const diff = Number(left) - Number(right);
+      if (diff !== 0) return diff > 0 ? 1 : -1;
+    } else if (leftNum !== rightNum) {
+      return leftNum ? -1 : 1;
+    } else {
+      return left < right ? -1 : 1;
+    }
+  }
+  return 0;
+}
+
+export function compareReleaseTags(leftRaw: string | undefined, rightRaw: string | undefined): number | undefined {
+  const left = parseReleaseTag(leftRaw);
+  const right = parseReleaseTag(rightRaw);
+  if (!left || !right) return undefined;
+  if (left.major !== right.major) return left.major > right.major ? 1 : -1;
+  if (left.minor !== right.minor) return left.minor > right.minor ? 1 : -1;
+  if (left.patch !== right.patch) return left.patch > right.patch ? 1 : -1;
+  return comparePrerelease(left.prerelease, right.prerelease);
+}
+
+export function isNewerReleaseTag(candidateTag: string | undefined, currentTagOrVersion: string | undefined): boolean {
+  const cmp = compareReleaseTags(candidateTag, currentTagOrVersion);
+  return cmp !== undefined && cmp > 0;
+}
+
+export function selectLatestReleaseTag(
+  entries: ReadonlyArray<{ tag: string; commit?: string }>,
+): { tag: string; commit?: string } | undefined {
+  let best: { tag: string; commit?: string } | undefined;
+  for (const entry of entries) {
+    if (!parseReleaseTag(entry.tag)) continue;
+    if (!best) {
+      best = entry;
+      continue;
+    }
+    const cmp = compareReleaseTags(entry.tag, best.tag);
+    if (cmp !== undefined && cmp > 0) best = entry;
+  }
+  return best;
 }
 
 export function parseAodSelfUpdateApplyRequest(raw: unknown): AodSelfUpdateApplyRequest | undefined {

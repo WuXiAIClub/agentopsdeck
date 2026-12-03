@@ -62,6 +62,7 @@ Cookie 不按端口隔离；不同认证实例需不同主机名或浏览器配�
 | `AOD_SELF_UPDATE_SYSTEMD_UNIT` | 可选用户态 `systemd` `*.service` 单元名，构建完成后延迟重启。 |
 | `AOD_SELF_UPDATE_STATE_FILE` | 可选更新状态与日志的 JSON 持久化文件路径。 |
 | `AOD_SELF_UPDATE_IGNORE_SCRIPTS` | 自更新 `pnpm install` 时传入 `--ignore-scripts`，默认 `false`。 |
+| `AOD_SELF_UPDATE_AUTO_CHECK_MINUTES` | 后台发布标签（Tag）自动更新检查间隔（分钟，`0` 表示关闭，范围 `1..1440`），默认 `30`。 |
 
 独立本机配置示例，密钥另行私有配置：
 

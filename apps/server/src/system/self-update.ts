@@ -7,7 +7,10 @@ import {
   AGENTOPSDECK_BUILD,
   AGENTOPSDECK_VERSION,
   isAodSelfUpdateActivePhase,
+  isNewerReleaseTag,
   isSafeGitBranchName,
+  parseReleaseTag,
+  selectLatestReleaseTag,
   type AodSelfUpdateApplyRequest,
   type AodSelfUpdateCommit,
   type AodSelfUpdatePhase,
@@ -22,6 +25,7 @@ const MAX_LOG_LINE_CHARS = 320;
 const MAX_ERROR_CHARS = 500;
 const DEFAULT_GIT_TIMEOUT_MS = 60_000;
 const DEFAULT_BUILD_TIMEOUT_MS = 10 * 60_000;
+const INITIAL_AUTO_CHECK_DELAY_MS = 15_000;
 
 export class AodSelfUpdateError extends Error {
   constructor(
@@ -62,6 +66,7 @@ export type SelfUpdateDependencies = {
   swapSymlink?: (targetDir: string, symlinkPath: string) => void;
   scheduleRestart?: (unit: string) => void;
   verifyRepoDir?: (repoDir: string) => boolean;
+  initialAutoCheckDelayMs?: number;
 };
 
 type PersistedSelfUpdateState = {
@@ -75,6 +80,11 @@ type PersistedSelfUpdateState = {
   behindCount?: number;
   aheadCount?: number;
   upToDate?: boolean;
+  currentTag?: string;
+  latestTag?: string;
+  latestTagCommit?: string;
+  hasNewReleaseTag?: boolean;
+  lastAutoCheckedAt?: number;
   commits?: AodSelfUpdateCommit[];
   workingTreeDirty?: boolean;
   targetCommit?: string;
@@ -217,6 +227,35 @@ function parseCommits(stdout: string): AodSelfUpdateCommit[] {
   return commits;
 }
 
+export function parseLsRemoteTags(stdout: string): Array<{ tag: string; commit: string }> {
+  const byTag = new Map<string, { commit: string; peeled: boolean }>();
+  for (const rawLine of stdout.split('\n')) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const [commit, ref] = line.split(/\s+/);
+    if (!commit || !ref || !ref.startsWith('refs/tags/')) continue;
+    const rawName = ref.slice('refs/tags/'.length);
+    const isPeeled = rawName.endsWith('^{}');
+    const tag = isPeeled ? rawName.slice(0, -3) : rawName;
+    if (!parseReleaseTag(tag)) continue;
+    const existing = byTag.get(tag);
+    if (!existing || isPeeled) {
+      byTag.set(tag, { commit: commit.slice(0, 64), peeled: isPeeled });
+    }
+  }
+  return [...byTag.entries()].map(([tag, info]) => ({ tag, commit: info.commit }));
+}
+
+function parseLocalTags(stdout: string): Array<{ tag: string }> {
+  const tags: Array<{ tag: string }> = [];
+  for (const rawLine of stdout.split('\n')) {
+    const tag = rawLine.trim();
+    if (!tag || !parseReleaseTag(tag)) continue;
+    tags.push({ tag });
+  }
+  return tags;
+}
+
 function extractCommandFailureMessage(error: unknown): string {
   if (error && typeof error === 'object') {
     const record = error as { stderr?: unknown; stdout?: unknown; message?: unknown };
@@ -256,6 +295,9 @@ export class AodSelfUpdateService {
   private state: PersistedSelfUpdateState;
   private activeJob: Promise<void> | undefined;
   private activeCheck: Promise<AodSelfUpdateSnapshot> | undefined;
+  private activeTagCheck: Promise<AodSelfUpdateSnapshot> | undefined;
+  private autoCheckInitialTimer: NodeJS.Timeout | undefined;
+  private autoCheckTimer: NodeJS.Timeout | undefined;
   private closed = false;
 
   constructor(deps: SelfUpdateDependencies) {
@@ -271,6 +313,28 @@ export class AodSelfUpdateService {
     this.verifyRepoDir = deps.verifyRepoDir ?? (dir => existsSync(join(dir, '.git')));
     this.state = this.loadState();
     this.reconcileOnStartup();
+    this.startAutoCheckScheduler(deps.initialAutoCheckDelayMs ?? INITIAL_AUTO_CHECK_DELAY_MS);
+  }
+
+  private startAutoCheckScheduler(initialDelayMs: number): void {
+    const intervalMs = this.config.autoCheckIntervalMs ?? 0;
+    if (intervalMs <= 0) return;
+    const cfg = this.isConfigured();
+    if (!cfg.configured) return;
+    const runSafely = () => {
+      if (this.closed || this.activeJob || this.activeCheck || this.activeTagCheck) return;
+      void this.checkReleaseTags().catch(() => {
+        /* Background release-tag check is best-effort and silent on transient errors */
+      });
+    };
+    this.autoCheckInitialTimer = setTimeout(() => {
+      this.autoCheckInitialTimer = undefined;
+      runSafely();
+      if (this.closed) return;
+      this.autoCheckTimer = setInterval(runSafely, intervalMs);
+      this.autoCheckTimer.unref?.();
+    }, Math.max(0, initialDelayMs));
+    this.autoCheckInitialTimer.unref?.();
   }
 
   private loadState(): PersistedSelfUpdateState {
@@ -291,6 +355,11 @@ export class AodSelfUpdateService {
         ...(typeof raw.behindCount === 'number' ? { behindCount: raw.behindCount } : {}),
         ...(typeof raw.aheadCount === 'number' ? { aheadCount: raw.aheadCount } : {}),
         ...(typeof raw.upToDate === 'boolean' ? { upToDate: raw.upToDate } : {}),
+        ...(typeof raw.currentTag === 'string' ? { currentTag: raw.currentTag } : {}),
+        ...(typeof raw.latestTag === 'string' ? { latestTag: raw.latestTag } : {}),
+        ...(typeof raw.latestTagCommit === 'string' ? { latestTagCommit: raw.latestTagCommit } : {}),
+        ...(typeof raw.hasNewReleaseTag === 'boolean' ? { hasNewReleaseTag: raw.hasNewReleaseTag } : {}),
+        ...(typeof raw.lastAutoCheckedAt === 'number' ? { lastAutoCheckedAt: raw.lastAutoCheckedAt } : {}),
         ...(Array.isArray(raw.commits) ? { commits: raw.commits } : {}),
         ...(typeof raw.workingTreeDirty === 'boolean' ? { workingTreeDirty: raw.workingTreeDirty } : {}),
         ...(typeof raw.targetCommit === 'string' ? { targetCommit: raw.targetCommit } : {}),
@@ -331,6 +400,14 @@ export class AodSelfUpdateService {
         this.state.upToDate = true;
         this.state.behindCount = 0;
         this.state.commits = [];
+        if (this.state.latestTag) {
+          if (!isNewerReleaseTag(this.state.latestTag, this.currentVersion)) {
+            this.state.hasNewReleaseTag = false;
+          } else if (this.state.latestTagCommit && target && this.state.latestTagCommit.startsWith(target.slice(0, 7))) {
+            this.state.currentTag = this.state.latestTag;
+            this.state.hasNewReleaseTag = false;
+          }
+        }
         delete this.state.error;
         this.appendLog(`Service restarted cleanly on revision ${current || target || 'latest'}.`);
       } else {
@@ -392,6 +469,12 @@ export class AodSelfUpdateService {
       ...(this.state.behindCount !== undefined ? { behindCount: this.state.behindCount } : {}),
       ...(this.state.aheadCount !== undefined ? { aheadCount: this.state.aheadCount } : {}),
       ...(this.state.upToDate !== undefined ? { upToDate: this.state.upToDate } : {}),
+      ...(this.state.currentTag !== undefined ? { currentTag: this.state.currentTag } : {}),
+      ...(this.state.latestTag !== undefined ? { latestTag: this.state.latestTag } : {}),
+      ...(this.state.latestTagCommit !== undefined ? { latestTagCommit: this.state.latestTagCommit } : {}),
+      ...(this.state.hasNewReleaseTag !== undefined ? { hasNewReleaseTag: this.state.hasNewReleaseTag } : {}),
+      ...(this.state.lastAutoCheckedAt !== undefined ? { lastAutoCheckedAt: this.state.lastAutoCheckedAt } : {}),
+      ...((this.config.autoCheckIntervalMs ?? 0) > 0 ? { autoCheckIntervalMs: this.config.autoCheckIntervalMs } : {}),
       ...(this.state.commits !== undefined ? { commits: this.state.commits } : {}),
       ...(this.state.workingTreeDirty !== undefined ? { workingTreeDirty: this.state.workingTreeDirty } : {}),
       hasReleaseStaging: Boolean(this.config.releasesDir && this.config.currentSymlink),
@@ -418,6 +501,66 @@ export class AodSelfUpdateService {
     });
   }
 
+  private async inspectReleaseTags(repoDir: string, remote: string, signal?: AbortSignal): Promise<{
+    currentTag?: string;
+    latestTag?: string;
+    latestTagCommit?: string;
+    hasNewReleaseTag: boolean;
+  }> {
+    const [localTagsOut, remoteTagsOut] = await Promise.all([
+      this.git(repoDir, ['tag', '--points-at', 'HEAD'], DEFAULT_GIT_TIMEOUT_MS, signal).catch(() => ({ stdout: '', stderr: '' })),
+      this.git(repoDir, ['ls-remote', '--tags', remote], DEFAULT_GIT_TIMEOUT_MS, signal).catch(() => ({ stdout: '', stderr: '' })),
+    ]);
+    const currentTag = selectLatestReleaseTag(parseLocalTags(localTagsOut.stdout))?.tag;
+    const latestRemote = selectLatestReleaseTag(parseLsRemoteTags(remoteTagsOut.stdout));
+    const baseline = currentTag ?? this.currentVersion;
+    const hasNewReleaseTag = Boolean(latestRemote && isNewerReleaseTag(latestRemote.tag, baseline));
+    return {
+      ...(currentTag ? { currentTag } : {}),
+      ...(latestRemote ? { latestTag: latestRemote.tag, ...(latestRemote.commit ? { latestTagCommit: latestRemote.commit } : {}) } : {}),
+      hasNewReleaseTag,
+    };
+  }
+
+  private applyReleaseTagState(tagInfo: {
+    currentTag?: string;
+    latestTag?: string;
+    latestTagCommit?: string;
+    hasNewReleaseTag: boolean;
+  }): void {
+    if (tagInfo.currentTag !== undefined) this.state.currentTag = tagInfo.currentTag;
+    else delete this.state.currentTag;
+    if (tagInfo.latestTag !== undefined) this.state.latestTag = tagInfo.latestTag;
+    else delete this.state.latestTag;
+    if (tagInfo.latestTagCommit !== undefined) this.state.latestTagCommit = tagInfo.latestTagCommit;
+    else delete this.state.latestTagCommit;
+    this.state.hasNewReleaseTag = tagInfo.hasNewReleaseTag;
+  }
+
+  async checkReleaseTags(signal?: AbortSignal): Promise<AodSelfUpdateSnapshot> {
+    if (this.closed) return this.snapshot();
+    const cfg = this.isConfigured();
+    if (!cfg.configured || !cfg.repoDir) return this.snapshot();
+    if (this.activeJob || this.activeCheck) return this.snapshot();
+    if (this.activeTagCheck) return this.activeTagCheck;
+
+    const repoDir = cfg.repoDir;
+    const remote = this.config.remote;
+    const run = (async () => {
+      const tagInfo = await this.inspectReleaseTags(repoDir, remote, signal);
+      if (this.closed) return this.snapshot();
+      this.applyReleaseTagState(tagInfo);
+      this.state.lastAutoCheckedAt = this.now();
+      this.persistState();
+      return this.snapshot();
+    })().finally(() => {
+      if (this.activeTagCheck === run) this.activeTagCheck = undefined;
+    });
+
+    this.activeTagCheck = run;
+    return run;
+  }
+
   async check(signal?: AbortSignal): Promise<AodSelfUpdateSnapshot> {
     if (this.closed) throw new AodSelfUpdateError(503, 'server_draining', 'Server is shutting down');
     const cfg = this.isConfigured();
@@ -439,12 +582,13 @@ export class AodSelfUpdateService {
     const run = (async () => {
       try {
         await this.git(repoDir, ['fetch', '--prune', remote, branch], DEFAULT_GIT_TIMEOUT_MS, signal);
-        const [localHead, remoteHead, revCounts, commitLog, statusOut] = await Promise.all([
+        const [localHead, remoteHead, revCounts, commitLog, statusOut, tagInfo] = await Promise.all([
           this.git(repoDir, ['rev-parse', 'HEAD'], DEFAULT_GIT_TIMEOUT_MS, signal),
           this.git(repoDir, ['rev-parse', `${remote}/${branch}`], DEFAULT_GIT_TIMEOUT_MS, signal),
           this.git(repoDir, ['rev-list', '--left-right', '--count', `HEAD...${remote}/${branch}`], DEFAULT_GIT_TIMEOUT_MS, signal),
           this.git(repoDir, ['log', '--format=%H%x1f%h%x1f%s%x1f%aI', '-n', '20', `HEAD..${remote}/${branch}`], DEFAULT_GIT_TIMEOUT_MS, signal),
           this.git(repoDir, ['status', '--porcelain'], DEFAULT_GIT_TIMEOUT_MS, signal),
+          this.inspectReleaseTags(repoDir, remote, signal),
         ]);
         const localCommit = localHead.stdout.trim();
         const remoteCommit = remoteHead.stdout.trim();
@@ -460,11 +604,18 @@ export class AodSelfUpdateService {
         this.state.commits = commits;
         this.state.workingTreeDirty = workingTreeDirty;
         this.state.lastCheckedAt = checkedAt;
+        this.state.lastAutoCheckedAt = checkedAt;
+        this.applyReleaseTagState(tagInfo);
         this.state.phase = previousPhase === 'succeeded' ? 'succeeded' : 'idle';
+        const tagNote = tagInfo.hasNewReleaseTag && tagInfo.latestTag
+          ? ` New release tag ${tagInfo.latestTag} available.`
+          : tagInfo.latestTag
+            ? ` Latest tag ${tagInfo.latestTag}.`
+            : '';
         this.appendLog(
-          this.state.upToDate
+          (this.state.upToDate
             ? `Up to date on ${branch} (${localCommit.slice(0, 7)}).`
-            : `Found ${behindCount} new commit(s) on ${remote}/${branch} (${localCommit.slice(0, 7)} -> ${remoteCommit.slice(0, 7)}).`,
+            : `Found ${behindCount} new commit(s) on ${remote}/${branch} (${localCommit.slice(0, 7)} -> ${remoteCommit.slice(0, 7)}).`) + tagNote,
         );
         this.persistState();
         return this.snapshot();
@@ -639,5 +790,13 @@ export class AodSelfUpdateService {
 
   close(): void {
     this.closed = true;
+    if (this.autoCheckInitialTimer) {
+      clearTimeout(this.autoCheckInitialTimer);
+      this.autoCheckInitialTimer = undefined;
+    }
+    if (this.autoCheckTimer) {
+      clearInterval(this.autoCheckTimer);
+      this.autoCheckTimer = undefined;
+    }
   }
 }

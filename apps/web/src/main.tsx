@@ -226,15 +226,63 @@ const LazyAodSelfUpdatePanel = lazy(() => import('./components/AodSelfUpdatePane
 function AodSelfUpdateTrigger() {
   const { t: tr } = useI18n();
   const [open, setOpen] = useState(false);
+  const [releaseTag, setReleaseTag] = useState<string>();
+
+  useEffect(() => {
+    let cancelled = false;
+    const pollStatus = () => {
+      if (cancelled || document.visibilityState === 'hidden') return;
+      void api.systemUpdateStatus().then(res => {
+        if (cancelled) return;
+        const update = res.update;
+        if (update.configured && update.hasNewReleaseTag && update.latestTag) {
+          setReleaseTag(update.latestTag);
+        } else {
+          setReleaseTag(undefined);
+        }
+      }).catch(() => {
+        /* Ignore transient status check errors in background indicator */
+      });
+    };
+    pollStatus();
+    const interval = window.setInterval(pollStatus, 5 * 60_000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') pollStatus();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
+
+  const triggerLabel = releaseTag
+    ? tr('AgentOpsDeck Update ({tag} available)', { tag: releaseTag })
+    : tr('AgentOpsDeck Update');
+
   return <>
     <Button
       variant="ghost"
       size="icon"
-      className="h-10 w-10 rounded-[1.05rem] text-slate-500 hover:bg-white/70 hover:text-blue-700 xl:h-12 xl:w-12 xl:rounded-[1.15rem]"
+      className={cn(
+        'relative h-10 w-10 rounded-[1.05rem] text-slate-500 hover:bg-white/70 hover:text-blue-700 xl:h-12 xl:w-12 xl:rounded-[1.15rem]',
+        releaseTag && 'text-blue-700',
+      )}
       onClick={() => setOpen(true)}
-      aria-label={tr('AgentOpsDeck Update')}
-      title={tr('AgentOpsDeck Update')}
-    ><RefreshCcw size={17} /></Button>
+      aria-label={triggerLabel}
+      title={triggerLabel}
+      data-aod-update-available={releaseTag || undefined}
+    >
+      <RefreshCcw size={17} />
+      {releaseTag ? (
+        <span
+          aria-hidden="true"
+          className="absolute right-2 top-2 h-2 w-2 rounded-full bg-blue-600 ring-2 ring-white"
+          data-aod-update-badge
+        />
+      ) : null}
+    </Button>
     {open ? <Suspense fallback={null}><LazyAodSelfUpdatePanel mode="dialog" onClose={() => setOpen(false)} /></Suspense> : null}
   </>;
 }
