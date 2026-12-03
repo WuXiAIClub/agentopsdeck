@@ -60267,8 +60267,8 @@
     },
     {
       "path": "docs/configuration.zh-CN.md",
-      "size": 7845,
-      "sha256": "3bd85b5c24ea5c627bf556f2375bf959312cc09ca827f112861efac368bb229c",
+      "size": 8007,
+      "sha256": "7e906b04c22ba615cc606b15d1d9d44be1d9bf0b5821f9326a57f1c6c0d1e929",
       "module": "governance",
       "kind": "docs",
       "depth": "semantic",
