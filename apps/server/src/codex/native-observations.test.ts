@@ -186,7 +186,8 @@ test('Codex unknown RPCs are fenced; original read-only/handshake/exact interrup
   for (const method of ['turn/start', 'thread/start', 'thread/resume', 'thread/rollback', 'thread/compact/start',
     'thread/archive', 'thread/name/set', 'thread/goal/set', 'thread/goal/clear', 'future/native-effect'])
     assert.equal(codexRpcNeedsObservationBarrier(method), true, method);
-  for (const method of ['initialize', 'thread/read', 'thread/list', 'thread/loaded/list', 'model/list', 'skills/list',
+  for (const method of ['initialize', 'thread/read', 'thread/turns/list', 'thread/items/list', 'thread/list',
+    'thread/loaded/list', 'model/list', 'skills/list',
     'thread/goal/get', 'thread/backgroundTerminals/list', 'turn/interrupt'])
     assert.equal(codexRpcNeedsObservationBarrier(method), false, method);
 });

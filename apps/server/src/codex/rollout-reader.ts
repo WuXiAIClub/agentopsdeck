@@ -5,7 +5,7 @@ import { compactToolHistoryContent } from './tool-history-content.js';
 import { rolloutToolOutputText, type IndexedToolOutput } from './indexed-tool-output.js';
 import { TOOL_HISTORY_PREVIEW_CHARS } from '../messages/tool-summary.js';
 import { RolloutProjection, RolloutProjectionBuilder } from './rollout-projection.js';
-import { maxRolloutFileBytes } from './rollout-limits.js';
+import { maxRolloutFileBytes, maxRolloutRecordBytes } from './rollout-limits.js';
 import { rolloutCachePolicy, type RolloutCachePolicy } from './rollout-cache-policy.js';
 import { HistoryYield } from './history-yield.js';
 import { RolloutLineBuffer } from './rollout-line-buffer.js';
@@ -13,7 +13,7 @@ import { performanceDiagnostics, type PerformanceDiagnostics } from '../diagnost
 
 const chunkBytes = 1024 * 1024;
 const maxFileBytes = maxRolloutFileBytes;
-const maxLineBytes = 8 * 1024 * 1024;
+const maxLineBytes = maxRolloutRecordBytes;
 const tailVerificationThresholdBytes = 16 * 1024 * 1024;
 const tailVerificationWindows = [16 * 1024 * 1024, 64 * 1024 * 1024] as const;
 const projectedRecordHints = ['"session_meta"', '"compacted"', '"turn_context"', '"response_item"',

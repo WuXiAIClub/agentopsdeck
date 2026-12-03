@@ -144,6 +144,8 @@ const CODEX_REQUEST_TIMEOUT_MS = 30_000;
 const CODEX_HISTORY_VERIFICATION_TIMEOUT_MS = 120_000;
 const GOAL_LATE_ACK_TTL_MS = 10 * 60_000;
 const GOAL_ACK_CAPACITY = 128;
+const CODEX_TURN_LIST_PAGE_SIZE = 25;
+const CODEX_TURN_LIST_MAX_PAGES = 512;
 const CODEX_SESSION_LIST_PAGE_SIZE = 100;
 const CODEX_SESSION_LIST_MAX_PAGES = 100;
 const CODEX_RUNNING_RECOVERY_INTERVAL_MS = 30_000;
@@ -342,6 +344,8 @@ export class CodexAppServer {
   private toolOutput = new Map<string, string>();
   private loadedThreadIds = new Set<string>();
   private unmaterializedThreadIds = new Set<string>();
+  private paginatedThreadIds = new Set<string>();
+  private reconnectActivityPending = new Set<string>();
   private threadModels = new Map<string, string>();
   private threadModelOverrides = new Map<string, string>();
   private threadEfforts = new Map<string, string>();
@@ -415,10 +419,12 @@ export class CodexAppServer {
         const connectionId = this.connectionId;
         return readRecoveryPage(after, limit,
           [(cursor, size) => options.scheduling ? options.scheduling.recoveryPage(cursor, size, connectionId)
-            : this.legacyExecutions.recoveryPage(cursor, size, connectionId)],
+            : this.legacyExecutions.recoveryPage(cursor, size, connectionId),
+          (cursor, size) => this.reconnectActivityPage(cursor, size, connectionId)],
           () => isCurrent() && !this.closed && !this.executionUnavailable && this.connectionId === connectionId);
       },
       reconcile: async (sessionKey) => {
+      const reconnectingActivity = this.reconnectActivityPending.delete(sessionKey);
       if (this.executionUnavailable) return;
       const scheduled = options.scheduling ? await options.scheduling.observe(sessionKey) : undefined;
       if (this.closed || this.executionUnavailable || scheduled?.deleted || scheduled?.outcomeUnknown) return;
@@ -448,7 +454,7 @@ export class CodexAppServer {
         || (!running && !restarted && (!['completed', 'failed', 'interrupted'].includes(pending.phase) || !!pending.reason)))) return;
       // A successor's authorization cannot prevent read-only reconciliation
       // of its already acknowledged predecessor on the original connection.
-      if (blocked && !(pending?.runId && (running || restarted
+      if (blocked && !(pending?.runId && (running || restarted || (reconnectingActivity && ['completed', 'failed', 'interrupted'].includes(pending.phase))
         || (['completed', 'failed', 'interrupted'].includes(pending.phase) && (pending.sync !== 'current' || pending.nativeHistory?.state === 'blocked'))))) return;
       // Readable protected sessions do not need their potentially huge rollout
       // hydrated on every queue tick. Only a worker recovery advances this
@@ -660,7 +666,7 @@ export class CodexAppServer {
     };
     try {
       await check();
-      const thread = historyThread(await request('thread/read', { threadId, includeTurns: true }), threadId);
+      const thread = historyThread(await this.readThreadWithTurns(threadId, request, undefined, { latestOnly: true }), threadId);
       await check();
       const turns = arrayValue(thread.turns);
       const latestTurn = turns.at(-1);
@@ -781,9 +787,7 @@ export class CodexAppServer {
     // only when the owned run is still the native head; it must never clear a
     // successor checkpoint merely to make readiness pass.
     local();
-    const observed = historyThread(await this.request('thread/read', {
-      threadId: this.threadId(sessionKey), includeTurns: true,
-    }), this.threadId(sessionKey));
+    const observed = historyThread(await this.readThreadWithTurns(this.threadId(sessionKey)), this.threadId(sessionKey));
     local();
     const before = await currentFact();
     if (before.revision !== fact.revision) throw new RunControlConflict();
@@ -832,9 +836,7 @@ export class CodexAppServer {
         const activity = this.nativeHistoryActivityGuard(this.threadId(sessionKey));
         const proofCurrent = () => { local(); if (!activity.current()) throw new RunControlConflict(); };
         settlementCurrent = proofCurrent;
-        const thread = historyThread(await activity.request('thread/read', {
-          threadId: this.threadId(sessionKey), includeTurns: true,
-        }), this.threadId(sessionKey));
+        const thread = historyThread(await this.readThreadWithTurns(this.threadId(sessionKey), activity.request), this.threadId(sessionKey));
         proofCurrent();
         checkpoint = await this.inspectNativeHistory(thread, current, proofCurrent, false, false, activity.request);
         proofCurrent();
@@ -1501,7 +1503,7 @@ export class CodexAppServer {
         readStage = 'native-read';
         authority();
         const nativeStarted = performance.now();
-        result = await this.request('thread/read', { threadId, includeTurns: true });
+        result = await this.readThreadWithTurns(threadId);
         if (options.readOnly) {
           result = this.normalizeDirectInputSystemError(sessionKey, result, execution);
         } else {
@@ -1544,7 +1546,7 @@ export class CodexAppServer {
         if (this.closed || !await checkpoint()) throw new RunControlConflict();
         await this.ensureThreadLoaded(threadId);
         if (this.closed || !await checkpoint()) throw new RunControlConflict();
-        thread = historyThread(await this.request('thread/read', { threadId, includeTurns: true }), threadId);
+        thread = historyThread(await this.readThreadWithTurns(threadId), threadId);
         if (!sameRead() || thread.status?.type !== 'idle' || thread.turns.length !== 0) throw new RunControlConflict();
       }
       const persistedTurn = thread.turns.at(-1);
@@ -1600,7 +1602,7 @@ export class CodexAppServer {
           check();
           if (!coldProtectedRestarted) {
             readStage = 'cold-recovery-recheck';
-            const latest = historyThread(await this.request('thread/read', { threadId, includeTurns: true }), threadId);
+            const latest = historyThread(await this.readThreadWithTurns(threadId), threadId);
             if (!await checkpoint() || latest.status?.type !== 'notLoaded'
               || nativeHistoryFingerprint(latest) !== fingerprint) throw new RunControlConflict();
             readStage = 'cold-recovery-goal';
@@ -1630,7 +1632,7 @@ export class CodexAppServer {
             || (resumedTurn && (resumedTurn.id !== execution.runId || resumedTurn.status !== terminalPhase))) {
             throw new RunControlConflict();
           }
-          thread = historyThread(await this.request('thread/read', { threadId, includeTurns: true }), threadId);
+          thread = historyThread(await this.readThreadWithTurns(threadId), threadId);
           if (!await checkpoint()) throw new RunControlConflict();
           check();
           const rechecked = thread.turns.at(-1);
@@ -2047,6 +2049,7 @@ export class CodexAppServer {
       developerInstructions: `${CODEX_MEDIA_BUDGET_INSTRUCTIONS} ${CODEX_AUTONOMY_INSTRUCTIONS}`,
       ...(intent.boardTools ? { dynamicTools: codexBoardToolSpecs } : {}),
     }, port.ready, local);
+    this.noteThreadHistoryMode(result?.thread);
     const threadId = stringValue(result?.thread?.id ?? result?.id);
     if (!threadId) throw Error('Codex did not return a thread id');
     // Preserve the known ID even if the native connection/authority changed.
@@ -2094,6 +2097,7 @@ export class CodexAppServer {
         developerInstructions: `${CODEX_MEDIA_BUDGET_INSTRUCTIONS} ${CODEX_AUTONOMY_INSTRUCTIONS}`,
         ...(this.options.boardToolsDirectory ? { dynamicTools: codexBoardToolSpecs } : {}),
       }, undefined, undefined, beforeDispatch);
+      this.noteThreadHistoryMode(result?.thread);
       const threadId = stringValue(result?.thread?.id ?? result?.id);
       if (!threadId) throw new Error('Codex did not return a thread id');
       const sessionKey = this.sessionKey(threadId);
@@ -2577,7 +2581,7 @@ export class CodexAppServer {
     const check = () => { local(); if (!activity.current()) throw new OwnedLoadObservationChanged(); };
     const read = activity.request;
     check();
-    const thread = historyThread(await read('thread/read', { threadId, includeTurns: true }), threadId);
+    const thread = historyThread(await this.readThreadWithTurns(threadId, read), threadId);
     check();
     const available = (value: any) => value.status?.type === 'idle' && value.canAcceptDirectInput === true
       || !loaded && value.status?.type === 'notLoaded';
@@ -2623,7 +2627,7 @@ export class CodexAppServer {
       check();
     }
     const fingerprint = nativeHistoryFingerprint(thread);
-    const latest = historyThread(await read('thread/read', { threadId, includeTurns: true }), threadId);
+    const latest = historyThread(await this.readThreadWithTurns(threadId, read), threadId);
     const afterGoal = nativeGoalEvidence(await read('thread/goal/get', { threadId }), threadId);
     check();
     if (!available(latest) || fingerprint !== nativeHistoryFingerprint(latest) || goal.version !== afterGoal.version
@@ -2659,7 +2663,7 @@ export class CodexAppServer {
     let thread;
     try {
       thread = historyThread(this.normalizeDirectInputSystemError(sessionKey,
-        await this.request('thread/read', { threadId, includeTurns: true }), execution), threadId);
+        await this.readThreadWithTurns(threadId), execution), threadId);
     } catch {
       check(); // A changed authority or execution still uses its existing failure path.
       return defer();
@@ -2718,7 +2722,8 @@ export class CodexAppServer {
     let start = turns.length;
     for (let index = turns.length - 1; index >= 0; index--) {
       const turn = turns[index];
-      if (turn?.status !== 'failed' || !isPayloadTooLargeError(codexTurnFailureReason({ turn }))) break;
+      if (turn?.status !== 'failed' || (!isPayloadTooLargeError(codexTurnFailureReason({ turn }))
+        && turn?.error?.codexErrorInfo !== 'contextWindowExceeded')) break;
       start = index;
     }
     for (let index = Math.max(0, turns.length - 8); index < start; index++) {
@@ -2827,7 +2832,7 @@ export class CodexAppServer {
           throw new TurnStartDeferred();
         const threadId = this.threadId(sessionKey);
         const thread = historyThread(this.normalizeDirectInputSystemError(sessionKey,
-          await activity.request('thread/read', { threadId, includeTurns: true }), previous), threadId);
+          await this.readThreadWithTurns(threadId, activity.request), previous), threadId);
         beforeClaim();
         if (nativeHistoryFingerprint(thread) !== previous.nativeHistory.fingerprint) throw new TurnStartDeferred();
         const proof = await this.inspectNativeHistory(thread, previous, beforeClaim, false, blockedGoalInput, activity.request, false);
@@ -2881,7 +2886,7 @@ export class CodexAppServer {
       const check = async () => { current(); await port.authorize(); current(); };
       current();
       const thread = historyThread(this.normalizeDirectInputSystemError(sessionKey,
-        await this.requestAuthorized('thread/read', { threadId, includeTurns: true }, check, current),
+        await this.readThreadWithTurns(threadId, (method, params, timeoutMs) => this.requestAuthorized(method, params, check, current, timeoutMs)),
         { connectionId: snapshot.connectionId, runId: snapshot.previousRunId, phase: 'failed' }), threadId);
       current();
       if (snapshotRuntime(thread, Date.now()).threadActivity !== 'idle') throw new TurnStartDeferred();
@@ -3048,7 +3053,7 @@ export class CodexAppServer {
     await port.acknowledged?.(); // Persist native ACK before cleanup; NOT terminal.
     await check(true);
     step = 4;
-    const thread = historyThread(await request('thread/read', { threadId, includeTurns: true }), threadId);
+    const thread = historyThread(await this.readThreadWithTurns(threadId, request, undefined, { latestOnly: true }), threadId);
     await check(true);
     const turn = arrayValue(thread.turns).at(-1);
     if (turn?.id !== turnId) throw new RunControlConflict();
@@ -3179,6 +3184,8 @@ export class CodexAppServer {
       // Persist the ACK first. Never project an old ACK onto a new connection.
       if (!this.closed && connection === this.connectionId && generation === this.nativeConnectionGeneration) {
         this.unmaterializedThreadIds.delete(this.threadId(sessionKey));
+        this.paginatedThreadIds.delete(this.threadId(sessionKey));
+        this.reconnectActivityPending.delete(sessionKey);
         this.subagentTracker.clearSession(sessionKey);
         this.options.store.removeSession(sessionKey);
       }
@@ -3251,6 +3258,7 @@ export class CodexAppServer {
   }
 
   private restoreThread(thread: any, connectionId = this.connectionId) {
+    this.noteThreadHistoryMode(thread);
     const threadId = stringValue(thread?.id);
     if (!threadId) return;
     const sessionKey = this.sessionKey(threadId);
@@ -3537,6 +3545,7 @@ export class CodexAppServer {
     this.goalReadInflight.clear();
     this.goalObservationInflight.clear();
     this.unmaterializedThreadIds.clear();
+    this.reconnectActivityPending.clear();
     this.refreshedAt = 0;
     this.threadRefreshResult.clear();
     this.displayHistory.clear();
@@ -3553,11 +3562,24 @@ export class CodexAppServer {
     if (this.executionUnavailable) return;
     const finish = () => {
       if (generation === this.nativeConnectionGeneration) {
+        let wakeReconnect = false;
         for (const key of this.projectionVersions.keys()) {
           this.projectGoal(key, undefined, this.threadId(key));
-          if (this.options.store.getSession(key)?.runtime?.threadActivity) this.publishThreadActivity(key, 'unknown');
+          if (this.options.store.getSession(key)?.runtime?.threadActivity) {
+            this.publishThreadActivity(key, 'unknown');
+            if (id && this.options.queuedConsumer) {
+              const fact = this.options.nativeJournal?.projection.get(key);
+              if (fact?.runId && ['completed', 'failed', 'interrupted'].includes(fact.phase)
+                && fact.sync === 'current' && !fact.preparation && !fact.reason && !fact.nativeHistory
+                && this.reconnectActivityPending.size < 2048) {
+                this.reconnectActivityPending.add(key);
+                wakeReconnect = true;
+              }
+            }
+          }
         }
         this.options.store.projectCodexConnection();
+        if (wakeReconnect && !this.closed && !this.executionUnavailable) void this.turnWorker.wake();
       }
     };
     const advance = (keys: string[], after: string): string | undefined => {
@@ -3589,6 +3611,116 @@ export class CodexAppServer {
       return drain('');
     }
     catch { this.nativeObservations.unavailable(2); }
+  }
+
+  private reconnectActivityPage(after: string, limit: number, connectionId: string | undefined): string[] {
+    if (!connectionId || connectionId !== this.connectionId || !this.reconnectActivityPending.size) return [];
+    return [...this.reconnectActivityPending]
+      .filter(k => k.length > 0 && !k.includes('\0') && Buffer.byteLength(k) <= 4096
+        && Buffer.compare(Buffer.from(k), Buffer.from(after)) > 0)
+      .sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)))
+      .slice(0, limit);
+  }
+
+  private noteThreadHistoryMode(thread: unknown) {
+    if (!isRecord(thread)) return;
+    const id = stringValue(thread.id);
+    if (!id) return;
+    if (thread.historyMode === 'paginated') this.paginatedThreadIds.add(id);
+    else if (typeof thread.historyMode === 'string') this.paginatedThreadIds.delete(id);
+  }
+
+  private async readThreadWithTurns(
+    threadId: string,
+    readFn: (method: string, params: unknown, timeoutMs?: number) => Promise<any> = (m, p, t) => this.request(m, p, t),
+    timeoutMs?: number,
+    options: { latestOnly?: boolean } = {},
+  ): Promise<any> {
+    if (!this.paginatedThreadIds.has(threadId)) {
+      const result = await readFn('thread/read', { threadId, includeTurns: true }, timeoutMs);
+      this.noteThreadHistoryMode(result?.thread);
+      return result;
+    }
+    const deadline = performance.now() + (timeoutMs ?? this.options.requestTimeoutMs ?? CODEX_HISTORY_VERIFICATION_TIMEOUT_MS);
+    const remaining = () => {
+      const ms = Math.ceil(deadline - performance.now());
+      if (ms <= 0) throw new Error('Codex App Server request timed out: thread/turns/list');
+      return ms;
+    };
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const headRes = await readFn('thread/read', { threadId, includeTurns: false }, remaining());
+      if (!isRecord(headRes) || !isRecord(headRes.thread) || headRes.thread.id !== threadId) return headRes;
+      if (typeof headRes.thread.historyMode === 'string' && headRes.thread.historyMode !== 'paginated') {
+        this.paginatedThreadIds.delete(threadId);
+        return readFn('thread/read', { threadId, includeTurns: true }, remaining());
+      }
+      if (options.latestOnly) {
+        const latestPage = await readFn('thread/turns/list', {
+          threadId, cursor: null, limit: 1, sortDirection: 'desc', itemsView: 'full',
+        }, remaining());
+        if (!isRecord(latestPage) || !Array.isArray(latestPage.data) || latestPage.data.length > 1) {
+          throw new NativeHistoryReadError('schema', 'Invalid Codex turn page');
+        }
+        if (latestPage.data.length === 0 && !this.unmaterializedThreadIds.has(threadId)
+          && typeof headRes.thread.path === 'string' && headRes.thread.path.trim().length > 0) {
+          const sessionKey = this.sessionKey(threadId);
+          if (this.options.store.hasMessages(sessionKey)
+            || Boolean((this.options.nativeJournal?.projection ?? this.legacyExecutions).get(sessionKey)?.runId)) {
+            return readFn('thread/read', { threadId, includeTurns: true }, remaining());
+          }
+        }
+        return { ...headRes, thread: { ...headRes.thread, turns: [...latestPage.data] } };
+      }
+      const turns: any[] = [];
+      let cursor: string | null = null;
+      const seenCursors = new Set<string>();
+      let pages = 0;
+      try {
+        do {
+          if (pages++ >= CODEX_TURN_LIST_MAX_PAGES) {
+            throw new NativeHistoryReadError('schema', 'Codex turn list page limit exceeded');
+          }
+          const page = await readFn('thread/turns/list', {
+            threadId, cursor, limit: CODEX_TURN_LIST_PAGE_SIZE, sortDirection: 'asc', itemsView: 'full',
+          }, remaining());
+          if (!isRecord(page) || !Array.isArray(page.data) || page.data.length > CODEX_TURN_LIST_PAGE_SIZE
+            || (page.nextCursor != null && !stringValue(page.nextCursor))) {
+            throw new NativeHistoryReadError('schema', 'Invalid Codex turn page');
+          }
+          turns.push(...page.data);
+          const next = stringValue(page.nextCursor) ?? null;
+          if (next && seenCursors.has(next)) {
+            throw new NativeHistoryReadError('schema', 'Invalid Codex turn page cursor cycle');
+          }
+          if (next) seenCursors.add(next);
+          cursor = next;
+        } while (cursor);
+      } catch (error) {
+        if (error instanceof Error && /not materialized yet/i.test(error.message)) {
+          throw new Error(`thread ${threadId} is not materialized yet; includeTurns is unavailable before first user message`);
+        }
+        throw error;
+      }
+      if (turns.length === 0 && !this.unmaterializedThreadIds.has(threadId)
+        && typeof headRes.thread.path === 'string' && headRes.thread.path.trim().length > 0) {
+        const sessionKey = this.sessionKey(threadId);
+        if (this.options.store.hasMessages(sessionKey)
+          || Boolean((this.options.nativeJournal?.projection ?? this.legacyExecutions).get(sessionKey)?.runId)) {
+          return readFn('thread/read', { threadId, includeTurns: true }, remaining());
+        }
+      }
+      if (pages > 1) {
+        const tailRes = await readFn('thread/read', { threadId, includeTurns: false }, remaining());
+        if (!isRecord(tailRes) || !isRecord(tailRes.thread) || tailRes.thread.id !== threadId) return tailRes;
+        if (tailRes.thread.updatedAt !== headRes.thread.updatedAt
+          || !isDeepStrictEqual(tailRes.thread.status, headRes.thread.status)) {
+          if (attempt < 2) continue;
+          throw new NativeHistoryReadError('incomplete', 'Codex paginated thread changed during read');
+        }
+      }
+      return { ...headRes, thread: { ...headRes.thread, turns } };
+    }
+    throw new NativeHistoryReadError('incomplete', 'Codex paginated thread changed during read');
   }
 
   private async ensureThreadLoaded(threadId: string) {
@@ -3632,7 +3764,7 @@ export class CodexAppServer {
         || this.projectionVersion(sessionKey) !== version) throw new RunControlConflict();
     };
     check();
-    const before = historyThread(await this.request('thread/read', { threadId, includeTurns: true }), threadId);
+    const before = historyThread(await this.readThreadWithTurns(threadId), threadId);
     observed = await this.readHistoryFact(sessionKey);
     check();
     if (before.status?.type !== 'notLoaded' || before.turns.at(-1)?.id !== expected.runId
@@ -3651,7 +3783,7 @@ export class CodexAppServer {
     await this.resumeRecoveredThread(expected, threadId, fingerprint, () => check(false), continuation, undefined, true);
     observed = await this.readHistoryFact(sessionKey);
     check(true);
-    const after = historyThread(await this.request('thread/read', { threadId, includeTurns: true }), threadId);
+    const after = historyThread(await this.readThreadWithTurns(threadId), threadId);
     observed = await this.readHistoryFact(sessionKey);
     check(true);
     if (after.status?.type !== 'idle' || fingerprint !== nativeHistoryFingerprint(after)) throw new RunControlConflict();
@@ -3764,7 +3896,7 @@ export class CodexAppServer {
       observed = await this.readHistoryFact(sessionKey);
       check(true);
       gate = 'confirm';
-      const refreshed = await read('thread/read', { threadId, includeTurns: true });
+      const refreshed = await this.readThreadWithTurns(threadId, read);
       check(true);
       const directInputSystemError = refreshed?.thread?.status?.type === 'systemError'
         && refreshed?.thread?.canAcceptDirectInput === true;
@@ -3956,7 +4088,7 @@ export class CodexAppServer {
       observed = await this.readHistoryFact(sessionKey);
       check(true);
       gate = 'confirm';
-      const refreshed = await read('thread/read', { threadId, includeTurns: true });
+      const refreshed = await this.readThreadWithTurns(threadId, read);
       check(true);
       const directInputSystemError = refreshed?.thread?.status?.type === 'systemError'
         && refreshed?.thread?.canAcceptDirectInput === true;
@@ -4331,7 +4463,7 @@ export class CodexAppServer {
     // maintenance proof. Keep ordinary rollout-scanning list requests unchanged.
     const maintenanceStatusRead = method === 'thread/list' && isRecord(params) && params.useStateDbOnly === true;
     if (!maintenanceStatusRead
-      && !['thread/loaded/list', 'thread/read', 'thread/backgroundTerminals/list', 'thread/goal/get', 'skills/list'].includes(method)) {
+      && !['thread/loaded/list', 'thread/read', 'thread/turns/list', 'thread/items/list', 'thread/backgroundTerminals/list', 'thread/goal/get', 'skills/list'].includes(method)) {
       this.maintenanceEpoch++;
       if (!['thread/list', 'model/list', 'config/read'].includes(method)) this.recordNativeActivity(stringValue((params as any)?.threadId));
     }
@@ -4719,7 +4851,10 @@ export class CodexAppServer {
       const { reason: _reason, ...runtime } = current.runtime;
       this.publishRun(sessionKey, { ...runtime, lastEventAt: now });
     }
-    if (method === 'thread/started') return;
+    if (method === 'thread/started') {
+      this.noteThreadHistoryMode(params?.thread);
+      return;
+    }
     const reload = this.erroredThreadReloads.get(sessionKey);
     if (method === 'thread/status/changed' && ['idle', 'notLoaded'].includes(params.status?.type)
       && !notifiedTurnId && reload?.reloading && reload.effectStarted && execution?.phase === 'failed'
@@ -4972,7 +5107,7 @@ export class CodexAppServer {
           break;
         }
         let result;
-        try { result = await nativeRead('thread/read', { threadId, includeTurns: true }); }
+        try { result = await this.readThreadWithTurns(threadId, nativeRead); }
         catch {
           // Reading is non-mutating. Use the same bounded retry budget as an
           // incomplete snapshot, never replay a turn or relax execution proof.
@@ -5533,7 +5668,7 @@ export class CodexAppServer {
     const check = guard();
     check();
     const threadId = this.threadId(sessionKey);
-    const snapshot = await nativeRead('thread/read', { threadId, includeTurns: true });
+    const snapshot = await this.readThreadWithTurns(threadId, nativeRead);
     check();
     // This dedicated load-only path uses the terminal reload's exact ownership,
     // Goal, child-work and projection fences. Its own native effects invalidate
@@ -5587,7 +5722,7 @@ export class CodexAppServer {
     if (thread.status?.type !== 'notLoaded') return;
     await this.validateRolloutSnapshot(thread.path);
     check();
-    const latest = historyThread(await nativeRead('thread/read', { threadId, includeTurns: true }), threadId);
+    const latest = historyThread(await this.readThreadWithTurns(threadId, nativeRead), threadId);
     check();
     if (latest.status?.type !== 'notLoaded' || nativeHistoryFingerprint(latest) !== nativeHistoryFingerprint(thread)) return;
     const after = nativeGoalEvidence(await nativeRead('thread/goal/get', { threadId }), threadId);
@@ -5602,7 +5737,7 @@ export class CodexAppServer {
     const ack = historyThread(resumedPayload, threadId);
     authorityCheck();
     if (ack.status?.type !== 'idle') return;
-    const resumed = historyThread(await nativeRead('thread/read', { threadId, includeTurns: true }), threadId);
+    const resumed = historyThread(await this.readThreadWithTurns(threadId, nativeRead), threadId);
     authorityCheck();
     observed = await this.readHistoryFact(sessionKey);
     authorityCheck();
@@ -5762,7 +5897,7 @@ export class CodexAppServer {
         ]);
         if (liveTerminals.some(terminal => !ownedItemIds.has(terminal.itemId))) return blocked('background-work');
       }
-      const latest = historyThread(await read('thread/read', { threadId: thread.id, includeTurns: true }), thread.id);
+      const latest = historyThread(await this.readThreadWithTurns(thread.id, read), thread.id);
       check();
       const after = await goal();
       if (before.version !== after.version || nativeGoalProtection(after.status) && !(blockedGoalInput && after.status === 'blocked')
@@ -5787,7 +5922,7 @@ export class CodexAppServer {
     try {
       check();
       if (!this.legacyExecutions.canStart(sessionKey, blockedGoalInput) || execution.nativeHistory.connectionId !== connectionId) throw new TurnStartDeferred();
-      const thread = historyThread(await activity.request('thread/read', { threadId, includeTurns: true }), threadId);
+      const thread = historyThread(await this.readThreadWithTurns(threadId, activity.request), threadId);
       check();
       if (nativeHistoryFingerprint(thread) !== execution.nativeHistory.fingerprint) throw new TurnStartDeferred();
       // Cleanup is proven for this immutable history by reconciliation; repeat
@@ -6502,8 +6637,14 @@ function codexTurnFailureReason(params: any) {
     ?? 'Codex turn failed without an error message';
 }
 
-function isPayloadTooLargeError(value: unknown) {
-  return /\b413\b.*payload too large|payload too large.*\b413\b/i.test(String(value ?? ''));
+export function isPayloadTooLargeError(value: unknown) {
+  const text = String(value ?? '');
+  return /\b413\b.*payload too large|payload too large.*\b413\b/i.test(text)
+    || /\brequest entity too large\b/i.test(text)
+    || /\bcontext_length_exceeded\b|\bcontextWindowExceeded\b|\bcontext window exceeded\b/i.test(text)
+    || /\bmaximum context length\b|\bexceeds the context window\b/i.test(text)
+    || /\b(?:prompt|input|request)\s+token\s+count\b[\s\S]{0,80}\bexceeds\b/i.test(text)
+    || /\btokens?\s+exceeds?\s+(?:the\s+)?(?:maximum|limit|context)\b/i.test(text);
 }
 
 function isOversizedMediaTurn(turn: unknown) {

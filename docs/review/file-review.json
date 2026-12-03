@@ -17,12 +17,12 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3662,
+    "totalFiles": 3663,
     "byKind": {
       "config": 61,
       "docs": 59,
       "asset": 8,
-      "test": 1771,
+      "test": 1772,
       "runtime": 1749,
       "generated": 14
     },
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 22,
+      "server": 23,
       "antigravity": 17,
       "execution": 471,
       "api-auth": 392,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3608,
+      "semantic": 3609,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3627,
+      "no-finding": 3628,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -7714,8 +7714,8 @@
     },
     {
       "path": "apps/server/src/codex/app-server.ts",
-      "sha256": "105969c8bd7fbb04b8eb063aecf03853acce022400bf049dd34496eb1c3abd21",
-      "size": 428222,
+      "sha256": "54a06242cc1731230d531d6750436c4343ece0aebe4ab40b425a2dca3cc0dfd4",
+      "size": 435726,
       "module": "codex",
       "kind": "runtime",
       "depth": "semantic",
@@ -8733,8 +8733,8 @@
     },
     {
       "path": "apps/server/src/codex/indexed-tool-output.ts",
-      "size": 3748,
-      "sha256": "8f1bcf3a24a501297e06a9e1291c41e6d4f2444c5dc84cdfeb1096a3e43188b1",
+      "size": 3777,
+      "sha256": "01f6f3b2f7ee9fdda431adeaa71de8f37d6d69ee6aaf26722497f93582b18feb",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -9231,8 +9231,8 @@
     },
     {
       "path": "apps/server/src/codex/native-observations.test.ts",
-      "size": 27855,
-      "sha256": "7d9c62369b0180816a3df288d4d7a163276008f5cc1a3b5fa5237db312d7ed19",
+      "size": 27901,
+      "sha256": "995573d6a7bb9b5376ba91142f8072d6e8358b4f021079181611a2daf320449c",
       "module": "execution",
       "kind": "test",
       "depth": "semantic",
@@ -9251,8 +9251,8 @@
     },
     {
       "path": "apps/server/src/codex/native-observations.ts",
-      "size": 7497,
-      "sha256": "8ec733599262fdf02a7849d0f559490238975e0ad6db4ebe48d0e06ee18abedc",
+      "size": 7541,
+      "sha256": "44638339911cd125bca45d9b701d70a2f22131f4cf12061f7ad63a4e40d89e60",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -9413,6 +9413,20 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/server/src/codex/owned-thread-load.ts (execution/runtime); all historical findings and license/security/correctness checks are verified.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/codex/paginated-history-and-overflow.test.ts",
+      "size": 9497,
+      "sha256": "7ed2fad4b2a03d30fb34af8bee04f7fcb0747a7abbf5950e68bd03aab0d374e5",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -9860,8 +9874,8 @@
     },
     {
       "path": "apps/server/src/codex/rollout-limits.ts",
-      "size": 220,
-      "sha256": "e19e2cfc03eba01f393ada5995eefb3db2be37fa5e6629809da44cc5382d5a30",
+      "size": 275,
+      "sha256": "3e7a09a9b484d64ff4e7aebfe64567d8df71ce0695808bfbc3aa0d67ff08a36a",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -10060,8 +10074,8 @@
     },
     {
       "path": "apps/server/src/codex/rollout-reader.test.ts",
-      "size": 14032,
-      "sha256": "9e291bbb909aceb539db4fb4744d42ac8dfb2754cd86a49afa1e497bd6e8df59",
+      "size": 14033,
+      "sha256": "331a2f2a8d28f3b69981e4b8d3a473f36534f1e6b9a24156fbc8a73770f05a74",
       "module": "execution",
       "kind": "test",
       "depth": "semantic",
@@ -10080,8 +10094,8 @@
     },
     {
       "path": "apps/server/src/codex/rollout-reader.ts",
-      "size": 45280,
-      "sha256": "d98dc69f5528bd7c3b98742963fb72f6a0f25fd4d3f7d967212363afc8217b33",
+      "size": 45309,
+      "sha256": "726fc4ba9010016cbf010c9f8d83c7aadb9605469addbff9ddc4ba2afb24bb94",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
