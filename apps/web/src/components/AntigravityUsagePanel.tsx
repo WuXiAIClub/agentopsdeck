@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Clock3, RefreshCw, Sparkles } from 'lucide-react';
-import type { AntigravityUsage } from '@agentopsdeck/shared';
+import { Clock3, RefreshCw, ShieldAlert, ShieldCheck, Sparkles } from 'lucide-react';
+import type {
+  AntigravityQuotaGuardSnapshot,
+  AntigravityUsage,
+  AntigravityWeeklyQuotaGuardAction,
+} from '@agentopsdeck/shared';
 import { api, recoveryScope } from '../api';
 import { formatQuotaResetRelative, isEmptyQuotaFraction, isLowQuotaFraction, resolveQuotaSampleGroupIndex } from '../lib/antigravity-quota';
 import { useAntigravityQuotaFxEnabled } from '../lib/antigravity-quota-fx';
@@ -17,7 +21,16 @@ export default function AntigravityUsagePanel({ scope }: { scope: string }) {
   const reducedMotion = usePrefersReducedMotion();
   const [generation, setGeneration] = useState(0);
   const [now, setNow] = useState(() => Date.now());
-  const [result, setResult] = useState<{ generation: number; usage: AntigravityUsage | null | undefined }>();
+  const [result, setResult] = useState<{
+    generation: number;
+    usage: AntigravityUsage | null | undefined;
+    quotaGuard?: AntigravityQuotaGuardSnapshot | undefined;
+  }>();
+  const [draftReserve, setDraftReserve] = useState<number>(0);
+  const [draftAction, setDraftAction] = useState<AntigravityWeeklyQuotaGuardAction>('queue');
+  const [guardDirty, setGuardDirty] = useState(false);
+  const [savingGuard, setSavingGuard] = useState(false);
+  const [guardError, setGuardError] = useState(false);
   useEffect(() => {
     if (!scope || scope !== recoveryScope()) return;
     const interval = window.setInterval(() => {
@@ -37,15 +50,46 @@ export default function AntigravityUsagePanel({ scope }: { scope: string }) {
   useEffect(() => {
     if (!scope || scope !== recoveryScope()) return;
     const controller = new AbortController();
-    const update = (usage?: AntigravityUsage | null) => {
-      if (!controller.signal.aborted && scope === recoveryScope()) setResult({ generation, usage });
+    const update = (usage?: AntigravityUsage | null, quotaGuard?: AntigravityQuotaGuardSnapshot) => {
+      if (!controller.signal.aborted && scope === recoveryScope()) {
+        setResult({ generation, usage, quotaGuard });
+        if (quotaGuard && !guardDirty) {
+          setDraftReserve(quotaGuard.policy.reservePercent);
+          setDraftAction(quotaGuard.policy.action);
+        }
+      }
     };
-    void api.antigravityUsage(controller.signal).then(response => update(response.usage), () => update());
+    void api.antigravityUsage(controller.signal).then(response => update(response.usage, response.quotaGuard), () => update());
     return () => controller.abort();
-  }, [scope, generation]);
+  }, [scope, generation, guardDirty]);
   if (!scope || scope !== recoveryScope()) return null;
   const busy = result?.generation !== generation;
   const usage = result?.usage;
+  const quotaGuard = result?.quotaGuard;
+  const policyChanged = Boolean(
+    quotaGuard
+    && (draftReserve !== quotaGuard.policy.reservePercent || draftAction !== quotaGuard.policy.action),
+  );
+  const saveQuotaGuard = async () => {
+    if (savingGuard || scope !== recoveryScope()) return;
+    setSavingGuard(true);
+    setGuardError(false);
+    try {
+      const response = await api.updateAntigravityQuotaGuard({
+        reservePercent: Math.max(0, Math.min(100, Math.round(draftReserve))),
+        action: draftAction,
+      });
+      if (scope !== recoveryScope()) return;
+      setResult(current => current ? { ...current, quotaGuard: response.quotaGuard } : current);
+      setDraftReserve(response.quotaGuard.policy.reservePercent);
+      setDraftAction(response.quotaGuard.policy.action);
+      setGuardDirty(false);
+    } catch {
+      if (scope === recoveryScope()) setGuardError(true);
+    } finally {
+      if (scope === recoveryScope()) setSavingGuard(false);
+    }
+  };
   const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
   const sampleGroupIndex = usage ? resolveQuotaSampleGroupIndex(usage.groups) : -1;
   const sampledAt = usage ? <div className="antigravity-quota-sample" role="status"><Clock3 size={13} aria-hidden="true" /><span>{t('Quota checked at')} · <time dateTime={new Date(usage.sampledAt).toISOString()}>{new Date(usage.sampledAt).toLocaleString(locale)}</time></span></div> : null;
@@ -68,6 +112,108 @@ export default function AntigravityUsagePanel({ scope }: { scope: string }) {
       {!busy && usage === undefined && <p role="alert">{t('Antigravity quota unavailable. Try refreshing.')}</p>}
       {usage === null && <p>{t('Antigravity is not configured on this server.')}</p>}
       {usage && <>
+        {quotaGuard && (
+          <div
+            className="antigravity-quota-guard"
+            data-antigravity-quota-guard
+            data-guard-active={quotaGuard.status.active || undefined}
+          >
+            <div className="antigravity-quota-guard-head">
+              <strong>
+                {quotaGuard.status.active
+                  ? <ShieldAlert size={14} aria-hidden="true" />
+                  : <ShieldCheck size={14} aria-hidden="true" />}
+                <span>{t('Weekly quota reserve')}</span>
+              </strong>
+              <span className="antigravity-quota-guard-badge" data-active={quotaGuard.status.active || undefined}>
+                {quotaGuard.status.active
+                  ? t('Reserve active · Paused')
+                  : quotaGuard.policy.reservePercent > 0
+                    ? t('Armed ({percent}%)', { percent: quotaGuard.policy.reservePercent })
+                    : t('Off')}
+              </span>
+            </div>
+            <p className="antigravity-quota-guard-desc">
+              {t('When weekly reset is more than 24h away and remaining quota reaches the reserve threshold, pause tasks and queue or reject new inputs.')}
+            </p>
+            <div className="antigravity-quota-guard-controls">
+              <label className="antigravity-quota-guard-field">
+                <span>{t('Reserve weekly quota')}</span>
+                <div className="antigravity-quota-guard-slider-row">
+                  <input
+                    name="antigravity-weekly-reserve-range"
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    aria-label={t('Reserve weekly quota')}
+                    value={draftReserve}
+                    disabled={savingGuard}
+                    onChange={event => {
+                      setDraftReserve(Number(event.target.value));
+                      setGuardDirty(true);
+                    }}
+                  />
+                  <input
+                    name="antigravity-weekly-reserve-number"
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={1}
+                    aria-label={t('Reserve weekly quota percentage')}
+                    value={draftReserve}
+                    disabled={savingGuard}
+                    onChange={event => {
+                      const next = Number(event.target.value);
+                      if (Number.isFinite(next)) {
+                        setDraftReserve(Math.max(0, Math.min(100, Math.round(next))));
+                        setGuardDirty(true);
+                      }
+                    }}
+                  />
+                  <span>%</span>
+                </div>
+              </label>
+              <label className="antigravity-quota-guard-field">
+                <span>{t('When reserve reached')}</span>
+                <select
+                  name="antigravity-weekly-reserve-action"
+                  aria-label={t('When reserve reached')}
+                  value={draftAction}
+                  disabled={savingGuard}
+                  onChange={event => {
+                    setDraftAction(event.target.value === 'reject' ? 'reject' : 'queue');
+                    setGuardDirty(true);
+                  }}
+                >
+                  <option value="queue">{t('Pause tasks and queue new inputs')}</option>
+                  <option value="reject">{t('Pause tasks and reject new inputs')}</option>
+                </select>
+              </label>
+              <button
+                type="button"
+                className="antigravity-quota-guard-save"
+                disabled={savingGuard || !policyChanged}
+                onClick={() => void saveQuotaGuard()}
+              >
+                {t(savingGuard ? 'Saving…' : 'Save')}
+              </button>
+            </div>
+            {quotaGuard.status.active && quotaGuard.status.resumeAt ? (
+              <p className="antigravity-quota-guard-status" role="status">
+                {t('Weekly reserve triggered ({remaining}% remaining). Auto-resumes at {time}.', {
+                  remaining: quotaGuard.status.remainingPercent ?? 0,
+                  time: new Date(quotaGuard.status.resumeAt).toLocaleString(locale),
+                })}
+              </p>
+            ) : null}
+            {guardError ? (
+              <p className="antigravity-quota-guard-error" role="alert">
+                {t('Failed to update weekly quota reserve policy.')}
+              </p>
+            ) : null}
+          </div>
+        )}
         {!usage.groups.length && <>
           <p>{t('Antigravity reported no quota windows.')}</p>
           {sampledAt}

@@ -21,7 +21,7 @@ type Scope = { runtime: SdkAgentId; key: string; authorization: string; commandK
 type Result = { runtime: SdkAgentId; key: string; commandKey: string; receipt: CommandReceipt | null; queue: CommandQueueObservation };
 type Failure = { error: 401 | 403 | 409 | 503 };
 export type ConnectorSdkMessageCommands = {
-  sdkMessageSend: { input: Scope & { payloadJson: string; rejectFresh?: 'runtime_unavailable';
+  sdkMessageSend: { input: Scope & { payloadJson: string; rejectFresh?: 'runtime_unavailable' | 'quota_reserve';
     application?: ApplicationTransactionEvidence }; output: Failure | Result & { admitted: boolean } };
   sdkMessageReceiptRead: { input: Scope; output: Failure | Result };
   // Read-only delivery fence for the original POST authority. A send-only
@@ -49,7 +49,7 @@ export function validConnectorSdkMessageInput(kind: ConnectorSdkMessageKind, v: 
     && runtime(v.runtime) && id(v.key) && v.key !== `${v.runtime}:` && sessionRuntimeId(v.key) === v.runtime && commandKey(v.commandKey)
     && typeof v.authorization === 'string' && !!v.authorization.trim() && Buffer.byteLength(v.authorization) <= 4096 && !/[\r\n\u0000]/.test(v.authorization)
     && (kind !== 'sdkMessageSend' || payload(v.payloadJson) !== null
-      && (!Object.hasOwn(v, 'rejectFresh') || v.rejectFresh === 'runtime_unavailable')
+      && (!Object.hasOwn(v, 'rejectFresh') || v.rejectFresh === 'runtime_unavailable' || v.rejectFresh === 'quota_reserve')
       && (!Object.hasOwn(v, 'application') || validApplicationTransactionEvidence(v.application)));
 }
 function validReceipt(v: unknown): v is CommandReceipt {

@@ -306,6 +306,9 @@ function voiceRecognitionError(error: string | undefined) {
   return 'Voice input failed. You can still type and send normally.';
 }
 type MessageState = { sessionKey?: string; maxMessageChars?: number; items: ChatMessage[]; revision?: string | undefined; loading?: boolean; historyLoading?: boolean; historyExpanded?: boolean; hiddenCount?: number | undefined; loadedLimit?: number | undefined };
+/** @deprecated Left desktop session selector panel is deprecated and hidden in the frontend. */
+const LEGACY_SESSION_RAIL_ENABLED: boolean = false;
+/** @deprecated Used only by the deprecated left desktop session selector panel. */
 type SessionListContextMenuState = { session: SessionSummary; x: number; y: number };
 
 const COMPOSER_MAX_MEDIA_ITEMS = 8;
@@ -989,7 +992,8 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
   const [sessionActionSavingKey, setSessionActionSavingKey] = useState<string>();
   const [selectedAgentId, setSelectedAgentId] = useState('');
   const sessionRail = useSessionRail(viewportWidth);
-  const railReveal = useHoverReveal(tab === 'sessions' && sessionRail.collapsed);
+  /** @deprecated Left session selector rail hover-reveal is disabled while LEGACY_SESSION_RAIL_ENABLED is false. */
+  const railReveal = useHoverReveal(LEGACY_SESSION_RAIL_ENABLED && tab === 'sessions' && sessionRail.collapsed);
   const deferredSessionSearch = useDeferredValue(sessionSearch);
   const sessionsRevisionRef = useRef<string | undefined>(sessionsState.revision);
   const sessionRequests = useSnapshotRequestGate();
@@ -1259,8 +1263,8 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
     void refresh();
   }, [dismissSessionView, refresh]);
   const activePaneKey = selected?.sessionKey;
-  const renderSessionPane = useCallback((session: SessionSummary) => <DesktopSessionPane
-    key={session.sessionKey} session={session} active={activePaneKey === session.sessionKey}
+  const renderSessionPane = useCallback((session: SessionSummary, options?: { active?: boolean }) => <DesktopSessionPane
+    key={session.sessionKey} session={session} active={options?.active ?? (activePaneKey === session.sessionKey)}
     refreshToken={refreshToken} onChanged={boostSessionRefresh} onRenamed={applyRenamedSession}
     onVisibilityChanged={onPaneVisibilityChanged} onDeleted={onPaneDeleted} />,
   [activePaneKey, refreshToken, boostSessionRefresh, applyRenamedSession, onPaneVisibilityChanged, onPaneDeleted]);
@@ -1379,8 +1383,8 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
     { id: 'users', label: 'Users', icon: <UserCog size={20} /> },
   ];
 
-  const hideRailForFocusedPage = tab === 'media' || tab === 'gateway' || tab === 'users' || tab === 'channels';
-  const railCollapsedForLayout = tab === 'sessions' && sessionRail.collapsed || hideRailForFocusedPage;
+  const hideRailForFocusedPage = (!LEGACY_SESSION_RAIL_ENABLED && tab === 'sessions') || tab === 'media' || tab === 'gateway' || tab === 'users' || tab === 'channels';
+  const railCollapsedForLayout = (LEGACY_SESSION_RAIL_ENABLED && tab === 'sessions' && sessionRail.collapsed) || hideRailForFocusedPage;
   const railHidden = railCollapsedForLayout && !railReveal.open;
   const navWidth = sessionRail.navigationCollapsed ? 28 : navigationRailWidth(viewportWidth);
 
@@ -1411,7 +1415,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
           key={item.id}
         >{item.icon}</Button>)}
       </nav>
-      {tab === 'sessions' && sessionRail.collapsed ? <Button data-rail-reveal variant="secondary" size="icon" className="h-10 w-10 xl:h-12 xl:w-12" onPointerEnter={railReveal.show} onPointerLeave={railReveal.hide} onFocus={railReveal.show} onBlur={railReveal.hide} onClick={() => sessionRail.setCollapsed(false)} aria-controls="desktop-session-list" aria-expanded={railReveal.open} aria-label={tr("Expand session list")} title={tr("Expand session list")}><PanelLeftOpen size={17} /></Button> : null}
+      {LEGACY_SESSION_RAIL_ENABLED && tab === 'sessions' && sessionRail.collapsed ? <Button data-rail-reveal variant="secondary" size="icon" className="h-10 w-10 xl:h-12 xl:w-12" onPointerEnter={railReveal.show} onPointerLeave={railReveal.hide} onFocus={railReveal.show} onBlur={railReveal.hide} onClick={() => sessionRail.setCollapsed(false)} aria-controls="desktop-session-list" aria-expanded={railReveal.open} aria-label={tr("Expand session list")} title={tr("Expand session list")}><PanelLeftOpen size={17} /></Button> : null}
       <div id="workspace-layout-tools" />
       <div className="mt-auto" />
       <BrowserSettings />
@@ -1420,8 +1424,8 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
       </div>
     </aside>
 
-    {tab === 'sessions' && !sessionRail.collapsed ? <SessionRailDivider rail={sessionRail} viewport={viewportWidth} /> : null}
-    <aside ref={railReveal.panel} id="desktop-session-list" inert={railHidden} aria-hidden={railHidden} onPointerEnter={railReveal.show} onPointerLeave={railReveal.hide} onFocusCapture={railReveal.show} onBlurCapture={railReveal.hide} data-hover-revealed={railReveal.open} style={railReveal.open ? { position: 'fixed', left: navWidth, top: 0, bottom: 0, width: sessionRail.width, zIndex: 70 } : undefined} className={cn('relative z-10 flex min-h-0 min-w-0 flex-col overflow-hidden border-r border-white/60 bg-white/48 transition-[opacity] duration-200', tab === 'sessions' && 'desktop-session-rail', railHidden && 'pointer-events-none opacity-0')} aria-label={tr(navLabel(tab))}>
+    {LEGACY_SESSION_RAIL_ENABLED && tab === 'sessions' && !sessionRail.collapsed ? <SessionRailDivider rail={sessionRail} viewport={viewportWidth} /> : null}
+    {(LEGACY_SESSION_RAIL_ENABLED || tab !== 'sessions') ? <aside ref={railReveal.panel} id="desktop-session-list" inert={railHidden} aria-hidden={railHidden} onPointerEnter={railReveal.show} onPointerLeave={railReveal.hide} onFocusCapture={railReveal.show} onBlurCapture={railReveal.hide} data-hover-revealed={railReveal.open} style={railReveal.open ? { position: 'fixed', left: navWidth, top: 0, bottom: 0, width: sessionRail.width, zIndex: 70 } : undefined} className={cn('relative z-10 flex min-h-0 min-w-0 flex-col overflow-hidden border-r border-white/60 bg-white/48 transition-[opacity] duration-200', tab === 'sessions' && 'desktop-session-rail', railHidden && 'pointer-events-none opacity-0')} aria-label={tr(navLabel(tab))}>
       <div className="desktop-session-rail-header border-b border-white/60 px-3 pb-2.5 pt-3 xl:px-5 xl:pb-4 xl:pt-5">
         <div className="flex items-start justify-between gap-2 xl:gap-3">
           <div className="min-w-0">
@@ -1519,9 +1523,9 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
         {tab === 'gateway' ? <Card className="p-4 text-sm text-slate-500">{tr("Gateway controls are shown in the main panel.")}</Card> : null}
         {tab === 'users' ? <Card className="p-4 text-sm text-slate-500">{tr("Users / Access controls are shown in the main panel.")}</Card> : null}
       </div>
-    </aside>
+    </aside> : null}
 
-    {sessionListContextMenu ? <SessionListContextMenu
+    {LEGACY_SESSION_RAIL_ENABLED && sessionListContextMenu ? <SessionListContextMenu
       state={sessionListContextMenu}
       saving={sessionActionSavingKey === sessionListContextMenu.session.sessionKey}
       onPinChange={(pinned) => void setSessionPinnedFromList(sessionListContextMenu.session, pinned)}
@@ -1957,7 +1961,7 @@ function DesktopEmptyState({ creating, onCreate }: { creating: boolean; onCreate
     <Card className="max-w-md overflow-hidden border-white/80 bg-white/75 p-7 text-center">
       <div className="mx-auto grid h-14 w-14 place-items-center rounded-[1.35rem] bg-gradient-to-br from-blue-600 to-cyan-400 text-white shadow-xl "><NavIcon name="messages" /></div>
       <h2 className="mt-5 text-2xl font-black tracking-[-0.04em] text-slate-950">{tr("Select or create a session")}</h2>
-      <p className="mt-2 text-sm leading-6 text-slate-500">{tr("Choose an existing conversation from the left, or start a fresh web chat for the default agent.")}</p>
+      <p className="mt-2 text-sm leading-6 text-slate-500">{tr("Open a session from the layout presets or Multi-session switcher, or start a fresh web chat for the default agent.")}</p>
       <Button className="mt-5" disabled={creating} onClick={onCreate}><Plus size={17} /> {creating ? tr('Creating…') : tr("New session")}</Button>
     </Card>
   </section>;
@@ -2255,6 +2259,7 @@ function messageScrollKey(messages: ChatMessage[]) {
   return `${messages.length}:${last.id}:${readableText(last.text).length}:${last.status ?? ''}:${last.media?.length ?? 0}`;
 }
 
+/** @deprecated Used only by the deprecated left desktop session selector panel. */
 function SessionListContextMenu({ state, saving, onPinChange, onHideChange, onArchiveChange, onDelete, onRename, onQuickMessage, onModel, onClose }: { state: SessionListContextMenuState; saving: boolean; onPinChange: (pinned: boolean) => void; onHideChange: (hidden: boolean) => void; onArchiveChange: (archived: boolean) => void; onDelete: () => void; onRename: () => void; onQuickMessage: () => void; onModel: () => void; onClose: () => void }) {
   const { t: tr } = useI18n();
   const menuRef = useRef<HTMLDivElement>(null);
@@ -5196,6 +5201,7 @@ function isKnownSessionStatus(value: string | undefined): value is SessionSummar
 // ---------------------------------------------------------------------------
 type EnvOption = { id: string; label: string; kind: 'local' | 'remote' };
 
+/** @deprecated Used only by the deprecated left desktop session selector panel. */
 function EnvFilterChips({
   envOptions,
   selected,

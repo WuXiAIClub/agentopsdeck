@@ -1101,8 +1101,20 @@ export const api = {
         throw error;
       }));
   },
-  antigravityUsage: (signal: AbortSignal) => readJson<{ usage: import('@agentopsdeck/shared').AntigravityUsage | null }>(
-    '/api/antigravity/usage', { signal, timeoutMs: 20_000 }),
+  antigravityUsage: (signal: AbortSignal) => readJson<{
+    usage: import('@agentopsdeck/shared').AntigravityUsage | null;
+    quotaGuard?: import('@agentopsdeck/shared').AntigravityQuotaGuardSnapshot;
+  }>('/api/antigravity/usage', { signal, timeoutMs: 20_000 }),
+  antigravityQuotaGuard: (signal?: AbortSignal) => readJson<{
+    quotaGuard: import('@agentopsdeck/shared').AntigravityQuotaGuardSnapshot | null;
+  }>('/api/antigravity/quota-guard', { ...(signal ? { signal } : {}), timeoutMs: 12_000 }),
+  updateAntigravityQuotaGuard: (
+    policy: import('@agentopsdeck/shared').AntigravityWeeklyQuotaGuardPolicy,
+    signal?: AbortSignal,
+  ) => json<{ quotaGuard: import('@agentopsdeck/shared').AntigravityQuotaGuardSnapshot }>(
+    '/api/antigravity/quota-guard',
+    { method: 'PUT', body: JSON.stringify(policy), ...(signal ? { signal } : {}) },
+  ),
   gitAccounts: (signal: AbortSignal) => readJson<{ accounts: import('@agentopsdeck/shared').GitRepoAccountOption[] }>(
     '/api/git/accounts', { signal, timeoutMs: 12_000 }),
   gitRepoStatus: (repo: string, accountId: string | undefined, signal: AbortSignal, refresh = false) => {

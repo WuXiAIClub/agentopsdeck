@@ -54,7 +54,27 @@ The local administrator endpoint `GET /api/antigravity/usage` does not accept
 connector transport grants or a remote connector selector. It returns
 `{ "usage": null }` if disabled, `403` if unauthorized, and `503` when quota
 cannot be read (for example, sign-in is required or the CLI does not return
-structured `/usage` JSON). Responses are not cached by browsers.
+structured `/usage` JSON). When Antigravity is enabled, the response also
+includes `quotaGuard` (`{ policy, status }`). Responses are not cached by browsers.
+
+### Weekly quota reserve guard
+
+You can reserve a percentage of the weekly Antigravity quota so that when the
+weekly reset is still more than 24 hours away (`resetAt - now > 24h`) and
+remaining weekly quota reaches the reserve threshold (`remainingPercent <= reservePercent`),
+the Antigravity Connector automatically pauses active runs and either holds new
+inputs in the durable queue (`action: "queue"`, default) or rejects new inputs
+immediately (`action: "reject"`). Once remaining time in the weekly window drops
+to `<= 24h` (or quota resets / the reserve threshold is lowered), queued tasks
+resume automatically.
+
+- Environment defaults: `AOD_ANTIGRAVITY_WEEKLY_QUOTA_RESERVE_PERCENT` (`0`–`100`,
+  default `0` = off) and `AOD_ANTIGRAVITY_WEEKLY_QUOTA_RESERVE_ACTION` (`queue`
+  or `reject`, default `queue`).
+- Runtime configuration: adjust directly in the **Antigravity account quota**
+  card or via local administrator endpoints `GET /api/antigravity/quota-guard`
+  and `PUT /api/antigravity/quota-guard` (persisted atomically under the
+  dedicated Antigravity home as `data/weekly-quota-guard.json`).
 
 ## Implemented contracts
 

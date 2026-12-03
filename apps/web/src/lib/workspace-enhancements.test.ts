@@ -203,3 +203,35 @@ test('Code block copy button, Git inline refresh, InputMap, and Antigravity suba
   const companionSrc = readFileSync(new URL('src/components/WorkspaceSubagentCompanion.tsx', baseUrl), 'utf8');
   assert.equal(companionSrc.includes('is-antigravity'), true);
 });
+
+test('Left session selector panel is deprecated and hidden; co-bound sessions integrate into top-right caption; session hub registers visibility', () => {
+  const baseUrl = `file://${process.cwd()}/`;
+  const mainSrc = readFileSync(new URL('src/main.tsx', baseUrl), 'utf8');
+  assert.equal(mainSrc.includes('const LEGACY_SESSION_RAIL_ENABLED: boolean = false;'), true);
+  assert.equal(mainSrc.includes('options?.active ?? (activePaneKey === session.sessionKey)'), true);
+
+  const railSrc = readFileSync(new URL('src/components/SessionRail.tsx', baseUrl), 'utf8');
+  assert.equal(railSrc.includes('@deprecated'), true);
+
+  const fileLinksSrc = readFileSync(new URL('src/components/WorkspaceFileLinks.tsx', baseUrl), 'utf8');
+  assert.equal(fileLinksSrc.includes('<PaneToolbar>'), true);
+  assert.equal(fileLinksSrc.includes('data-caption-priority={isCaptionIntegrated ? 75 : undefined}'), true);
+
+  const notebookSrc = readFileSync(new URL('src/components/SessionNotebook.tsx', baseUrl), 'utf8');
+  assert.equal(notebookSrc.includes("closest('.session-workspace-pane, .os-desktop-window')"), true);
+
+  const hubSrc = readFileSync(new URL('src/components/WorkspaceSessionHub.tsx', baseUrl), 'utf8');
+  assert.equal(hubSrc.includes('useVisibleSessions(visible && activeSession ? [activeSession.sessionKey] : [])'), true);
+  assert.equal(hubSrc.includes('renderPane(session, { active })'), true);
+
+  const workspaceViewSrc = readFileSync(new URL('src/components/SessionWorkspaceView.tsx', baseUrl), 'utf8');
+  assert.equal(workspaceViewSrc.includes('handleHubActiveSessionChange'), true);
+  assert.equal(workspaceViewSrc.includes('onActiveSessionChange={sessionKey => handleHubActiveSessionChange(pane.id, sessionKey)}'), true);
+
+  const usagePanelSrc = readFileSync(new URL('src/components/AntigravityUsagePanel.tsx', baseUrl), 'utf8');
+  assert.equal(usagePanelSrc.includes('data-antigravity-quota-guard'), true);
+  assert.equal(usagePanelSrc.includes('updateAntigravityQuotaGuard'), true);
+
+  const waitBannerSrc = readFileSync(new URL('src/components/AntigravityQuotaWaitBanner.tsx', baseUrl), 'utf8');
+  assert.equal(waitBannerSrc.includes("wait.kind === 'weekly_reserve'"), true);
+});

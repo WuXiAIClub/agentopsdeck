@@ -42,7 +42,23 @@ Connector 运行时接线与 Web UI 入口已在 `apps/server/src/antigravity/`�
 
 本机管理员接口 `GET /api/antigravity/usage` 不接受 Connector 传输授权，也不能指定远程
 Connector。未启用时返回 `{ "usage": null }`，无权访问时返回 `403`，无法查询额度时
-返回 `503`（例如需要登录或 CLI 未返回结构化 `/usage` JSON）。浏览器不缓存响应。
+返回 `503`（例如需要登录或 CLI 未返回结构化 `/usage` JSON）。启用 Antigravity 时，
+响应同时包含 `quotaGuard`（`{ policy, status }`）。浏览器不缓存响应。
+
+### 周额度保留保护
+
+你可以为 Antigravity Connector 设置保留周额度百分比：当周额度重置剩余时间大于
+24 小时（`resetAt - now > 24h`）且周剩余额度触及保留阈值（`remainingPercent <= reservePercent`）时，
+Antigravity Connector 会自动暂停当前运行中的任务，并按策略将新输入保留在持久化队列中等待
+（`action: "queue"`，默认）或直接拒绝新输入（`action: "reject"`）。当周剩余时间降至
+`<= 24h`、额度重置或调低保留百分比时，排队任务会自动恢复执行。
+
+- 环境变量默认值：`AOD_ANTIGRAVITY_WEEKLY_QUOTA_RESERVE_PERCENT`（`0`–`100` 整数，
+  默认 `0` 表示关闭）与 `AOD_ANTIGRAVITY_WEEKLY_QUOTA_RESERVE_ACTION`（`queue` 或
+  `reject`，默认 `queue`）。
+- 运行时配置：可直接在 **Antigravity 账号额度** 卡片中调整，或通过本机管理员接口
+  `GET /api/antigravity/quota-guard` 与 `PUT /api/antigravity/quota-guard` 更新
+  （以原子写入持久化到专属 Antigravity HOME 下的 `data/weekly-quota-guard.json`）。
 
 ## 已实现的契约
 

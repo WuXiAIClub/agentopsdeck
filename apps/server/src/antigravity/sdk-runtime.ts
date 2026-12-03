@@ -32,6 +32,7 @@ import type { AntigravityConfig } from './config.js';
 import { verifyAntigravityEnvironment } from './environment.js';
 import { AntigravityProcessWorker } from './execution-worker.js';
 import { AntigravityQuotaRetryManager } from './quota-retry.js';
+import type { AntigravityWeeklyQuotaGuard } from './quota-guard.js';
 import { AntigravitySubagentTracker, antigravitySubagentObservation } from './subagent-projection.js';
 import {
   classifyAntigravityTool,
@@ -896,7 +897,7 @@ export class AntigravityDispatchAdapter implements SdkDispatchAdapter {
 }
 
 export class AntigravityExecutionDriver extends SdkExecutionDriver<AntigravitySdkTurn> {
-  constructor(options: Pick<SdkDriverOptions<AntigravitySdkTurn>, 'deadlineMs' | 'admissionReady' | 'authorize' | 'changed' | 'startCompact' | 'compactTimeoutMs' | 'turnContext'> & {
+  constructor(options: Pick<SdkDriverOptions<AntigravitySdkTurn>, 'deadlineMs' | 'admissionReady' | 'canDispatch' | 'authorize' | 'changed' | 'startCompact' | 'compactTimeoutMs' | 'turnContext'> & {
     store: Pick<ConnectorUserStore, 'turns' | 'antigravityJournal' | 'antigravityTranscript'>;
     start: (execution: SdkExecution, text: string, projection: AntigravityProjection, context?: SdkTurnContext) => AntigravitySdkTurn;
   }) {
@@ -939,12 +940,15 @@ export type AntigravityOwnedOptions = {
   changed?: OwnedDriverOptions['changed'];
   turnContext?: OwnedDriverOptions['turnContext'];
   projection?: Pick<DeckStore, 'upsertSession' | 'replaceMessages' | 'removeSession'>;
+  quotaGuard?: AntigravityWeeklyQuotaGuard;
 };
 export type AntigravityStarter = (execution: SdkExecution, text: string, projection: AntigravityProjection,
   assertOwnership: () => void) => AntigravitySdkTurn;
 
 export class AntigravityOwnedRuntime extends SdkOwnedRuntime<'antigravity', AntigravityConfig, AntigravityExecutionDriver> {
   private readonly quotaRetries: AntigravityQuotaRetryManager;
+  private readonly quotaGuard: AntigravityWeeklyQuotaGuard | undefined;
+  private readonly unsubscribeQuotaGuard: (() => void) | undefined;
 
   constructor(options: AntigravityOwnedOptions,
     start?: AntigravityStarter,
@@ -956,11 +960,15 @@ export class AntigravityOwnedRuntime extends SdkOwnedRuntime<'antigravity', Anti
     const lastActors = new Map<string, { actorId: string }>();
     let notifyChanged: ((key: string) => void) | undefined;
     let wakeSession: ((key: string) => void) | undefined;
+    let runtimeDriver: AntigravityExecutionDriver | undefined;
+    const quotaGuard = options.quotaGuard;
     const quotaRetries = new AntigravityQuotaRetryManager({
       onChange: key => notifyChanged?.(key),
     });
+    const sessionModel = (key: string) => options.store.antigravityJournal.session(key)?.model ?? config.model;
+    const resolveQuotaWait = (key: string) => quotaRetries.get(key) ?? quotaGuard?.getQuotaWait(sessionModel(key));
     const projection = options.projection
-      ? new AntigravitySessionProjection(options.store, options.projection, config.model, key => quotaRetries.get(key))
+      ? new AntigravitySessionProjection(options.store, options.projection, config.model, resolveQuotaWait)
       : undefined;
     super({
       ...options,
@@ -989,6 +997,12 @@ export class AntigravityOwnedRuntime extends SdkOwnedRuntime<'antigravity', Anti
               && options.authorize(key, actor, action);
           },
           admissionReady: hooks.admissionReady,
+          ...(quotaGuard ? {
+            canDispatch: async key => {
+              const status = await quotaGuard.shouldPauseDispatch(sessionModel(key));
+              return !status.active;
+            },
+          } : {}),
           changed: hooks.changed,
           compactTimeoutMs: config.compactTimeoutMs ?? 600_000,
           startCompact: execution => {
@@ -1033,15 +1047,35 @@ export class AntigravityOwnedRuntime extends SdkOwnedRuntime<'antigravity', Anti
             });
           },
         });
+        runtimeDriver = driver;
         wakeSession = key => { void driver.wake(key); };
         return driver;
       },
     });
     this.quotaRetries = quotaRetries;
+    this.quotaGuard = quotaGuard;
+    this.unsubscribeQuotaGuard = quotaGuard?.subscribe({
+      onTrip: () => {
+        runtimeDriver?.pauseActiveRuns();
+        this.refreshDirectory();
+      },
+      onLift: () => {
+        this.refreshDirectory();
+        runtimeDriver?.resumeQueued();
+      },
+      onStateChange: () => {
+        this.refreshDirectory();
+      },
+    });
   }
 
   getQuotaWait(key: string): AntigravityQuotaWaitState | undefined {
-    return this.quotaRetries.get(key);
+    const model = this.optionsModelForQuota(key);
+    return this.quotaRetries.get(key) ?? this.quotaGuard?.getQuotaWait(model);
+  }
+
+  private optionsModelForQuota(_key: string): string | undefined {
+    return undefined;
   }
 
   cancelQuotaWait(key: string): boolean {
@@ -1049,6 +1083,7 @@ export class AntigravityOwnedRuntime extends SdkOwnedRuntime<'antigravity', Anti
   }
 
   override close(): Promise<void> {
+    this.unsubscribeQuotaGuard?.();
     this.quotaRetries.close();
     return super.close();
   }
@@ -1153,7 +1188,8 @@ export class AntigravityConnectorRuntime implements ConnectorAgentLifecycle {
 
 type AsyncLifecycle = AsyncSdkOwnedOptions<'antigravity', AntigravityConfig, AsyncAntigravityExecutionDriver>;
 export type AsyncAntigravityOwnedOptions = Pick<AsyncLifecycle, 'owner' | 'config' | 'projection' | 'changed' | 'diagnostics'>
-  & Pick<AsyncSdkDriverOptions<AntigravitySdkTurn>, 'turnContext'>;
+  & Pick<AsyncSdkDriverOptions<AntigravitySdkTurn>, 'turnContext'>
+  & { quotaGuard?: AntigravityWeeklyQuotaGuard };
 export type AsyncAntigravityOwnedPorts = Partial<Pick<AsyncLifecycle, 'check' | 'deleteNative'>> & {
   start?: ConstructorParameters<typeof AsyncAntigravityExecutionDriver>[0]['start'];
   compact?: (execution: SdkCompactExecution, assertOwnership: () => void) => SdkOwnedCompactWorker;
@@ -1170,14 +1206,20 @@ export async function createAsyncAntigravityOwnedRuntime(options: AsyncAntigravi
     ...(config.modelChoices ? { modelChoices: config.modelChoices } : { dynamicModels: true }),
   };
   let notifyChanged: ((key: string) => void) | undefined;
+  let runtimeDriver: AsyncAntigravityExecutionDriver | undefined;
+  const quotaGuard = options.quotaGuard;
   const quotaRetries = new AntigravityQuotaRetryManager({
     onChange: key => notifyChanged?.(key),
   });
+  const sessionModel = (key: string) => {
+    const store = options.projection as { getSession?: (sessionKey: string) => { model?: string } | undefined };
+    return store.getSession?.(key)?.model ?? config.model;
+  };
   const owned = await AsyncSdkOwnedRuntime.create({
     ...options,
     config,
     runtime: 'antigravity',
-    getQuotaWait: key => quotaRetries.get(key),
+    getQuotaWait: key => quotaRetries.get(key) ?? quotaGuard?.getQuotaWait(sessionModel(key)),
     hasNativeBinding: (value, nativeSessionId) => {
       try { return Boolean(readAntigravitySessionBinding(value, nativeSessionId)); }
       catch { return false; }
@@ -1186,12 +1228,18 @@ export async function createAsyncAntigravityOwnedRuntime(options: AsyncAntigravi
     deleteNative: ports.deleteNative ?? ((value, request) => new AntigravityWorkerDeletion(value, request)),
     driver: hooks => {
       notifyChanged = hooks.changed;
-      return new AsyncAntigravityExecutionDriver({
+      const driver = new AsyncAntigravityExecutionDriver({
         owner: options.owner,
         deadlineMs: config.startupTimeoutMs,
         ...(options.turnContext ? { turnContext: options.turnContext } : {}),
         ...(options.diagnostics ? { diagnostics: options.diagnostics } : {}),
         admissionReady: hooks.admissionReady,
+        ...(quotaGuard ? {
+          canDispatch: async key => {
+            const status = await quotaGuard.shouldPauseDispatch(sessionModel(key));
+            return !status.active;
+          },
+        } : {}),
         changed: hooks.changed,
         compact: {
           models: compactModels,
@@ -1236,10 +1284,27 @@ export async function createAsyncAntigravityOwnedRuntime(options: AsyncAntigravi
           });
         },
       });
+      runtimeDriver = driver;
+      return driver;
+    },
+  });
+  quotaGuard?.start();
+  const unsubscribeQuotaGuard = quotaGuard?.subscribe({
+    onTrip: () => {
+      runtimeDriver?.pauseActiveRuns();
+      void owned.refreshProjection().catch(() => { /* projection refresh best-effort */ });
+    },
+    onLift: () => {
+      void owned.refreshProjection().catch(() => { /* projection refresh best-effort */ });
+      runtimeDriver?.resumeQueued();
+    },
+    onStateChange: () => {
+      void owned.refreshProjection().catch(() => { /* projection refresh best-effort */ });
     },
   });
   const originalClose = owned.close.bind(owned);
   owned.close = () => {
+    unsubscribeQuotaGuard?.();
     quotaRetries.close();
     return originalClose();
   };

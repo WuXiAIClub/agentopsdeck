@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
-/** Transient presentation only. Hover, focus and menus keep the rail open;
+/** @deprecated Used only by the deprecated left session selector rail, which is no longer rendered in the frontend.
+ * Transient presentation only. Hover, focus and menus keep the rail open;
  * crossing the short gap to its trigger does not close it. */
 export function useHoverReveal(enabled: boolean) {
   const [open, setOpen] = useState(false);
