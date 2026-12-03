@@ -75,7 +75,7 @@ export function validConnectorSdkTranscriptInput(k: ConnectorSdkTranscriptKind, 
       if (!fields(v, ['runtime', 'ref', 'row', 'submittedText'], ['detail'])
         || typeof p.submittedText !== 'string' || p.submittedText.length > MAX_MESSAGE_CHARS
         || !fields(p.row, ['nativeEventId', 'role', 'text', 'truncated', 'createdAt'],
-          ['agentId', 'parentToolCallId', 'messageId', 'toolCallId', 'toolName', 'toolPhase', 'toolError', 'sourceFiles'])) return false;
+          ['agentId', 'parentToolCallId', 'messageId', 'toolCallId', 'toolName', 'toolPhase', 'toolError', 'sourceFiles', 'codexSubagent'])) return false;
       const row = validateCopilotStoredProjection(p.row as CopilotProjectedMessage);
       if (p.detail !== undefined && !fields(p.detail, ['text', 'truncated'])) return false;
       validateCopilotToolDetail(p.detail, row);

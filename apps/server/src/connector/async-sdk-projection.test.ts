@@ -272,3 +272,50 @@ for (const stage of ['terminal', 'settlement', 'timeout', 'epoch'] as const) {
     } finally { clearInterval(keepAlive); gate.resolve(false); f.close(); }
   });
 }
+
+test('sdkTranscriptAppend accepts Antigravity tool rows with codexSubagent and rejects invalid ones', () => {
+  const ref = { key: 'antigravity:sess-1', id: 'exec-1', epoch: 'epoch-1', nativeSessionId: 'native-1' };
+  const baseRow = {
+    nativeEventId: 'evt-sub-1',
+    role: 'tool' as const,
+    text: 'invoke_subagent',
+    truncated: false,
+    createdAt: 1700000000000,
+    toolCallId: 'call_sub_1',
+    toolName: 'invoke_subagent',
+    toolPhase: 'call' as const,
+  };
+  const validObservation = {
+    action: 'spawnAgent' as const,
+    source: 'live' as const,
+    observedAt: 1700000000000,
+    task: 'Check logs',
+    agents: [{ id: 'sub-1', status: 'running' as const, path: 'explorer' }],
+  };
+  assert.equal(validConnectorSdkTranscriptInput('sdkTranscriptAppend', {
+    runtime: 'antigravity',
+    ref,
+    submittedText: 'check logs',
+    row: { ...baseRow, codexSubagent: validObservation },
+  }), true);
+  assert.equal(validConnectorSdkTranscriptInput('sdkTranscriptAppend', {
+    runtime: 'antigravity',
+    ref,
+    submittedText: 'check logs',
+    row: { ...baseRow, codexSubagent: { action: 'invalid', source: 'live', agents: [] } },
+  }), false);
+  assert.equal(validConnectorSdkTranscriptInput('sdkTranscriptAppend', {
+    runtime: 'antigravity',
+    ref,
+    submittedText: 'check logs',
+    row: {
+      nativeEventId: 'evt-ast-1',
+      role: 'assistant' as const,
+      messageId: 'msg-1',
+      text: 'done',
+      truncated: false,
+      createdAt: 1700000000000,
+      codexSubagent: validObservation,
+    },
+  }), false);
+});

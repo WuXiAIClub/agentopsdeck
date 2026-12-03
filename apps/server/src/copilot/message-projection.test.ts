@@ -33,3 +33,29 @@ test('Copilot parent rejects projection identity/scope/type/body mutation', () =
   }
   assert.throws(() => projectCopilotMessage({ ...source, timestamp: 'invalid' }));
 });
+
+test('Copilot/Antigravity projection accepts valid codexSubagent on tool rows and rejects invalid or non-tool payloads', () => {
+  const toolEvent = event('tool.execution_start', { toolCallId: 'call_sub', toolName: 'invoke_subagent' });
+  const toolRow = projectCopilotMessage(toolEvent)!;
+  const validObservation = {
+    action: 'spawnAgent' as const,
+    source: 'live' as const,
+    observedAt: 1700000000000,
+    task: 'Inspect failure logs',
+    agents: [{
+      id: 'sub-1',
+      path: 'reviewer (explorer)',
+      status: 'running' as const,
+      currentStep: 'Reading logs',
+      steps: [{ id: 's1', kind: 'tool' as const, title: 'Read logs', status: 'running' as const, updatedAt: 1700000000000 }],
+    }],
+  };
+  const validated = validateCopilotProjection({ ...toolRow, codexSubagent: validObservation }, copilotLifecycleFrame(toolEvent));
+  assert.deepEqual(validated.codexSubagent, validObservation);
+
+  const assistantEvent = event('assistant.message', { messageId: 'msg', content: 'hello' });
+  const assistantRow = projectCopilotMessage(assistantEvent)!;
+  assert.throws(() => validateCopilotProjection({ ...assistantRow, codexSubagent: validObservation }, copilotLifecycleFrame(assistantEvent)));
+  assert.throws(() => validateCopilotProjection({ ...toolRow, codexSubagent: { action: 'badAction', source: 'live', agents: [] } }, copilotLifecycleFrame(toolEvent)));
+  assert.throws(() => validateCopilotProjection({ ...toolRow, codexSubagent: { action: 'spawnAgent', source: 'live', agents: [{ id: '', status: 'running' }] } }, copilotLifecycleFrame(toolEvent)));
+});
