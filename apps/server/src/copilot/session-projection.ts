@@ -57,9 +57,11 @@ export class AntigravitySessionProjection {
     if (!session) throw new Error('Antigravity session does not exist');
     if (deletion) session.nativeState = 'unknown';
     const messageCount = this.source.antigravityTranscript.count(key);
+    const lastActivityAt = this.source.antigravityTranscript.lastActivityAt(key);
     const quotaWait = this.getQuotaWait?.(key);
     const summary = sdkSessionView('antigravity', session, this.source.antigravityJournal.current(key), ready, {
       messageCount,
+      ...(lastActivityAt !== undefined ? { lastActivityAt } : {}),
       ...(quotaWait ? { quotaWait } : {}),
     });
     const model = session.model ?? this.configuredModel;

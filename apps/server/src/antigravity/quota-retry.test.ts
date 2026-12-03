@@ -4,6 +4,11 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { formatQuotaCountdown, parseAntigravityQuotaWait } from '@agentopsdeck/shared';
 import { AntigravityQuotaRetryManager } from './quota-retry.js';
 import { sdkSessionView } from '../connector/sdk-session-view.js';
+import { DatabaseSync } from 'node:sqlite';
+import { SdkExecutionJournal } from '../connector/sdk-execution-journal.js';
+import { TurnQueue } from '../commands/turn-queue.js';
+import { CopilotTranscriptStore } from '../copilot/transcript-store.js';
+import { AntigravitySessionProjection } from '../copilot/session-projection.js';
 
 test('parseAntigravityQuotaWait parses individual quota reset duration messages accurately', () => {
   const now = 1_700_000_000_000;
@@ -113,4 +118,104 @@ test('sdkSessionView exposes Antigravity messageCount, compactionCount, cumulati
   assert.equal(summary.totalTokens, 12250);
   assert.equal(summary.contextUsedTokens, 18_400);
   assert.equal(summary.contextTokens, 1_048_576);
+});
+
+test('sdkSessionView advances lastActiveAt and runtime.lastEventAt during active tool loops without altering settled runs', () => {
+  const session = {
+    key: 'antigravity:tool-loop',
+    nativeSessionId: 'native-loop',
+    title: 'AGY Tool Loop',
+    createdAt: 1_700_000_000_000,
+    nativeState: 'ready' as const,
+  };
+  const runningExecution = {
+    id: 'exec-loop-1',
+    key: session.key,
+    nativeSessionId: session.nativeSessionId,
+    kind: 'message' as const,
+    epoch: 'epoch-1',
+    phase: 'running' as const,
+    nativeMode: 'resume' as const,
+    members: ['m1'],
+    stopRequested: false,
+    createdAt: 1_700_000_001_000,
+    updatedAt: 1_700_000_002_000,
+  };
+  const activeSummary = sdkSessionView('antigravity', session, runningExecution, true, {
+    lastActivityAt: 1_700_000_180_000,
+  });
+  assert.equal(activeSummary.hasActiveRun, true);
+  assert.equal(activeSummary.lastActiveAt, 1_700_000_180_000);
+  assert.equal(activeSummary.runtime?.lastEventAt, 1_700_000_180_000);
+  assert.equal(activeSummary.runStartedAt, 1_700_000_001_000);
+
+  const settledSummary = sdkSessionView(
+    'antigravity',
+    session,
+    { ...runningExecution, phase: 'completed', updatedAt: 1_700_000_190_000 },
+    true,
+    { lastActivityAt: 1_700_000_250_000 },
+  );
+  assert.equal(settledSummary.hasActiveRun, false);
+  assert.equal(settledSummary.lastActiveAt, 1_700_000_190_000);
+  assert.equal(settledSummary.runtime?.lastEventAt, 1_700_000_190_000);
+  assert.equal(settledSummary.runCompletedAt, 1_700_000_190_000);
+});
+
+test('CopilotTranscriptStore and AntigravitySessionProjection refresh lastEventAt on tool appends and streams', () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    let clock = 1_700_000_000_000;
+    const now = () => clock;
+    const turns = new TurnQueue(db);
+    const journal = new SdkExecutionJournal(db, 'antigravity', now);
+    const transcript = new CopilotTranscriptStore(db, now, 'antigravity');
+    const upserts: Array<{ lastActiveAt?: number | undefined; lastEventAt?: number | undefined }> = [];
+    const projection = new AntigravitySessionProjection(
+      { antigravityJournal: journal, antigravityTranscript: transcript },
+      {
+        upsertSession: summary => {
+          upserts.push({ lastActiveAt: summary.lastActiveAt, lastEventAt: summary.runtime?.lastEventAt });
+        },
+        replaceMessages: () => {},
+        removeSession: () => true,
+      },
+    );
+
+    const key = 'antigravity:live-loop';
+    journal.create({ key, nativeSessionId: 'native-live-loop', title: 'Live Loop', createdAt: clock });
+    turns.enqueue('antigravity', { id: 'msg-1', sessionKey: key, createdAt: clock, payload: { text: 'run long tool loop', actorId: 'owner' } });
+    const ref = { key, id: 'exec-live-1', epoch: 'epoch-1' };
+    clock = 1_700_000_001_000;
+    journal.begin(ref, ['msg-1'], turns);
+    clock = 1_700_000_002_000;
+    journal.acknowledge(ref, 'req-1', turns);
+    projection.publishSummary(key, true);
+    assert.equal(upserts.at(-1)?.lastEventAt, 1_700_000_002_000);
+
+    clock = 1_700_000_065_000;
+    transcript.append(ref, {
+      nativeEventId: 'evt-tool-call-1',
+      role: 'tool',
+      toolPhase: 'call',
+      toolCallId: 'tc-1',
+      toolName: 'run_command',
+      text: 'run_command',
+      truncated: false,
+      createdAt: clock,
+    });
+    assert.equal(transcript.lastActivityAt(key), 1_700_000_065_000);
+    projection.publishSummary(key, true);
+    assert.equal(upserts.at(-1)?.lastActiveAt, 1_700_000_065_000);
+    assert.equal(upserts.at(-1)?.lastEventAt, 1_700_000_065_000);
+
+    clock = 1_700_000_120_000;
+    assert.equal(transcript.updateStream(ref, { messageId: 'stream-1', text: 'Working...', truncated: false }), true);
+    assert.equal(transcript.lastActivityAt(key), 1_700_000_120_000);
+    projection.publishSummary(key, true);
+    assert.equal(upserts.at(-1)?.lastActiveAt, 1_700_000_120_000);
+    assert.equal(upserts.at(-1)?.lastEventAt, 1_700_000_120_000);
+  } finally {
+    db.close();
+  }
 });

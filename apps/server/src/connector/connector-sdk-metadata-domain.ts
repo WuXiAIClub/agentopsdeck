@@ -61,7 +61,8 @@ export function executeConnectorSdkMetadata<K extends ConnectorSdkMetadataKind>(
     if (!snapshot.session || snapshot.deletion || owner.commands.sessionDeletion(input.key)) return { error: 404 };
     const sourceCursor = owner.events.latestEventId();
     result = { runtime: input.runtime, key: input.key, readerId: actor.tokenId, nativeSessionId: snapshot.session.nativeSessionId,
-      body: sessionExecutionSnapshot(sdkSessionView(input.runtime, snapshot.session, snapshot.execution ?? undefined, input.connected), input.key, sourceCursor) };
+      body: sessionExecutionSnapshot(sdkSessionView(input.runtime, snapshot.session, snapshot.execution ?? undefined, input.connected,
+        (() => { const lastActivityAt = input.runtime === 'antigravity' ? owner.antigravityTranscript.lastActivityAt(input.key) : undefined; return lastActivityAt !== undefined ? { lastActivityAt } : undefined; })()), input.key, sourceCursor) };
   } else if ('readerId' in input) {
     if (input.readerId !== actor.tokenId) return { error: 409 };
     result = { runtime: input.runtime, readerId: actor.tokenId };

@@ -89,7 +89,9 @@ export async function executeConnectorSdkStatus<K extends ConnectorSdkStatusKind
         if (!validSdkJournalSnapshot(snapshot)) throw Error('connector_storage_unavailable');
         if (!snapshot.session) return reject(404);
         if (snapshot.deletion || owner.commands.sessionDeletion(p.key)) return reject(409);
-        const view = sdkSessionView(p.runtime, snapshot.session, snapshot.execution ?? undefined, request.display.connected);
+        const lastActivityAt = p.runtime === 'antigravity' ? owner.antigravityTranscript.lastActivityAt(p.key) : undefined;
+        const view = sdkSessionView(p.runtime, snapshot.session, snapshot.execution ?? undefined, request.display.connected,
+          lastActivityAt !== undefined ? { lastActivityAt } : undefined);
         const now = Date.now();
         const report: [ChatMessage, ChatMessage] = [
           { id: receiptId, sessionKey: p.key, role: 'user', text: normalized.message, status: 'sent', createdAt: now },

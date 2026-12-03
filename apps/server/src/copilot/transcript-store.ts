@@ -39,6 +39,7 @@ export class CopilotTranscriptStore {
   private readonly prefix: 'copilot_transcript' | 'antigravity_transcript';
   private readonly detailIndex: 'copilot_detail_call' | 'antigravity_detail_call';
   private readonly streams = new Map<string, { ref: SdkExecutionRef; message: ChatMessage }>();
+  private readonly latestActivity = new Map<string, number>();
   constructor(private readonly db: DatabaseSync, private readonly now = Date.now,
     private readonly runtime: 'ghcp' | 'antigravity' = 'ghcp') {
     this.prefix = runtime === 'antigravity' ? 'antigravity_transcript' : 'copilot_transcript';
@@ -128,6 +129,7 @@ export class CopilotTranscriptStore {
       }
     });
     this.streams.delete(publicId);
+    this.recordActivity(ref.key, row.createdAt);
   }
 
   updateStream(ref: SdkExecutionRef, input: CopilotTextStream) {
@@ -142,7 +144,20 @@ export class CopilotTranscriptStore {
     this.streams.set(id, { ref: { ...ref }, message: { id, sessionKey: ref.key, turnId: ref.id, role: 'assistant',
       text: snapshot.text, createdAt, ...(snapshot.truncated ? { contentTruncated: true } : {}),
       ...(snapshot.parentToolCallId ? { parentToolUseId: copilotMessageId(ref.key, snapshot.agentId ? { agentId: snapshot.agentId } : {}, 'tool-call', snapshot.parentToolCallId) } : {}) } });
+    this.recordActivity(ref.key);
     return true;
+  }
+  private recordActivity(key: string, candidate?: number) {
+    const now = this.now();
+    const stamped = Math.max(
+      Number.isSafeInteger(now) && now >= 0 ? now : 0,
+      candidate !== undefined && Number.isSafeInteger(candidate) && candidate >= 0 ? candidate : 0,
+    );
+    const previous = this.latestActivity.get(key) ?? 0;
+    if (stamped > previous) this.latestActivity.set(key, stamped);
+  }
+  lastActivityAt(key: string): number | undefined {
+    return this.latestActivity.get(key);
   }
   endStreams(ref: SdkExecutionRef) {
     for (const [id, row] of this.streams) if (row.ref.key === ref.key && row.ref.id === ref.id && row.ref.epoch === ref.epoch) this.streams.delete(id);
