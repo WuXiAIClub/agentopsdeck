@@ -166,6 +166,25 @@ test('product version drift and unexpected initial author/committer are rejected
   assert.equal(checkIdentityHistory('Fixture\tfixture@example.invalid\tWuXiAIClub\thi@wuxiaiclub.com\n'), false);
 });
 
+test('shallow clone whose tip commit is from an external contributor skips root-identity check', context => {
+  const origin = fixture(context);
+  execFileSync('git', ['init', '-b', 'main'], { cwd: origin, stdio: 'ignore' });
+  execFileSync('git', ['add', '.'], { cwd: origin, stdio: 'ignore' });
+  execFileSync('git', ['-c', 'user.name=WuXiAIClub', '-c', 'user.email=hi@wuxiaiclub.com', 'commit', '-m', 'init'], { cwd: origin, stdio: 'ignore' });
+  writeFileSync(join(origin, 'README.md'), 'updated by external contributor\n');
+  execFileSync('git', ['add', 'README.md'], { cwd: origin, stdio: 'ignore' });
+  execFileSync('git', ['-c', 'user.name=Contributor', '-c', 'user.email=contributor@users.noreply.github.com', 'commit', '-m', 'contrib'], { cwd: origin, stdio: 'ignore' });
+
+  const fullResult = checkPublication(origin);
+  assert.equal(fullResult.errors.some(error => error.category === 'unexpected-release-identity'), false);
+
+  const shallow = mkdtempSync(join(tmpdir(), 'aod-pub-shallow-'));
+  context.after(() => rmSync(shallow, { recursive: true, force: true }));
+  execFileSync('git', ['clone', '--depth=1', `file://${origin}`, shallow], { stdio: 'ignore' });
+  const shallowResult = checkPublication(shallow);
+  assert.equal(shallowResult.errors.some(error => error.category === 'unexpected-release-identity'), false);
+});
+
 test('synthetic URL fixture exceptions require matching path, category and exact bytes', context => {
   const root = fixture(context);
   mkdirSync(join(root, 'scripts'));
