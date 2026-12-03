@@ -12,6 +12,7 @@ export type SdkOwnedTurn = { finished: Promise<void>; inspectQuiescence(): Promi
 export type SdkDriverOptions<T extends SdkOwnedTurn> = {
   journal: SdkExecutionJournal; turns: TurnQueue; deadlineMs: number;
   admissionReady?: () => boolean;
+  canDispatch?: (key: string) => boolean | Promise<boolean>;
   authorize: (key: string, actor: SdkTextInput, action: 'messages:send' | 'runs:interrupt' | 'runs:compact') => boolean;
   turnContext?: (key: string, actor: SdkTextInput) => SdkTurnContext;
   startCompact?: (execution: SdkCompactExecution) => SdkOwnedCompactWorker;
@@ -173,7 +174,10 @@ export class SdkExecutionDriver<T extends SdkOwnedTurn> {
           else await this.dispatch.settle(current);
         }
         if (!this.paused && !this.closed && !this.cleanupUnconfirmed
-          && this.options.admissionReady?.() !== false) await this.dispatch.dispatch(key);
+          && this.options.admissionReady?.() !== false) {
+          const allowed = this.options.canDispatch ? await this.options.canDispatch(key) === true : true;
+          if (allowed) await this.dispatch.dispatch(key);
+        }
         this.notify(key);
       }
     }).catch(() => {
@@ -223,6 +227,21 @@ export class SdkExecutionDriver<T extends SdkOwnedTurn> {
     };
     this.pauseLease = lease;
     return lease;
+  }
+
+  resumeQueued(): void {
+    if (this.closed || this.paused || this.faulted || this.cleanupUnconfirmed) return;
+    for (const key of this.options.turns.sessions(this.options.journal.runtime)) void this.wake(key);
+  }
+
+  pauseActiveRuns(): void {
+    if (this.closed) return;
+    for (const worker of this.workers) {
+      const interruptible = worker as T & { interrupt?: () => Promise<void> };
+      if (interruptible.interrupt) {
+        void Promise.resolve(interruptible.interrupt()).catch(() => { /* Turn cleanup handles cancellation failures. */ });
+      }
+    }
   }
 
   canRecover(key: string, expectedRunId: string): boolean {

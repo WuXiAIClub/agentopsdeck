@@ -3,7 +3,9 @@ import { recoveryScope, subscribeRecoveryScope } from '../api';
 import { useI18n } from '../lib/i18n';
 import { maxSessionRailWidth, navigationRailWidth, parseSessionRailPreference, sessionRailWidth, type SessionRailPreference } from '../lib/session-rail';
 
-/** Geometry only, scoped to this origin + authenticated user. Never stores chat data. */
+/** Geometry only, scoped to this origin + authenticated user. Never stores chat data.
+ * Note: left session-list rail width/collapsed controls are @deprecated and hidden in the frontend;
+ * `navigationCollapsed` / `setNavigationCollapsed` remain active for the primary navigation rail. */
 export function useSessionRail(viewport: number) {
   const scope = useSyncExternalStore(subscribeRecoveryScope, recoveryScope);
   const key = scope ? `agentopsdeck.session-rail.v1:${scope}` : undefined;
@@ -34,6 +36,7 @@ export function useSessionRail(viewport: number) {
   };
 }
 
+/** @deprecated Left session selector panel divider is deprecated and no longer displayed in the frontend. */
 export function SessionRailDivider({ rail, viewport }: { rail: ReturnType<typeof useSessionRail>; viewport: number }) {
   const { t } = useI18n();
   const drag = useRef<{ id: number; x: number; width: number } | undefined>(undefined);

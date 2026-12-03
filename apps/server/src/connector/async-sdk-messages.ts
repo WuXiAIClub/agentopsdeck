@@ -16,16 +16,19 @@ type Wait = { timeoutMs: number; signal?: AbortSignal };
 export class AsyncSdkMessages {
   private readonly command: Owner['command'];
   private readonly admitted: (runtime: 'claude-code' | 'ghcp' | 'antigravity', key: string) => void | Promise<void>;
+  private readonly shouldRejectFresh: ((runtime: 'claude-code' | 'ghcp' | 'antigravity', key: string) => Promise<'quota_reserve' | undefined> | 'quota_reserve' | undefined) | undefined;
   private readonly tasks = new Set<Promise<unknown>>();
   private bytes = 0;
   private frozen = false;
   private closing: Promise<void> | undefined;
   constructor(owner: Owner, admitted: (runtime: 'claude-code' | 'ghcp' | 'antigravity', key: string) => void | Promise<void>,
-    private readonly diagnostics: PerformanceDiagnostics = performanceDiagnostics) {
+    private readonly diagnostics: PerformanceDiagnostics = performanceDiagnostics,
+    shouldRejectFresh?: (runtime: 'claude-code' | 'ghcp' | 'antigravity', key: string) => Promise<'quota_reserve' | undefined> | 'quota_reserve' | undefined) {
     // Retain the original participants, not a caller-owned mutable options
     // object. Later method replacement cannot redirect an accepted command.
     this.command = owner.command.bind(owner);
     this.admitted = admitted;
+    this.shouldRejectFresh = shouldRejectFresh;
   }
   private call<K extends ConnectorSdkMessageKind>(kind: K, input: ConnectorSdkMessageCommands[K]['input'], authority?: ApplicationCommandScope) {
     let request: ConnectorSdkMessageCommands[K]['input'];
@@ -50,7 +53,17 @@ export class AsyncSdkMessages {
       warning.unref();
       try {
         if (authority) { await authority.authorize('effect'); authority.local(); }
-        const result = await this.command(kind, request);
+        let effectiveRequest = request;
+        if (kind === 'sdkMessageSend' && this.shouldRejectFresh) {
+          const sendInput = request as ConnectorSdkMessageCommands['sdkMessageSend']['input'];
+          if (!sendInput.rejectFresh) {
+            const veto = await this.shouldRejectFresh(sendInput.runtime, sendInput.key);
+            if (veto) {
+              effectiveRequest = { ...sendInput, rejectFresh: veto } as ConnectorSdkMessageCommands[K]['input'];
+            }
+          }
+        }
+        const result = await this.command(kind, effectiveRequest);
         if (!validConnectorSdkMessageOutput(kind, result) || 'receipt' in result
           && (result.runtime !== request.runtime || result.key !== request.key || result.commandKey !== request.commandKey)) {
           throw new ConnectorOwnerUnavailable();

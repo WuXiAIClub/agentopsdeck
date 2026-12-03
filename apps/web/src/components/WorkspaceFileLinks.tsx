@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link2, X } from 'lucide-react';
+import { PaneToolbar } from './PaneToolbar';
 import { ResourceAction, ResourceToolbar } from './ResourceToolbar';
 import { createPortal } from 'react-dom';
 import type { FileRequestScope } from '../api';
@@ -103,7 +104,7 @@ export function CoBoundSessionsBar({
       className={isCaptionIntegrated ? 'workspace-cobound-bar workspace-cobound-bar--caption' : 'workspace-cobound-bar'}
       data-cobound-bar
       data-cobound-placement={isCaptionIntegrated ? 'caption' : 'bar'}
-      data-caption-priority={isCaptionIntegrated ? 40 : undefined}
+      data-caption-priority={isCaptionIntegrated ? 75 : undefined}
       data-bound-count={boundKeys.length}
     >
       <div className="workspace-cobound-pills" role="group" aria-label={t('Co-bound sessions')}>
@@ -164,5 +165,7 @@ export function CoBoundSessionsBar({
     </div>
   );
 
-  return isCaptionIntegrated ? <ResourceToolbar>{content}</ResourceToolbar> : content;
+  return isCaptionIntegrated
+    ? <PaneToolbar><div className="resource-card-tools">{content}</div></PaneToolbar>
+    : content;
 }

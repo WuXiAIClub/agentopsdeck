@@ -84,10 +84,21 @@ export function AntigravityQuotaWaitBanner({
     second: '2-digit',
   });
 
+  const isWeeklyReserve = wait.kind === 'weekly_reserve';
+  const headline = isWeeklyReserve
+    ? t('Weekly quota reserve active')
+    : t('Waiting for Antigravity quota reset');
+  const metaCopy = isWeeklyReserve
+    ? (wait.autoRetry
+      ? t('Auto-resumes when ≤24h left ({time})', { time: resumeAtLabel })
+      : t('New inputs rejected until ≤24h left ({time})', { time: resumeAtLabel }))
+    : t('Auto-continues at {time}', { time: resumeAtLabel });
+
   return (
     <div
       className="antigravity-quota-wait-banner"
       data-antigravity-quota-wait
+      data-quota-wait-kind={wait.kind ?? 'rate_limit'}
       role="status"
       aria-live="polite"
     >
@@ -97,25 +108,27 @@ export function AntigravityQuotaWaitBanner({
         </span>
         <div className="antigravity-quota-wait-copy">
           <div className="antigravity-quota-wait-head">
-            <strong>{t('Waiting for Antigravity quota reset')}</strong>
+            <strong>{headline}</strong>
             <span className="antigravity-quota-wait-countdown">{formatQuotaCountdown(remainingMs)}</span>
           </div>
           <p className="antigravity-quota-wait-meta">
-            {t('Auto-continues at {time}', { time: resumeAtLabel })}
+            {metaCopy}
           </p>
         </div>
         <div className="antigravity-quota-wait-actions">
-          <button
-            type="button"
-            className="antigravity-quota-wait-btn is-primary"
-            onClick={() => {
-              setCancelledForDetectedAt(wait.detectedAt);
-              onRetryNow();
-            }}
-          >
-            <Play size={12} aria-hidden="true" />
-            <span>{t('Retry now')}</span>
-          </button>
+          {!isWeeklyReserve && (
+            <button
+              type="button"
+              className="antigravity-quota-wait-btn is-primary"
+              onClick={() => {
+                setCancelledForDetectedAt(wait.detectedAt);
+                onRetryNow();
+              }}
+            >
+              <Play size={12} aria-hidden="true" />
+              <span>{t('Retry now')}</span>
+            </button>
+          )}
           <button
             type="button"
             className="antigravity-quota-wait-btn"

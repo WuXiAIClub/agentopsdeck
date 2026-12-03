@@ -83,7 +83,7 @@ import { getLiveSessionSnapshot, getSubagentLiveStoreRevision, subscribeSubagent
  * controller, duplicates an editor, or sends a business command. */
 type WorkspaceProps = {
   selected: SessionSummary | undefined; selectedKey: string | undefined; sessions: SessionSummary[]; dismissed: ReadonlySet<string>; emptyState: ReactNode;
-  onSelect: (session: SessionSummary) => void; onOpenKeys: (keys: string[]) => void; renderPane: (session: SessionSummary) => ReactNode;
+  onSelect: (session: SessionSummary) => void; onOpenKeys: (keys: string[]) => void; renderPane: (session: SessionSummary, options?: { active?: boolean }) => ReactNode;
   onActivate?: (session: SessionSummary) => void;
   sourceStates?: SessionSourceState[] | undefined;
   onCreateSession?: () => void;
@@ -409,8 +409,40 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
     const session = available.get(pane.sessionKey) ?? snapshots.current.get(pane.sessionKey);
     return session ? [{ id: pane.id, sessionKey: pane.sessionKey, session, title: displayTitle(session) }] : [];
   });
-  const visibleKeys = JSON.stringify(visible.flatMap(pane => pane.session ? [pane.session.sessionKey] : []));
-  const completed = usePaneCompletion(visible.flatMap(pane => pane.session ? [pane.session] : []));
+  const [hubActiveSessions, setHubActiveSessions] = useState<Record<string, string>>({});
+  const handleHubActiveSessionChange = useCallback((paneId: string, sessionKey: string | undefined) => {
+    setHubActiveSessions(prev => {
+      if (!sessionKey) {
+        if (!(paneId in prev)) return prev;
+        const next = { ...prev };
+        delete next[paneId];
+        return next;
+      }
+      if (prev[paneId] === sessionKey) return prev;
+      return { ...prev, [paneId]: sessionKey };
+    });
+  }, []);
+  const activeHubKeys = visible.flatMap(pane => {
+    if (!pane.sessionHub) return [];
+    const key = hubActiveSessions[pane.id];
+    return key && available.has(key) ? [key] : [];
+  });
+  const visibleKeys = JSON.stringify([...new Set([
+    ...visible.flatMap(pane => pane.session ? [pane.session.sessionKey] : []),
+    ...activeHubKeys,
+  ])]);
+  const trackedCompletionSessions = useMemo(() => {
+    const byKey = new Map<string, SessionSummary>();
+    for (const pane of visible) {
+      if (pane.session) byKey.set(pane.session.sessionKey, pane.session);
+    }
+    for (const key of activeHubKeys) {
+      const sess = available.get(key) ?? snapshots.current.get(key);
+      if (sess) byKey.set(key, sess);
+    }
+    return [...byKey.values()];
+  }, [visible, activeHubKeys.join(','), available]);
+  const completed = usePaneCompletion(trackedCompletionSessions);
   const animatedSequences = useRef(new WeakMap<Element, string>());
   const animationMonitors = useRef(new Map<HTMLElement, () => void>());
   useEffect(() => () => { for (const dispose of animationMonitors.current.values()) dispose(); animationMonitors.current.clear(); }, []);
@@ -1208,7 +1240,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
   const renderPaneBody = (pane: typeof visible[number], collapsed: boolean) => (
     pane.antigravityQuota ? <Suspense fallback={<p role="status">{t('Loading…')}</p>}><AntigravityUsagePanel key={scope} scope={scope ?? ''} /></Suspense> :
     pane.gitRepoStatus ? <Suspense fallback={<p role="status">{t('Loading…')}</p>}><GitRepoStatusPanel key={`${scope}:${pane.gitRepoStatus.resourceId}`} scope={scope ?? ''} cardId={pane.gitRepoStatus.resourceId} /></Suspense> :
-    pane.sessionHub ? <Suspense fallback={<p role="status">{t('Loading…')}</p>}><WorkspaceSessionHub key={`${scope}:${pane.sessionHub.resourceId}`} scope={scope ?? ''} cardId={pane.sessionHub.resourceId} sessions={overviewSessions} completedSessionKeys={osDesktopCompletedSet} initialSessionKey={selected?.sessionKey} renderPane={renderPane} onOpenStandalone={openSession} onCreateSession={onCreateSession} /></Suspense> :
+    pane.sessionHub ? <Suspense fallback={<p role="status">{t('Loading…')}</p>}><WorkspaceSessionHub key={`${scope}:${pane.sessionHub.resourceId}`} scope={scope ?? ''} cardId={pane.sessionHub.resourceId} sessions={overviewSessions} completedSessionKeys={osDesktopCompletedSet} initialSessionKey={selected?.sessionKey} visible={!collapsed && (!maximized || maximized === pane.id)} active={!collapsed && (!maximized || maximized === pane.id) && active?.id === pane.id} renderPane={renderPane} onOpenStandalone={openSession} onCreateSession={onCreateSession} onActiveSessionChange={sessionKey => handleHubActiveSessionChange(pane.id, sessionKey)} /></Suspense> :
     pane.session ? <WorkspaceSessionContent session={pane.session} renderPane={renderPane} /> : pane.website ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><WorkspaceWebsite key={`${scope}:${pane.website.resourceId}`} scope={scope ?? ""} resourceId={pane.website.resourceId} onOpen={openBoardResource} /></Suspense> : pane.nativeDrawio ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><WorkspaceNativeDrawio key={`${scope}:${pane.nativeDrawio.resourceId}`} scope={scope ?? ""} resourceId={pane.nativeDrawio.resourceId} onOpen={openBoardResource} /></Suspense> : pane.drawing ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><WorkspaceDrawing key={`${scope}:${pane.drawing.resourceId}`} scope={scope ?? ""} resourceId={pane.drawing.resourceId} onOpen={openBoardResource} /></Suspense> : pane.board ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}>{pane.board.kind === "taskboard"
       ? <WorkspaceTaskboard key={`${scope}:${pane.board.resourceId}`} scope={scope ?? ""} resourceId={pane.board.resourceId} onOpen={openBoardResource} />
       : <WorkspaceStatusCard key={`${scope}:${pane.board.resourceId}`} scope={scope ?? ""} resourceId={pane.board.resourceId} onOpen={openBoardResource} />}</Suspense> : pane.notebook ? (
@@ -1472,7 +1504,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
                       </div>
                       <CoBoundSessionsBar id={pane.id} activeSessionKey={selected?.sessionKey} sessionTitles={sessionTitleMap} onSelectSession={handleSelectCoBoundSession} />
                       <div className="session-pane-content os-desktop-pane-content" data-remote-pane={pane.id}>
-                        {renderPaneBody(pane, false)}
+                        {renderPaneBody(pane, collapsedKeys.has(pane.sessionKey))}
                       </div>
                     </WorkspaceFileCardScope>
                   )}

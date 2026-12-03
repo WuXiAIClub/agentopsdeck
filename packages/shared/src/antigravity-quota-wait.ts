@@ -1,4 +1,5 @@
 export type AntigravityQuotaWaitState = {
+  kind?: 'rate_limit' | 'weekly_reserve';
   retryAt: number;
   retryAfterMs: number;
   detectedAt: number;

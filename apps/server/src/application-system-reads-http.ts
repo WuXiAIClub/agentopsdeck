@@ -6,9 +6,11 @@ import { ConnectorOwnerUnavailable } from './connector/connector-owner-domain.js
 import { EXPECTED_NODE_HEADER } from './connector/node-identity.js';
 import { ReadRequestError } from './lifecycle/read-request-owner.js';
 import { registerSystemRoutes, SystemRestartFenceError, type SystemReadDependencies } from './routes/system.js';
-import { createAntigravityUsageReader } from './antigravity/usage.js';
+import { parseAntigravityWeeklyQuotaGuardPolicy } from '@agentopsdeck/shared';
+import { AntigravityWeeklyQuotaGuard } from './antigravity/quota-guard.js';
 import { publicGitAccountOptions } from './git-status/config.js';
 import { createGitRepoStatusReader, GitRepoStatusError } from './git-status/service.js';
+import { readJsonBody } from './utils/http-body.js';
 
 /** Full original frontend read chain. Native work belongs to the original
  * system owner, even after the bounded Auth/HTTP waiter has ended. */
@@ -16,9 +18,12 @@ export function registerApplicationSystemReadsHttp(app: Hono, deps: SystemReadDe
   observeActor: SessionReadActor;
   available(): boolean;
   commands?: Pick<ReturnType<typeof createApplicationCommandScopes>, 'run'>;
+  antigravityQuotaGuard?: AntigravityWeeklyQuotaGuard;
 }) {
   let closed = false;
-  const readUsage = deps.config.antigravity && createAntigravityUsageReader(deps.config.antigravity);
+  const ownsQuotaGuard = !deps.antigravityQuotaGuard && Boolean(deps.config.antigravity);
+  const quotaGuard = deps.antigravityQuotaGuard
+    ?? (deps.config.antigravity ? new AntigravityWeeklyQuotaGuard({ config: deps.config.antigravity }) : undefined);
   const gitAccounts = deps.config.gitStatusAccounts ?? [];
   const readGitRepoStatus = createGitRepoStatusReader(gitAccounts);
   const available = () => !closed && deps.available();
@@ -59,14 +64,35 @@ export function registerApplicationSystemReadsHttp(app: Hono, deps: SystemReadDe
         return c.json({ error: 'Invalid local system authority' }, 403);
       // Fresh immutable original user evidence; no private transport token.
       const headers = new Headers();
-      for (const name of ['authorization', 'x-agentopsdeck-key', 'x-agentopsdeck-key', 'cookie']) {
+      for (const name of ['authorization', 'x-agentopsdeck-key', 'cookie', 'content-type']) {
         const value = c.req.header(name); if (value !== undefined) headers.set(name, value);
       }
-      const request = new Request(c.req.url, { method: c.req.method, headers, signal: c.req.raw.signal });
-      const response = c.req.path === '/api/health' ? await original.fetch(request) : await authority.run(request, async check => {
-        originals.set(request, check);
-        try { return await original.fetch(request); }
-        finally { originals.delete(request); }
+      const authRequest = new Request(c.req.url, { method: c.req.method, headers, signal: c.req.raw.signal });
+      const response = c.req.path === '/api/health' ? await original.fetch(authRequest) : await authority.run(authRequest, async check => {
+        let forward = authRequest;
+        if (c.req.method === 'PUT' && c.req.path === '/api/antigravity/quota-guard') {
+          let parsed: unknown;
+          try {
+            parsed = await readJsonBody(c.req.raw, 4096, 5000);
+          } catch {
+            return new Response(JSON.stringify({ error: 'invalid_quota_guard_policy' }), {
+              status: 400,
+              headers: { 'content-type': 'application/json' },
+            });
+          }
+          await check();
+          const forwardHeaders = new Headers(headers);
+          forwardHeaders.set('content-type', 'application/json');
+          forward = new Request(c.req.url, {
+            method: c.req.method,
+            headers: forwardHeaders,
+            body: JSON.stringify(parsed),
+            signal: c.req.raw.signal,
+          });
+        }
+        originals.set(forward, check);
+        try { return await original.fetch(forward); }
+        finally { originals.delete(forward); }
       });
       // Returning another Hono application's Response does not inherit this
       // context's prepared headers. Apply the cache policy to the actual wire.
@@ -74,9 +100,37 @@ export function registerApplicationSystemReadsHttp(app: Hono, deps: SystemReadDe
       return new Response(response.body, { status: response.status, statusText: response.statusText, headers: headersOut });
   };
   original.get('/api/antigravity/usage', async context => {
-    if (!readUsage) return context.json({ usage: null });
-    try { return context.json({ usage: await readUsage() }); }
-    catch { return context.json({ error: 'antigravity_usage_unavailable' }, 503); }
+    if (!quotaGuard) return context.json({ usage: null });
+    try {
+      const { usage, quotaGuard: guardSnapshot } = await quotaGuard.readUsageAndSnapshot();
+      return context.json({ usage, quotaGuard: guardSnapshot });
+    } catch { return context.json({ error: 'antigravity_usage_unavailable' }, 503); }
+  });
+  original.get('/api/antigravity/quota-guard', async context => {
+    if (!quotaGuard) return context.json({ quotaGuard: null });
+    try {
+      await quotaGuard.evaluate();
+      return context.json({ quotaGuard: quotaGuard.snapshot() });
+    } catch {
+      return context.json({ quotaGuard: quotaGuard.snapshot() });
+    }
+  });
+  original.put('/api/antigravity/quota-guard', async context => {
+    if (!quotaGuard) return context.json({ error: 'antigravity_not_configured' }, 404);
+    let parsed: unknown;
+    try {
+      parsed = await context.req.json();
+    } catch {
+      return context.json({ error: 'invalid_quota_guard_policy' }, 400);
+    }
+    const policy = parseAntigravityWeeklyQuotaGuardPolicy(parsed);
+    if (!policy) return context.json({ error: 'invalid_quota_guard_policy' }, 400);
+    try {
+      const snapshot = await quotaGuard.updatePolicy(policy);
+      return context.json({ quotaGuard: snapshot });
+    } catch {
+      return context.json({ error: 'quota_guard_update_failed' }, 500);
+    }
   });
   original.get('/api/git/accounts', context => {
     return context.json({ accounts: publicGitAccountOptions(gitAccounts) });
@@ -96,11 +150,13 @@ export function registerApplicationSystemReadsHttp(app: Hono, deps: SystemReadDe
       return context.json({ error: 'git_repo_status_unavailable' }, 503);
     }
   });
-  for (const route of ['/api/health', '/api/config/debug', '/api/gateway/status', '/api/antigravity/usage', '/api/git/accounts', '/api/git/repo-status']) app.get(route, dispatch);
+  for (const route of ['/api/health', '/api/config/debug', '/api/gateway/status', '/api/antigravity/usage', '/api/antigravity/quota-guard', '/api/git/accounts', '/api/git/repo-status']) app.get(route, dispatch);
+  app.put('/api/antigravity/quota-guard', dispatch);
   if (deps.commands) app.post('/api/gateway/restart', dispatch);
   let closing: Promise<void> | undefined;
   return Object.freeze({ close: () => {
     closed = true;
+    if (ownsQuotaGuard) quotaGuard?.close();
     // Both admission lanes freeze synchronously; retain physical provider work
     // in addition to any bounded request that already returned a deadline.
     return closing ??= Promise.all([authority.close(), system.close()]).then(() => undefined);
