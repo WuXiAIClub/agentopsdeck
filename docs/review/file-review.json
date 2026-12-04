@@ -44701,8 +44701,8 @@
     },
     {
       "path": "apps/server/src/system/self-update.test.ts",
-      "size": 14640,
-      "sha256": "9a81a7380f13a151a6a471643220376511f5d991deca6f411543d2d9160dfcd0",
+      "size": 17368,
+      "sha256": "bcf4b94c5ad4e422ddeaa5e58bafb3c10dcdcbf70f13eacacbe874a026fbbac4",
       "module": "server",
       "kind": "test",
       "depth": "semantic",
@@ -44715,8 +44715,8 @@
     },
     {
       "path": "apps/server/src/system/self-update.ts",
-      "size": 33412,
-      "sha256": "f16766e1362317afab103722a39aa50921bebfa4775322b2438eac96c126bece",
+      "size": 35616,
+      "sha256": "006c3293915943289abf52b94031f28b61c85d11bfac606824778a5d0c4bd928",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -45470,8 +45470,8 @@
     },
     {
       "path": "apps/web/src/components/AodSelfUpdatePanel.tsx",
-      "size": 14014,
-      "sha256": "58cc8d72297501e3813b3c3affe9bc2e93f87bd368ee99c5b920a9a33b285146",
+      "size": 14131,
+      "sha256": "b852ae50933e4e52056afa38a1b4d98741fa8fb12180fd285bf5f45fd9855077",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
