@@ -154,3 +154,16 @@ for (const mutation of ['changed', 'missing', 'extra', 'link', 'hardlink']) {
     assert.equal(readFileSync(join(setup.root, '.env'), 'utf8'), 'synthetic-private-configuration');
   });
 }
+
+test('staging rejects stale @agentopsdeck/shared dist missing exports imported by server dist', async context => {
+  const setup = fixture(context);
+  setup.put(
+    'apps/server/dist/application.js',
+    "import { value } from 'runtime-primary'; import { shared, FAST_MESSAGE_EVENT_TYPE as fastType } from '@agentopsdeck/shared'; export const result = value + shared + (fastType ? 1 : 0);\n",
+  );
+  await assert.rejects(
+    stageCandidateRelease(setup),
+    /Staged @agentopsdeck\/shared module is incompatible.*FAST_MESSAGE_EVENT_TYPE/,
+  );
+  assert.equal(existsSync(setup.destination), false);
+});

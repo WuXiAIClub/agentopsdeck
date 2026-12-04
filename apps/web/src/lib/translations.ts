@@ -1397,7 +1397,7 @@ export const chinese = {
   'Dock pane': '停靠面板', 'Move floating pane': '移动浮动面板', 'Resize floating pane': '调整浮动面板大小',
   'Collapse floating pane': '收起浮动面板', 'Expand floating pane': '展开浮动面板',
   'Open a second session': '打开第二个会话', 'Close pane': '关闭面板', 'Resize panes': '调整面板大小',
-  'Maximize pane': '专注放大面板', 'Restore pane': '还原面板', 'Force refresh messages': '强制刷新消息',
+  'Fill free space': '填充空余区域', 'Maximize pane': '专注放大面板', 'Restore pane': '还原面板', 'Force refresh messages': '强制刷新消息',
   'Resize pane width': '调整此面板宽度', 'Resize pane height': '调整此面板高度',
   'Resize pane': '调整此面板大小',
   'Resize pane from top left': '从左上角调整面板大小', 'Resize pane from top right': '从右上角调整面板大小',

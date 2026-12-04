@@ -4,7 +4,7 @@ import { arrangeDock, equalizeDock, projectDock, resizeDock, fitFloating, preset
 import { emptyWorkspace, openResourcePane, withinWorkspaceBudget, canPlaceWorkspacePane, type SessionWorkspace } from './workspace-layout.js';
 import { dockSubagentCompanionPane } from './workspace-layout.js';
 import { validWorkspace, parseSavedLayouts } from './saved-layouts.js';
-import { fitDockPane, resizeDockPane, selectWorkspaceSession, findWorkspaceDrop } from './workspace-layout.js';
+import { fitDockPane, resizeDockPane, selectWorkspaceSession, findWorkspaceDrop, expandPaneIntoFreeSpace } from './workspace-layout.js';
 const panes = ['a', 'b', 'c', 'd'].map(id => ({ id, sessionKey: `connector:codex:${id}` }));
 const allowed = new Set(panes.map(pane => pane.sessionKey));
 const eight = 'abcdefgh'.split('').map(id => ({ id, sessionKey: `connector:codex:${id}` }));
@@ -432,4 +432,19 @@ test('dockSubagentCompanionPane floats companion by default, converts legacy doc
   assert.equal(converted.floating.length, 1);
   assert.equal(converted.floating[0]?.id, 'pane:subagents');
   assert.equal(converted.active, 'a');
+});
+
+test('expandPaneIntoFreeSpace fills surrounding empty canvas space without overlapping neighbours', () => {
+  const target = { x: 40, y: 40, width: 320, height: 300 };
+  const rightNeighbour = { x: 800, y: 0, width: 400, height: 800 };
+  const expanded = expandPaneIntoFreeSpace(target, [rightNeighbour], 1200, 800);
+  assert.deepEqual(expanded, { x: 0, y: 0, width: 790, height: 800 });
+
+  // When another neighbour sits below, horizontal-first vs vertical-first picks the larger non-overlapping area.
+  const bottomNeighbour = { x: 0, y: 500, width: 500, height: 300 };
+  const constrained = expandPaneIntoFreeSpace(target, [rightNeighbour, bottomNeighbour], 1200, 800);
+  assert.deepEqual(constrained, { x: 0, y: 0, width: 790, height: 490 });
+
+  // Alone on the canvas, the card fills the full canvas.
+  assert.deepEqual(expandPaneIntoFreeSpace(target, [], 1200, 800), { x: 0, y: 0, width: 1200, height: 800 });
 });

@@ -3,7 +3,7 @@ import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo,
 import { createPortal } from 'react-dom';
 import { flushSync } from 'react-dom';
 import type { BoardSummary, SessionSummary } from '@agentopsdeck/shared';
-import { ArrowUpRight, Bot, Link2, Lock, LockOpen, Columns2, Rows2, Grid2X2, PanelsTopLeft, PictureInPicture2, PanelBottom, GripHorizontal, ChevronDown, ChevronUp, X, StickyNote, Maximize2, Minimize2, Monitor, Sun, Moon } from 'lucide-react';
+import { ArrowUpRight, Bot, Link2, Lock, LockOpen, Columns2, Rows2, Grid2X2, PanelsTopLeft, PictureInPicture2, PanelBottom, GripHorizontal, ChevronDown, ChevronUp, X, StickyNote, Maximize2, Minimize2, Expand, Monitor, Sun, Moon } from 'lucide-react';
 import { PaneToolbarScope } from './PaneToolbar';
 import { RunningPaneBorder } from './RunningPaneBorder';
 import WorkspaceFileCardScope from './WorkspaceFileCardScope';
@@ -16,7 +16,7 @@ const WorkspaceFiles = lazy(() => import('./WorkspaceFiles'));
 const WorkspaceBindingLines = lazy(() => import('./WorkspaceBindingLines'));
 const AntigravityQuotaFlowOverlay = lazy(() => import('./AntigravityQuotaFlowOverlay'));
 import { focusedPaneRect } from '../lib/pane-focus-geometry';
-import { setDockFrame, projectWorkspace, resizePaneEdge, findWorkspaceDrop, paneMinimum, dockFitsWorkspace, type PaneResizeEdge } from '../lib/workspace-layout';
+import { setDockFrame, expandPaneIntoFreeSpace, projectWorkspace, resizePaneEdge, findWorkspaceDrop, paneMinimum, dockFitsWorkspace, type PaneResizeEdge } from '../lib/workspace-layout';
 import { alignWorkspaceRect, type AlignmentGuide, type SnapEdge } from '../lib/workspace-snap';
 import { useI18n } from '../lib/i18n';
 import { displayTitle } from '../lib/session-utils';
@@ -88,6 +88,7 @@ type WorkspaceProps = {
   onActivate?: (session: SessionSummary) => void;
   sourceStates?: SessionSourceState[] | undefined;
   onCreateSession?: () => void;
+  onCreateSessionInHub?: ((onCreated: (sessionKey: string) => void) => void) | undefined;
   onCreateTemplateSession?: ((title: string) => Promise<string | undefined>) | undefined;
   sessionHubActions?: SessionHubActions | undefined;
 };
@@ -101,7 +102,7 @@ export function SessionWorkspaceView(props: WorkspaceProps) {
   const scope = useSyncExternalStore(subscribeRecoveryScope, recoveryScope);
   return <SessionWorkspace key={scope ?? 'anonymous'} {...props} scope={scope} />;
 }
-function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceStates, onSelect, onActivate = onSelect, onOpenKeys, onCreateSession, onCreateTemplateSession, sessionHubActions, renderPane, emptyState, scope }: WorkspaceProps & { scope: string | undefined }) {
+function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceStates, onSelect, onActivate = onSelect, onOpenKeys, onCreateSession, onCreateSessionInHub, onCreateTemplateSession, sessionHubActions, renderPane, emptyState, scope }: WorkspaceProps & { scope: string | undefined }) {
   const { t } = useI18n();
   const [contextPoint, setContextPoint] = useState<{ x: number; y: number; pane?: HTMLElement | undefined }>();
   const [quickSwitchHost, setQuickSwitchHost] = useState<HTMLDivElement | null>(null);
@@ -1242,7 +1243,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
   const renderPaneBody = (pane: typeof visible[number], collapsed: boolean) => (
     pane.antigravityQuota ? <Suspense fallback={<p role="status">{t('Loading…')}</p>}><AntigravityUsagePanel key={scope} scope={scope ?? ''} /></Suspense> :
     pane.gitRepoStatus ? <Suspense fallback={<p role="status">{t('Loading…')}</p>}><GitRepoStatusPanel key={`${scope}:${pane.gitRepoStatus.resourceId}`} scope={scope ?? ''} cardId={pane.gitRepoStatus.resourceId} /></Suspense> :
-    pane.sessionHub ? <Suspense fallback={<p role="status">{t('Loading…')}</p>}><WorkspaceSessionHub key={`${scope}:${pane.sessionHub.resourceId}`} scope={scope ?? ''} cardId={pane.sessionHub.resourceId} sessions={overviewSessions} completedSessionKeys={osDesktopCompletedSet} initialSessionKey={selected?.sessionKey} visible={!collapsed && (!maximized || maximized === pane.id)} active={!collapsed && (!maximized || maximized === pane.id) && active?.id === pane.id} renderPane={renderPane} onOpenStandalone={openSession} onCreateSession={onCreateSession} sessionActions={sessionHubActions} onActiveSessionChange={sessionKey => handleHubActiveSessionChange(pane.id, sessionKey)} /></Suspense> :
+    pane.sessionHub ? <Suspense fallback={<p role="status">{t('Loading…')}</p>}><WorkspaceSessionHub key={`${scope}:${pane.sessionHub.resourceId}`} scope={scope ?? ''} cardId={pane.sessionHub.resourceId} sessions={overviewSessions} completedSessionKeys={osDesktopCompletedSet} initialSessionKey={selected?.sessionKey} visible={!collapsed && (!maximized || maximized === pane.id)} active={!collapsed && (!maximized || maximized === pane.id) && active?.id === pane.id} renderPane={renderPane} onOpenStandalone={openSession} onCreateSession={onCreateSession} onRequestCreateSession={onCreateSessionInHub} sessionActions={sessionHubActions} onActiveSessionChange={sessionKey => handleHubActiveSessionChange(pane.id, sessionKey)} /></Suspense> :
     pane.session ? <WorkspaceSessionContent session={pane.session} renderPane={renderPane} /> : pane.website ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><WorkspaceWebsite key={`${scope}:${pane.website.resourceId}`} scope={scope ?? ""} resourceId={pane.website.resourceId} onOpen={openBoardResource} /></Suspense> : pane.nativeDrawio ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><WorkspaceNativeDrawio key={`${scope}:${pane.nativeDrawio.resourceId}`} scope={scope ?? ""} resourceId={pane.nativeDrawio.resourceId} onOpen={openBoardResource} /></Suspense> : pane.drawing ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><WorkspaceDrawing key={`${scope}:${pane.drawing.resourceId}`} scope={scope ?? ""} resourceId={pane.drawing.resourceId} onOpen={openBoardResource} /></Suspense> : pane.board ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}>{pane.board.kind === "taskboard"
       ? <WorkspaceTaskboard key={`${scope}:${pane.board.resourceId}`} scope={scope ?? ""} resourceId={pane.board.resourceId} onOpen={openBoardResource} />
       : <WorkspaceStatusCard key={`${scope}:${pane.board.resourceId}`} scope={scope ?? ""} resourceId={pane.board.resourceId} onOpen={openBoardResource} />}</Suspense> : pane.notebook ? (
@@ -1573,6 +1574,49 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
           const next = gesture.current ? alignPane(pane.id, raw, edge) : raw;
           setLayout(value => setDockFrame(value, pane.id, next, size.width, size.height));
         } };
+        const fillFreeSpace = () => {
+          if (!rect || locked || enlarged || size.width <= 0 || size.height <= 0) return;
+          const neighbours: PaneRect[] = [];
+          for (const other of visible) {
+            if (other.id === pane.id) continue;
+            const otherFloating = current.floating.find(item => item.id === other.id);
+            if (otherFloating) {
+              if (collapsedKeys.has(other.sessionKey)) continue;
+              const otherDef = current.panes.find(item => item.id === other.id);
+              const otherFit = fitFloating(otherFloating, size.width, size.height, otherDef);
+              neighbours.push({
+                x: otherFit.x * size.width,
+                y: otherFit.y * size.height,
+                width: otherFit.width * size.width,
+                height: otherFit.height * size.height,
+              });
+            } else {
+              const otherCell = geometry.panes.get(other.id);
+              if (otherCell) neighbours.push(otherCell);
+            }
+          }
+          const expanded = expandPaneIntoFreeSpace(rect, neighbours, size.width, size.height);
+          activate(pane);
+          if (fitted) {
+            updateFloating(pane.id, {
+              ...fitted,
+              x: expanded.x / Math.max(1, size.width),
+              y: expanded.y / Math.max(1, size.height),
+              width: expanded.width / Math.max(1, size.width),
+              height: expanded.height / Math.max(1, size.height),
+            });
+          } else {
+            setLayout(value => {
+              let next = value;
+              for (const [id, frame] of geometry.panes) {
+                if (id !== pane.id && !next.panes.find(item => item.id === id)?.dockFrame) {
+                  next = setDockFrame(next, id, frame, size.width, size.height);
+                }
+              }
+              return setDockFrame(next, pane.id, expanded, size.width, size.height);
+            });
+          }
+        };
         const resizeEdge = floating ? resizeFloating : resizeDocked;
         const resizeCorner = (dx: number, dy: number) => resizeEdge('bottom-right', dx, dy);
         const running = !!pane.session && hasQueueBlockingRun(pane.session) && pane.session.runtime?.operation !== 'compact';
@@ -1597,6 +1641,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
             {statusSlot}
             {slot}
             <Suspense fallback={null}><PaneProjectionButton payload={{ paneId: pane.id, kind: pane.session ? 'session' : (current.panes.find(p => p.id === pane.id)?.kind ?? 'workspace'), title: pane.title, sessionKey: pane.session?.sessionKey }} /></Suspense>
+            {!enlarged && !collapsed && rect && <button type="button" disabled={locked} aria-label={t('Fill free space')} title={t('Fill free space')} onClick={fillFreeSpace}><Expand size={13} /></button>}
             {!enlarged && <button type="button" aria-label={t('Maximize pane')} title={t('Maximize pane')} onClick={() => { activate(pane); setMaximizedId(pane.id); }}><Maximize2 size={13} /></button>}
             {floating && !enlarged ? <button type="button" aria-expanded={!collapsed} aria-label={t(collapsed ? 'Expand floating pane' : 'Collapse floating pane')} title={t(collapsed ? 'Expand floating pane' : 'Collapse floating pane')} onClick={() => setCollapsedKeys(previous => { const next = new Set(previous); if (collapsed) next.delete(pane.sessionKey); else next.add(pane.sessionKey); return next; })}>{collapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />}</button> : null}
             {!floating && definition?.dockFrame ? <button type="button" disabled={enlarged || locked} aria-label={t('Dock pane')} title={t('Dock pane')} onClick={() => setLayout(value => ({ ...value, panes: value.panes.map(item => { if (item.id !== pane.id || !item.dockFrame) return item; const { dockFrame: _, ...rest } = item; return rest; }), dock: equalizeDock(value.dock) }))}><PanelBottom size={13} /></button> : null}
