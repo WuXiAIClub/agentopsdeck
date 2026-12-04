@@ -85,6 +85,7 @@ export function hubEventResponse(c: Context, deps: {
       if (c.req.raw.signal.aborted || deps.signal?.aborted || events.isClosed) { abort(); return; }
       let cursor = c.req.header('last-event-id') ?? c.req.query('lastEventId')
         ?? (deps.replay ? deps.replay.initialCursor : deps.store.latestDeliveryCursor(deps.ownerUserId));
+      let ephemeralCursor = events.ephemeralHead ?? 0;
       await write('heartbeat', '');
       // Capture the initial cursor BEFORE waiting: events arriving during the
       // original enumeration must remain replayable. Never advance an empty
@@ -151,10 +152,26 @@ export function hubEventResponse(c: Context, deps: {
         }
         const advanced = page.cursor !== cursor;
         cursor = page.cursor;
+        let deliveredEphemeral = false;
+        if (!deps.project && typeof events.ephemeralSince === 'function') {
+          const ephemeral = events.ephemeralSince(ephemeralCursor);
+          ephemeralCursor = ephemeral.cursor;
+          for (const entry of ephemeral.events) {
+            if (controller.signal.aborted) break;
+            if (deps.connectionId !== undefined && entry.event.envConnectionId !== deps.connectionId) continue;
+            if (!await authorized()) break;
+            const domain = domains.get(entry.event.envConnectionId);
+            const visible = domain === undefined ? undefined : await readUntilAbort(() =>
+              events.visibleDomainAsync?.(entry.event.envConnectionId) ?? Promise.resolve(events.visibleDomain(entry.event.envConnectionId)));
+            if (domain === undefined || visible !== domain || entry.domain !== domain) continue;
+            await deliver(entry.event);
+            deliveredEphemeral = true;
+          }
+        }
         if (Date.now() >= heartbeatAt) { await write('heartbeat', ''); heartbeatAt = Date.now() + 10_000; }
         // Login/grant changes are still polled until their own durable wakeups
         // are wired. Every frame rechecks the captured proof independently.
-        if (!advanced) await events.wait(revision, controller.signal, Math.min(2_000, Math.max(1, heartbeatAt - Date.now())));
+        if (!advanced && !deliveredEphemeral) await events.wait(revision, controller.signal, Math.min(2_000, Math.max(1, heartbeatAt - Date.now())));
       }
     } catch (error) {
       failed = true; addSqlFailure(trace, error); abort();
