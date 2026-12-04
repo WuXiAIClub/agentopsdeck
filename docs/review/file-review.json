@@ -64017,8 +64017,8 @@
     },
     {
       "path": "scripts/check-web-i18n.mjs",
-      "size": 7512,
-      "sha256": "e72e48cebd24b78a1fae3a04d8744ae4ccae6d09a105366d0300f5bd3e5df9b5",
+      "size": 7469,
+      "sha256": "90d8c81e8df6f3ec52d9aa20a39322b1056d655d092b2742c1a585d5f8b5ca60",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",
