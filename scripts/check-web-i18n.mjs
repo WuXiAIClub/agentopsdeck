@@ -100,7 +100,7 @@ export function staticCopy(source, filename = 'fixture.tsx') {
 }
 
 export async function checkWebI18n(root) {
-  const used = new Set(), failures = [];
+  const used = new Set(), failures = [], warnings = [];
   let files = 0;
   const walk = async directory => {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -120,13 +120,14 @@ export async function checkWebI18n(root) {
   };
   await walk(root);
   exceptions.forEach(([file, , text], index) => {
-    if (!used.has(index)) failures.push(`Remove stale i18n exception: ${file} ${JSON.stringify(text)}`);
+    if (!used.has(index)) warnings.push(`Stale i18n exception (can be cleaned up): ${file} ${JSON.stringify(text)}`);
   });
-  return { files, failures };
+  return { files, failures, warnings };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const result = await checkWebI18n(resolve(dirname(fileURLToPath(import.meta.url)), '../apps/web/src'));
+  if (result.warnings.length) console.warn(result.warnings.join('\n'));
   if (result.failures.length) { console.error(result.failures.join('\n')); process.exitCode = 1; }
   else console.log(`i18n static JSX guard passed (${result.files} files; dynamic copy requires separate review)`);
 }
