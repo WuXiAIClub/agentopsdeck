@@ -6,6 +6,50 @@
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-04
+
+### 升级说明
+
+- 向下兼容的周度发布版本，支持直接替换为最新 Release 包并重启服务，保留旧版本目录以便一键回滚。
+
+### 重点更新
+
+- **web,ui**：全面升级界面体验，重构左侧主导航、仪表盘、用户、渠道与代理/网关页（合并媒体至代理页并隐藏未使用的 OpenClaw 入口），新增独立的全局与会话笔记本管理页，优化经典暗黑模式与切换流畅度，统一右键菜单样式，并完善画布卡片交互（多会话切换卡片内新建会话不再弹出额外画布框、卡片新增「填充空余区域」按钮）（#62、#63、#64、#65、#72、#73）。
+- **sse,terminal**：新增 SSE 消息与会话状态快路径流式推送以降低聊天延迟，支持工作区终端 OSC 7501 状态徽章，并新增管理员界面一键开关 Connector 终端授权（#60、#61、#72）。
+- **perf,server,web**：将 Web 静态资源、自更新持久化及 Antigravity 额度保护/会话绑定 I/O 改造为异步，对 Hub 扇出循环做有界并行优化，停用空闲状态 1 Hz 进度定时器，并为内存缓存增加上限与已删会话清理（#66、#67、#68、#71）。
+- **reliability,release,ci**：加速清除 Codex 回合结束后的后台任务保护态以避免误飘红，提升自更新构建 V8 堆内存下限并修复 `upToDate` 状态陈旧问题，在发布打包阶段增加 `@agentopsdeck/shared` 导出完整性校验，并加固 CI 接口/国际化/发布流水线检查（#58、#59、#69、#70、#73）。
+
+### 新增功能
+
+- **ui,server**: polish sidebar, settings, dark mode, context menus, and admin terminal toggle (#72) (`d7f3045`)
+- **web**: add dedicated global and session notebooks management page (#64) (`391bc71`)
+- **web**: overhaul primary navigation, dashboard, users, channels, and merge media into agents (#63) (`9d625e4`)
+- **web**: optimize agents/gateway UI and hide unused OpenClaw surfaces (#62) (`573352f`)
+- **sse**: add ephemeral message/session fast-path streaming (#61) (`879bf67`)
+- **web**: support OSC 7501 status badges in workspace terminal (#60) (`f7eff44`)
+
+### 优化与体验改进
+
+- **server,web**: bound unbounded in-memory caches and clean deleted session state (#71) (`12e66c2`)
+- **hub,web**: bound-parallelize Hub fan-out loops and gate idle 1Hz progress timer (#68) (`1a05b25`)
+- **antigravity**: make quota-guard persistence and session-binding I/O async (#67) (`a5869c3`)
+- **server**: make web-bundle serving and self-update persistence async (#66) (`a169698`)
+
+### 问题修复
+
+- **release,web**: verify staged shared exports and improve canvas card UX (#73) (`c3c40b7`)
+- **web**: restore OSC 7501 translation keys dropped during merge (`2e9c292`)
+- **codex,web**: fast-clear post-turn background-work protection and avoid red flash (#69) (`0d8fbae`)
+- **web**: polish classic dark mode UI and eliminate theme toggle jank (#65) (`b0e3cdd`)
+- **self-update**: raise build V8 heap floor and fix stale upToDate status (#59) (`2e70179`)
+
+### 文档与维护
+
+- **scripts**: harden check:api and check:i18n against line-shift and stale-exception breaks (#70) (`cd21593`)
+- **release**: run workspace build before typecheck in release workflow (#58) (`78fe9e6`)
+
+**完整提交对比**: [v1.0.1...v1.0.2](https://github.com/WuXiAIClub/agentopsdeck/compare/v1.0.1...v1.0.2)
+
 ## [1.0.1] - 2026-12-04
 
 ### 升级说明
