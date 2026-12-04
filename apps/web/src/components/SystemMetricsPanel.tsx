@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Activity, Cpu, HardDrive, MemoryStick, RefreshCw, ShieldAlert } from 'lucide-react';
 import { validSystemMetrics, type SystemMetrics } from '@agentopsdeck/shared';
 import { api, recoveryEpoch, recoveryScope } from '../api';
 import { useI18n } from '../lib/i18n';
@@ -52,21 +53,165 @@ export default function SystemMetricsPanel({ scope }: { scope: string }) {
     return () => { live = false; abort.abort(); clearInterval(timer); document.removeEventListener('visibilitychange', wake); window.removeEventListener('online', wake); };
   }, [scope, selected, sources, automatic, visible, refresh]);
   const bytes = (v: number | null) => v === null ? t('Unknown') : `${(v / 1024 / 1024).toLocaleString(locale, { maximumFractionDigits: 1 })} MiB`;
-  return <section ref={host} aria-label={t('Machine metrics')}>
-    <label>{t('Metrics source')}<select name="systemmetricspanel-select-1" value={selected} onChange={e => setSelected(e.target.value)}>
-      {sources.map(v => <option key={JSON.stringify([v.kind, v.key])} value={JSON.stringify([v.kind, v.key])}>{v.label} · {v.id}</option>)}
-    </select></label>
-    <label><input name="systemmetricspanel-input-2" type="checkbox" checked={automatic} onChange={e => setAutomatic(e.target.checked)} />{t('Refresh metrics every 5 seconds while visible')}</label>
-    <button disabled={busy || !selected} onClick={() => setRefresh(v => v + 1)}>{t('Refresh')}</button>
-    <p>{t('Machine metrics require separate permission; session access does not grant it.')}</p>
-    {failed && <p role="alert">{t('Metrics unavailable or not authorized')}</p>}
-    {sample && <dl>
-      <dt>{t('Metrics scope')}</dt><dd>{sample.scope} · {new Date(sample.sampledAt).toLocaleString(locale)}{clock - sample.sampledAt > 15000 ? ` · ${t('Stale')}` : ''}</dd>
-      <dt>CPU</dt><dd>{sample.cpu.percent === null ? t('Unknown') : `${sample.cpu.percent.toFixed(1)}%`} · {sample.cpu.cores ?? '?'} {t('CPU cores')}</dd>
-      <dt>{t('Memory used / total / available')}</dt><dd>{bytes(sample.memory.usedBytes)} / {bytes(sample.memory.totalBytes)} / {bytes(sample.memory.availableBytes)}</dd>
-      {sample.volumes.map(v => <div key={v.id}><dt>{v.id} · {t('Disk free / total')}</dt><dd>{bytes(v.freeBytes)} / {bytes(v.totalBytes)}</dd></div>)}
-      {!sample.volumes.length && <><dt>{t('Disk free / total')}</dt><dd>{t('No metric volumes configured')}</dd></>}
-    </dl>}
-    <p>{t('Model credit is unavailable without trusted billing evidence.')}</p>
+  const percentOf = (part: number | null, total: number | null) => {
+    if (part === null || total === null || total <= 0) return null;
+    return Math.max(0, Math.min(100, (part / total) * 100));
+  };
+  const cpuPct = sample && sample.cpu.percent !== null ? Math.max(0, Math.min(100, sample.cpu.percent)) : null;
+  const memPct = sample ? percentOf(sample.memory.usedBytes, sample.memory.totalBytes) : null;
+  const isStale = Boolean(sample && clock - sample.sampledAt > 15000);
+  return <section ref={host} aria-label={t('Machine metrics')} className="aod-metrics-panel space-y-3.5">
+    <div className="aod-metrics-toolbar flex flex-wrap items-end gap-2.5">
+      <label className="aod-metrics-field flex min-w-[200px] flex-1 flex-col gap-1">
+        <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">{t('Metrics source')}</span>
+        <select
+          name="systemmetricspanel-select-1"
+          value={selected}
+          onChange={e => setSelected(e.target.value)}
+          className="aod-panel-control h-9 w-full rounded-xl border border-slate-200/90 bg-white px-3 text-xs font-semibold text-slate-800 shadow-xs outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-500/15"
+        >
+          {sources.map(v => <option key={JSON.stringify([v.kind, v.key])} value={JSON.stringify([v.kind, v.key])}>{v.label} · {v.id}</option>)}
+        </select>
+      </label>
+      <button
+        type="button"
+        disabled={busy || !selected}
+        onClick={() => setRefresh(v => v + 1)}
+        className="aod-panel-btn inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-slate-900 px-3.5 text-xs font-bold text-white shadow-xs transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <RefreshCw size={13} className={busy ? 'animate-spin' : ''} />
+        <span>{t('Refresh')}</span>
+      </button>
+    </div>
+
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <label className="aod-panel-checkbox inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200/75 bg-slate-50/80 px-2.5 py-1.5 text-xs font-medium text-slate-700">
+        <input
+          name="systemmetricspanel-input-2"
+          type="checkbox"
+          checked={automatic}
+          onChange={e => setAutomatic(e.target.checked)}
+          className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+        />
+        <span>{t('Refresh metrics every 5 seconds while visible')}</span>
+      </label>
+    </div>
+
+    <p className="aod-panel-note flex items-start gap-2 rounded-xl border border-slate-200/70 bg-slate-50/70 px-3 py-2 text-[11px] leading-relaxed text-slate-500">
+      <ShieldAlert size={14} className="mt-0.5 shrink-0 text-slate-400" />
+      <span>{t('Machine metrics require separate permission; session access does not grant it.')}</span>
+    </p>
+
+    {failed && (
+      <p role="alert" className="rounded-xl border border-rose-200/80 bg-rose-50/80 px-3 py-2 text-xs font-semibold text-rose-700">
+        {t('Metrics unavailable or not authorized')}
+      </p>
+    )}
+
+    {sample && (
+      <dl className="aod-metrics-grid grid gap-2.5">
+        <div className="aod-metric-card flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/75 px-3.5 py-2.5">
+          <dt className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-slate-500">
+            <Activity size={13} className="text-blue-500" />
+            <span>{t('Metrics scope')}</span>
+          </dt>
+          <dd className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-slate-800">
+            <span className="aod-metric-pill rounded-full border border-blue-200/80 bg-blue-50 px-2 py-0.5 text-[11px] font-bold text-blue-700">
+              {sample.scope}
+            </span>
+            <span className="text-slate-500">·</span>
+            <span className="tabular-nums">{new Date(sample.sampledAt).toLocaleString(locale)}</span>
+            {isStale ? (
+              <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700">
+                · {t('Stale')}
+              </span>
+            ) : null}
+          </dd>
+        </div>
+
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          <div className="aod-metric-card rounded-xl border border-slate-200/80 bg-slate-50/75 p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <dt className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-slate-500">
+                <Cpu size={13} className="text-indigo-500" />
+                <span>CPU</span>
+              </dt>
+              <span className="text-[11px] font-bold tabular-nums text-indigo-600">
+                {cpuPct !== null ? `${cpuPct.toFixed(1)}%` : t('Unknown')}
+              </span>
+            </div>
+            <dd className="mt-1.5 text-sm font-black tracking-tight tabular-nums text-slate-900">
+              {sample.cpu.percent === null ? t('Unknown') : `${sample.cpu.percent.toFixed(1)}%`} · {sample.cpu.cores ?? '?'} {t('CPU cores')}
+            </dd>
+            <div className="aod-bar-track mt-2.5 h-2 overflow-hidden rounded-full bg-slate-200/75">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-blue-500 transition-all"
+                style={{ width: `${cpuPct !== null ? Math.max(cpuPct, 4) : 0}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="aod-metric-card rounded-xl border border-slate-200/80 bg-slate-50/75 p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <dt className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-slate-500">
+                <MemoryStick size={13} className="text-emerald-500" />
+                <span>{t('Memory used / total / available')}</span>
+              </dt>
+              {memPct !== null ? (
+                <span className="text-[11px] font-bold tabular-nums text-emerald-600">{memPct.toFixed(1)}%</span>
+              ) : null}
+            </div>
+            <dd className="mt-1.5 text-xs font-extrabold tracking-tight tabular-nums text-slate-900">
+              {bytes(sample.memory.usedBytes)} / {bytes(sample.memory.totalBytes)} / {bytes(sample.memory.availableBytes)}
+            </dd>
+            <div className="aod-bar-track mt-2.5 h-2 overflow-hidden rounded-full bg-slate-200/75">
+              <div
+                className={`h-full rounded-full transition-all ${memPct !== null && memPct > 85 ? 'bg-gradient-to-r from-amber-500 to-rose-500' : 'bg-gradient-to-r from-emerald-500 to-teal-500'}`}
+                style={{ width: `${memPct !== null ? Math.max(memPct, 4) : 0}%` }}
+              />
+            </div>
+          </div>
+        </div>
+
+        {sample.volumes.map(v => {
+          const usedBytes = v.totalBytes !== null && v.freeBytes !== null ? Math.max(0, v.totalBytes - v.freeBytes) : null;
+          const diskPct = percentOf(usedBytes, v.totalBytes);
+          return (
+            <div key={v.id} className="aod-metric-card rounded-xl border border-slate-200/80 bg-slate-50/75 p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <dt className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-slate-500">
+                  <HardDrive size={13} className="text-amber-500" />
+                  <span>{v.id} · {t('Disk free / total')}</span>
+                </dt>
+                {diskPct !== null ? (
+                  <span className="text-[11px] font-bold tabular-nums text-amber-600">{diskPct.toFixed(1)}%</span>
+                ) : null}
+              </div>
+              <dd className="mt-1.5 text-xs font-extrabold tabular-nums text-slate-900">
+                {bytes(v.freeBytes)} / {bytes(v.totalBytes)}
+              </dd>
+              <div className="aod-bar-track mt-2.5 h-2 overflow-hidden rounded-full bg-slate-200/75">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-amber-500 to-orange-500 transition-all"
+                  style={{ width: `${diskPct !== null ? Math.max(diskPct, 4) : 0}%` }}
+                />
+              </div>
+            </div>
+          );
+        })}
+
+        {!sample.volumes.length && (
+          <div className="aod-metric-card flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-slate-200/90 bg-slate-50/50 px-3.5 py-2.5">
+            <dt className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-slate-500">
+              <HardDrive size={13} className="text-slate-400" />
+              <span>{t('Disk free / total')}</span>
+            </dt>
+            <dd className="text-xs font-medium text-slate-500">{t('No metric volumes configured')}</dd>
+          </div>
+        )}
+      </dl>
+    )}
+
+    <p className="text-[11px] text-slate-400">{t('Model credit is unavailable without trusted billing evidence.')}</p>
   </section>;
 }
