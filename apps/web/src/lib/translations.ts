@@ -921,6 +921,8 @@ export const chinese = {
   'Closing disconnects the terminal. Detached jobs may continue. Output is not saved in chat history.': '关闭会断开终端，已脱离终端的后台任务可能继续；输出不存入聊天历史。',
   'Connected': '已连接',
   'Disconnected': '已断开',
+  'Working': '运行中',
+  'Needs input': '等待输入',
   'Terminal target': '终端目标',
   'Choose a target': '选择目标',
   'Start terminal': '启动终端',

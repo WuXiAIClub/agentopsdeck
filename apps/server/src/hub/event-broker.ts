@@ -1,5 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { setMaxListeners } from 'node:events';
+import { FAST_MESSAGE_EVENT_TYPE, FAST_SESSION_EVENT_TYPE, isFastPathEventType } from '@agentopsdeck/shared';
 import type { ConnectorEventFrame } from '../connector/sse.js';
 import { ConnectorClientError, type ConnectorClientResolver } from './connector-client.js';
 import type { HubConnection, HubDeliveryEvent, HubStore } from './hub-store.js';
@@ -19,6 +20,11 @@ function reportBrokerFailure(error: unknown, step: number) {
 }
 
 type Upstream = { domain: string; controller: AbortController; denied: boolean; state?: string; liveSince?: number; target?: HubEventFeedTarget };
+export type EphemeralHubEvent = {
+  seq: number;
+  domain: string;
+  event: Omit<HubDeliveryEvent, 'id'>;
+};
 
 // One feed per node/credential domain, independent of browser count. Subscribers
 // read the bounded durable journal; they cannot backpressure or queue the feed.
@@ -26,6 +32,8 @@ export class HubEventBroker {
   private readonly upstreams = new Map<string, Upstream>();
   private readonly pumps = new Map<Promise<void>, { id: string; upstream: Upstream }>();
   private readonly observedRotations = new WeakSet<Promise<void>>();
+  private readonly ephemeralBuffer: EphemeralHubEvent[] = [];
+  private ephemeralSeq = 0;
   private drainFlight: Promise<void> | undefined;
   private reconcileFlight: Promise<void> | undefined;
   private readonly listeners = new Set<() => void>();
@@ -41,6 +49,7 @@ export class HubEventBroker {
   revision = 0;
   get isClosed() { return this.closed; }
   get closedSignal() { return this.shutdown.signal; }
+  get ephemeralHead() { return this.ephemeralSeq; }
   get pendingFeeds() { return this.pumps.size; }
   get pendingDirectoryReads() { return Number(this.reconcileFlight !== undefined); }
   get pendingWork() { return this.pendingFeeds + this.pendingDirectoryReads + this.ownerWork.size; }
@@ -286,6 +295,38 @@ export class HubEventBroker {
 
   private changed() { this.revision++; for (const listener of [...this.listeners]) listener(); }
 
+  ephemeralSince(afterSeq: number): { cursor: number; events: EphemeralHubEvent[] } {
+    if (afterSeq >= this.ephemeralSeq || this.ephemeralBuffer.length === 0) {
+      return { cursor: this.ephemeralSeq, events: [] };
+    }
+    return {
+      cursor: this.ephemeralSeq,
+      events: this.ephemeralBuffer.filter(entry => entry.seq > afterSeq),
+    };
+  }
+
+  private publishEphemeral(upstream: Upstream, event: Omit<HubDeliveryEvent, 'id'>) {
+    if (upstream.controller.signal.aborted || this.closed) return;
+    const nextSeq = ++this.ephemeralSeq;
+    if (this.ephemeralBuffer.length > 0 && event.type === FAST_SESSION_EVENT_TYPE) {
+      const last = this.ephemeralBuffer[this.ephemeralBuffer.length - 1]!;
+      if (last.event.type === FAST_SESSION_EVENT_TYPE
+        && last.event.envConnectionId === event.envConnectionId
+        && last.event.remoteSessionKey === event.remoteSessionKey) {
+        last.seq = nextSeq;
+        last.domain = upstream.domain;
+        last.event = event;
+        this.changed();
+        return;
+      }
+    }
+    this.ephemeralBuffer.push({ seq: nextSeq, domain: upstream.domain, event });
+    if (this.ephemeralBuffer.length > 128) {
+      this.ephemeralBuffer.splice(0, this.ephemeralBuffer.length - 128);
+    }
+    this.changed();
+  }
+
   /** Rotation/removal is not a cancellation ACK. Observe the ORIGINAL pump,
    * including late headers/body cancellation, without changing its lifetime.
    * Settlement here means feed exit, never an event/gap SQL commit proof. */
@@ -390,6 +431,11 @@ export class HubEventBroker {
           if (signal.aborted) break;
           if (upstream.denied) { upstream.denied = false; this.changed(); }
           const event = frame.event === 'heartbeat' ? undefined : wrapEvent(connection, frame);
+          if (event && !frame.id && isFastPathEventType(event.type)) {
+            this.publishEphemeral(upstream, event);
+            failures = 0;
+            continue;
+          }
           await local(async () => {
             await this.status(connection, upstream, 'connected');
             if (event) await this.publish(connection, upstream, event, frame.id);
@@ -569,9 +615,14 @@ function wrapEvent(connection: HubConnection, frame: ConnectorEventFrame): Omit<
   if (!type || !/^[\w.:-]{1,100}$/.test(type)) throw new Error('Invalid Connector event type');
   const remoteSessionKey = typeof data.sessionKey === 'string' ? data.sessionKey : undefined;
   const hubSessionId = remoteSessionKey ? encodeHubSessionId(connection.id, remoteSessionKey) : undefined;
+  const rawPayload = data.payload;
+  const payload = (type === FAST_MESSAGE_EVENT_TYPE || type === FAST_SESSION_EVENT_TYPE)
+    && rawPayload && typeof rawPayload === 'object' && !Array.isArray(rawPayload) && hubSessionId
+    ? { ...(rawPayload as Record<string, unknown>), sessionKey: hubSessionId }
+    : rawPayload;
   return { envConnectionId: connection.id, envConnectionLabel: connection.label, hubSessionId,
     sessionRef: remoteSessionKey ? sessionRef(connection.nodeId, remoteSessionKey) : undefined,
     sessionKey: hubSessionId, remoteSessionKey, remoteEventId: frame.id, type,
-    ts: typeof data.ts === 'number' ? data.ts : Date.now(), payload: data.payload,
+    ts: typeof data.ts === 'number' ? data.ts : Date.now(), payload,
     agentId: typeof data.agentId === 'string' ? data.agentId : undefined };
 }
