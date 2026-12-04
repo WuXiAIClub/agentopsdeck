@@ -64474,8 +64474,8 @@
     },
     {
       "path": "scripts/dependency-security.test.mjs",
-      "size": 3640,
-      "sha256": "3a0200ef1b1fba86ae453bb16d7b8693aa28713bed96754be94f8b810a93982d",
+      "size": 3760,
+      "sha256": "53e608ba094a289675a3f320acd1fc9bc621886d590c688be67b3b92a5b7c5c1",
       "module": "main",
       "kind": "test",
       "depth": "semantic",
@@ -66405,8 +66405,8 @@
     },
     {
       "path": "scripts/native-mobile-security.test.mjs",
-      "size": 17449,
-      "sha256": "0a10c8aaa36d512c5c9f4ec2bf91109c5ed3a5f6cbe2215325bbfc30e73b42c4",
+      "size": 17479,
+      "sha256": "6614e45e08ab5d639c24a85a2c9751f75340e86074ba699b3bf0d7e47765fd1e",
       "module": "native",
       "kind": "test",
       "depth": "semantic",

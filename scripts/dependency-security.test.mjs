@@ -66,8 +66,10 @@ test('transitive constraints are parent-scoped compatible upgrades, not audit ex
     'postcss>source-map-js': '^1.2.2',
   });
   assert.equal(root.pnpm.auditConfig, undefined);
+  const expectedVersion = root.version;
+  assert.match(expectedVersion, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
   for (const packagePath of ['../package.json', '../apps/server/package.json', '../apps/web/package.json', '../packages/shared/package.json']) {
-    assert.equal(JSON.parse(readFileSync(new URL(packagePath, import.meta.url), 'utf8')).version, '1.0.0');
+    assert.equal(JSON.parse(readFileSync(new URL(packagePath, import.meta.url), 'utf8')).version, expectedVersion);
   }
 });
 
