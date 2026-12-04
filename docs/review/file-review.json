@@ -196,7 +196,7 @@
     {
       "path": ".github/workflows/release.yml",
       "size": 4226,
-      "sha256": "eadea3ff171dba530fad6b32bcc35647f115f52eade3708992df8b0364bf44b1",
+      "sha256": "f2bb2b560e93705f5b188a8df751d4f8bc6d77b499e63f73ce99aa6af8e75da3",
       "module": "governance",
       "kind": "config",
       "depth": "semantic",

@@ -67,8 +67,8 @@ jobs:
       - run: pnpm check:i18n
       - run: pnpm check:api
       - run: pnpm check:review
-      - run: pnpm --workspace-concurrency=1 -r typecheck
       - run: pnpm --workspace-concurrency=1 -r build
+      - run: pnpm --workspace-concurrency=1 -r typecheck
       - name: Stage verified candidate release and package release assets
         run: |
           VERSION="${RELEASE_TAG#v}"
