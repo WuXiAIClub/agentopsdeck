@@ -98,9 +98,12 @@ export function registerAsyncHubContentBatches(app:Hono,deps:{access:AsyncHubCon
     await command(a,{action:'batch-settle',id:a.id,memberId:id});
   };
   const inspect=async(a:Access,batch:ContentBatch)=>{
-    for(const member of batch.members.filter(m=>m.state==='unknown')){
-      try{await observeContentReplica('hub-content-batch-effect',0,()=>inspectMember(a,member.id));}catch{/* Original intent remains unknown; never install. */}
-    }
+    const unknownMembers=batch.members.filter(m=>m.state==='unknown');
+    await Promise.all(Array.from({length:Math.min(4,unknownMembers.length)},async()=>{
+      for(let member=unknownMembers.shift();member;member=unknownMembers.shift()){
+        try{await observeContentReplica('hub-content-batch-effect',0,()=>inspectMember(a,member.id));}catch{/* Original intent remains unknown; never install. */}
+      }
+    }));
     return read(a);
   };
   const install=async(a:Access,memberId:string,sessionId:string)=>{
@@ -195,9 +198,12 @@ export function registerAsyncHubContentBatches(app:Hono,deps:{access:AsyncHubCon
   }));
   app.delete(base,safe(3,async(_c,a)=>{
     const result=await command(a,{action:'batch-cancel',id:a.id});if(result.action!=='batch-cancel')throw new HTTPException(503);
-    for(const member of result.batch.members.filter(m=>m.state==='cleanup_pending')){
-      try{await observeContentReplica('hub-content-batch-effect',2,()=>cleanup(a,member.id));}catch{/* Durable tombstone precedes all best-effort cleanup. */}
-    }return read(a);
+    const cleanupMembers=result.batch.members.filter(m=>m.state==='cleanup_pending');
+    await Promise.all(Array.from({length:Math.min(4,cleanupMembers.length)},async()=>{
+      for(let member=cleanupMembers.shift();member;member=cleanupMembers.shift()){
+        try{await observeContentReplica('hub-content-batch-effect',2,()=>cleanup(a,member.id));}catch{/* Durable tombstone precedes all best-effort cleanup. */}
+      }
+    }));return read(a);
   }));
   let closing:Promise<void>|undefined;
   return {close:()=>{

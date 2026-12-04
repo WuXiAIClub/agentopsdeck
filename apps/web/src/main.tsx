@@ -1980,9 +1980,20 @@ function RunProgressNotice({ session, messages, syncError, refreshing = false, o
     update();
     return () => { streamConnectionListeners.delete(update); };
   }, []);
-  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1_000); return () => window.clearInterval(timer); }, []);
   const runtime = session.runtime;
   const busy = isSessionBusy(session);
+  const needsLiveClock = busy || showCodexSubagentBar || !!ghcpCompanion
+    || streamConnection !== 'connected' || !!syncError
+    || runtime?.phase === 'starting' || runtime?.phase === 'running' || runtime?.phase === 'waiting'
+    || runtime?.phase === 'finalizing' || runtime?.phase === 'unknown'
+    || runtime?.threadActivity === 'unknown' || runtime?.threadActivity === 'waiting'
+    || runtime?.sync === 'error' || runtime?.connection === 'disconnected';
+  useEffect(() => {
+    if (!needsLiveClock) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1_000);
+    return () => window.clearInterval(timer);
+  }, [needsLiveClock]);
   const notice = runSyncNotice(session, now, !!syncError);
   const outcome = sessionRunOutcome(session);
   const compactLabel = compactProgressLabel(session);

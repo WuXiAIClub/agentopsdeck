@@ -52,31 +52,44 @@ export function registerAsyncHubUsageManifests(app: Hono, deps: { access: AsyncH
   const enumerate = async (scope: Scope, request: Request, selection: UsageSelection) => {
     const snapshot = await scope.command({ action:'catalog',selection });
     if (snapshot.action !== 'catalog') throw new HubMemberRequestError(503);
-    const pin = snapshot.catalog.pin, entries: { connectionId: string; sessionKey: string; runtime: string }[] = [];
+    const pin = snapshot.catalog.pin;
     const bounded = AbortSignal.any([request.signal,AbortSignal.timeout(5000)]);
     const check = async () => { work.check(); bounded.throwIfAborted(); await scope.command({ action:'check',selection,pin }); };
-    for (const connection of snapshot.catalog.connections) {
-      await check(); const connectionClient = await client(scope,request,connection.id,bounded); await check();
-      let after: string | undefined, source: string | undefined;
-      const cursors = new Set<string>();
-      for (let pageCount = 0; ; pageCount++) {
-        if (pageCount >= 101) throw Error('catalog-limit');
-        await check(); const query = { limit:100, ...(after ? { after } : {}) };
-        let raw: unknown;
-        try { raw = await connectionClient.jsonOriginal(`/sessions/directory?${sessionDirectoryParams(query)}`,{ signal:bounded }); }
-        catch (error) { await check(); throw error; }
-        await check(); const page = sessionDirectoryPage(raw,query);
-        if (!page.sourceCursor || source !== undefined && source !== page.sourceCursor) throw Error('catalog-source-changed');
-        source = page.sourceCursor;
-        for (const entry of page.sessions) {
-          if (entries.length >= 10000) throw Error('catalog-limit');
-          entries.push({ connectionId:connection.id,...entry });
+    const connections = snapshot.catalog.connections;
+    const perConnection = new Array<{ connectionId: string; sessionKey: string; runtime: string }[]>(connections.length);
+    let nextIndex = 0;
+    let totalEntries = 0;
+    const workerCount = Math.min(4, connections.length);
+    await Promise.all(Array.from({ length: workerCount }, async () => {
+      while (nextIndex < connections.length) {
+        const currentIndex = nextIndex++;
+        const connection = connections[currentIndex]!;
+        const collected: { connectionId: string; sessionKey: string; runtime: string }[] = [];
+        await check(); const connectionClient = await client(scope,request,connection.id,bounded); await check();
+        let after: string | undefined, source: string | undefined;
+        const cursors = new Set<string>();
+        for (let pageCount = 0; ; pageCount++) {
+          if (pageCount >= 101) throw Error('catalog-limit');
+          await check(); const query = { limit:100, ...(after ? { after } : {}) };
+          let raw: unknown;
+          try { raw = await connectionClient.jsonOriginal(`/sessions/directory?${sessionDirectoryParams(query)}`,{ signal:bounded }); }
+          catch (error) { await check(); throw error; }
+          await check(); const page = sessionDirectoryPage(raw,query);
+          if (!page.sourceCursor || source !== undefined && source !== page.sourceCursor) throw Error('catalog-source-changed');
+          source = page.sourceCursor;
+          for (const entry of page.sessions) {
+            totalEntries += 1;
+            if (totalEntries > 10000) throw Error('catalog-limit');
+            collected.push({ connectionId:connection.id,...entry });
+          }
+          if (page.nextCursor === null) break;
+          if (!page.nextCursor || cursors.has(page.nextCursor)) throw Error('catalog-cursor-loop');
+          cursors.add(page.nextCursor); after = page.nextCursor;
         }
-        if (page.nextCursor === null) break;
-        if (!page.nextCursor || cursors.has(page.nextCursor)) throw Error('catalog-cursor-loop');
-        cursors.add(page.nextCursor); after = page.nextCursor;
+        perConnection[currentIndex] = collected;
       }
-    }
+    }));
+    const entries = perConnection.flat();
     await check(); return { selection,pin,entries };
   };
   const read = async (scope: Scope,id: string) => {
@@ -94,32 +107,41 @@ export function registerAsyncHubUsageManifests(app: Hono, deps: { access: AsyncH
     const bounded = AbortSignal.any([request.signal,AbortSignal.timeout(15000)]);
     const check = async () => { work.check(); await scope.check(); bounded.throwIfAborted(); await read(scope,r.requestId); };
     try {
-      for (const member of r.members) {
-        if (bounded.aborted) { trace.add('deferred',1); break; }
-        await check();
-        if (member.state === 'complete' || !creating && member.state === 'prepared') continue;
-        // Even an explicit continue never re-POSTs UNKNOWN. Recovery is GET of
-        // the original child requestId, with its original immutable range.
-        const post = creating && member.state === 'prepared';
-        if (post) {
-          const claim = await scope.command({ action:'claim',id:r.requestId,childId:member.requestId });
-          if (claim.action !== 'claim') throw new HubMemberRequestError(503);
-          if (!claim.claimed) continue;
+      let nextIndex = 0;
+      let deferredRecorded = false;
+      const workerCount = Math.min(4, r.members.length);
+      await Promise.all(Array.from({ length: workerCount }, async () => {
+        while (nextIndex < r.members.length) {
+          if (bounded.aborted) {
+            if (!deferredRecorded) { deferredRecorded = true; trace.add('deferred',1); }
+            break;
+          }
+          const member = r.members[nextIndex++]!;
+          await check();
+          if (member.state === 'complete' || !creating && member.state === 'prepared') continue;
+          // Even an explicit continue never re-POSTs UNKNOWN. Recovery is GET of
+          // the original child requestId, with its original immutable range.
+          const post = creating && member.state === 'prepared';
+          if (post) {
+            const claim = await scope.command({ action:'claim',id:r.requestId,childId:member.requestId });
+            if (claim.action !== 'claim') throw new HubMemberRequestError(503);
+            if (!claim.claimed) continue;
+          }
+          await check();
+          const decoded = decodeHubSessionId(member.member.sessionId);
+          if (!decoded || decoded.connectionId !== member.member.connectionId) throw Error('member-identity');
+          try {
+            const connectionClient = await client(scope,request,decoded.connectionId,bounded); await check();
+            const snapshot: unknown = await connectionClient.jsonOriginal(`/sessions/${encodeURIComponent(decoded.remoteSessionKey)}/token-usage/snapshots${post ? '' : '/'+member.requestId}`,
+              { signal:bounded,...(post ? { method:'POST',headers:{ 'content-type':'application/json' },body:JSON.stringify({ requestId:member.requestId,from:r.selection.from,to:r.selection.to,bucketMs:r.selection.bucketMs }) } : {}) });
+            await check(); await scope.command({ action:'record',id:r.requestId,childId:member.requestId,snapshot }); trace.add('records',1);
+          } catch (error) {
+            // Do not let a transport error hide revocation, changed member epoch,
+            // closure or cancellation. A permitted failed snapshot stays UNKNOWN.
+            await check(); trace.add('unknown',1);
+          }
         }
-        await check();
-        const decoded = decodeHubSessionId(member.member.sessionId);
-        if (!decoded || decoded.connectionId !== member.member.connectionId) throw Error('member-identity');
-        try {
-          const connectionClient = await client(scope,request,decoded.connectionId,bounded); await check();
-          const snapshot: unknown = await connectionClient.jsonOriginal(`/sessions/${encodeURIComponent(decoded.remoteSessionKey)}/token-usage/snapshots${post ? '' : '/'+member.requestId}`,
-            { signal:bounded,...(post ? { method:'POST',headers:{ 'content-type':'application/json' },body:JSON.stringify({ requestId:member.requestId,from:r.selection.from,to:r.selection.to,bucketMs:r.selection.bucketMs }) } : {}) });
-          await check(); await scope.command({ action:'record',id:r.requestId,childId:member.requestId,snapshot }); trace.add('records',1);
-        } catch (error) {
-          // Do not let a transport error hide revocation, changed member epoch,
-          // closure or cancellation. A permitted failed snapshot stays UNKNOWN.
-          await check(); trace.add('unknown',1);
-        }
-      }
+      }));
       await scope.check(); work.check(); failed = false;
     } finally { trace.finish(failed); }
   };
