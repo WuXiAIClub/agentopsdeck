@@ -21158,8 +21158,8 @@
     },
     {
       "path": "apps/server/src/connector/terminals.test.ts",
-      "size": 11573,
-      "sha256": "82f07d236c45d5056f4aa96b073abf40aea5e40e95293278041c4f9fe6d4631b",
+      "size": 13188,
+      "sha256": "277eba2083df903bda0116d001eb639f2ea21a634fdbd7655161fb2fb598e8f8",
       "module": "connector",
       "kind": "test",
       "depth": "semantic",
@@ -21182,8 +21182,8 @@
     },
     {
       "path": "apps/server/src/connector/terminals.ts",
-      "size": 15320,
-      "sha256": "36b4d977bcec5ac35653e33f377d7b237d501db76610c4d0225cc55a009c088b",
+      "size": 22960,
+      "sha256": "d6b4cbf2cf639f8ae4d9cd2ecfa4a89011bdf3021bc03706a5533318ea57a2b4",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
