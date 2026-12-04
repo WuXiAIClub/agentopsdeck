@@ -44,6 +44,17 @@ export {
 export { WORKSPACE_SYNC_VERSION, WORKSPACE_SYNC_MAX_ITEMS, WORKSPACE_SYNC_MAX_FRAME_BYTES, parseWorkspaceSyncRequest, type WorkspaceSyncItem, type WorkspaceSyncFrame } from './workspace-sync.js';
 export { createConditionalHistoryCache, restoreConditionalHistory, restoreHistoryDelta, HISTORY_DELTA_HEADER, type HistoryTransportPage, type SessionHistoryStatus } from './history-transport.js';
 export { HISTORY_ASYNC_HEADER, HISTORY_PENDING_CODE, historyPendingBody, isHistoryPending } from './history-pending.js';
+export {
+  FAST_MESSAGE_EVENT_TYPE,
+  FAST_SESSION_EVENT_TYPE,
+  FAST_MESSAGE_MAX_TEXT_CHARS,
+  FAST_MESSAGE_MAX_DELTA_CHARS,
+  isFastPathEventType,
+  isFastMessagePatch,
+  isFastSessionPatch,
+  type FastMessagePatch,
+  type FastSessionPatch,
+} from './sse-fast-path.js';
 
 export type GatewayHealth = {
   ok: boolean;
@@ -297,10 +308,12 @@ export type DeckEventType =
   | 'stream.reset'
   | 'stream.status'
   | 'session.updated'
+  | 'session.fast'
   | 'interaction.updated'
   | 'session.stale_active_run_reconciled'
   | 'message.created'
   | 'message.updated'
+  | 'message.fast'
   | 'run.updated'
   | 'run.completed'
   | 'tool.started'
