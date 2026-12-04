@@ -322,6 +322,58 @@ function AodSelfUpdateTrigger() {
     {open ? <Suspense fallback={null}><LazyAodSelfUpdatePanel mode="dialog" onClose={() => setOpen(false)} /></Suspense> : null}
   </>;
 }
+
+function SettingsGlassOverlay({
+  onClose,
+  onSignOut,
+}: {
+  onClose: () => void;
+  onSignOut?: () => Promise<void> | void;
+}) {
+  const { t: tr } = useI18n();
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [onClose]);
+
+  useEffect(() => {
+    panelRef.current?.focus();
+  }, []);
+
+  const overlay = (
+    <div
+      className="settings-glass-backdrop"
+      role="presentation"
+      data-testid="settings-glass-backdrop"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={panelRef}
+        className="settings-glass-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-label={tr('Settings')}
+        tabIndex={-1}
+        data-testid="settings-glass-panel"
+      >
+        <div className="settings-glass-sheen" aria-hidden="true" />
+        <SettingsPage variant="modal" onClose={onClose} {...(onSignOut ? { onSignOut } : {})} />
+      </div>
+    </div>
+  );
+
+  return typeof document === 'undefined' ? overlay : createPortal(overlay, document.body);
+}
 function SharedSessionBoundary({ children, paused = false }: { children: React.ReactNode; paused?: boolean }) {
   const [route, setRoute] = useState(() => sharedSessionRoute(window.location.hash));
   useEffect(() => {
@@ -1076,7 +1128,11 @@ const DesktopSessionPane = memo(function DesktopSessionPane({ session, active, r
 function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
   const { t: tr } = useI18n();
   const workspace = useWorkspacePreferences();
-  const [tab, setTabState] = useState<Tab>(() => readHashRoute().tab ?? 'sessions');
+  const [tab, setTabState] = useState<Tab>(() => {
+    const routeTab = readHashRoute().tab;
+    return routeTab && routeTab !== 'settings' ? routeTab : 'sessions';
+  });
+  const [settingsOverlayOpen, setSettingsOverlayOpen] = useState<boolean>(() => readHashRoute().tab === 'settings');
   const [sessionsState, setSessionsState] = useState<HubSessionsState>(initialSessionsState);
   const [agents, setAgents] = useState<AgentSummary[]>([]);
   const [gateway, setGateway] = useState<GatewayHealth>();
@@ -1170,6 +1226,11 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
   useHotSessionPreload({ sessions: allSessions, activeSessionKey: selectedKey, openSessionKeys: openPaneKeys.current, mobile: false, initialMessageLimit: MESSAGE_DESKTOP_INITIAL_LOAD_LIMIT });
 
   function setTab(nextTab: Tab) {
+    if (nextTab === 'settings') {
+      setSettingsOverlayOpen(true);
+      return;
+    }
+    setSettingsOverlayOpen(false);
     setTabState(nextTab);
     if (nextTab !== 'sessions') {
       setSelectedKey(undefined);
@@ -1479,13 +1540,18 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
     const onHashChange = () => {
       const route = readHashRoute();
       if (route.sessionKey) {
+        setSettingsOverlayOpen(false);
         setSelectedKey(route.sessionKey);
         setTabState('sessions');
         writeHashRoute({ tab: 'sessions' });
+      } else if (route.tab === 'settings') {
+        setSettingsOverlayOpen(true);
       } else if (route.tab) {
+        setSettingsOverlayOpen(false);
         setTabState(route.tab);
         setSelectedKey(undefined);
       } else {
+        setSettingsOverlayOpen(false);
         setTabState('sessions');
         setSelectedKey(undefined);
       }
@@ -1577,14 +1643,15 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
         data-testid="primary-nav-settings"
         className={cn(
           'relative h-10 w-10 rounded-[1.05rem] text-slate-500 transition hover:bg-white/85 hover:text-blue-700 hover:shadow-sm xl:h-12 xl:w-12 xl:rounded-[1.15rem]',
-          tab === 'settings' && 'aod-blue-gradient text-white shadow-lg shadow-blue-600/20 hover:text-white',
+          settingsOverlayOpen && 'aod-blue-gradient text-white shadow-lg shadow-blue-600/20 hover:text-white',
         )}
-        onClick={() => setTab('settings')}
+        onClick={() => setSettingsOverlayOpen(open => !open)}
         aria-label={tr("Settings")}
-        aria-current={tab === 'settings' ? 'page' : undefined}
+        aria-expanded={settingsOverlayOpen}
+        aria-haspopup="dialog"
         title={tr("Settings")}
       >
-        {tab === 'settings' ? <span className="pointer-events-none absolute left-0.5 top-1/2 h-5 w-1 -translate-y-1/2 rounded-full bg-white/85" aria-hidden="true" /> : null}
+        {settingsOverlayOpen ? <span className="pointer-events-none absolute left-0.5 top-1/2 h-5 w-1 -translate-y-1/2 rounded-full bg-white/85" aria-hidden="true" /> : null}
         <Settings size={18} strokeWidth={1.85} />
       </Button>
       <AodSelfUpdateTrigger />
@@ -1807,6 +1874,15 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
       </div> : null}
       </div>
     </main>
+    {settingsOverlayOpen ? (
+      <SettingsGlassOverlay
+        onClose={() => {
+          setSettingsOverlayOpen(false);
+          if (readHashRoute().tab === 'settings') writeHashRoute({ tab });
+        }}
+        onSignOut={() => void confirmSignOut()}
+      />
+    ) : null}
   </div>;
 }
 
@@ -3330,7 +3406,11 @@ function MobileApp() {
   const { t: tr } = useI18n();
   const [historyIssue, setHistoryIssue] = useState<{ key: string; detail: string }>();
   const [olderHistoryIssue, setOlderHistoryIssue] = useState<{ key: string; detail: string }>();
-  const [tab, setTabState] = useState<Tab>(() => readHashRoute().tab ?? 'sessions');
+  const [tab, setTabState] = useState<Tab>(() => {
+    const routeTab = readHashRoute().tab;
+    return routeTab && routeTab !== 'settings' ? routeTab : 'sessions';
+  });
+  const [settingsOverlayOpen, setSettingsOverlayOpen] = useState<boolean>(() => readHashRoute().tab === 'settings');
   const [sessionsState, setSessionsState] = useState<HubSessionsState>(initialSessionsState);
   const [agents, setAgents] = useState<AgentSummary[]>([]);
   const [gateway, setGateway] = useState<GatewayHealth>();
@@ -3367,6 +3447,11 @@ function MobileApp() {
   useHotSessionPreload({ sessions: homeSessions, activeSessionKey: selected?.sessionKey, mobile: true, initialMessageLimit: MESSAGE_MOBILE_INITIAL_LOAD_LIMIT });
 
   function setTab(nextTab: Tab) {
+    if (nextTab === 'settings') {
+      setSettingsOverlayOpen(true);
+      return;
+    }
+    setSettingsOverlayOpen(false);
     setTabState(nextTab);
     if (!selected) writeHashRoute({ tab: nextTab });
   }
@@ -3780,6 +3865,15 @@ function MobileApp() {
         </section>
       </main>
       <BottomNav tab={tab} setTab={setTab} showChannels={gateway?.enabled === true} />
+      {settingsOverlayOpen ? (
+        <SettingsGlassOverlay
+          onClose={() => {
+            setSettingsOverlayOpen(false);
+            if (readHashRoute().tab === 'settings') writeHashRoute({ tab });
+          }}
+          onSignOut={() => void confirmSignOut()}
+        />
+      ) : null}
     </>
   );
 }

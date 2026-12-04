@@ -47045,8 +47045,8 @@
     },
     {
       "path": "apps/web/src/components/SettingsPage.tsx",
-      "size": 30749,
-      "sha256": "2967ff0c7e3e4be79702209c0963ed0a2efddf9026ee185ad5e906fbea25f317",
+      "size": 31334,
+      "sha256": "1683b0f73f72bf54d6937709f00ec5584d9be61e8e7b2082e75ee4c442edaf92",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -56148,8 +56148,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "b1b64a86c6b4358c15be385e3823890399427f495b2b72fbf9d6cb8a18c757d5",
-      "size": 404011,
+      "sha256": "05286d6b828787bfe6ccb9de54c3df69dfbd6c428d1f31c750f307330955e080",
+      "size": 406843,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
@@ -56168,8 +56168,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "6fb1b8af3c7ebfadfa683540e0caa8d7427598380369a8da6d92f30ae7490776",
-      "size": 590282,
+      "sha256": "5b88ae7846dcf78cd7d881baf4adfdd2353d3c42c8eb9418bf4ba90667f29119",
+      "size": 597483,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"

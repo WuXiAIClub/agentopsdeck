@@ -17008,3 +17008,240 @@ html[data-color-mode="dark"] .aod-chart-card .text-slate-500,
 html[data-color-mode="dark"] .aod-metric-row dt {
   color: #94a3b8;
 }
+
+/* ============================================================================
+   Liquid Glass Floating Settings Overlay
+   ============================================================================ */
+
+@keyframes settingsGlassBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes settingsGlassPanelIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.settings-glass-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  padding: clamp(14px, 3vw, 32px);
+  background:
+    radial-gradient(circle at 22% 16%, rgba(59, 130, 246, 0.16), transparent 46%),
+    radial-gradient(circle at 80% 82%, rgba(14, 165, 233, 0.14), transparent 44%),
+    rgba(15, 23, 42, 0.44);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  animation: settingsGlassBackdropIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.settings-glass-panel {
+  position: relative;
+  width: min(1040px, calc(100vw - 28px));
+  height: min(760px, calc(100vh - 36px));
+  max-height: calc(100dvh - 36px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: clamp(14px, 2vw, 22px);
+  border-radius: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  background:
+    linear-gradient(150deg, rgba(255, 255, 255, 0.78) 0%, rgba(241, 247, 255, 0.62) 48%, rgba(232, 244, 255, 0.7) 100%);
+  backdrop-filter: blur(34px) saturate(195%) brightness(1.04);
+  -webkit-backdrop-filter: blur(34px) saturate(195%) brightness(1.04);
+  box-shadow:
+    0 32px 90px -20px rgba(15, 23, 42, 0.45),
+    0 12px 32px -12px rgba(37, 99, 235, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.36),
+    inset 1px 0 0 rgba(255, 255, 255, 0.48);
+  outline: none;
+  animation: settingsGlassPanelIn 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.settings-glass-sheen {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(68% 42% at 18% 0%, rgba(255, 255, 255, 0.68), transparent 72%),
+    radial-gradient(50% 36% at 88% 100%, rgba(125, 211, 252, 0.22), transparent 70%);
+  mix-blend-mode: soft-light;
+}
+
+.settings-glass-panel > .settings-page-modal {
+  position: relative;
+  z-index: 1;
+}
+
+.settings-page-modal .settings-page-header,
+.settings-page-modal .settings-page-nav,
+.settings-page-modal .settings-page-content {
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.68);
+  background: rgba(255, 255, 255, 0.56);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  box-shadow:
+    0 8px 24px -16px rgba(15, 23, 42, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.78);
+}
+
+.settings-page-modal .settings-page-content {
+  background: rgba(255, 255, 255, 0.66);
+}
+
+.settings-page-modal .settings-nav-item:hover {
+  background: rgba(255, 255, 255, 0.68);
+  border-color: rgba(255, 255, 255, 0.8);
+}
+
+.settings-page-modal .settings-nav-item.is-active {
+  background: linear-gradient(135deg, rgba(219, 234, 254, 0.85), rgba(239, 246, 255, 0.72));
+  border-color: rgba(96, 165, 250, 0.55);
+  box-shadow:
+    0 6px 18px -10px rgba(37, 99, 235, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.settings-glass-close {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  background: rgba(255, 255, 255, 0.68);
+  color: #334155;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, transform 140ms ease, border-color 140ms ease;
+}
+
+.settings-glass-close:hover {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(59, 130, 246, 0.4);
+  color: #0f172a;
+  transform: scale(1.04);
+}
+
+.settings-glass-close:active {
+  transform: scale(0.96);
+}
+
+/* Dark mode: Liquid Glass Floating Settings Overlay */
+html[data-color-mode="dark"] .settings-glass-backdrop {
+  background:
+    radial-gradient(circle at 20% 14%, rgba(37, 99, 235, 0.22), transparent 46%),
+    radial-gradient(circle at 82% 84%, rgba(14, 165, 233, 0.16), transparent 44%),
+    rgba(2, 6, 23, 0.66);
+}
+
+html[data-color-mode="dark"] .settings-glass-panel {
+  border-color: rgba(148, 163, 184, 0.24);
+  background:
+    linear-gradient(150deg, rgba(15, 23, 42, 0.78) 0%, rgba(15, 23, 42, 0.66) 52%, rgba(20, 31, 56, 0.74) 100%);
+  backdrop-filter: blur(36px) saturate(180%);
+  -webkit-backdrop-filter: blur(36px) saturate(180%);
+  box-shadow:
+    0 36px 96px -20px rgba(0, 0, 0, 0.76),
+    0 0 0 1px rgba(255, 255, 255, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -1px 0 rgba(148, 163, 184, 0.1);
+}
+
+html[data-color-mode="dark"] .settings-glass-sheen {
+  background:
+    radial-gradient(64% 40% at 16% 0%, rgba(148, 163, 184, 0.22), transparent 70%),
+    radial-gradient(50% 34% at 86% 100%, rgba(56, 189, 248, 0.16), transparent 72%);
+}
+
+html[data-color-mode="dark"] .settings-page-modal .settings-page-header,
+html[data-color-mode="dark"] .settings-page-modal .settings-page-nav,
+html[data-color-mode="dark"] .settings-page-modal .settings-page-content {
+  border-color: rgba(148, 163, 184, 0.18);
+  background: rgba(15, 23, 42, 0.54);
+  box-shadow:
+    0 10px 26px -18px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+html[data-color-mode="dark"] .settings-page-modal .settings-page-content {
+  background: rgba(15, 23, 42, 0.64);
+}
+
+html[data-color-mode="dark"] .settings-page-modal .settings-nav-item {
+  color: #cbd5e1;
+}
+
+html[data-color-mode="dark"] .settings-page-modal .settings-nav-item:hover {
+  background: rgba(51, 65, 85, 0.52);
+  border-color: rgba(148, 163, 184, 0.22);
+  color: #f8fafc;
+}
+
+html[data-color-mode="dark"] .settings-page-modal .settings-nav-item.is-active {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.34), rgba(30, 58, 138, 0.26));
+  border-color: rgba(96, 165, 250, 0.45);
+  color: #dbeafe;
+  box-shadow:
+    0 8px 20px -12px rgba(37, 99, 235, 0.55),
+    inset 0 1px 0 rgba(191, 219, 254, 0.18);
+}
+
+html[data-color-mode="dark"] .settings-page-modal .settings-page-header h2,
+html[data-color-mode="dark"] .settings-page-modal .settings-page-content h3,
+html[data-color-mode="dark"] .settings-page-modal .settings-page-content h4 {
+  color: #f8fafc;
+}
+
+html[data-color-mode="dark"] .settings-page-modal .settings-page-content section {
+  background: rgba(30, 41, 59, 0.5);
+  border-color: rgba(148, 163, 184, 0.18);
+}
+
+html[data-color-mode="dark"] .settings-glass-close {
+  border-color: rgba(148, 163, 184, 0.26);
+  background: rgba(30, 41, 59, 0.72);
+  color: #cbd5e1;
+}
+
+html[data-color-mode="dark"] .settings-glass-close:hover {
+  background: rgba(51, 65, 85, 0.92);
+  border-color: rgba(96, 165, 250, 0.45);
+  color: #ffffff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-glass-backdrop,
+  .settings-glass-panel {
+    animation: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .settings-glass-backdrop {
+    padding: 10px;
+  }
+  .settings-glass-panel {
+    width: calc(100vw - 20px);
+    height: calc(100dvh - 20px);
+    border-radius: 22px;
+    padding: 12px;
+  }
+}
