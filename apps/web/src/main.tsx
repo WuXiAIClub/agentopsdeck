@@ -28,12 +28,14 @@ import { requestOpenSubagentCompanion, resolveSessionSubagentCompanion } from '.
 import { publishLiveSessionMessages } from './lib/subagent-live-store';
 const LazyChannelsPage = lazy(() => import('./components/ChannelsPage').then(module => ({ default: module.ChannelsPage })));
 const ChannelsPage = (props: React.ComponentProps<typeof LazyChannelsPage>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyChannelsPage {...props} /></Suspense>;
+const LazyNotebooksPage = lazy(() => import('./components/NotebooksPage').then(module => ({ default: module.NotebooksPage })));
+const NotebooksPage = (props: React.ComponentProps<typeof LazyNotebooksPage>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyNotebooksPage {...props} /></Suspense>;
 import { gatewayDisplayState } from './lib/gateway-display';
 const LazyGatewayStatus = lazy(() => import('./components/GatewayStatus').then(module => ({ default: module.GatewayStatus })));
 const GatewayStatus = (props: React.ComponentProps<typeof LazyGatewayStatus>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyGatewayStatus {...props} /></Suspense>;
 import { createPortal } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
-import { Archive, ArchiveRestore, ArrowLeft, BarChart3, Bot, Check, ChevronDown, Clock3, Eye, EyeOff, Film, Home, LogOut, Mic, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, Pin, PinOff, Plus, RefreshCcw, RotateCcw, Search, Send, ServerCog, Sparkles, Square, Trash2, UserCog, Wifi, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowLeft, BarChart3, BookOpen, Bot, Check, ChevronDown, Clock3, Eye, EyeOff, Film, Home, LogOut, Mic, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, Pin, PinOff, Plus, RefreshCcw, RotateCcw, Search, Send, ServerCog, Sparkles, Square, Trash2, UserCog, Wifi, X } from 'lucide-react';
 import { handleContextMenuKeyDown, useContextMenuPosition } from './lib/context-menu-position';
 import type { AgentSummary, ChatMessage, GatewayHealth, SessionHistoryStatus, SendDeliveryMode, SendMessageUpload, SessionSummary } from '@agentopsdeck/shared';
 import { api, eventStreamUrl, invalidateMetadataReads, invalidateSnapshotReads, invalidateStreamSnapshotReads, invalidateNavigationHistory, recoveryScope, recoveryEpoch, setRecoveryScope, subscribeRecoveryScope, type ConnectorUsersByConnection, type HubConnection, type HubDeckEvent as DeckEvent, type HubSessionsState, type HubUser } from './api';
@@ -1452,13 +1454,14 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
   const navItems: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: 'dashboard', label: 'Dashboard', icon: <BarChart3 size={20} /> },
     { id: 'sessions', label: 'Sessions', icon: <NavIcon name="messages" /> },
+    { id: 'notebooks', label: 'Notebooks', icon: <BookOpen size={20} /> },
     { id: 'agents', label: 'Agents', icon: <NavIcon name="agents" /> },
     ...(openClawEnabled ? [{ id: 'channels' as const, label: 'Channels', icon: <NavIcon name="ops" /> }] : []),
     { id: 'gateway', label: 'Gateway', icon: <NavIcon name="gateway" /> },
     { id: 'users', label: 'Users', icon: <UserCog size={20} /> },
   ];
 
-  const hideRailForFocusedPage = (!LEGACY_SESSION_RAIL_ENABLED && tab === 'sessions') || tab === 'dashboard' || tab === 'agents' || tab === 'media' || tab === 'gateway' || tab === 'users' || tab === 'channels';
+  const hideRailForFocusedPage = (!LEGACY_SESSION_RAIL_ENABLED && tab === 'sessions') || tab === 'dashboard' || tab === 'notebooks' || tab === 'agents' || tab === 'media' || tab === 'gateway' || tab === 'users' || tab === 'channels';
   const railCollapsedForLayout = (LEGACY_SESSION_RAIL_ENABLED && tab === 'sessions' && sessionRail.collapsed) || hideRailForFocusedPage;
   const railHidden = railCollapsedForLayout && !railReveal.open;
   const navWidth = sessionRail.navigationCollapsed ? 28 : navigationRailWidth(viewportWidth);
@@ -1616,6 +1619,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
           }}</OrganizedSessions>
         </div> : null}
         {tab === 'agents' ? <Card className="p-4 text-sm text-slate-500">{tr("Agents and workspaces are shown in the main panel.")}</Card> : null}
+        {tab === 'notebooks' ? <Card className="p-4 text-sm text-slate-500">{tr("Notebooks are shown in the main panel.")}</Card> : null}
         {tab === 'media' ? <Card className="p-4 text-sm text-slate-500">{tr("Media library is shown in the main panel.")}</Card> : null}
         {tab === 'gateway' ? <Card className="p-4 text-sm text-slate-500">{tr("Environments and Connectors are shown in the main panel.")}</Card> : null}
         {tab === 'users' ? <Card className="p-4 text-sm text-slate-500">{tr("Users / Access controls are shown in the main panel.")}</Card> : null}
@@ -1706,6 +1710,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
       /> : null}
       {tab !== 'sessions' ? <div className="h-full overflow-auto rounded-[2rem] border border-white/70 bg-white/62 p-5">
         {tab === 'dashboard' ? <DashboardPage sessions={sessionsState} agents={agents} gateway={gateway} /> : null}
+        {tab === 'notebooks' ? <NotebooksPage sessions={allSessions} onOpenSession={selectSession} /> : null}
         {tab === 'agents' ? <AgentsPage agents={agents} sessions={sessionsState} selectedAgentId={selectedAgentId} onSelectAgent={setSelectedAgentId} onOpenSession={selectSession} /> : null}
         {tab === 'media' ? <AgentsPage agents={agents} sessions={sessionsState} selectedAgentId={selectedAgentId} onSelectAgent={setSelectedAgentId} onOpenSession={selectSession} initialView="media" /> : null}
         {tab === 'channels' ? <ChannelsPage sessions={sessionsState} onOpenSession={selectSession} /> : null}
@@ -3654,6 +3659,7 @@ function MobileApp() {
 
         <section className="space-y-4">
           {tab === 'dashboard' ? <DashboardPage sessions={sessionsState} agents={agents} gateway={gateway} /> : null}
+          {tab === 'notebooks' ? <NotebooksPage sessions={homeSessions} onOpenSession={setSelected} /> : null}
           {tab === 'sessions' ? <SessionsPage state={sessionsState} agents={agents} {...(gateway ? { gateway } : {})} creating={creatingSession} newGroupId={newSessionGroupId} onOpen={setSelected} onRenamed={applyRenamedSession} onCreate={(target, title) => {
             setNewSessionGroupId(target.groupId);
             return createSession(target, title);
@@ -5730,6 +5736,7 @@ function BottomNav({ tab, setTab, showChannels = false }: { tab: Tab; setTab: (t
   const tabs: { id: Tab; icon: React.ReactNode }[] = [
     { id: 'dashboard', icon: <BarChart3 size={14} /> },
     { id: 'sessions', icon: <Home size={14} /> },
+    { id: 'notebooks', icon: <BookOpen size={14} /> },
     { id: 'agents', icon: <Bot size={14} /> },
     ...(showChannels ? [{ id: 'channels' as const, icon: <NavIcon name="ops" /> }] : []),
     { id: 'gateway', icon: <ServerCog size={14} /> },

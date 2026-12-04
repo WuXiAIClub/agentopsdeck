@@ -22,6 +22,14 @@ const NotebookEditor = lazy(() => import('./NotebookEditor'));
 const NotebookArchive = lazy(() => import('./NotebookArchive'));
 
 const GlobalNotebookContext = createContext<ReactNode>(null);
+type GlobalNotebookManagerActions = {
+  create: (options?: { hidden?: boolean; title?: string }) => Promise<string | undefined>;
+  creating: boolean;
+  error: boolean;
+  reload: () => void;
+};
+const GlobalNotebookManagerContext = createContext<GlobalNotebookManagerActions | null>(null);
+export function useGlobalNotebookManager() { return useContext(GlobalNotebookManagerContext); }
 const NotebookPausedContext = createContext(false);
 const NotebookRegistryContext = createContext<NotebookRegistry | null>(null);
 const NotebookCatalogContext = createContext<SessionNotebookDocument[]>([]);
@@ -40,7 +48,8 @@ export function useNotebookCatalog() {
     try {
       const identity: unknown = JSON.parse(document.resourceId), layout: unknown = JSON.parse(document.text);
       if (!Array.isArray(identity) || identity[0] !== 'hub-notebook-layout' || typeof identity[2] !== 'string') return [];
-      return [{ id: identity[2], title: validHubNotebookLayout(layout) ? layout.title : '', hidden: validHubNotebookLayout(layout) ? layout.hidden : true, document }];
+      const valid = validHubNotebookLayout(layout) ? layout : DEFAULT_HUB_NOTEBOOK_LAYOUT;
+      return [{ id: identity[2], title: valid.title, hidden: valid.hidden, color: valid.color, opacity: valid.opacity, width: valid.width, height: valid.height, document }];
     } catch { return []; }
   }), [items]);
 }
@@ -98,28 +107,52 @@ export function GlobalNotebookProvider({ children, paused = false }: { children:
     void load(); const online = () => { clearTimeout(timer); void load(); }; window.addEventListener('online', online);
     return () => { active = false; clearTimeout(timer); window.removeEventListener('online', online); };
   }, [scope, paused, reload]);
-  async function create() {
-    if (creating || paused) return;
+  const create = useCallback(async (options?: { hidden?: boolean; title?: string }): Promise<string | undefined> => {
+    if (creating || pausedRef.current) return undefined;
     setCreating(true);
     const id = pendingId.current ?? crypto.randomUUID(); pendingId.current = id;
     try {
       // Retain the ID if the response is lost. A retry reconciles, never creates
       // a second note for an uncertain first creation.
       const existing = await api.hubNotebookById(id, true);
-      const saved = existing.revision ? existing : await api.saveHubNotebookById(id, { resourceId: existing.resourceId, revision: existing.revision, text: JSON.stringify({ ...DEFAULT_HUB_NOTEBOOK_LAYOUT, hidden: false, x: 80 + items.length % 8 * 24, y: 80 + items.length % 8 * 24 }) }, true);
-      if (scope !== recoveryScope() || pausedRef.current) return;
+      const saved = existing.revision ? existing : await api.saveHubNotebookById(id, {
+        resourceId: existing.resourceId,
+        revision: existing.revision,
+        text: JSON.stringify({
+          ...DEFAULT_HUB_NOTEBOOK_LAYOUT,
+          title: options?.title?.trim().slice(0, 120) ?? '',
+          hidden: options?.hidden ?? false,
+          x: 80 + items.length % 8 * 24,
+          y: 80 + items.length % 8 * 24,
+        }),
+      }, true);
+      if (scope !== recoveryScope() || pausedRef.current) return undefined;
       setItems(current => [...current.filter(item => item.resourceId !== saved.resourceId), saved]); pendingId.current = undefined; setError(false); setShow(false);
-    } catch { setError(true); } finally { setCreating(false); }
-  }
+      return id;
+    } catch { setError(true); return undefined; } finally { setCreating(false); }
+  }, [creating, items.length, scope]);
+  const triggerReload = useCallback(() => setReload(value => value + 1), []);
+  const managerActions = useMemo<GlobalNotebookManagerActions>(() => ({
+    create,
+    creating,
+    error,
+    reload: triggerReload,
+  }), [create, creating, error, triggerReload]);
   const trigger = !paused && <button type="button" className="notebook-trigger notebook-trigger--global" aria-label={t('Global notebook')} aria-expanded={show} onClick={() => setShow(value => !value)}><StickyNote size={15} /><span>{t('Global notes')}</span></button>;
-  return <NotebookRegistryContext.Provider value={registry}><NotebookWorkspaceContext.Provider value={workspace}><NotebookCatalogContext.Provider value={paused ? [] : items}><NotebookCatalogUpdateContext.Provider value={setItems}><NotebookPausedContext.Provider value={paused}><GlobalNotebookContext.Provider value={trigger}>{children}</GlobalNotebookContext.Provider>
+  return <NotebookRegistryContext.Provider value={registry}><NotebookWorkspaceContext.Provider value={workspace}><NotebookCatalogContext.Provider value={paused ? [] : items}><NotebookCatalogUpdateContext.Provider value={setItems}><GlobalNotebookManagerContext.Provider value={managerActions}><NotebookPausedContext.Provider value={paused}><GlobalNotebookContext.Provider value={trigger}>{children}</GlobalNotebookContext.Provider>
     {createPortal(<section className={`global-notebook-manager ${show && !paused ? '' : 'is-hidden'}`} aria-label={t('Global notes')}>
-      <header><strong>{t('Global notes')}</strong><button type="button" aria-label={t('Close')} onClick={() => setShow(false)}><X size={16} /></button></header>
+      <header>
+        <strong>{t('Global notes')}</strong>
+        <div className="global-notebook-manager-actions">
+          <button type="button" className="global-notebook-open-page" onClick={() => { setShow(false); window.location.hash = '#/tab/notebooks'; }}>{t('Open full page')}</button>
+          <button type="button" aria-label={t('Close')} onClick={() => setShow(false)}><X size={16} /></button>
+        </div>
+      </header>
       <button type="button" className="notebook-new" disabled={creating} onClick={() => void create()}><Plus size={15} />{t(creating ? 'Saving…' : 'New notebook')}</button>
       {error && <button type="button" onClick={() => setReload(value => value + 1)}>{t('Notebook unavailable · retrying automatically')}</button>}
       <div className="global-notebook-list">{items.map(item => <GlobalNotebookItem key={item.resourceId} initial={item} />)}</div>
     </section>, document.body)}
-  </NotebookPausedContext.Provider></NotebookCatalogUpdateContext.Provider></NotebookCatalogContext.Provider></NotebookWorkspaceContext.Provider></NotebookRegistryContext.Provider>;
+  </NotebookPausedContext.Provider></GlobalNotebookManagerContext.Provider></NotebookCatalogUpdateContext.Provider></NotebookCatalogContext.Provider></NotebookWorkspaceContext.Provider></NotebookRegistryContext.Provider>;
 }
 export function GlobalNotebookTrigger() { return useContext(GlobalNotebookContext); }
 
