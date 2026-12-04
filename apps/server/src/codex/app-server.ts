@@ -2702,7 +2702,10 @@ export class CodexAppServer {
     check(true);
     if (!this.beginQueuedExecution(sessionKey, commandId, connectionId!, true, batch, false, undefined, admission)) throw new TurnStartDeferred();
     execution = this.legacyExecutions.get(sessionKey)!; preparing = true;
-    await this.request('thread/rollback', { threadId, numTurns }, undefined, undefined, () => check(true));
+    await this.ensureThreadLoaded(threadId);
+    check(true);
+    await this.rollbackTurnsForRecovery(threadId, turns, rollbackStart, (method, params) =>
+      this.request(method, params, undefined, undefined, () => check(true)));
     check(true);
     const historyPlan = await this.prepareHistory(sessionKey, retainedMessages);
     check(true);
@@ -2716,6 +2719,30 @@ export class CodexAppServer {
     check(true);
     if (!this.legacyExecutions.finishPreparation(execution)) throw new RunControlConflict();
     return recoveryContext;
+  }
+
+  private async rollbackTurnsForRecovery(
+    threadId: string,
+    turns: any[],
+    start: number,
+    send: (method: string, params: unknown) => Promise<unknown>,
+  ) {
+    const beforeTurnId = stringValue(turns[start]?.id);
+    const numTurns = turns.length - start;
+    if (this.paginatedThreadIds.has(threadId) && beforeTurnId) {
+      await send('thread/revert', { threadId, beforeTurnId });
+      return;
+    }
+    try {
+      await send('thread/rollback', { threadId, numTurns });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error ?? '');
+      if (beforeTurnId && /unknown variant\s+[`'" ]?thread\/rollback/i.test(msg)) {
+        await send('thread/revert', { threadId, beforeTurnId });
+        return;
+      }
+      throw error;
+    }
   }
 
   private payloadRecoveryStart(turns: any[]): number {
@@ -2896,9 +2923,28 @@ export class CodexAppServer {
         this.historyAssistantProjector(sessionKey, performance.now() + (this.options.requestTimeoutMs ?? CODEX_REQUEST_TIMEOUT_MS)));
       await check();
       const { retainedMessages, recoveryContext } = this.payloadRecoveryMessages(sessionKey, thread.turns, start, messages);
-      await this.requestAuthorized('thread/rollback', { threadId, numTurns }, check, () => {
-        current(); synchronousEffectAuthority(() => port.dispatched()); current();
-      });
+      if (thread.status?.type === 'notLoaded' || !this.loadedThreadIds.has(threadId)) {
+        const resumeEffort = this.threadResumeEffort(threadId);
+        await this.requestAuthorized('thread/resume', {
+          threadId,
+          ...(this.options.modelProvider ? { modelProvider: this.options.modelProvider } : {}),
+          cwd: this.options.defaultCwd,
+          ...(this.threadModels.get(threadId) ? { model: this.threadModels.get(threadId) } : {}),
+          ...(resumeEffort ? { effort: resumeEffort } : {}),
+          approvalPolicy: this.options.approvalPolicy,
+          sandbox: 'danger-full-access',
+          developerInstructions: `${CODEX_MEDIA_BUDGET_INSTRUCTIONS} ${CODEX_AUTONOMY_INSTRUCTIONS}`,
+        }, check, current);
+        this.loadedThreadIds.add(threadId);
+        await new Promise(resolve => setTimeout(resolve, 100));
+        await this.nativeObservations.drain();
+        version = this.projectionVersion(sessionKey);
+        current();
+      }
+      await this.rollbackTurnsForRecovery(threadId, thread.turns, start, (method, params) =>
+        this.requestAuthorized(method, params, check, () => {
+          current(); synchronousEffectAuthority(() => port.dispatched()); current();
+        }));
       local();
       // Rollback may legitimately invalidate the old version. Bind subsequent
       // display preparation to the version AFTER its ACK, never to a stale read.
@@ -4385,27 +4431,40 @@ export class CodexAppServer {
     // the physical authorization even when a caller has stopped waiting.
     if (trackEffect) this.maintenanceEpoch++;
     let snapshot: unknown, snapshotFailure: { error: unknown } | undefined;
+    const needsBarrier = codexRpcNeedsObservationBarrier(method);
     const task = Promise.resolve().then(async () => {
       const trace = guardedTrace(performanceDiagnostics, 'codex-native-effect');
       let failed = true;
       try {
         check();
         if (snapshotFailure) throw snapshotFailure.error;
-        await this.nativeObservations.beforeEffect();
+        if (needsBarrier) await this.nativeObservations.beforeEffect();
         check(); trace.add('step', 1);
         trace.reportPending({ step: 1, pending: 1 });
         await authorize();
         check(); trace.add('step', 2);
-        // New observations conservatively veto this attempt. Do not loop on
-        // worker authority against a continuously running Goal.
-        this.nativeObservations.assertEffectAllowed();
+        // New observations conservatively veto this attempt. If a transient
+        // notification arrived during authorize() before any dispatch, drain
+        // once and re-authorize rather than failing a clean preparation.
+        if (needsBarrier) {
+          try {
+            this.nativeObservations.assertEffectAllowed();
+          } catch (error) {
+            if (this.nativeObservations.status().failed || this.closed || this.executionUnavailable) throw error;
+            await this.nativeObservations.beforeEffect();
+            check();
+            await authorize();
+            check();
+            this.nativeObservations.assertEffectAllowed();
+          }
+        }
         if (activity && !activity.current()) throw new TurnStartDeferred();
         // Check the original observation before dispatchRequest records this
         // effect's activity. Never run a stale observation after native ACK.
         if (beforeEffect !== undefined) synchronousEffectAuthority(beforeEffect);
         const result = await this.dispatchRequest(method, snapshot, timeoutMs, goalReceipt, () => {
           check(); synchronousEffectAuthority(local); check();
-          this.nativeObservations.assertEffectAllowed();
+          if (needsBarrier) this.nativeObservations.assertEffectAllowed();
           trace.add('step', 3);
         });
         failed = false; trace.add('settled', 1); return result;

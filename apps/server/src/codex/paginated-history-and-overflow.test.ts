@@ -248,3 +248,39 @@ test('isPayloadTooLargeError matches Vekil/Copilot/OpenAI/Gemini context-window 
     assert.equal(isPayloadTooLargeError(negative), false, negative);
   }
 });
+
+test('rollbackTurnsForRecovery uses thread/revert on paginated threads and falls back when thread/rollback is unsupported', async context => {
+  const f = createFixture(context);
+  const threadId = 'thread-revert-1';
+  const turns = [
+    { id: 'turn-ok', status: 'completed', items: [] },
+    { id: 'turn-413', status: 'failed', items: [] },
+  ];
+
+  // 1. Paginated thread goes straight to thread/revert with beforeTurnId.
+  f.runtime.paginatedThreadIds.add(threadId);
+  const paginatedCalls: Array<{ method: string; params: unknown }> = [];
+  await f.runtime.rollbackTurnsForRecovery(threadId, turns, 1, async (method: string, params: unknown) => {
+    paginatedCalls.push({ method, params });
+    return {};
+  });
+  assert.deepEqual(paginatedCalls, [
+    { method: 'thread/revert', params: { threadId, beforeTurnId: 'turn-413' } },
+  ]);
+
+  // 2. Non-paginated thread tries thread/rollback and falls back to thread/revert on -32600.
+  f.runtime.paginatedThreadIds.delete(threadId);
+  const fallbackCalls: Array<{ method: string; params: unknown }> = [];
+  await f.runtime.rollbackTurnsForRecovery(threadId, turns, 1, async (method: string, params: unknown) => {
+    fallbackCalls.push({ method, params });
+    if (method === 'thread/rollback') {
+      throw new Error('Invalid request: unknown variant `thread/rollback`, expected one of `thread/revert`');
+    }
+    return {};
+  });
+  assert.deepEqual(fallbackCalls, [
+    { method: 'thread/rollback', params: { threadId, numTurns: 1 } },
+    { method: 'thread/revert', params: { threadId, beforeTurnId: 'turn-413' } },
+  ]);
+});
+

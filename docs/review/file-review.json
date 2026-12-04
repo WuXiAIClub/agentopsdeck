@@ -7714,8 +7714,8 @@
     },
     {
       "path": "apps/server/src/codex/app-server.ts",
-      "sha256": "54a06242cc1731230d531d6750436c4343ece0aebe4ab40b425a2dca3cc0dfd4",
-      "size": 435726,
+      "sha256": "6b42fa811e5b9a2ed557440ae0809589607544310727d540538d8133b12c0ed6",
+      "size": 438288,
       "module": "codex",
       "kind": "runtime",
       "depth": "semantic",
@@ -7736,7 +7736,7 @@
         "codex-reasoning-compat-review",
         "Scoped terminal-reload delta review: checked exact resume identity and status before fallback or settlement, synchronous transport guards, fresh post-ACK history and Goal checks, and retained protection on unknown results. Targeted isolated tests passed; live recovery and full current-file re-audit not performed."
       ],
-      "notes": "Semantic review of Codex Responses/MCP compatibility, 32 MiB JSON-RPC frame budget, cold reconnect recovery, and MCP tool approval auto-accept under approvalPolicy never.",
+      "notes": "Reviewed paginated Codex 0.172 history reading, background reconnect activity reconciliation, context-window overflow detection, cold-thread resume + thread/revert recovery, and transient observation-drain retry in requestAuthorized.",
       "findings": [],
       "historicalFindingReferences": [
         "EXE-APP-COMPLETE-003",
@@ -9417,8 +9417,8 @@
     },
     {
       "path": "apps/server/src/codex/paginated-history-and-overflow.test.ts",
-      "size": 9497,
-      "sha256": "7ed2fad4b2a03d30fb34af8bee04f7fcb0747a7abbf5950e68bd03aab0d374e5",
+      "size": 11082,
+      "sha256": "73ba936e6c7d58bb641e67f49dcb7897fac959644451b2de896dde04c20a9c84",
       "module": "server",
       "kind": "test",
       "depth": "semantic",
@@ -9426,7 +9426,7 @@
       "checks": [
         "current-source-sha256-and-size"
       ],
-      "notes": "Ledger entry synced for newly added repository file.",
+      "notes": "Reviewed unit tests for Codex paginated history reading, reconnect reconciliation, overflow error matching, and thread/revert recovery fallback.",
       "findings": []
     },
     {
