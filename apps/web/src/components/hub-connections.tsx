@@ -95,12 +95,35 @@ function MaintenanceControls({ conn, recovery, controlRecovery }: { conn: HubCon
   const [caps, setCaps] = useState<ConnectorCapabilities>();
   const [model, setModel] = useState<GatewayModelSetStatus>();
   const [update, setUpdate] = useState<ConnectorUpdateStatus>();
+  const [terminalAccess, setTerminalAccess] = useState<{ canManage: boolean; isLocal: boolean; enabled: boolean; canToggle: boolean; reason?: string }>();
+  const [terminalBusy, setTerminalBusy] = useState(false);
+  const [terminalError, setTerminalError] = useState<string>();
   const generation = useRef(0), pending = useRef(false);
   useEffect(() => {
     generation.current++;
-    setCaps(undefined); setModel(undefined); setUpdate(undefined); setError(undefined); setToken(''); setBusy(undefined);
+    setCaps(undefined); setModel(undefined); setUpdate(undefined); setError(undefined); setToken(''); setBusy(undefined); setTerminalAccess(undefined); setTerminalError(undefined);
+    if (conn.kind === 'local' && conn.status !== 'disabled') {
+      const controller = new AbortController();
+      void api.terminalAccessStatus(conn.id, controller.signal).then(status => {
+        if (!controller.signal.aborted) setTerminalAccess(status);
+      }).catch(() => {});
+      return () => { generation.current++; controller.abort(); };
+    }
     return () => { generation.current++; };
   }, [conn.id, conn.ownerUserId, conn.updatedAt, conn.connectorUrl, conn.kind, conn.status, recovery.scope, recovery.epoch]);
+  const toggleLocalTerminal = useCallback(async () => {
+    if (!terminalAccess?.canToggle || terminalBusy) return;
+    setTerminalBusy(true);
+    setTerminalError(undefined);
+    try {
+      const next = await api.setTerminalAccess(conn.id, !terminalAccess.enabled);
+      setTerminalAccess(next);
+    } catch (cause) {
+      setTerminalError(cause instanceof Error ? cause.message : tr('Unable to update terminal access.'));
+    } finally {
+      setTerminalBusy(false);
+    }
+  }, [conn.id, terminalAccess, terminalBusy, tr]);
   const refresh = useCallback(async () => {
     if (pending.current) return;
     const epoch = recovery.epoch;
@@ -141,6 +164,29 @@ function MaintenanceControls({ conn, recovery, controlRecovery }: { conn: HubCon
   };
   const protocol = caps ? negotiateConnectorProtocol(caps.protocol) : undefined;
   return <div className="mt-3 rounded-xl border border-blue-100 bg-blue-50/50 p-2 sm:col-span-2">
+    {conn.kind === 'local' && terminalAccess?.canToggle && (
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200/80 bg-white/80 px-2.5 py-2">
+        <div>
+          <div className="text-[0.7rem] font-semibold text-slate-700">{tr('Connector terminal access')}</div>
+          <div className="text-[0.65rem] text-slate-500">
+            {terminalAccess.enabled
+              ? tr('Local shell access is enabled for this Connector.')
+              : tr('Enable local shell access directly from the UI without editing env config.')}
+          </div>
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          variant={terminalAccess.enabled ? 'secondary' : 'primary'}
+          className="h-7 rounded-xl px-2.5 text-[0.68rem]"
+          disabled={terminalBusy}
+          onClick={() => void toggleLocalTerminal()}
+        >
+          {terminalBusy ? tr('Saving…') : terminalAccess.enabled ? tr('Disable terminal') : tr('Enable terminal')}
+        </Button>
+        {terminalError && <div className="w-full text-[0.65rem] text-red-600">{terminalError}</div>}
+      </div>
+    )}
     <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-[0.68rem] font-black uppercase tracking-wide text-blue-700">{tr("Connector maintenance")}</p><Button type="button" size="sm" variant="secondary" className="h-7 rounded-xl px-2 text-[0.68rem]" disabled={!!busy} onClick={() => void refresh()}>{busy === 'refresh' ? <Loader2 size={11} className="animate-spin" /> : tr("Refresh status")}</Button></div>
     <div className="mt-2 grid gap-2 text-xs sm:grid-cols-3">
       <div className="rounded-lg bg-white/70 p-2"><b>Connector</b><br />{caps ? `${caps.connector.version} · ${(caps.connector.build?.revision ?? caps.connector.revision ?? 'unknown').slice(0, 12)}${caps.connector.build?.dirty ? ' · dirty' : ''}` : tr('not loaded')}</div>

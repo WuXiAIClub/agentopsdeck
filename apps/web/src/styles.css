@@ -11145,7 +11145,7 @@ html[data-color-mode="dark"] :is(.desktop-workspace-shell, .mobile-list-shell, .
   color: #94a3b8;
 }
 
-html[data-color-mode="dark"] :is(.desktop-workspace-shell, .mobile-list-shell, .mobile-session-detail-shell, .action-dialog, .global-notebook-manager) :is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/85, .bg-white\/80, .bg-white\/75, .bg-white\/72, .bg-white\/70, .bg-white\/65, .bg-white\/60, .bg-white\/50, .bg-white\/48):not(.os-desktop-shell.color-mode-light *):not(.session-notebook:not(.notebook-dark) *):not(.aod-blue-gradient) {
+html[data-color-mode="dark"] :is(.desktop-workspace-shell, .mobile-list-shell, .mobile-session-detail-shell, .action-dialog, .global-notebook-manager) :is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/88, .bg-white\/85, .bg-white\/84, .bg-white\/82, .bg-white\/80, .bg-white\/75, .bg-white\/72, .bg-white\/70, .bg-white\/65, .bg-white\/60, .bg-white\/50, .bg-white\/48):not(.os-desktop-shell.color-mode-light *):not(.session-notebook:not(.notebook-dark) *):not(.aod-blue-gradient) {
   background-color: rgba(15, 23, 42, 0.82);
 }
 
@@ -16686,4 +16686,199 @@ html[data-color-mode="dark"] .session-workspace-pane[data-pane-kind="subagents"]
 .os-desktop-window[data-window-kind="subagents"] > .os-window-titlebar .os-window-title svg,
 .os-desktop-shell.color-mode-light .os-desktop-window[data-window-kind="subagents"] > .os-window-titlebar .os-window-title svg {
   color: #38bdf8 !important;
+}
+
+/* Primary navigation: bottom minimize toggle, prominent Chat button, and /tab/sessions tool separation */
+.primary-navigation[data-minimized="true"] .primary-navigation-toggle {
+  margin-top: auto;
+}
+
+.primary-navigation-toggle {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+}
+
+.primary-nav-chat-btn {
+  background: rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+  box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.24);
+}
+
+.primary-nav-chat-btn:hover {
+  background: rgba(37, 99, 235, 0.16);
+  color: #1e40af;
+}
+
+html[data-color-mode="dark"] .primary-nav-chat-btn {
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.3);
+}
+
+html[data-color-mode="dark"] .primary-nav-chat-btn:hover {
+  background: rgba(56, 189, 248, 0.22);
+  color: #e0f2fe;
+}
+
+#workspace-layout-tools:not(:empty) {
+  margin-top: 10px;
+  padding: 10px 4px 6px;
+  border-top: 1px solid rgba(148, 163, 184, 0.34);
+  border-radius: 14px;
+  background: rgba(241, 245, 249, 0.72);
+  box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.16);
+}
+
+html[data-color-mode="dark"] #workspace-layout-tools:not(:empty) {
+  border-top-color: rgba(148, 163, 184, 0.24);
+  background: rgba(30, 41, 59, 0.56);
+  box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.14);
+}
+
+/* Dark mode: Notebooks page & embedded notebook editor */
+html[data-color-mode="dark"] .notebooks-page {
+  color: #e2e8f0;
+}
+
+html[data-color-mode="dark"] .notebooks-page-header,
+html[data-color-mode="dark"] .notebooks-page-list-card,
+html[data-color-mode="dark"] .notebooks-page-editor-card {
+  background: rgba(15, 23, 42, 0.88);
+  border-color: rgba(148, 163, 184, 0.22);
+  color: #e2e8f0;
+}
+
+html[data-color-mode="dark"] .notebooks-page [role="tablist"] {
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+}
+
+html[data-color-mode="dark"] .notebooks-page [role="tab"][aria-selected="true"] {
+  background: rgba(51, 65, 85, 0.95);
+  color: #f8fafc;
+}
+
+html[data-color-mode="dark"] .notebooks-page [role="tab"][aria-selected="false"] {
+  color: #94a3b8;
+}
+
+html[data-color-mode="dark"] .notebooks-page [role="tab"][aria-selected="false"]:hover {
+  color: #e2e8f0;
+}
+
+html[data-color-mode="dark"] .notebooks-page-list-card input[type="search"],
+html[data-color-mode="dark"] .notebooks-page-list-card input {
+  background: rgba(30, 41, 59, 0.82);
+  border-color: rgba(148, 163, 184, 0.24);
+  color: #f8fafc;
+}
+
+html[data-color-mode="dark"] .notebooks-page-list-card button {
+  color: #cbd5e1;
+}
+
+html[data-color-mode="dark"] .notebooks-page-list-card button[aria-current="true"] {
+  background: rgba(37, 99, 235, 0.2);
+  border-color: rgba(96, 165, 250, 0.45);
+  color: #f8fafc;
+}
+
+html[data-color-mode="dark"] .notebooks-page-editor-body {
+  background: rgba(15, 23, 42, 0.6);
+}
+
+html[data-color-mode="dark"] .notebooks-page-editor-body .session-notebook--embedded,
+html[data-color-mode="dark"] .notebooks-page-editor-body .session-notebook--embedded .notebook-body,
+html[data-color-mode="dark"] .notebooks-page-editor-body .session-notebook--embedded .notebook-editor {
+  background: transparent !important;
+  color: #e2e8f0 !important;
+  caret-color: #38bdf8;
+}
+
+html[data-color-mode="dark"] .notebooks-page-editor-body .session-notebook--embedded .notebook-editor:empty::before {
+  color: #64748b !important;
+}
+
+html[data-color-mode="dark"] .notebooks-page-editor-body .session-notebook--embedded .notebook-footer {
+  background: rgba(15, 23, 42, 0.92) !important;
+  border-top-color: rgba(148, 163, 184, 0.2) !important;
+  color: #94a3b8 !important;
+}
+
+html[data-color-mode="dark"] .notebooks-page-editor-body .session-notebook--embedded .notebook-toolbar {
+  background: rgba(30, 41, 59, 0.72);
+  border-bottom-color: rgba(148, 163, 184, 0.18);
+}
+
+/* Dark mode: Dedicated Settings page */
+html[data-color-mode="dark"] .settings-page {
+  color: #e2e8f0;
+}
+
+html[data-color-mode="dark"] .settings-page-header,
+html[data-color-mode="dark"] .settings-page-nav,
+html[data-color-mode="dark"] .settings-page-card {
+  background: rgba(15, 23, 42, 0.88);
+  border-color: rgba(148, 163, 184, 0.22);
+  color: #e2e8f0;
+}
+
+html[data-color-mode="dark"] .settings-page-nav-item {
+  color: #cbd5e1;
+}
+
+html[data-color-mode="dark"] .settings-page-nav-item:hover {
+  background: rgba(51, 65, 85, 0.65);
+  color: #f8fafc;
+}
+
+html[data-color-mode="dark"] .settings-page-nav-item.is-active {
+  background: rgba(37, 99, 235, 0.24);
+  color: #93c5fd;
+  box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.35);
+}
+
+html[data-color-mode="dark"] .settings-page select,
+html[data-color-mode="dark"] .settings-page input {
+  background: rgba(30, 41, 59, 0.85);
+  border-color: rgba(148, 163, 184, 0.26);
+  color: #f8fafc;
+}
+
+html[data-color-mode="dark"] .settings-page-danger-card {
+  background: rgba(127, 29, 29, 0.22);
+  border-color: rgba(248, 113, 113, 0.35);
+}
+
+/* Unified right-click context menu sizing & density */
+.workspace-context-menu,
+.session-list-context-menu,
+.workspace-task-popover[data-mode="menu"],
+.workspace-dashboard-context-menu,
+.notebook-context-menu,
+.os-desktop-context-menu,
+.os-desktop-context-menu.is-redesigned {
+  width: min(256px, calc(100vw - 16px));
+  min-width: 224px;
+  padding: 6px;
+  border-radius: 12px;
+  font-size: 12.5px;
+}
+
+.workspace-context-menu > button,
+.workspace-context-menu .session-action-menu > button,
+.workspace-context-menu .session-workspace-preset-menu > button,
+.workspace-context-menu .saved-layout-context-actions > button,
+.session-list-context-menu button[role="menuitem"],
+.workspace-task-popover[data-mode="menu"] button,
+.workspace-dashboard-context-menu button[role="menuitem"],
+.notebook-context-menu-actions button,
+.os-desktop-context-menu button {
+  min-height: 32px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  line-height: 1.35;
+  gap: 8px;
 }

@@ -9,6 +9,7 @@ import { registerConnectorWebsiteAccess } from './website-access-http.js';
 import { registerConnectorWebsiteActions } from './website-actions-http.js';
 import { registerConnectorTerminals } from './terminals-http.js';
 import { ConnectorOwnerUnavailable } from './connector-owner-domain.js';
+import type { LocalTerminalAccessController } from './local-terminal-access.js';
 
 type MachineConfig = Pick<ServerConfig, 'fileBrowserRoots' | 'issueSources' | 'websiteServices' | 'terminalTargets'>;
 
@@ -16,7 +17,7 @@ type MachineConfig = Pick<ServerConfig, 'fileBrowserRoots' | 'issueSources' | 'w
  * neither fetches remote content nor starts a PTY. Authority is supplied by the
  * root: the worker variant retains the original caller's evidence per request.
  * No session grant or internal local credential confers machine authority. */
-export function registerConnectorMachineHttp(app: Hono, tokens: ConnectorMachineAuthority, config: MachineConfig) {
+export function registerConnectorMachineHttp(app: Hono, tokens: ConnectorMachineAuthority, config: MachineConfig, options?: { localTerminalAccess?: LocalTerminalAccessController }) {
   const services: { close(): Promise<void> }[] = [];
   let closed = false, closing: Promise<void> | undefined;
   const base = '/api/connector/v1';
@@ -43,7 +44,9 @@ export function registerConnectorMachineHttp(app: Hono, tokens: ConnectorMachine
     services.push(registerConnectorWebsiteRoutes(app, tokens, config.websiteServices));
     services.push(registerConnectorWebsiteAccess(app, tokens, config.websiteServices));
     services.push(registerConnectorWebsiteActions(app, tokens, config.websiteServices));
-    services.push(registerConnectorTerminals(app, tokens, config.terminalTargets));
+    const terminalAuthority = options?.localTerminalAccess ? options.localTerminalAccess.wrapAuthority(tokens) : tokens;
+    const terminalTargets = options?.localTerminalAccess ? () => options.localTerminalAccess!.resolveTargets() : config.terminalTargets;
+    services.push(registerConnectorTerminals(app, terminalAuthority, terminalTargets));
     ready = Promise.resolve();
   } catch {
     // Preserve partial construction cleanup in startup's readiness promise.

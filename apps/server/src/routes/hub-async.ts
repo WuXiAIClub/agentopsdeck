@@ -60,6 +60,7 @@ import { registerHubResearchRoutes } from './hub-workspace-research.js';
 import { registerHubBrowser } from './hub-workspace-browser.js';
 import { registerHubQuickChat } from './hub-quick-chat.js';
 import { registerHubTerminals } from './hub-terminals.js';
+import type { LocalTerminalAccessController } from '../connector/local-terminal-access.js';
 import { registerHubWebsiteActions } from './hub-website-actions.js';
 import { registerHubWebsiteAccess } from './hub-website-access.js';
 import { registerHubWeixin } from './hub-weixin.js';
@@ -89,6 +90,7 @@ export type AsyncHubRouteDeps = {
   websiteGateway?: WebsiteGateway;
   weixinTransport?: WeixinTransport;
   sessionStateResponseLimits?: { requestBytes?: number; retainedBytes?: number };
+  localTerminalAccess?: { connectionId: string; controller: LocalTerminalAccessController };
 };
 
 type Close = () => void | Promise<void>;
@@ -253,7 +255,8 @@ export async function registerAsyncHubRoutes(outer: Hono, deps: AsyncHubRouteDep
       service: new QuickChatService(undefined, deps.config.hub.research?.synthesis, fetch, 45_000, { ...modelCatalog, persistence }) }));
     const terminal = services.createTerminalAccess();
     build(terminal, () => terminal.close(), access => registerHubTerminals(app, { mode: 'async', ...access,
-      closeAccess: access.close, asyncConnectorClient: resolver }));
+      closeAccess: access.close, asyncConnectorClient: resolver,
+      ...(deps.localTerminalAccess ? { localTerminalAccess: deps.localTerminalAccess } : {}) }));
     const actions = services.createWebsiteActionAccess();
     build(actions, () => actions.close(), access => registerHubWebsiteActions(app, { mode: 'async', ...access,
       closeAccess: access.close, asyncConnectorClient: resolver }));

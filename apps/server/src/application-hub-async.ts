@@ -200,7 +200,9 @@ async function assembleAsyncHub(config: ServerConfig, link?: LocalHubLink, optio
     drains.push(() => authRoutes.close());
     const hub = await registerAsyncHubRoutes(app, { config, hubId, administrative, reads,
       eventFeed: userId => createHubEventFeedPort(owner, userId, link?.local),
-      normalizeError: () => 'Connector request failed', ...(websiteGateway ? { websiteGateway } : {}) });
+      normalizeError: () => 'Connector request failed',
+      ...(websiteGateway ? { websiteGateway } : {}),
+      ...(link?.localTerminalAccess ? { localTerminalAccess: { connectionId: link.local.connectionId, controller: link.localTerminalAccess } } : {}) });
     drains.push(() => hub.close());
     // Canonical Hub session preference routes were installed above. Only raw
     // local session keys fall through to this original file-owned write lane.

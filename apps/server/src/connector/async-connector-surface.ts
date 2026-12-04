@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
+import { dirname, join } from 'node:path';
 import { AGENTOPSDECK_BUILD, AOD_MODEL_SET_ID, CONNECTOR_PROTOCOL, MAX_MESSAGE_CHARS, type AgentSummary, type ConnectorCapabilities } from '@agentopsdeck/shared';
 import { ReadRequestError } from '../lifecycle/read-request-owner.js';
 import { isOpenClawCliAvailable } from '../openclaw/cli.js';
@@ -26,6 +27,7 @@ import { registerAsyncRuntimeHttp } from './async-runtime-http.js';
 import type { ConnectorPublicReads } from './public-reads-http.js';
 import { registerConnectorMachineHttp } from './machine-http.js';
 import { workerConnectorMachineAuthority } from './machine-authority.js';
+import { createLocalTerminalAccessController } from './local-terminal-access.js';
 import { registerAsyncConnectorWorkspaceHttp, type WorkspaceSessionRead } from './workspace-http.js';
 import { registerConnectorBoardBindings, type BoardBindingSessionRead } from './board-bindings-http.js';
 import { createAsyncFileSessions } from './async-file-sessions.js';
@@ -465,7 +467,9 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
       agents: () => binding!.agents(), diagnostics, ...wait,
     });
     const machineAuthority = workerConnectorMachineAuthority(owner);
-    machine = registerConnectorMachineHttp(app, machineAuthority, config);
+    const localTerminalStateFile = join(dirname(config.connector.tokenFile), 'local-terminal-access.json');
+    const localTerminalAccess = createLocalTerminalAccessController(config, localTerminalStateFile);
+    machine = registerConnectorMachineHttp(app, machineAuthority, config, { localTerminalAccess });
     boardBindings = registerConnectorBoardBindings(app, { tokens: machineAuthority, directories,
       policies: config.boardBindingPolicies ?? [], resolveSession: binding.boardBindingSession ?? fileSessions.boardBindingSession,
       deferredStart: true, available: ready });
@@ -551,7 +555,8 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
       };
       return Object.freeze({ local: Object.freeze({ connectionId: localConnectionId, token,
         ...(maintenanceToken ? { maintenanceToken } : {}), ...(boardBindingToken ? { boardBindingToken } : {}),
-        ...(fileBoardToken ? { fileBoardToken } : {}), ...(sourceApprovalToken ? { sourceApprovalToken } : {}), dispatch }), operator: localOperator });
+        ...(fileBoardToken ? { fileBoardToken } : {}), ...(sourceApprovalToken ? { sourceApprovalToken } : {}), dispatch }),
+        operator: localOperator, localTerminalAccess });
     }
     const localHubLink = (options: { allowPrepared?: boolean } = {}) => {
       if (!localHubEnabled || !(ready() || options.allowPrepared === true && prepared && state === 'prepared')) throw new ConnectorOwnerUnavailable();

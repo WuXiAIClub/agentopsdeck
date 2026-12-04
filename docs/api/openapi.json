@@ -694,7 +694,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 337
+            "line": 339
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -968,7 +968,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 380
+            "line": 382
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -996,7 +996,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 394
+            "line": 396
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -1024,7 +1024,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 317
+            "line": 319
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -1080,7 +1080,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 297
+            "line": 299
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -1226,7 +1226,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 439
+            "line": 441
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -2115,7 +2115,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/terminals-http.ts",
-            "line": 33
+            "line": 34
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/terminals",
@@ -2148,7 +2148,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/terminals-http.ts",
-            "line": 62
+            "line": 63
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/terminals/:id",
@@ -2181,7 +2181,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/terminals-http.ts",
-            "line": 43
+            "line": 44
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/terminals/:id/input",
@@ -2214,7 +2214,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/terminals-http.ts",
-            "line": 55
+            "line": 56
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/terminals/:id/output",
@@ -2247,7 +2247,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/terminals-http.ts",
-            "line": 49
+            "line": 50
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/terminals/:id/resize",
@@ -2271,7 +2271,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/terminals-http.ts",
-            "line": 29
+            "line": 30
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/terminals/targets",
@@ -3690,7 +3690,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-hub-async.ts",
-            "line": 223
+            "line": 225
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
@@ -5453,7 +5453,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-terminals.ts",
-            "line": 143
+            "line": 202
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/terminals",
@@ -5494,7 +5494,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-terminals.ts",
-            "line": 191
+            "line": 250
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/terminals/:id",
@@ -5535,7 +5535,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-terminals.ts",
-            "line": 167
+            "line": 226
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/terminals/:id/input",
@@ -5576,7 +5576,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-terminals.ts",
-            "line": 178
+            "line": 237
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/terminals/:id/output",
@@ -5617,10 +5617,74 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-terminals.ts",
-            "line": 167
+            "line": 226
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/terminals/:id/resize",
+        "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
+      }
+    },
+    "/api/hub/v1/connections/{connectionId}/terminals/access": {
+      "get": {
+        "operationId": "route_7a4e9af3adcb0013",
+        "summary": "GET /api/hub/v1/connections/:connectionId/terminals/access",
+        "tags": [
+          "Hub"
+        ],
+        "description": "Source route inventory, not a complete request/response or authorization contract. Read x-aod-sources and the bilingual API guide before calling. Role-specific and internal registrations can share this path.",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Implementation-defined status, payload and streaming behavior; inspect the linked source and route tests."
+          }
+        },
+        "x-aod-sources": [
+          {
+            "file": "apps/server/src/routes/hub-terminals.ts",
+            "line": 173
+          }
+        ],
+        "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/terminals/access",
+        "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
+      },
+      "post": {
+        "operationId": "route_9c58828e0ae5bad3",
+        "summary": "POST /api/hub/v1/connections/:connectionId/terminals/access",
+        "tags": [
+          "Hub"
+        ],
+        "description": "Source route inventory, not a complete request/response or authorization contract. Read x-aod-sources and the bilingual API guide before calling. Role-specific and internal registrations can share this path.",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Implementation-defined status, payload and streaming behavior; inspect the linked source and route tests."
+          }
+        },
+        "x-aod-sources": [
+          {
+            "file": "apps/server/src/routes/hub-terminals.ts",
+            "line": 178
+          }
+        ],
+        "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/terminals/access",
         "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
       }
     },
@@ -5650,7 +5714,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-terminals.ts",
-            "line": 133
+            "line": 163
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/terminals/targets",
@@ -13553,7 +13617,7 @@
       }
     }
   },
-  "x-aod-static-registrations": 508,
+  "x-aod-static-registrations": 510,
   "x-aod-unresolved-registrations": [
     {
       "method": "patch",

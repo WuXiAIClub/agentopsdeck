@@ -25,6 +25,9 @@ export default function WorkspaceTerminal({ scope, cardId }: { scope: string; ca
   const [busy, setBusy] = useState(true), [running, setRunning] = useState(false), [error, setError] = useState<TerminalError>(''), [reload, setReload] = useState(0);
   const [connectedBefore, setConnectedBefore] = useState(false);
   const [oscStatus, setOscStatus] = useState<TerminalOscStatus | undefined>(undefined);
+  const [accessControl, setAccessControl] = useState<{ canManage: boolean; isLocal: boolean; enabled: boolean; canToggle: boolean; reason?: string } | undefined>(undefined);
+  const [enablingAccess, setEnablingAccess] = useState(false);
+  const [enableError, setEnableError] = useState('');
   const mounted = useRef(false), starting = useRef<AbortController | undefined>(undefined);
   const desiredTarget = useRef<{ connection: string; target: string } | undefined>(saved);
   const autoResume = useRef<TerminalPreference | undefined>(undefined), leaving = useRef(false);
@@ -116,7 +119,7 @@ export default function WorkspaceTerminal({ scope, cardId }: { scope: string; ca
   }, [scope, reload]);
   useEffect(() => {
     if (!catalogReady) return;
-    const controller = new AbortController(); resolvedConnection.current = ''; setBusy(true); setError(''); setTargets([]); setTarget(''); setConnectedBefore(false);
+    const controller = new AbortController(); resolvedConnection.current = ''; setBusy(true); setError(''); setTargets([]); setTarget(''); setConnectedBefore(false); setAccessControl(undefined); setEnableError('');
     void (async () => {
       try {
         if (connection) {
@@ -128,13 +131,42 @@ export default function WorkspaceTerminal({ scope, cardId }: { scope: string; ca
             const desired = desiredTarget.current;
             setTarget(desired?.connection === connection ? result.targets.find(item => item.id === desired.target)?.id ?? '' : result.targets.find(item => item.kind === 'local')?.id ?? '');
             desiredTarget.current = undefined;
+            if (!result.targets.length) {
+              void api.terminalAccessStatus(connection, controller.signal).then(status => {
+                if (!controller.signal.aborted && valid()) setAccessControl(status);
+              }).catch(() => {});
+            }
           }
         }
-      } catch (cause) { if (!controller.signal.aborted && valid()) { autoResume.current = undefined; setError(cause instanceof ApiResponseError && cause.status === 403 ? 'access' : 'catalog'); } }
+      } catch (cause) {
+        if (!controller.signal.aborted && valid()) {
+          autoResume.current = undefined;
+          const nextError: TerminalError = cause instanceof ApiResponseError && cause.status === 403 ? 'access' : 'catalog';
+          setError(nextError);
+          if (nextError === 'access' && connection) {
+            void api.terminalAccessStatus(connection, controller.signal).then(status => {
+              if (!controller.signal.aborted && valid()) setAccessControl(status);
+            }).catch(() => {});
+          }
+        }
+      }
       finally { if (!controller.signal.aborted && valid()) setBusy(false); }
     })();
     return () => controller.abort();
   }, [scope, connection, catalogReady]);
+  const enableLocalTerminal = async () => {
+    if (!connection || enablingAccess) return;
+    setEnablingAccess(true);
+    setEnableError('');
+    try {
+      await api.setTerminalAccess(connection, true);
+      if (valid()) setReload(n => n + 1);
+    } catch (cause) {
+      if (valid()) setEnableError(cause instanceof Error ? cause.message : t('Unable to enable local terminal access.'));
+    } finally {
+      if (valid()) setEnablingAccess(false);
+    }
+  };
   useEffect(() => { if (!leaving.current && !busy && connection && target && !error) remember(false); }, [connection, target, reconnect, busy, error]);
   const start = async () => {
     if (!valid() || !catalogReady || resolvedConnection.current !== connection || !connection || !target || busy || error || live.current || starting.current) return;
@@ -197,9 +229,27 @@ export default function WorkspaceTerminal({ scope, cardId }: { scope: string; ca
       {!running && <div className="workspace-terminal-welcome">
         {busy ? <LoaderCircle size={28} className="terminal-loading-icon" /> : <TerminalSquare size={30} />}
         <strong>{busy ? t('Loading…') : selected?.label || t('Connector terminal')}</strong>
-        {error ? <p role="alert">{t(errorMessage)}</p>
+        {error ? <>
+          <p role="alert">{t(errorMessage)}</p>
+          {error === 'access' && accessControl?.canToggle && (
+            <button type="button" className="terminal-connect" disabled={enablingAccess} onClick={() => void enableLocalTerminal()}>
+              {enablingAccess ? <LoaderCircle size={15} className="terminal-loading-icon" /> : <TerminalSquare size={15} />}
+              {enablingAccess ? t('Enabling…') : t('Enable local terminal access')}
+            </button>
+          )}
+          {enableError && <p role="alert">{enableError}</p>}
+        </>
           : !busy && !connection ? <p>{t('Choose a Connector above to connect to its terminal.')}</p>
-            : !busy && !targets.length ? <p>{t('No authorized terminal is configured on this Connector. Enable a local shell to run commands here; SSH is optional.')}</p>
+            : !busy && !targets.length ? <>
+              <p>{t('No authorized terminal is configured on this Connector. Enable a local shell to run commands here; SSH is optional.')}</p>
+              {accessControl?.canToggle && (
+                <button type="button" className="terminal-connect" disabled={enablingAccess} onClick={() => void enableLocalTerminal()}>
+                  {enablingAccess ? <LoaderCircle size={15} className="terminal-loading-icon" /> : <TerminalSquare size={15} />}
+                  {enablingAccess ? t('Enabling…') : t('Enable local terminal access')}
+                </button>
+              )}
+              {enableError && <p role="alert">{enableError}</p>}
+            </>
               : !busy && selected && <>
                 <p>{t(selected.kind === 'local' ? 'Runs directly on the selected Connector, not on the Hub or through SSH.' : 'Execution location')} {selected.kind !== 'local' && selected.label}</p>
                 <p className="terminal-safety-note"><ShieldAlert size={15} />{t('Connecting allows commands and file changes as the configured OS user. This is not a sandbox.')}</p>
