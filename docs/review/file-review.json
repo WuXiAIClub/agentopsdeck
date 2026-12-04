@@ -3105,8 +3105,8 @@
     },
     {
       "path": "apps/server/src/antigravity/quota-guard.ts",
-      "size": 9588,
-      "sha256": "ff9c43a455c3442e35b50b4d89bb5f64f740933b884b55988c1fe7fab37f7f78",
+      "size": 9926,
+      "sha256": "254f716ac7cf26168021ef91f59493e47049c5308310644ed19ea07113684522",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -3163,8 +3163,8 @@
     },
     {
       "path": "apps/server/src/antigravity/sdk-runtime.ts",
-      "size": 57486,
-      "sha256": "89a7b1e78d202351d9f35a02892c966e64cd8ef954b11b80af43ff72017f5287",
+      "size": 60531,
+      "sha256": "bbd20b8acdd0dd20551b5013a3366da8a042de084dafb85f2f593f8fd0e90dcf",
       "module": "antigravity",
       "kind": "runtime",
       "depth": "semantic",

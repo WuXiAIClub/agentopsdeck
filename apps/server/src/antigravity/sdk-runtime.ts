@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { nativeModelId, parseAntigravityQuotaWait, type AgentReadiness, type AntigravityQuotaWaitState } from '@agentopsdeck/shared';
 import type { AdmissionPause } from '../lifecycle/request-drain.js';
@@ -124,6 +125,72 @@ function sessionBindingPath(config: AntigravityConfig, nativeSessionId: string):
   return join(sessionBindingsDirectory(config), `${nativeSessionId}.json`);
 }
 
+async function sessionBindingsDirectoryAsync(config: AntigravityConfig): Promise<string> {
+  verifyAntigravityEnvironment(config);
+  const directory = join(config.homeDirectory, 'data', 'session-bindings');
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  const stats = await lstat(directory);
+  if (stats.isSymbolicLink() || !stats.isDirectory() || (stats.mode & 0o077) !== 0) throw failure();
+  return directory;
+}
+
+async function sessionBindingPathAsync(config: AntigravityConfig, nativeSessionId: string): Promise<string> {
+  if (!uuid.test(nativeSessionId)) throw failure();
+  return join(await sessionBindingsDirectoryAsync(config), `${nativeSessionId}.json`);
+}
+
+function isMissingFileError(error: unknown): boolean {
+  return Boolean(error && typeof error === 'object' && 'code' in error && (error as { code?: unknown }).code === 'ENOENT');
+}
+
+export async function writeAntigravitySessionBindingAsync(config: AntigravityConfig, nativeSessionId: string, agySessionId: string): Promise<void> {
+  if (!uuid.test(nativeSessionId) || !identity(agySessionId)) throw failure();
+  const target = await sessionBindingPathAsync(config, nativeSessionId);
+  const existing = await readAntigravitySessionBindingAsync(config, nativeSessionId);
+  if (existing !== undefined) {
+    if (existing !== agySessionId) throw failure();
+    return;
+  }
+  const temporary = `${target}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temporary, JSON.stringify({ nativeSessionId, agySessionId }), { mode: 0o600, flag: 'wx' });
+    await rename(temporary, target);
+  } catch (error) {
+    try { await rm(temporary, { force: true }); } catch { /* ignore cleanup error */ }
+    throw error;
+  }
+}
+
+export async function readAntigravitySessionBindingAsync(config: AntigravityConfig, nativeSessionId: string): Promise<string | undefined> {
+  const target = await sessionBindingPathAsync(config, nativeSessionId);
+  let stats;
+  try {
+    stats = await lstat(target);
+  } catch (error) {
+    if (isMissingFileError(error)) return undefined;
+    throw error;
+  }
+  if (stats.isSymbolicLink() || !stats.isFile() || (stats.mode & 0o077) !== 0 || stats.size > 4096) throw failure();
+  const parsed = JSON.parse(await readFile(target, 'utf8')) as { nativeSessionId?: unknown; agySessionId?: unknown };
+  if (!parsed || typeof parsed !== 'object' || parsed.nativeSessionId !== nativeSessionId || !identity(parsed.agySessionId)) {
+    throw failure();
+  }
+  return parsed.agySessionId;
+}
+
+export async function removeAntigravitySessionBindingAsync(config: AntigravityConfig, nativeSessionId: string): Promise<void> {
+  const target = await sessionBindingPathAsync(config, nativeSessionId);
+  let stats;
+  try {
+    stats = await lstat(target);
+  } catch (error) {
+    if (isMissingFileError(error)) return;
+    throw error;
+  }
+  if (stats.isSymbolicLink() || !stats.isFile()) throw failure();
+  await rm(target, { force: true });
+}
+
 export function writeAntigravitySessionBinding(config: AntigravityConfig, nativeSessionId: string, agySessionId: string): void {
   if (!uuid.test(nativeSessionId) || !identity(agySessionId)) throw failure();
   const target = sessionBindingPath(config, nativeSessionId);
@@ -210,9 +277,9 @@ export class AntigravityWorkerDeletion implements SdkPreflight {
   readonly ready: Promise<boolean>;
 
   constructor(config: AntigravityConfig, request: PrivateWorkerDeletion) {
-    const run = Promise.resolve().then(() => {
+    const run = Promise.resolve().then(async () => {
       if (request.kind !== 'delete-native' || !identity(request.id) || !uuid.test(request.nativeSessionId)) throw failure();
-      removeAntigravitySessionBinding(config, request.nativeSessionId);
+      await removeAntigravitySessionBindingAsync(config, request.nativeSessionId);
       this.quiescent = true;
       return true;
     }).catch(() => {
@@ -284,7 +351,7 @@ export class AntigravityCompactWorker implements SdkOwnedCompactWorker {
     let outcome: SdkTerminalOutcome | undefined;
     try {
       assertOwnership();
-      const bound = readAntigravitySessionBinding(config, execution.nativeSessionId);
+      const bound = await readAntigravitySessionBindingAsync(config, execution.nativeSessionId);
       if (!bound) throw failure();
       await this.worker.initialize();
       if (this.failed) throw failure();
@@ -381,7 +448,7 @@ export class AntigravityCompactWorker implements SdkOwnedCompactWorker {
 
   async inspectSettlement(): Promise<SdkCompactSettlement> {
     const proof = await this.result;
-    const bound = readAntigravitySessionBinding(this.options.config, this.options.execution.nativeSessionId);
+    const bound = await readAntigravitySessionBindingAsync(this.options.config, this.options.execution.nativeSessionId);
     const validBinding = Boolean(bound && this.agySessionId && bound === this.agySessionId);
     return {
       id: proof.id,
@@ -640,7 +707,7 @@ export class AntigravitySdkTurn implements SdkOwnedTurn {
       if (execution.nativeMode === 'create') {
         this.agySessionId = await this.worker.newSession();
       } else {
-        const bound = readAntigravitySessionBinding(config, execution.nativeSessionId);
+        const bound = await readAntigravitySessionBindingAsync(config, execution.nativeSessionId);
         if (!bound) throw failure();
         await this.worker.resumeOwnedSession(bound, resumedId => {
           if (resumedId !== bound) throw failure();
@@ -659,7 +726,7 @@ export class AntigravitySdkTurn implements SdkOwnedTurn {
       const result = await this.worker.prompt(blocks, async sessionId => {
         assertOwnership();
         if (!this.agySessionId || sessionId !== this.agySessionId) throw failure();
-        writeAntigravitySessionBinding(config, execution.nativeSessionId, sessionId);
+        await writeAntigravitySessionBindingAsync(config, execution.nativeSessionId, sessionId);
         projection.project({
           nativeEventId: sanitizeId(`evt_${execution.id}_user`),
           role: 'user',
@@ -787,19 +854,19 @@ export class AntigravitySdkTurn implements SdkOwnedTurn {
     return Promise.resolve(this.cleaned);
   }
 
-  inspectSettlement(): Promise<{ historyPersisted: boolean; nativeQuiescent: boolean }> {
+  async inspectSettlement(): Promise<{ historyPersisted: boolean; nativeQuiescent: boolean }> {
     try {
-      const bound = readAntigravitySessionBinding(this.options.config, this.options.execution.nativeSessionId);
+      const bound = await readAntigravitySessionBindingAsync(this.options.config, this.options.execution.nativeSessionId);
       const validBinding = Boolean(bound && this.agySessionId && bound === this.agySessionId);
       // Once ACP returned a verified terminal result (or clean AntigravityAcpError)
       // and stopAndDrain() confirmed the process group is empty (this.cleaned),
       // forced cleanup of a lingering post-turn descendant must not wedge the session.
-      return Promise.resolve({
+      return {
         historyPersisted: !this.failed && validBinding && this.outcome !== undefined,
         nativeQuiescent: this.cleaned,
-      });
+      };
     } catch {
-      return Promise.resolve({ historyPersisted: false, nativeQuiescent: false });
+      return { historyPersisted: false, nativeQuiescent: false };
     }
   }
 
