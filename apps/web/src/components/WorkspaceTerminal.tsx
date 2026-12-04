@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Play, Square, RefreshCw, TerminalSquare, ShieldAlert, LoaderCircle } from 'lucide-react';
+import { Play, Square, RefreshCw, TerminalSquare, ShieldAlert, LoaderCircle, Minus, Plus } from 'lucide-react';
 import { ResourceAction, ResourceToolbar } from './ResourceToolbar';
 import { Terminal as XTerminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
@@ -8,10 +8,22 @@ import { api, ApiResponseError, recoveryScope, type HubConnection } from '../api
 import { useI18n } from '../lib/i18n';
 import { usePageRefreshGuard } from '../lib/use-page-refresh-guard';
 import { useFileCardSettings } from '../lib/workspace-file-card-context';
-import { readTerminalPreference, saveTerminalPreference, takeTerminalResume, type TerminalPreference } from '../lib/terminal-preferences';
+import {
+  clampTerminalFontSize,
+  DEFAULT_TERMINAL_FONT_SIZE,
+  MAX_TERMINAL_FONT_SIZE,
+  MIN_TERMINAL_FONT_SIZE,
+  readTerminalFontSize,
+  readTerminalPreference,
+  saveTerminalFontSize,
+  saveTerminalPreference,
+  takeTerminalResume,
+  type TerminalPreference,
+} from '../lib/terminal-preferences';
 import { TERMINAL_OSC_STATUS_CODE, parseTerminalOsc7501, terminalOscStatusLabelKey, type TerminalOscStatus } from '../lib/terminal-osc-status';
 
 const tabStorage = () => { try { return window.sessionStorage; } catch { return undefined; } };
+const localPreferenceStorage = () => { try { return window.localStorage; } catch { return undefined; } };
 
 type Live = { connection: string; id: string; controller: AbortController; sequence: number; buffer: string; sending: boolean; timer?: ReturnType<typeof setTimeout> };
 type TerminalError = '' | 'access' | 'catalog' | 'start' | 'stream';
@@ -21,6 +33,7 @@ export default function WorkspaceTerminal({ scope, cardId }: { scope: string; ca
   const [saved] = useState(() => readTerminalPreference(tabStorage(), scope, cardId));
   const [connections, setConnections] = useState<HubConnection[]>([]), [connection, setConnection] = useState(saved?.connection ?? '');
   const [catalogReady, setCatalogReady] = useState(false), [reconnect, setReconnect] = useState(saved?.reconnect ?? true);
+  const [fontSize, setFontSize] = useState(() => saved?.fontSize ?? readTerminalFontSize(localPreferenceStorage()));
   const [targets, setTargets] = useState<{ id: string; label: string; kind: string }[]>([]), [target, setTarget] = useState('');
   const [busy, setBusy] = useState(true), [running, setRunning] = useState(false), [error, setError] = useState<TerminalError>(''), [reload, setReload] = useState(0);
   const [connectedBefore, setConnectedBefore] = useState(false);
@@ -32,8 +45,8 @@ export default function WorkspaceTerminal({ scope, cardId }: { scope: string; ca
   const desiredTarget = useRef<{ connection: string; target: string } | undefined>(saved);
   const autoResume = useRef<TerminalPreference | undefined>(undefined), leaving = useRef(false);
   const resolvedConnection = useRef('');
-  const preferences = useRef<TerminalPreference>({ connection, target, reconnect, resume: false });
-  preferences.current = { connection, target, reconnect, resume: false };
+  const preferences = useRef<TerminalPreference>({ connection, target, reconnect, resume: false, fontSize });
+  preferences.current = { connection, target, reconnect, resume: false, fontSize };
   const remember = (resume = false) => saveTerminalPreference(tabStorage(), scope, cardId, { ...preferences.current, resume });
   useFileCardSettings('terminal', { title: t('Connector terminal'), connectionId: connection, targetId: target }, value => {
     // File-backed configuration is declarative, never consent to start a shell.
@@ -68,7 +81,7 @@ export default function WorkspaceTerminal({ scope, cardId }: { scope: string; ca
     autoResume.current = takeTerminalResume(tabStorage(), scope, cardId,
       (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload');
     const node = host.current!;
-    const term = new XTerminal({ scrollback: 1000, fontSize: 13, fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace', cursorBlink: true, allowProposedApi: false,
+    const term = new XTerminal({ scrollback: 1000, fontSize: clampTerminalFontSize(preferences.current.fontSize), fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace', cursorBlink: true, allowProposedApi: false,
       theme: { background: '#171e2b', foreground: '#e0e7f1', cursor: '#91bcff', selectionBackground: '#405a7e' } });
     const addon = new FitAddon(); term.loadAddon(addon); term.open(node); terminal.current = term; fit.current = addon;
     const oscSubscription = term.parser.registerOscHandler(TERMINAL_OSC_STATUS_CODE, data => {
@@ -107,6 +120,23 @@ export default function WorkspaceTerminal({ scope, cardId }: { scope: string; ca
     return () => { mounted.current = false; stop(); clearTimeout(resizeTimer); observer.disconnect(); oscSubscription.dispose(); subscription.dispose(); term.dispose(); window.removeEventListener('pagehide', hide, true); terminal.current = undefined; fit.current = undefined; };
   }, [scope, cardId]);
   useEffect(() => { if (running) terminal.current?.focus(); }, [running]);
+  useEffect(() => {
+    const clamped = clampTerminalFontSize(fontSize);
+    saveTerminalFontSize(localPreferenceStorage(), clamped);
+    const term = terminal.current;
+    if (!term) return;
+    if (term.options.fontSize !== clamped) {
+      term.options.fontSize = clamped;
+      fit.current?.fit();
+      const value = live.current;
+      if (value && valid()) {
+        const cols = Math.min(300, Math.max(20, term.cols));
+        const rows = Math.min(120, Math.max(5, term.rows));
+        void api.terminalResize(value.connection, value.id, cols, rows, value.controller.signal).catch(() => {});
+      }
+    }
+  }, [fontSize]);
+  const adjustFontSize = (delta: number) => setFontSize(current => clampTerminalFontSize(current + delta));
   useEffect(() => {
     const controller = new AbortController(); resolvedConnection.current = ''; setCatalogReady(false); setBusy(true); setError('');
     void api.websiteConnections(controller.signal).then(result => {
@@ -167,7 +197,7 @@ export default function WorkspaceTerminal({ scope, cardId }: { scope: string; ca
       if (valid()) setEnablingAccess(false);
     }
   };
-  useEffect(() => { if (!leaving.current && !busy && connection && target && !error) remember(false); }, [connection, target, reconnect, busy, error]);
+  useEffect(() => { if (!leaving.current && !busy && connection && target && !error) remember(false); }, [connection, target, reconnect, fontSize, busy, error]);
   const start = async () => {
     if (!valid() || !catalogReady || resolvedConnection.current !== connection || !connection || !target || busy || error || live.current || starting.current) return;
     autoResume.current = undefined; remember(false);
@@ -221,6 +251,11 @@ export default function WorkspaceTerminal({ scope, cardId }: { scope: string; ca
       {!running && targets.length > 0 && (targets.length > 1 || targets[0]?.kind !== 'local') && <select name="workspaceterminal-select-2" aria-label={t('Execution location')} value={target} disabled={busy} onChange={e => { autoResume.current = undefined; setTarget(e.target.value); setError(''); }}><option value="">{t('Choose a target')}</option>{targets.map(item => <option key={item.id} value={item.id}>{item.kind === 'local' ? t('On this Connector') : 'SSH'} · {item.label}</option>)}</select>}
       <span role="status">{running ? t('Connected') : busy ? t('Loading…') : error || (connection && !targets.length) ? t('Unavailable') : connectedBefore ? t('Disconnected') : t('Not started')}</span>
       {running && oscStatus && <span className={`workspace-terminal-osc-badge is-${oscStatus.state}`} data-osc-status={oscStatus.state} title={oscStatus.detail || t(terminalOscStatusLabelKey(oscStatus.state))}><span className="workspace-terminal-osc-dot" aria-hidden="true" />{t(terminalOscStatusLabelKey(oscStatus.state))}</span>}
+      <div className="workspace-terminal-font-controls" role="group" aria-label={t('Terminal font size')}>
+        <button type="button" className="workspace-terminal-font-btn" aria-label={t('Decrease terminal font size')} title={t('Decrease terminal font size')} disabled={fontSize <= MIN_TERMINAL_FONT_SIZE} onClick={() => adjustFontSize(-1)}><Minus size={12} /></button>
+        <button type="button" className="workspace-terminal-font-value" aria-label={t('Reset terminal font size')} title={t('Reset terminal font size')} onClick={() => setFontSize(DEFAULT_TERMINAL_FONT_SIZE)}>{fontSize}px</button>
+        <button type="button" className="workspace-terminal-font-btn" aria-label={t('Increase terminal font size')} title={t('Increase terminal font size')} disabled={fontSize >= MAX_TERMINAL_FONT_SIZE} onClick={() => adjustFontSize(1)}><Plus size={12} /></button>
+      </div>
       {(running || starting.current) ? <ResourceAction label={t('Stop')} className="danger" onClick={stop}><Square size={15}/></ResourceAction> : <ResourceAction label={t('Start terminal')} disabled={!target || busy || !!error} onClick={() => void start()}><Play size={15}/></ResourceAction>}
       {!running && <ResourceAction label={t('Refresh')} disabled={busy} onClick={() => { autoResume.current = undefined; resolvedConnection.current = ''; if (target) desiredTarget.current = { connection, target }; setReload(n => n + 1); }}><RefreshCw size={15}/></ResourceAction>}
     </ResourceToolbar>

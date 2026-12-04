@@ -32,12 +32,16 @@ const LazyNotebooksPage = lazy(() => import('./components/NotebooksPage').then(m
 const NotebooksPage = (props: React.ComponentProps<typeof LazyNotebooksPage>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyNotebooksPage {...props} /></Suspense>;
 const LazySettingsPage = lazy(() => import('./components/SettingsPage').then(module => ({ default: module.SettingsPage })));
 const SettingsPage = (props: React.ComponentProps<typeof LazySettingsPage>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazySettingsPage {...props} /></Suspense>;
+const LazyAnalyticsDashboardPage = lazy(() => import('./components/AnalyticsDashboardPage').then(module => ({ default: module.AnalyticsDashboardPage })));
+const AnalyticsDashboardPage = (props: React.ComponentProps<typeof LazyAnalyticsDashboardPage>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyAnalyticsDashboardPage {...props} /></Suspense>;
+const LazyAodManagementPage = lazy(() => import('./components/AodManagementPage').then(module => ({ default: module.AodManagementPage })));
+const AodManagementPage = (props: React.ComponentProps<typeof LazyAodManagementPage>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyAodManagementPage {...props} /></Suspense>;
 import { gatewayDisplayState } from './lib/gateway-display';
 const LazyGatewayStatus = lazy(() => import('./components/GatewayStatus').then(module => ({ default: module.GatewayStatus })));
 const GatewayStatus = (props: React.ComponentProps<typeof LazyGatewayStatus>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyGatewayStatus {...props} /></Suspense>;
 import { createPortal } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
-import { Archive, ArchiveRestore, ArrowLeft, BookOpen, Bot, Check, ChevronDown, Clock3, Eye, EyeOff, Film, LayoutDashboard, LogOut, MessageSquareText, Mic, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, Pin, PinOff, Plus, Radio, RefreshCcw, RotateCcw, Search, Send, Server, Settings, Sparkles, Square, Sun, Trash2, Users, Wifi, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowLeft, BookOpen, Bot, Check, ChevronDown, Clock3, Eye, EyeOff, Film, LayoutDashboard, LogOut, MessageSquareText, Mic, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, Pin, PinOff, Plus, Radio, RefreshCcw, RotateCcw, Search, Send, Server, Settings, SlidersHorizontal, Sparkles, Square, Sun, Trash2, Users, Wifi, X } from 'lucide-react';
 import { COLOR_MODE_CHANGE_EVENT, readWorkspaceColorMode, toggleWorkspaceColorMode, type WorkspaceColorMode } from './lib/desktop-os-mode';
 import { handleContextMenuKeyDown, useContextMenuPosition } from './lib/context-menu-position';
 import type { AgentSummary, ChatMessage, GatewayHealth, SessionHistoryStatus, SendDeliveryMode, SendMessageUpload, SessionSummary } from '@agentopsdeck/shared';
@@ -1508,8 +1512,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
     { id: 'notebooks', label: 'Notebooks', icon: <BookOpen size={18} strokeWidth={1.85} /> },
     { id: 'agents', label: 'Agents', icon: <Bot size={18} strokeWidth={1.85} /> },
     ...(openClawEnabled ? [{ id: 'channels' as const, label: 'Channels', icon: <Radio size={18} strokeWidth={1.85} /> }] : []),
-    { id: 'gateway', label: 'Gateway', icon: <Server size={18} strokeWidth={1.85} /> },
-    { id: 'users', label: 'Users', icon: <Users size={18} strokeWidth={1.85} /> },
+    { id: 'gateway', label: 'Management', icon: <SlidersHorizontal size={18} strokeWidth={1.85} /> },
   ];
 
   const hideRailForFocusedPage = (!LEGACY_SESSION_RAIL_ENABLED && tab === 'sessions') || tab === 'dashboard' || tab === 'notebooks' || tab === 'agents' || tab === 'media' || tab === 'gateway' || tab === 'users' || tab === 'channels' || tab === 'settings';
@@ -1543,7 +1546,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
       <div className="h-px w-6 bg-slate-200/80" aria-hidden="true" />
       <nav className="grid w-full gap-2 xl:gap-2.5" aria-label={tr("Sections")}>
         {navItems.map((item) => {
-          const active = tab === item.id || (item.id === 'agents' && tab === 'media');
+          const active = tab === item.id || (item.id === 'gateway' && (tab === 'users' || tab === 'media'));
           return <Button
             variant="ghost"
             size="icon"
@@ -1785,13 +1788,21 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
         }}
       /> : null}
       {tab !== 'sessions' ? <div className="h-full overflow-auto rounded-[2rem] border border-white/70 bg-white/62 p-5">
-        {tab === 'dashboard' ? <DashboardPage sessions={sessionsState} agents={agents} gateway={gateway} /> : null}
+        {tab === 'dashboard' ? <AnalyticsDashboardPage sessions={sessionsState} agents={agents} gateway={gateway} onOpenManagement={() => setTab('gateway')} /> : null}
         {tab === 'notebooks' ? <NotebooksPage sessions={allSessions} onOpenSession={selectSession} /> : null}
         {tab === 'agents' ? <AgentsPage agents={agents} sessions={sessionsState} selectedAgentId={selectedAgentId} onSelectAgent={setSelectedAgentId} onOpenSession={selectSession} /> : null}
-        {tab === 'media' ? <AgentsPage agents={agents} sessions={sessionsState} selectedAgentId={selectedAgentId} onSelectAgent={setSelectedAgentId} onOpenSession={selectSession} initialView="media" /> : null}
         {tab === 'channels' ? <ChannelsPage sessions={sessionsState} onOpenSession={selectSession} /> : null}
-        {tab === 'gateway' ? <GatewayPage gateway={gateway} {...(sessionsState.connections ? { hubConnections: sessionsState.connections } : {})} /> : null}
-        {tab === 'users' ? <UsersAccessPage connections={sessionsState.connections ?? []} /> : null}
+        {(tab === 'gateway' || tab === 'users' || tab === 'media') ? (
+          <AodManagementPage
+            initialSection={tab === 'users' ? 'users' : tab === 'media' ? 'media' : 'connectors'}
+            gateway={gateway}
+            hubConnections={sessionsState.connections ?? []}
+            environmentHealth={(sessionsState.connections?.length ?? 0) > 0 ? <EnvironmentHealthSummary connections={sessionsState.connections ?? []} /> : null}
+            recoveryScope={recoveryScope() ?? ''}
+            usersPanel={<UsersAccessPage connections={sessionsState.connections ?? []} />}
+            settingsPanel={<SettingsPage onSignOut={() => void confirmSignOut()} />}
+          />
+        ) : null}
         {tab === 'settings' ? <SettingsPage onSignOut={() => void confirmSignOut()} /> : null}
       </div> : null}
       </div>
@@ -3746,17 +3757,25 @@ function MobileApp() {
         }} />
 
         <section className="space-y-4">
-          {tab === 'dashboard' ? <DashboardPage sessions={sessionsState} agents={agents} gateway={gateway} /> : null}
+          {tab === 'dashboard' ? <AnalyticsDashboardPage sessions={sessionsState} agents={agents} gateway={gateway} onOpenManagement={() => setTab('gateway')} /> : null}
           {tab === 'notebooks' ? <NotebooksPage sessions={homeSessions} onOpenSession={setSelected} /> : null}
           {tab === 'sessions' ? <SessionsPage state={sessionsState} agents={agents} {...(gateway ? { gateway } : {})} creating={creatingSession} newGroupId={newSessionGroupId} onOpen={setSelected} onRenamed={applyRenamedSession} onCreate={(target, title) => {
             setNewSessionGroupId(target.groupId);
             return createSession(target, title);
           }} /> : null}
           {tab === 'agents' ? <AgentsPage agents={agents} sessions={sessionsState} creating={creatingSession} onOpenSession={setSelected} onCreateSession={(agentId, title) => void createSessionForAgent(agentId, title)} /> : null}
-          {tab === 'media' ? <AgentsPage agents={agents} sessions={sessionsState} creating={creatingSession} onOpenSession={setSelected} onCreateSession={(agentId, title) => void createSessionForAgent(agentId, title)} initialView="media" /> : null}
           {tab === 'channels' ? <ChannelsPage sessions={sessionsState} onOpenSession={setSelected} /> : null}
-          {tab === 'gateway' ? <GatewayPage gateway={gateway} {...(sessionsState.connections ? { hubConnections: sessionsState.connections } : {})} /> : null}
-          {tab === 'users' ? <UsersAccessPage connections={sessionsState.connections ?? []} /> : null}
+          {(tab === 'gateway' || tab === 'users' || tab === 'media') ? (
+            <AodManagementPage
+              initialSection={tab === 'users' ? 'users' : tab === 'media' ? 'media' : 'connectors'}
+              gateway={gateway}
+              hubConnections={sessionsState.connections ?? []}
+              environmentHealth={(sessionsState.connections?.length ?? 0) > 0 ? <EnvironmentHealthSummary connections={sessionsState.connections ?? []} /> : null}
+              recoveryScope={recoveryScope() ?? ''}
+              usersPanel={<UsersAccessPage connections={sessionsState.connections ?? []} />}
+              settingsPanel={<SettingsPage onSignOut={() => void confirmSignOut()} />}
+            />
+          ) : null}
           {tab === 'settings' ? <SettingsPage onSignOut={() => void confirmSignOut()} /> : null}
         </section>
       </main>
@@ -5828,13 +5847,12 @@ function BottomNav({ tab, setTab, showChannels = false }: { tab: Tab; setTab: (t
     { id: 'notebooks', icon: <BookOpen size={14} strokeWidth={1.85} /> },
     { id: 'agents', icon: <Bot size={14} strokeWidth={1.85} /> },
     ...(showChannels ? [{ id: 'channels' as const, icon: <Radio size={14} strokeWidth={1.85} /> }] : []),
-    { id: 'gateway', icon: <Server size={14} strokeWidth={1.85} /> },
-    { id: 'users', icon: <Users size={14} strokeWidth={1.85} /> },
+    { id: 'gateway', icon: <SlidersHorizontal size={14} strokeWidth={1.85} /> },
   ];
   return <nav className="mobile-bottom-nav">
     <div className="mobile-bottom-nav-inner">
       {tabs.map((item) => {
-        const active = tab === item.id || (item.id === 'agents' && tab === 'media');
+        const active = tab === item.id || (item.id === 'gateway' && (tab === 'users' || tab === 'media'));
         return <button
           className={cn('flex min-h-9 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[0.58rem] font-bold leading-none text-slate-500 transition active:scale-[0.98]', active && 'aod-blue-gradient text-white shadow-sm')}
           onClick={() => setTab(item.id)}
