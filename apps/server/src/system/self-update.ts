@@ -1,6 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import {
@@ -330,6 +331,7 @@ export class AodSelfUpdateService {
   private activeTagCheck: Promise<AodSelfUpdateSnapshot> | undefined;
   private autoCheckInitialTimer: NodeJS.Timeout | undefined;
   private autoCheckTimer: NodeJS.Timeout | undefined;
+  private pendingPersist: Promise<void> = Promise.resolve();
   private closed = false;
 
   constructor(deps: SelfUpdateDependencies) {
@@ -405,6 +407,24 @@ export class AodSelfUpdateService {
   }
 
   private persistState(): void {
+    const snapshotJson = JSON.stringify(this.state, null, 2);
+    const stateFile = this.config.stateFile;
+    this.pendingPersist = this.pendingPersist
+      .catch(() => {})
+      .then(async () => {
+        const tmp = `${stateFile}.${randomUUID()}.tmp`;
+        try {
+          await mkdir(dirname(stateFile), { recursive: true, mode: 0o700 });
+          await writeFile(tmp, snapshotJson, { mode: 0o600 });
+          await rename(tmp, stateFile);
+        } catch {
+          await rm(tmp, { force: true }).catch(() => {});
+          /* State persistence is best-effort and must not abort update flow */
+        }
+      });
+  }
+
+  private persistStateSync(): void {
     try {
       mkdirSync(dirname(this.config.stateFile), { recursive: true, mode: 0o700 });
       const tmp = `${this.config.stateFile}.${randomUUID()}.tmp`;
@@ -448,13 +468,13 @@ export class AodSelfUpdateService {
         this.state.error = `Service restarted on revision ${current || 'unknown'} instead of expected ${target.slice(0, 7)}.`;
         this.appendLog(this.state.error);
       }
-      this.persistState();
+      this.persistStateSync();
     } else if (isAodSelfUpdateActivePhase(this.state.phase)) {
       this.state.phase = 'failed';
       this.state.finishedAt = this.now();
       this.state.error = 'Previous update was interrupted before completion.';
       this.appendLog(this.state.error);
-      this.persistState();
+      this.persistStateSync();
     }
   }
 
@@ -713,7 +733,7 @@ export class AodSelfUpdateService {
 
   /** Exposed for unit tests to await completion of an in-flight update job. */
   waitForIdle(): Promise<void> {
-    return this.activeJob ?? Promise.resolve();
+    return (this.activeJob ?? Promise.resolve()).then(() => this.pendingPersist);
   }
 
   private async executeUpdate(repoDir: string, branch: string, options: AodSelfUpdateApplyRequest): Promise<void> {
@@ -811,6 +831,7 @@ export class AodSelfUpdateService {
         this.state.phase = 'restarting';
         this.appendLog(`Scheduling restart of ${this.config.systemdUnit}…`);
         this.persistState();
+        await this.pendingPersist;
         this.scheduleRestart(this.config.systemdUnit);
         return;
       }

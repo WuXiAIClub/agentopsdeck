@@ -42,8 +42,8 @@
       "connector": 583,
       "api-completion": 7,
       "hub": 552,
-      "web-ui": 408,
-      "web": 32,
+      "web-ui": 407,
+      "web": 33,
       "web-state": 383,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -44743,8 +44743,8 @@
     },
     {
       "path": "apps/server/src/system/self-update.ts",
-      "size": 35616,
-      "sha256": "006c3293915943289abf52b94031f28b61c85d11bfac606824778a5d0c4bd928",
+      "size": 36489,
+      "sha256": "924056d3346c7d5f7784c75d23deb39ed2bcdbb2712fa0acb4b6348f19b9c4ea",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -45065,8 +45065,8 @@
     },
     {
       "path": "apps/server/src/web-bundle.ts",
-      "size": 4876,
-      "sha256": "d0b6718f8333c0284340591bfc76ba2d2680b04d91d1f674036c4a09c46c3540",
+      "size": 6203,
+      "sha256": "2590d9d7859d9fdf233a57999b9f0f0af23b94bee14e03be0d1c7b6f07fb3c54",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -45682,8 +45682,7 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "[\"仅结构起点：49行、1个声明、6个静态导入、parseDiagnostics=0。声明形状：ChannelsPage。\",\"AST定位而非控制流证明：useEffect=1；JSX关注属性：role@28, role@36, role@36。\",\"除下述手工观察另有说明外，未完整阅读运行体/调用者/契约；结构定位不等于XSS、权限、恢复、双语或a11y审查通过。\"]",
-      "findings": [],
-      "reviewedAt": "2026-12-04"
+      "findings": []
     },
     {
       "path": "apps/web/src/components/CommandRecoveryNotice.tsx",
@@ -45736,8 +45735,7 @@
         "typecheck-and-targeted-tests"
       ],
       "notes": "Reviewed Web UI Antigravity runtime wiring, i18n labels, session creation entry, and capability-gated affordances (attachments/compact/modelOverride/interactions disabled). Typechecked and verified with session-runtime-ui tests.",
-      "findings": [],
-      "reviewedAt": "2026-12-04T04:58:39.039Z"
+      "findings": []
     },
     {
       "path": "apps/web/src/components/DirectoryView.tsx",
@@ -45969,8 +45967,7 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "[\"仅结构起点：377行、12个声明、10个静态导入、parseDiagnostics=0。声明形状：useAccessLifetime, HubUserAccess, HubUserAccessPanel, refresh, issue, revoke, changeAccess, NodeGrantEditor, refresh, loadSessions, create, revokeGrant。\",\"AST定位而非控制流证明：useEffect=5, window.addEventListener=2, window.removeEventListener=2, document.addEventListener=1, document.removeEventListener=1；JSX关注属性：aria-label@142, aria-label@146, role@149, role@157, role@158, aria-label@161, role@164, aria-label@173, aria-label@202, aria-label@206, href@215, role@300, role@301, role@302, role@303, aria-label@313, aria-label@322, aria-label@327, aria-label@346。\",\"除下述手工观察另有说明外，未完整阅读运行体/调用者/契约；结构定位不等于XSS、权限、恢复、双语或a11y审查通过。\"]",
-      "findings": [],
-      "reviewedAt": "2026-12-04T04:58:39.039Z"
+      "findings": []
     },
     {
       "path": "apps/web/src/components/LatestMessagesNotice.tsx",
@@ -46309,17 +46306,14 @@
       "path": "apps/web/src/components/NotebooksPage.tsx",
       "size": 23895,
       "sha256": "9724783c99d81f48b395a2f72936df9efc2f86bd17445e45074c04573e448600",
-      "module": "web-ui",
+      "module": "web",
       "kind": "runtime",
       "depth": "semantic",
       "disposition": "no-finding",
       "checks": [
-        "inventory-sha256-size",
-        "typescript-typecheck",
-        "web-build-and-unit-tests",
-        "line-by-line-semantic-audit"
+        "current-source-sha256-and-size"
       ],
-      "notes": "Dedicated global & session notebooks page reusing WorkspaceNotebook and NotebookRegistry without altering floating/docked notebook contracts.",
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -48276,8 +48270,7 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "[\"仅结构起点：1819行、30个声明、22个静态导入、parseDiagnostics=0。声明形状：PanelState, TestState, connectionStatusBadge, envLabel, ownerLabel, MaintenanceControls, ConnectionRow, handleDelete, handleRename, AddConnectionForm, applySandboxPreset, handleLaunchDockerSandbox。\",\"AST定位而非控制流证明：useEffect=9；JSX关注属性：role@155, aria-label@158, aria-label@236, onKeyDown@241, aria-label@280, aria-label@291, aria-label@302, aria-label@522, role@525, aria-label@525, role@528, role@540, role@552, aria-label@1057, aria-label@1072, href@1076, aria-label@1081, aria-label@1090, aria-label@1091, role@1096, aria-label@1097, aria-label@1099, aria-label@1111, onKeyDown@1118, aria-label@1140, aria-label@1156, aria-label@1165, aria-label@1294, onKeyDown@1301, aria-label@1322, onKeyDown@1329, aria-label@1347, href@1548, aria-label@1558, role@1608, aria-label@1608, role@1617。\",\"除下述手工观察另有说明外，未完整阅读运行体/调用者/契约；结构定位不等于XSS、权限、恢复、双语或a11y审查通过。\"]",
-      "findings": [],
-      "reviewedAt": "2026-12-04"
+      "findings": []
     },
     {
       "path": "apps/web/src/components/lifecycle-maintenance.tsx",
@@ -54540,8 +54533,7 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked the new Simplified Chinese group labels, reused existing translations, and passed both static i18n guards. Full catalog semantic review not repeated.",
-      "findings": [],
-      "reviewedAt": "2026-12-04"
+      "findings": []
     },
     {
       "path": "apps/web/src/lib/usage-credits.test.ts",
@@ -56081,8 +56073,7 @@
         "WEB-STYLEENTRY-H01",
         "WEB-STYLEENTRY-H02",
         "WEB-STYLEENTRY-002"
-      ],
-      "reviewedAt": "2026-12-04"
+      ]
     },
     {
       "path": "apps/web/src/styles.css",
@@ -56100,8 +56091,7 @@
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"
-      ],
-      "reviewedAt": "2026-12-04"
+      ]
     },
     {
       "path": "apps/web/tests/README.md",
@@ -56546,8 +56536,7 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic review for apps/web/tests/dashboard-users.browser.mjs (web-ui/test); verified test/fixture assertions, isolation, and absence of credentials or host paths.",
-      "findings": [],
-      "reviewedAt": "2026-12-04T04:58:39.039Z"
+      "findings": []
     },
     {
       "path": "apps/web/tests/desktop-cache-lifecycle.browser.mjs",
