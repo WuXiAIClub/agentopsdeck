@@ -64,7 +64,17 @@ export function registerWebBundle(app: Hono, directory: string, options?: { fall
     cachedEntryHtml = { mtimeMs: info.mtimeMs, size: info.size, html };
     return html;
   };
+  const MAX_FALLBACK_CACHE_ENTRIES = 256;
   const fallbackCache = new Map<string, string>();
+  const rememberFallback = (fileName: string, resolvedPath: string) => {
+    fallbackCache.delete(fileName);
+    fallbackCache.set(fileName, resolvedPath);
+    while (fallbackCache.size > MAX_FALLBACK_CACHE_ENTRIES) {
+      const oldest = fallbackCache.keys().next().value;
+      if (oldest === undefined) break;
+      fallbackCache.delete(oldest);
+    }
+  };
   let cachedRoots: { roots: string[]; expiresAt: number } | undefined;
   const getSiblingRoots = async () => {
     const now = Date.now();
@@ -99,6 +109,7 @@ export function registerWebBundle(app: Hono, directory: string, options?: { fall
       if (resolved) {
         try {
           content = await readFile(resolved) as Buffer<ArrayBuffer>;
+          rememberFallback(fileName, resolved);
         } catch {
           fallbackCache.delete(fileName);
           resolved = undefined;
@@ -110,7 +121,7 @@ export function registerWebBundle(app: Hono, directory: string, options?: { fall
         if (resolved) {
           try {
             content = await readFile(resolved) as Buffer<ArrayBuffer>;
-            fallbackCache.set(fileName, resolved);
+            rememberFallback(fileName, resolved);
           } catch {
             fallbackCache.delete(fileName);
             content = undefined;

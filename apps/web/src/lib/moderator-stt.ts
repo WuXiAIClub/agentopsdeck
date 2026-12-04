@@ -3,6 +3,8 @@
  * for AgentOpsDeck Moderator Mode (v2.4.1).
  */
 
+import { registerCacheCleaner } from './cache-cleaners.js';
+
 export type SttProviderId = 'web-speech' | 'deepgram-ws' | 'openai-whisper';
 export type AudioSourceMode = 'microphone' | 'system-audio' | 'both';
 
@@ -241,8 +243,20 @@ export class SttChunkAccumulator {
 }
 
 const STT_STORAGE_PREFIX = 'agentopsdeck.moderator-stt:v1:';
+const MAX_SESSION_STT_API_KEYS = 32;
 // Keep STT API keys in memory only so credentials are never persisted to clear-text localStorage.
 const sessionSttApiKeys = new Map<string, string>();
+registerCacheCleaner(() => sessionSttApiKeys.clear());
+
+function setSessionSttApiKey(scope: string, apiKey: string): void {
+  sessionSttApiKeys.delete(scope);
+  sessionSttApiKeys.set(scope, apiKey);
+  while (sessionSttApiKeys.size > MAX_SESSION_STT_API_KEYS) {
+    const oldest = sessionSttApiKeys.keys().next().value;
+    if (oldest === undefined) break;
+    sessionSttApiKeys.delete(oldest);
+  }
+}
 
 export function loadModeratorSttConfig(scope: string): SttProviderConfig {
   const storageScope = scope || 'default';
@@ -269,7 +283,7 @@ export function loadModeratorSttConfig(scope: string): SttProviderConfig {
 
 export function saveModeratorSttConfig(scope: string, config: SttProviderConfig): void {
   const storageScope = scope || 'default';
-  if (config.apiKey) sessionSttApiKeys.set(storageScope, config.apiKey);
+  if (config.apiKey) setSessionSttApiKey(storageScope, config.apiKey);
   else sessionSttApiKeys.delete(storageScope);
   try {
     const persisted = {

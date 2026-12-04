@@ -920,6 +920,7 @@ export class DeckStore {
     const current = this.sessions.get(sessionKey);
     const removed = this.sessions.delete(sessionKey);
     this.deleteResidentMessages(sessionKey, false);
+    this.messageListVersions.delete(sessionKey);
     this.activities.delete(sessionKey);
     this.localBusyUntil.delete(sessionKey);
     this.runStartedAt.delete(sessionKey);

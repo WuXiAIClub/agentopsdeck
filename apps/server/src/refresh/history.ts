@@ -13,9 +13,19 @@ export class HistoryReadDeferred extends Error {}
  * in-flight response or a best-effort local fallback as synchronized history.
  */
 export function createHistoryRefresh<T>(read: (sessionKey: string, authoritative: boolean) => Promise<T>, validate: (result: T) => void = () => {}) {
+  const MAX_HISTORY_REFRESH_ENTRIES = 1024;
   const inflight = new Map<string, Promise<void>>();
   const last = new Map<string, number>();
   let closing: Promise<void> | undefined;
+  const recordLast = (sessionKey: string, at: number) => {
+    last.delete(sessionKey);
+    last.set(sessionKey, at);
+    while (last.size > MAX_HISTORY_REFRESH_ENTRIES) {
+      const oldest = last.keys().next().value;
+      if (oldest === undefined) break;
+      last.delete(oldest);
+    }
+  };
   const refresh = async (sessionKey: string, options: HistoryRefreshOptions = {}) => {
     if (closing) throw new Error('History projection is closed');
     if (options.fresh) {
@@ -29,7 +39,7 @@ export function createHistoryRefresh<T>(read: (sessionKey: string, authoritative
     last.delete(sessionKey);
     const task = Promise.resolve().then(() => read(sessionKey, options.fresh === true)).then(result => {
       validate(result);
-      if (!closing) last.set(sessionKey, Date.now());
+      if (!closing) recordLast(sessionKey, Date.now());
     }).finally(() => { inflight.delete(sessionKey); });
     inflight.set(sessionKey, task);
     return task;

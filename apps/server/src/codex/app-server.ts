@@ -3194,6 +3194,25 @@ export class CodexAppServer {
     }
   }
 
+  private clearRemovedThreadState(sessionKey: string, threadId: string) {
+    this.unmaterializedThreadIds.delete(threadId);
+    this.paginatedThreadIds.delete(threadId);
+    this.loadedThreadIds.delete(threadId);
+    this.threadModels.delete(threadId);
+    this.threadModelOverrides.delete(threadId);
+    this.threadEfforts.delete(threadId);
+    this.threadsWithStickyEffort.delete(threadId);
+    this.nativeActivityVersions.delete(threadId);
+    this.projectionVersions.delete(sessionKey);
+    this.displayHistory.delete(sessionKey);
+    this.threadRefreshResult.delete(sessionKey);
+    this.rolloutlessHistoryRecovered.delete(sessionKey);
+    this.maintenanceHistoryRecovery.delete(sessionKey);
+    this.reconnectActivityPending.delete(sessionKey);
+    this.goalReadAttempted.delete(sessionKey);
+    this.subagentTracker.clearSession(sessionKey);
+  }
+
   async remove(sessionKey: string, authorize: () => void, acknowledged?: () => void) {
     synchronousEffectAuthority(authorize);
     await this.ensureStarted();
@@ -3207,8 +3226,7 @@ export class CodexAppServer {
     // Error text is not authoritative absence or a successful archive ACK.
     // Keep the projection on failure, including a lost response after writing.
     await this.request('thread/archive', { threadId: this.threadId(sessionKey) }, undefined, undefined, beforeDispatch);
-    this.unmaterializedThreadIds.delete(this.threadId(sessionKey));
-    this.subagentTracker.clearSession(sessionKey);
+    this.clearRemovedThreadState(sessionKey, this.threadId(sessionKey));
     acknowledged?.();
     this.options.store.removeSession(sessionKey);
   }
@@ -3230,10 +3248,7 @@ export class CodexAppServer {
       await acknowledged();
       // Persist the ACK first. Never project an old ACK onto a new connection.
       if (!this.closed && connection === this.connectionId && generation === this.nativeConnectionGeneration) {
-        this.unmaterializedThreadIds.delete(this.threadId(sessionKey));
-        this.paginatedThreadIds.delete(this.threadId(sessionKey));
-        this.reconnectActivityPending.delete(sessionKey);
-        this.subagentTracker.clearSession(sessionKey);
+        this.clearRemovedThreadState(sessionKey, this.threadId(sessionKey));
         this.options.store.removeSession(sessionKey);
       }
     });

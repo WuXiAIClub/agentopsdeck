@@ -1,4 +1,5 @@
 import { NOTEBOOK_MAX_CHARS, type SessionNotebookDocument } from '@agentopsdeck/shared';
+import { registerCacheCleaner } from './cache-cleaners.js';
 export { NOTEBOOK_MAX_CHARS };
 export type NotebookTransferOutcome = 'applied' | 'busy' | 'unavailable' | 'too-large';
 /** Fence untrusted citations as literal text; preserve existing Markdown byte-for-byte. */
@@ -49,6 +50,8 @@ export function clearCachedNotebookDocuments(predicate?: (key: string) => boolea
     if (predicate(key)) cachedNotebookDocuments.delete(key);
   }
 }
+
+registerCacheCleaner(() => clearCachedNotebookDocuments());
 
 /** One serialized writer per resource. Uncertain writes are reconciled by GET,
  * never replayed blindly. Draft recovery is also bound to the verified node. */

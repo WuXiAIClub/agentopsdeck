@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   clearCardVersionSnapshots,
+  clearCardVersionSnapshotCache,
   computeCardVersionDiff,
   computeCardVersionDiffSummary,
   formatCardSnapshotPreview,
@@ -10,6 +11,7 @@ import {
   recordCardVersionSnapshot,
   type CardVersionSnapshot,
 } from './card-version-history.js';
+import { runCacheCleaners } from './cache-cleaners.js';
 
 // Polyfill in-memory localStorage for Node test environment
 const memStore = new Map<string, string>();
@@ -113,4 +115,31 @@ test('computeCardVersionDiffSummary and force manual snapshots track line counte
   assert.equal(summary.unchangedCount, 1);
   assert.equal(summary.addedCount, 1);
   assert.equal(summary.removedCount, 1);
+});
+
+test('card-version-history bounds memory cache with LRU eviction and clears on cache reset', () => {
+  clearCardVersionSnapshotCache();
+  for (let i = 0; i < 80; i++) {
+    recordCardVersionSnapshot({
+      scope: 'scope-lru',
+      kind: 'notebook',
+      resourceId: `nb-${i}`,
+      payload: `content-${i}`,
+      summary: `summary-${i}`,
+      timestamp: 1000 + i,
+    });
+  }
+  // Clear backing storage so reads reflect only the in-memory cache (LRU cap = 64).
+  memStore.clear();
+  const prevGetItem = globalThis.localStorage.getItem;
+  try {
+    globalThis.localStorage.getItem = () => { throw new Error('storage unavailable'); };
+    assert.equal(listCardVersionSnapshots('scope-lru', 'notebook', 'nb-0').length, 0);
+    assert.equal(listCardVersionSnapshots('scope-lru', 'notebook', 'nb-79').length, 1);
+
+    runCacheCleaners();
+    assert.equal(listCardVersionSnapshots('scope-lru', 'notebook', 'nb-79').length, 0);
+  } finally {
+    globalThis.localStorage.getItem = prevGetItem;
+  }
 });

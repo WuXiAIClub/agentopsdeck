@@ -177,3 +177,13 @@ test('byte-pressure maintenance preserves recent reads, local states, runtime an
     assert.equal(store.hasMessages(key), true, key);
   assert.equal(store.memoryStats().messageResidency.overBudget, true);
 });
+
+test('removeSession cleans up messageListVersions so deleted sessions do not leak version counters', () => {
+  const store = new DeckStore();
+  const key = 'codex:removed-version-leak';
+  store.upsertSession(session(key));
+  store.replaceMessages(key, [msg(key, 'm1', 'hello', 1)]);
+  assert.ok(store.getMessageListVersion(key) > 0);
+  store.removeSession(key);
+  assert.equal(store.getMessageListVersion(key), 0);
+});

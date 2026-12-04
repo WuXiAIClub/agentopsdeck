@@ -39,6 +39,7 @@ export class CopilotTranscriptStore {
   private readonly prefix: 'copilot_transcript' | 'antigravity_transcript';
   private readonly detailIndex: 'copilot_detail_call' | 'antigravity_detail_call';
   private readonly streams = new Map<string, { ref: SdkExecutionRef; message: ChatMessage }>();
+  private static readonly MAX_LATEST_ACTIVITY_ENTRIES = 2048;
   private readonly latestActivity = new Map<string, number>();
   constructor(private readonly db: DatabaseSync, private readonly now = Date.now,
     private readonly runtime: 'ghcp' | 'antigravity' = 'ghcp') {
@@ -154,7 +155,15 @@ export class CopilotTranscriptStore {
       candidate !== undefined && Number.isSafeInteger(candidate) && candidate >= 0 ? candidate : 0,
     );
     const previous = this.latestActivity.get(key) ?? 0;
-    if (stamped > previous) this.latestActivity.set(key, stamped);
+    if (stamped > previous) {
+      this.latestActivity.delete(key);
+      this.latestActivity.set(key, stamped);
+      while (this.latestActivity.size > CopilotTranscriptStore.MAX_LATEST_ACTIVITY_ENTRIES) {
+        const oldest = this.latestActivity.keys().next().value;
+        if (oldest === undefined) break;
+        this.latestActivity.delete(oldest);
+      }
+    }
   }
   lastActivityAt(key: string): number | undefined {
     return this.latestActivity.get(key);
