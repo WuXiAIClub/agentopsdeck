@@ -3518,6 +3518,7 @@ export const chinese = {
   "Decrease terminal font size": "减小终端字号",
   "Increase terminal font size": "增大终端字号",
   "Reset terminal font size": "重置终端字号",
+  "OpenClaw Gateway: {status}.": "OpenClaw 网关：{status}。",
 } as const;
 
 export type TranslationKey = keyof typeof chinese;
