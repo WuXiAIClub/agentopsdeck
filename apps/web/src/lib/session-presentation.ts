@@ -14,7 +14,15 @@ export function sessionPresentation(session: SessionSummary, unread = false, syn
     return { state: 'running', label: 'Run' } as const;
   }
   const backgroundLabel = runSyncNotice(session, 0).backgroundWorkLabel;
-  if (backgroundLabel) return { state: 'error', label: backgroundLabel } as const;
+  if (backgroundLabel) {
+    const state = session.runtime?.sync === 'current'
+      && session.runtime.connection === 'connected'
+      && session.runtime.phase !== 'failed'
+      && !syncError
+      ? 'warning'
+      : 'error';
+    return { state, label: backgroundLabel } as const;
+  }
   if (session.runtime?.sync === 'error') return { state: 'error', label: 'History sync interrupted' } as const;
   if (syncError) return { state: 'error', label: 'Latest messages unavailable' } as const;
   if (session.runtime?.connection === 'disconnected') return { state: 'error', label: 'Connector disconnected' } as const;

@@ -149,7 +149,8 @@ const CODEX_TURN_LIST_MAX_PAGES = 512;
 const CODEX_SESSION_LIST_PAGE_SIZE = 100;
 const CODEX_SESSION_LIST_MAX_PAGES = 100;
 const CODEX_RUNNING_RECOVERY_INTERVAL_MS = 30_000;
-const CODEX_BACKGROUND_WORK_RECOVERY_INTERVAL_MS = 5_000;
+const CODEX_BACKGROUND_WORK_RECOVERY_INTERVAL_MS = 2_000;
+const CODEX_BACKGROUND_TERMINAL_DRAIN_GRACE_MS = 250;
 const CODEX_RETRY_NOTICE = 'Model connection interrupted · Codex is retrying…';
 const CODEX_ERROR_NOTICE = 'Codex reported an error · waiting for final run status';
 const MAX_PROJECTED_TOOL_TEXT_CHARS = 16 * 1024;
@@ -4792,6 +4793,8 @@ export class CodexAppServer {
       tool: item?.type === 'commandExecution' && toolId && ['item/started', 'item/completed'].includes(method)
         ? { id: toolId, event: method === 'item/started' ? 'started'
           : ['completed', 'failed', 'declined'].includes(item.status) ? 'completed' : 'unsettled' } : null,
+      ...(method === 'item/commandExecution/outputDelta' || method === 'item/commandExecution/terminalInteraction'
+        ? { backgroundStream: true } : {}),
     };
     const settled = this.settleNativeNotification(event);
     const project = (result: CodexNativeNotificationResult) => {
@@ -5230,6 +5233,54 @@ export class CodexAppServer {
                 return;
               }
             }
+            if (recheckedHistory.state === 'verified'
+              && expected.nativeHistory.reason === 'background-work'
+              && thread.status?.type !== 'notLoaded'
+              && turns.slice(Math.max(0, trackedIndex)).every((candidate: any) => candidate.status !== 'interrupted')
+              && await this.rolloutReader.sourceUnchanged(previousRefresh.display.source, Math.max(1, Math.ceil(readBudget)))
+              && sameTurn() && activityCurrent() && version === this.projectionVersion(sessionKey)) {
+              let settled = false;
+              if (this.options.nativeJournal) {
+                try { settled = await this.options.nativeJournal.settleHistory(expected, 'current', recheckedHistory); }
+                catch { reconciliationFailed = true; this.invalidateExecution(); return; }
+                if (settled && (!sameTurn() || !activityCurrent() || version !== this.projectionVersion(sessionKey))) {
+                  await this.options.nativeJournal.invalidateHistory(sessionKey);
+                  settled = false;
+                }
+              } else {
+                settled = this.legacyExecutions.settleNativeHistory(expected, recheckedHistory);
+              }
+              if (settled) {
+                const fastCompletedAt = codexTimestampMilliseconds(turn.completedAt) ?? completedAt;
+                const hasReply = this.options.store.getMessages(sessionKey)
+                  .some((message) => message.turnId === turn.id && message.role === 'assistant');
+                this.publishThreadActivity(sessionKey, snapshotRuntime(thread, Date.now()).threadActivity!);
+                this.publishRun(sessionKey, {
+                  turnId: turn.id, phase: outcome, connection: 'connected', sync: 'current', lastEventAt: fastCompletedAt,
+                  executionProtection: { state: recheckedHistory.state, nativeTurnId: recheckedHistory.turnId, reason: recheckedHistory.reason },
+                  ...(!hasReply && outcome === 'completed' ? { reason: 'Completed without a text response' } : {}),
+                }, { runCompletedAt: fastCompletedAt, lastActiveAt: fastCompletedAt }, 'final-history');
+                const publishedVersion = this.projectionVersion(sessionKey);
+                const current = await this.readHistoryFact(sessionKey);
+                const display = localCurrent() && activityCurrent()
+                  && publishedVersion === this.projectionVersion(sessionKey)
+                  && !current.deleted && !current.outcomeUnknown
+                  && current.execution?.commandId === execution?.commandId && current.execution?.runId === turnId
+                  && !this.activeTurnIds.has(sessionKey) && !runtimeBusy(this.options.store.getSession(sessionKey)?.runtime)
+                  && current.execution?.sync === 'current' && ['completed', 'failed', 'interrupted'].includes(current.execution.phase)
+                  ? { source: previousRefresh.display.source, connection: connectionId, generation, projection: publishedVersion,
+                    execution: structuredClone(current.execution), runtime: structuredClone(this.options.store.getSession(sessionKey)?.runtime), activity: activity.current }
+                  : undefined;
+                if (localCurrent() && publishedVersion === this.projectionVersion(sessionKey)) {
+                  this.threadRefreshResult.set(sessionKey, { at: Date.now(), available: true, recoveryAt: Date.now(),
+                    terminalIdentity: this.terminalReadIdentity(sessionKey, current.execution), ...(display ? { display } : {}) });
+                  if (display) this.displayHistory.set(sessionKey, display);
+                }
+                completedSuccessfully = true;
+                historyDelivered = true;
+                return;
+              }
+            }
           } catch {
             // Fall through to full verification on any read/conflict error.
           }
@@ -5344,6 +5395,23 @@ export class CodexAppServer {
             try { await observeTerminalDrain(candidate); }
             catch (error) {
               if (error instanceof RolloutObservationPendingError) throw error;
+              if (error instanceof BackgroundTerminalDrainError && attempt === 0 && !expected.nativeHistory
+                && readBudget > CODEX_BACKGROUND_TERMINAL_DRAIN_GRACE_MS * 2) {
+                const graceStarted = performance.now();
+                await new Promise<void>((resolve) => setTimeout(resolve, CODEX_BACKGROUND_TERMINAL_DRAIN_GRACE_MS));
+                readBudget -= performance.now() - graceStarted;
+                check();
+                try {
+                  const rechecked = await backgroundTerminals(nativeRead, threadId, check);
+                  check();
+                  if (!rechecked.length) {
+                    await this.requireInterruptedTurnSettled(threadId, candidate, check, rollout);
+                    continue;
+                  }
+                } catch (graceError) {
+                  if (graceError instanceof RolloutObservationPendingError) throw graceError;
+                }
+              }
               check(); cleanupUnconfirmed = error instanceof BackgroundTerminalDrainError ? 'background-work' : true; break;
             }
           }

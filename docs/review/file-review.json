@@ -7714,8 +7714,8 @@
     },
     {
       "path": "apps/server/src/codex/app-server.ts",
-      "sha256": "cf91786af12137e33b7da408eeca1a49ea6a051ef33bcd4739df407c25cf3b0e",
-      "size": 437817,
+      "sha256": "f9accbb7fd1cb1dedd2d44772e72584fea627cf7c895baf6a8c42c2557352581",
+      "size": 442788,
       "module": "codex",
       "kind": "runtime",
       "depth": "semantic",
@@ -7846,8 +7846,8 @@
     },
     {
       "path": "apps/server/src/codex/background-terminals.test.ts",
-      "size": 67085,
-      "sha256": "60547d1ae6426936ee3bb33fe5c60f483aa6df429d17bb9cb4455f46094943dd",
+      "size": 70930,
+      "sha256": "de2fa1e139eb4f695780828990109f1102b7607e14e2c64cd7690f4526e130a0",
       "module": "execution",
       "kind": "test",
       "depth": "semantic",
@@ -9190,8 +9190,8 @@
     },
     {
       "path": "apps/server/src/codex/native-notification.test.ts",
-      "size": 6492,
-      "sha256": "3c707d9bc703935e517df091a40a50d9543c6a64a3623e2f7e90ee727d611061",
+      "size": 7440,
+      "sha256": "1a778f754ef10ccdb82ea8de77adc32374f76a6ed1d6464fbbe383bc37c74251",
       "module": "execution",
       "kind": "test",
       "depth": "semantic",
@@ -9210,8 +9210,8 @@
     },
     {
       "path": "apps/server/src/codex/native-notification.ts",
-      "size": 4362,
-      "sha256": "b02f7d1b52ea6e03647ccff472f632b7c2c81446e044d1f953e007166b531b2a",
+      "size": 4685,
+      "sha256": "f1331b7044a0ff2d7d10c778a0ae3a5ce22fb8a7823bc1f58b693cd7d6138401",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -16129,8 +16129,8 @@
     },
     {
       "path": "apps/server/src/connector/connector-codex-notification-domain.ts",
-      "size": 3324,
-      "sha256": "927c058491c6c11b330354274576cd58cd0d7f3370c9f99903f2cc2559d58705",
+      "size": 3814,
+      "sha256": "12ac6098e92e8fedb013627f5e997de73593ce7290e859e527583523ab85f908",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -53317,8 +53317,8 @@
     },
     {
       "path": "apps/web/src/lib/session-presentation.test.ts",
-      "size": 14047,
-      "sha256": "7ca1c3b65bf23f47db6efddcdee575868655cd015ff581c00808f43e34e03273",
+      "size": 14917,
+      "sha256": "d0644be5c41ee3221ddcd6f3e30bde7d076d864a255b4cb86a79f291ef61776b",
       "module": "web-state",
       "kind": "test",
       "depth": "semantic",
@@ -53335,8 +53335,8 @@
     },
     {
       "path": "apps/web/src/lib/session-presentation.ts",
-      "size": 6215,
-      "sha256": "602a52e14ac1a7c9a6c635ac6970e902a893d08eb8fb0bf08cb30db19ab4b98c",
+      "size": 6421,
+      "sha256": "612d22287703e6b90a06eb7389fc5e41d9476a43229984eed2f4fabe63426cb8",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -55250,8 +55250,8 @@
     },
     {
       "path": "apps/web/src/lib/workspace-dashboard.ts",
-      "size": 7665,
-      "sha256": "b8af79ecf2d209524fb52e0e6b61c834a52c46849acf87f565b310c116e34313",
+      "size": 7797,
+      "sha256": "aa9ee4d1e742bb98df0a401a67a958908e289811793e45fe3c5c4ea82155c41b",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -55968,8 +55968,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "42fab2e074aa42b774da35809e33e476ffb5104c5e26b43bb2f506367b2f6b5b",
-      "size": 381222,
+      "sha256": "16dc49887aa347ff7018e2825ad63e6133ebcc1d96ddabeeec7df84cd347ae89",
+      "size": 381274,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
@@ -55988,8 +55988,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "1515f19c106e1a452fa63002d5029b0b479a2f16303bc57fb7c06f78fdb46694",
-      "size": 565352,
+      "sha256": "4a9e24936b7e07dd404cd9fcecdb0376e0ab360416535f161efbb04b7d9ee3fc",
+      "size": 565675,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"

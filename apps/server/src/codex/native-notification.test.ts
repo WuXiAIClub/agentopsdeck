@@ -112,3 +112,24 @@ test('missing local replica does not discard valid native lifecycle evidence', (
     assert.equal(journal.get(key)?.phase, 'completed');
   } finally { owner.close(); }
 });
+
+test('post-turn background terminal output deltas preserve blocked background-work proof while non-stream items still invalidate', () => {
+  const { owner, journal } = fixture('completed');
+  try {
+    assert.equal(journal.settleNativeHistory(journal.get(key)!, {
+      turnId: 'run',
+      connectionId: 'connection',
+      fingerprint: 'b'.repeat(64),
+      state: 'blocked',
+      reason: 'background-work',
+    }), true);
+
+    const streamDelta = settleCodexNativeNotification(journal, event({ backgroundStream: true }));
+    assert.equal(streamDelta.invalidate, false);
+    assert.equal(journal.get(key)?.nativeHistory?.reason, 'background-work');
+
+    const toolEvent = settleCodexNativeNotification(journal, event({ tool: { id: 'tool-1', event: 'completed' }, backgroundStream: false }));
+    assert.equal(toolEvent.invalidate, true);
+    assert.equal(journal.get(key)?.nativeHistory?.reason, 'changed');
+  } finally { owner.close(); }
+});

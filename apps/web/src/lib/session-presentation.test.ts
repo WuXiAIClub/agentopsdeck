@@ -177,3 +177,27 @@ test('no stale final during run/sync/failed, legacy timestamps guard earlier rep
   assert.equal(completedReplyId(legacy, [{ ...reply, createdAt: 9 }]), undefined);
   assert.equal(completedReplyId(legacy, [reply]), 'reply');
 });
+
+test('settled completed background-work uses warning state while failed or sync-error background-work stays error', () => {
+  const waiting: SessionSummary = {
+    ...session,
+    runtime: {
+      ...session.runtime!,
+      executionProtection: { state: 'blocked', nativeTurnId: 't', reason: 'background-work' },
+    },
+  };
+  assert.deepEqual(sessionPresentation(waiting), {
+    state: 'warning',
+    label: 'Background work unfinished · execution protected',
+  });
+  assert.equal(sessionSyncIssueLabel(waiting), undefined);
+  assert.equal(sessionPresentation(waiting, false, 'HTTP 503').state, 'error');
+  assert.equal(sessionPresentation({
+    ...waiting,
+    runtime: { ...waiting.runtime!, sync: 'error' },
+  }).state, 'error');
+  assert.equal(sessionPresentation({
+    ...waiting,
+    runtime: { ...waiting.runtime!, phase: 'failed' },
+  }).state, 'error');
+});
