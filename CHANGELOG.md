@@ -6,6 +6,50 @@ All notable changes to AgentOpsDeck are documented in this file following the we
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-04
+
+### Upgrade Notes
+
+- Backward-compatible weekly release. Replace the release archive and restart the service; retain the previous directory for instant rollback.
+
+### Highlights
+
+- **web,ui**: Major UI overhaul covering primary navigation, Dashboard, Users, Channels, Agents/Gateway (merging Media into Agents and hiding unused OpenClaw surfaces), a dedicated Global & Session Notebooks management page, classic dark mode polish with smooth theme switching, unified context menus, and canvas card UX improvements (in-place session creation inside the multi-session switcher and a `Fill free space` card button) (#62, #63, #64, #65, #72, #73).
+- **sse,terminal**: Add ephemeral SSE message/session fast-path streaming for lower-latency chat updates, OSC 7501 terminal status badges, and an admin UI toggle for connector terminal authorization (#60, #61, #72).
+- **perf,server,web**: Convert synchronous web-bundle, self-update, and Antigravity quota-guard/session-binding I/O to async, bound-parallelize Hub fan-out loops, gate idle 1 Hz progress timers, and bound in-memory caches with deleted-session cleanup (#66, #67, #68, #71).
+- **reliability,release,ci**: Fast-clear post-turn Codex background-work protection to prevent false red flashes, raise self-update build V8 heap floor and fix stale `upToDate` status, verify staged `@agentopsdeck/shared` exports during release packaging, and harden CI API/i18n/release checks (#58, #59, #69, #70, #73).
+
+### Features
+
+- **ui,server**: polish sidebar, settings, dark mode, context menus, and admin terminal toggle (#72) (`d7f3045`)
+- **web**: add dedicated global and session notebooks management page (#64) (`391bc71`)
+- **web**: overhaul primary navigation, dashboard, users, channels, and merge media into agents (#63) (`9d625e4`)
+- **web**: optimize agents/gateway UI and hide unused OpenClaw surfaces (#62) (`573352f`)
+- **sse**: add ephemeral message/session fast-path streaming (#61) (`879bf67`)
+- **web**: support OSC 7501 status badges in workspace terminal (#60) (`f7eff44`)
+
+### Improvements & UI Polish
+
+- **server,web**: bound unbounded in-memory caches and clean deleted session state (#71) (`12e66c2`)
+- **hub,web**: bound-parallelize Hub fan-out loops and gate idle 1Hz progress timer (#68) (`1a05b25`)
+- **antigravity**: make quota-guard persistence and session-binding I/O async (#67) (`a5869c3`)
+- **server**: make web-bundle serving and self-update persistence async (#66) (`a169698`)
+
+### Bug Fixes
+
+- **release,web**: verify staged shared exports and improve canvas card UX (#73) (`c3c40b7`)
+- **web**: restore OSC 7501 translation keys dropped during merge (`2e9c292`)
+- **codex,web**: fast-clear post-turn background-work protection and avoid red flash (#69) (`0d8fbae`)
+- **web**: polish classic dark mode UI and eliminate theme toggle jank (#65) (`b0e3cdd`)
+- **self-update**: raise build V8 heap floor and fix stale upToDate status (#59) (`2e70179`)
+
+### Documentation & Maintenance
+
+- **scripts**: harden check:api and check:i18n against line-shift and stale-exception breaks (#70) (`cd21593`)
+- **release**: run workspace build before typecheck in release workflow (#58) (`78fe9e6`)
+
+**Full Changelog**: [v1.0.1...v1.0.2](https://github.com/WuXiAIClub/agentopsdeck/compare/v1.0.1...v1.0.2)
+
 ## [1.0.1] - 2026-12-04
 
 ### Upgrade Notes
