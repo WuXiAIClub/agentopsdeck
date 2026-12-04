@@ -6,7 +6,7 @@ import { describe, it } from 'node:test';
 import { Hono } from 'hono';
 import { ChangeSignal } from '../utils/change-signal.js';
 import type { ConnectorMachineAuthority } from './machine-authority.js';
-import { createLocalTerminalAccessController } from './local-terminal-access.js';
+import { createLocalTerminalAccessController, defaultLocalShellTarget } from './local-terminal-access.js';
 import { registerConnectorTerminals } from './terminals-http.js';
 
 function mockAuthority(tokenId: string, scopes: ('sessions:read' | 'terminals:use')[] = ['sessions:read']): ConnectorMachineAuthority {
@@ -69,5 +69,40 @@ describe('local terminal access controller', () => {
     const wrapped = controller.wrapAuthority(mockAuthority('remote-token-1', ['sessions:read']));
     assert.equal(await wrapped.hasScope('remote-token-1', 'terminals:use'), false);
     assert.equal(await wrapped.requireScope(new Request('http://local/test'), 'terminals:use'), undefined);
+  });
+
+  it('resolves Windows PowerShell/pwsh/cmd and Path casing cleanly on win32', () => {
+    const pwsh = defaultLocalShellTarget({
+      platform: 'win32',
+      env: { Path: 'C:\\Windows\\System32;C:\\Tools', ProgramFiles: 'C:\\Program Files', SystemRoot: 'C:\\Windows' },
+      home: 'C:\\Users\\dev',
+      cwd: 'C:\\Projects\\app',
+      exists: candidate => candidate === 'C:\\Program Files\\PowerShell\\7\\pwsh.exe',
+    });
+    assert.equal(pwsh.executable, 'C:\\Program Files\\PowerShell\\7\\pwsh.exe');
+    assert.deepEqual(pwsh.args, ['-NoLogo']);
+    assert.equal(pwsh.path, 'C:\\Windows\\System32;C:\\Tools');
+    assert.equal(pwsh.cwd, 'C:\\Projects\\app');
+
+    const winPs = defaultLocalShellTarget({
+      platform: 'win32',
+      env: { Path: 'C:\\Windows\\System32', SystemRoot: 'C:\\Windows' },
+      home: 'C:\\Users\\dev',
+      cwd: 'relative',
+      exists: candidate => candidate === 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
+    });
+    assert.equal(winPs.executable, 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe');
+    assert.deepEqual(winPs.args, ['-NoLogo']);
+    assert.equal(winPs.cwd, 'C:\\Users\\dev');
+
+    const cmd = defaultLocalShellTarget({
+      platform: 'win32',
+      env: { ComSpec: 'C:\\Windows\\System32\\cmd.exe', SystemRoot: 'C:\\Windows' },
+      home: 'C:\\Users\\dev',
+      cwd: 'C:\\Users\\dev',
+      exists: candidate => candidate === 'C:\\Windows\\System32\\cmd.exe',
+    });
+    assert.equal(cmd.executable, 'C:\\Windows\\System32\\cmd.exe');
+    assert.deepEqual(cmd.args, []);
   });
 });

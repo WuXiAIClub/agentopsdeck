@@ -18803,8 +18803,8 @@
     },
     {
       "path": "apps/server/src/connector/local-terminal-access.test.ts",
-      "size": 3575,
-      "sha256": "6e573b28d1a42ab53f4a0e03ed06f089707aec2b4cd586c790796b914b51e6af",
+      "size": 5182,
+      "sha256": "f2ab9a150619f5b0081e07fc7dde483314d1bc35366bd0ec19dacda3c67a3411",
       "module": "connector",
       "kind": "test",
       "depth": "semantic",
@@ -18817,8 +18817,8 @@
     },
     {
       "path": "apps/server/src/connector/local-terminal-access.ts",
-      "size": 6122,
-      "sha256": "347998b93d05dd4b47bc7331990a1b5139e44c05dbc895ef875fe7ac844440f8",
+      "size": 7727,
+      "sha256": "348ff132320a7597c8db5aa5fea96f30572be341d6381a0b91b6d142a931dd6a",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -21158,8 +21158,8 @@
     },
     {
       "path": "apps/server/src/connector/terminals.test.ts",
-      "size": 13188,
-      "sha256": "277eba2083df903bda0116d001eb639f2ea21a634fdbd7655161fb2fb598e8f8",
+      "size": 14419,
+      "sha256": "2489d2d55ae1fbf8cc1392bced4dc2b3ff711699d8d09eae0033c61e680b68f7",
       "module": "connector",
       "kind": "test",
       "depth": "semantic",
@@ -21182,8 +21182,8 @@
     },
     {
       "path": "apps/server/src/connector/terminals.ts",
-      "size": 22960,
-      "sha256": "d6b4cbf2cf639f8ae4d9cd2ecfa4a89011bdf3021bc03706a5533318ea57a2b4",
+      "size": 23798,
+      "sha256": "467e793a86a87774d92e17dfef95bce0d5adfdc2ddb3380d69bf4d82318f031e",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
