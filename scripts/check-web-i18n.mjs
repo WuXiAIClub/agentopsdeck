@@ -43,7 +43,6 @@ const exceptions = [
   ['components/hub-connections.tsx', 'text', 'ID:', 'Identifier label'],
   ['components/hub-connections.tsx', 'text', 'U', 'Single-letter avatar fallback'],
   ['components/hub-connections.tsx', 'text', 'C', 'Single-letter avatar fallback'],
-  ['main.tsx', 'text', 'C', 'Brand mark'],
   ['main.tsx', 'text', 'OpenClaw Gateway:', 'Product name'],
 ];
 
