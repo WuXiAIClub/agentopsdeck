@@ -35,7 +35,8 @@ const LazyGatewayStatus = lazy(() => import('./components/GatewayStatus').then(m
 const GatewayStatus = (props: React.ComponentProps<typeof LazyGatewayStatus>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyGatewayStatus {...props} /></Suspense>;
 import { createPortal } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
-import { Archive, ArchiveRestore, ArrowLeft, BarChart3, BookOpen, Bot, Check, ChevronDown, Clock3, Eye, EyeOff, Film, Home, LogOut, Mic, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, Pin, PinOff, Plus, RefreshCcw, RotateCcw, Search, Send, ServerCog, Sparkles, Square, Trash2, UserCog, Wifi, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowLeft, BarChart3, BookOpen, Bot, Check, ChevronDown, Clock3, Eye, EyeOff, Film, Home, LogOut, Mic, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, Pin, PinOff, Plus, RefreshCcw, RotateCcw, Search, Send, ServerCog, Sparkles, Square, Sun, Trash2, UserCog, Wifi, X } from 'lucide-react';
+import { COLOR_MODE_CHANGE_EVENT, readWorkspaceColorMode, toggleWorkspaceColorMode, type WorkspaceColorMode } from './lib/desktop-os-mode';
 import { handleContextMenuKeyDown, useContextMenuPosition } from './lib/context-menu-position';
 import type { AgentSummary, ChatMessage, GatewayHealth, SessionHistoryStatus, SendDeliveryMode, SendMessageUpload, SessionSummary } from '@agentopsdeck/shared';
 import { api, eventStreamUrl, invalidateMetadataReads, invalidateSnapshotReads, invalidateStreamSnapshotReads, invalidateNavigationHistory, recoveryScope, recoveryEpoch, setRecoveryScope, subscribeRecoveryScope, type ConnectorUsersByConnection, type HubConnection, type HubDeckEvent as DeckEvent, type HubSessionsState, type HubUser } from './api';
@@ -225,6 +226,34 @@ import { HistorySyncIssue } from './components/HistorySyncIssue';
 import { mergeSelectionSafeMessages } from './lib/message-selection';
 const LazySharedSessionBoundary = lazy(() => import('./components/SharedSessionView').then(module => ({ default: module.SharedSessionBoundary })));
 const LazyAodSelfUpdatePanel = lazy(() => import('./components/AodSelfUpdatePanel'));
+function PrimaryColorModeToggle() {
+  const { t: tr } = useI18n();
+  const [colorMode, setColorMode] = useState<WorkspaceColorMode>(() => readWorkspaceColorMode());
+
+  useEffect(() => {
+    const onColorChange = (event: Event) => {
+      const detail = (event as CustomEvent<{ mode?: WorkspaceColorMode }>).detail;
+      setColorMode(detail?.mode === 'dark' ? 'dark' : readWorkspaceColorMode());
+    };
+    window.addEventListener(COLOR_MODE_CHANGE_EVENT, onColorChange);
+    return () => window.removeEventListener(COLOR_MODE_CHANGE_EVENT, onColorChange);
+  }, []);
+
+  const label = tr(colorMode === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode');
+  return <Button
+    variant="ghost"
+    size="icon"
+    data-testid="primary-nav-theme-toggle"
+    aria-pressed={colorMode === 'dark'}
+    className="aod-primary-theme-toggle relative h-10 w-10 rounded-[1.05rem] text-slate-500 hover:bg-white/70 hover:text-blue-700 xl:h-12 xl:w-12 xl:rounded-[1.15rem]"
+    onClick={() => setColorMode(toggleWorkspaceColorMode(colorMode))}
+    aria-label={label}
+    title={label}
+  >
+    {colorMode === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+  </Button>;
+}
+
 function AodSelfUpdateTrigger() {
   const { t: tr } = useI18n();
   const [open, setOpen] = useState(false);
@@ -1470,7 +1499,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
     'desktop-workspace-shell fixed inset-0 grid min-w-0 overflow-hidden bg-slate-950 text-slate-950 xl:grid-cols-[80px_minmax(270px,330px)_minmax(0,1fr)]',
     railCollapsedForLayout ? 'grid-cols-[56px_0px_minmax(0,1fr)] md:grid-cols-[60px_0px_minmax(0,1fr)] xl:grid-cols-[80px_0px_minmax(0,1fr)]' : tab === 'sessions' ? 'grid-cols-[56px_minmax(151px,190px)_minmax(0,1fr)] md:grid-cols-[60px_minmax(167px,201px)_minmax(0,1fr)] xl:grid-cols-[80px_minmax(238px,290px)_minmax(0,1fr)]' : 'grid-cols-[56px_minmax(172px,216px)_minmax(0,1fr)] md:grid-cols-[60px_minmax(190px,228px)_minmax(0,1fr)] xl:grid-cols-[80px_minmax(270px,330px)_minmax(0,1fr)]',
   )} style={{ gridTemplateColumns: `${navWidth}px ${railCollapsedForLayout ? '0px' : tab === 'sessions' ? `${sessionRail.width}px` : 'minmax(172px,290px)'} minmax(0,1fr)` }}>
-    <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_13%_11%,rgba(37,99,235,0.32),transparent_30rem),radial-gradient(circle_at_78%_18%,rgba(34,211,238,0.20),transparent_28rem),linear-gradient(135deg,#eff6ff_0%,#f8fafc_42%,#e0f2fe_100%)]" aria-hidden="true" />
+    <div className="aod-workspace-backdrop pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_13%_11%,rgba(37,99,235,0.32),transparent_30rem),radial-gradient(circle_at_78%_18%,rgba(34,211,238,0.20),transparent_28rem),linear-gradient(135deg,#eff6ff_0%,#f8fafc_42%,#e0f2fe_100%)]" aria-hidden="true" />
     <div className="aod-ambient-orb aod-ambient-orb-top" aria-hidden="true" />
     <div className="aod-ambient-orb aod-ambient-orb-bottom" aria-hidden="true" />
     {error ? <div className="absolute left-1/2 top-4 z-50 max-w-xl -translate-x-1/2 rounded-2xl border border-red-200/80 bg-red-50/90 px-4 py-3 text-sm font-medium text-red-700   ">{error}</div> : null}
@@ -1517,6 +1546,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
       <div id="workspace-layout-tools" />
       <div className="mt-auto" />
       <div className="h-px w-6 bg-slate-200/80" aria-hidden="true" />
+      <PrimaryColorModeToggle />
       <BrowserSettings />
       <AodSelfUpdateTrigger />
       <GlobalNotebookTrigger />
