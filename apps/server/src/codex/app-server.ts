@@ -4443,21 +4443,9 @@ export class CodexAppServer {
         trace.reportPending({ step: 1, pending: 1 });
         await authorize();
         check(); trace.add('step', 2);
-        // New observations conservatively veto this attempt. If a transient
-        // notification arrived during authorize() before any dispatch, drain
-        // once and re-authorize rather than failing a clean preparation.
-        if (needsBarrier) {
-          try {
-            this.nativeObservations.assertEffectAllowed();
-          } catch (error) {
-            if (this.nativeObservations.status().failed || this.closed || this.executionUnavailable) throw error;
-            await this.nativeObservations.beforeEffect();
-            check();
-            await authorize();
-            check();
-            this.nativeObservations.assertEffectAllowed();
-          }
-        }
+        // New observations conservatively veto this attempt. Do not loop on
+        // worker authority against a continuously running Goal.
+        if (needsBarrier) this.nativeObservations.assertEffectAllowed();
         if (activity && !activity.current()) throw new TurnStartDeferred();
         // Check the original observation before dispatchRequest records this
         // effect's activity. Never run a stale observation after native ACK.
