@@ -62573,8 +62573,8 @@
     },
     {
       "path": "package.json",
-      "size": 2477,
-      "sha256": "e3fd60933fce188f6080d454486a428272c2a29d1ea99ef7c85499294496509b",
+      "size": 2686,
+      "sha256": "71391813bf5f52323dc725c032bee0e2895eabdef4d02dfb6d1e8f93ca651e85",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -63638,8 +63638,8 @@
     },
     {
       "path": "scripts/api-docs.mjs",
-      "size": 8717,
-      "sha256": "00ecc9baa0a39a6b59b5d770cecad6a1d68d327484180ef1ec4c781da055a986",
+      "size": 10579,
+      "sha256": "c335750d1df26e90b0f3fdc7aaf9d0da9b6e7aafa05950d98ba90b61621cf376",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",
@@ -63655,8 +63655,8 @@
     },
     {
       "path": "scripts/api-docs.test.mjs",
-      "size": 4397,
-      "sha256": "7801ef9a2bdc2cb181e50226c973fd10d98801611b58f440d12e115236314bae",
+      "size": 5331,
+      "sha256": "a4c24944e18c67feccdb208f68b35929317625372dd5067f859448993f823526",
       "module": "main",
       "kind": "test",
       "depth": "semantic",
@@ -64009,8 +64009,8 @@
     },
     {
       "path": "scripts/check-web-i18n.mjs",
-      "size": 7512,
-      "sha256": "e72e48cebd24b78a1fae3a04d8744ae4ccae6d09a105366d0300f5bd3e5df9b5",
+      "size": 7622,
+      "sha256": "efd88430c0e375af3d6f8c590750081a1e573837caf253463a73eebbf4db9f83",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",
