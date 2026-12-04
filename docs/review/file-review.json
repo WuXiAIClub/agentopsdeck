@@ -54522,8 +54522,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 308615,
-      "sha256": "92508263c9ffd575b78c16e44ba7129f9e9fc1841bfd4700558ee56ed5b2eb3f",
+      "size": 308674,
+      "sha256": "f0fba40e50257a2d7502045ad812a11dcbc13e0f79c7897250ca39ae3096edf3",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
