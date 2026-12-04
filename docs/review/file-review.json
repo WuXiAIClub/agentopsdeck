@@ -39087,8 +39087,8 @@
     },
     {
       "path": "apps/server/src/routes/hub-async-usage-manifests.ts",
-      "size": 11092,
-      "sha256": "275e9d93c043fd514912e690b6a0b930effed804de3abea50700c087112c76b3",
+      "size": 11991,
+      "sha256": "117ae6e30ec8420ee8fa8bf8d2005bcb7ba98720fc488367ca3ba4c3a4b123e1",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -39123,8 +39123,8 @@
     },
     {
       "path": "apps/server/src/routes/hub-async-workspace-content-batches.ts",
-      "size": 14979,
-      "sha256": "cd6e9301c65006646f69ac1beb3acba4812759a419054fa706939383e236a7c5",
+      "size": 15345,
+      "sha256": "7fd91c87c4b835be1a2ea2e4deb30e6518b4a9a13df809fcd31613397a24d3a4",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -56066,8 +56066,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "6aac86e1abac2a3bdb922845529f166bf15a75f4d1e699d41a3d11411f08721b",
-      "size": 399383,
+      "sha256": "4d71620d58736e441f99a0f37b601c0a78221718a41596853401d3bb74319bf9",
+      "size": 399926,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
@@ -60244,7 +60244,7 @@
     {
       "path": "docs/api/openapi.json",
       "size": 543660,
-      "sha256": "64009f9d3b537648970985fe2a5546aaf0f07f42deeed94db66a2b767fd75f5e",
+      "sha256": "910bcdaa66c9e6f5acf7bd4131b9208af9aa8eb2e473bc633bab17ea6f146a74",
       "module": "release-boundary",
       "kind": "config",
       "depth": "structural",

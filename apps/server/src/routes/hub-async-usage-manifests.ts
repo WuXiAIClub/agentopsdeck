@@ -52,31 +52,50 @@ export function registerAsyncHubUsageManifests(app: Hono, deps: { access: AsyncH
   const enumerate = async (scope: Scope, request: Request, selection: UsageSelection) => {
     const snapshot = await scope.command({ action:'catalog',selection });
     if (snapshot.action !== 'catalog') throw new HubMemberRequestError(503);
-    const pin = snapshot.catalog.pin, entries: { connectionId: string; sessionKey: string; runtime: string }[] = [];
+    const pin = snapshot.catalog.pin;
     const bounded = AbortSignal.any([request.signal,AbortSignal.timeout(5000)]);
-    const check = async () => { work.check(); bounded.throwIfAborted(); await scope.command({ action:'check',selection,pin }); };
-    for (const connection of snapshot.catalog.connections) {
-      await check(); const connectionClient = await client(scope,request,connection.id,bounded); await check();
-      let after: string | undefined, source: string | undefined;
-      const cursors = new Set<string>();
-      for (let pageCount = 0; ; pageCount++) {
-        if (pageCount >= 101) throw Error('catalog-limit');
-        await check(); const query = { limit:100, ...(after ? { after } : {}) };
-        let raw: unknown;
-        try { raw = await connectionClient.jsonOriginal(`/sessions/directory?${sessionDirectoryParams(query)}`,{ signal:bounded }); }
-        catch (error) { await check(); throw error; }
-        await check(); const page = sessionDirectoryPage(raw,query);
-        if (!page.sourceCursor || source !== undefined && source !== page.sourceCursor) throw Error('catalog-source-changed');
-        source = page.sourceCursor;
-        for (const entry of page.sessions) {
-          if (entries.length >= 10000) throw Error('catalog-limit');
-          entries.push({ connectionId:connection.id,...entry });
+    let scopeChain: Promise<unknown> = Promise.resolve();
+    const runScoped = <T>(fn: () => Promise<T>): Promise<T> => {
+      const next = scopeChain.then(fn, fn);
+      scopeChain = next.then(() => undefined, () => undefined);
+      return next;
+    };
+    const check = async () => { work.check(); bounded.throwIfAborted(); await runScoped(() => scope.command({ action:'check',selection,pin })); };
+    const connections = snapshot.catalog.connections;
+    const perConnection = new Array<{ connectionId: string; sessionKey: string; runtime: string }[]>(connections.length);
+    let nextIndex = 0;
+    let totalEntries = 0;
+    const workerCount = Math.min(4, connections.length);
+    await Promise.all(Array.from({ length: workerCount }, async () => {
+      while (nextIndex < connections.length) {
+        const currentIndex = nextIndex++;
+        const connection = connections[currentIndex]!;
+        const collected: { connectionId: string; sessionKey: string; runtime: string }[] = [];
+        await check(); const connectionClient = await client(scope,request,connection.id,bounded); await check();
+        let after: string | undefined, source: string | undefined;
+        const cursors = new Set<string>();
+        for (let pageCount = 0; ; pageCount++) {
+          if (pageCount >= 101) throw Error('catalog-limit');
+          await check(); const query = { limit:100, ...(after ? { after } : {}) };
+          let raw: unknown;
+          try { raw = await connectionClient.jsonOriginal(`/sessions/directory?${sessionDirectoryParams(query)}`,{ signal:bounded }); }
+          catch (error) { await check(); throw error; }
+          await check(); const page = sessionDirectoryPage(raw,query);
+          if (!page.sourceCursor || source !== undefined && source !== page.sourceCursor) throw Error('catalog-source-changed');
+          source = page.sourceCursor;
+          for (const entry of page.sessions) {
+            totalEntries += 1;
+            if (totalEntries > 10000) throw Error('catalog-limit');
+            collected.push({ connectionId:connection.id,...entry });
+          }
+          if (page.nextCursor === null) break;
+          if (!page.nextCursor || cursors.has(page.nextCursor)) throw Error('catalog-cursor-loop');
+          cursors.add(page.nextCursor); after = page.nextCursor;
         }
-        if (page.nextCursor === null) break;
-        if (!page.nextCursor || cursors.has(page.nextCursor)) throw Error('catalog-cursor-loop');
-        cursors.add(page.nextCursor); after = page.nextCursor;
+        perConnection[currentIndex] = collected;
       }
-    }
+    }));
+    const entries = perConnection.flat();
     await check(); return { selection,pin,entries };
   };
   const read = async (scope: Scope,id: string) => {
