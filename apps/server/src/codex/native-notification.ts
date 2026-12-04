@@ -11,6 +11,7 @@ export type CodexNativeNotification = {
   successorItemTurnId: string | null;
   projectable: boolean;
   tool: { id: string; event: 'started' | 'completed' | 'unsettled' } | null;
+  backgroundStream?: boolean;
 };
 export type CodexNativeNotificationResult = {
   kind: 'ignore' | 'successor' | 'project' | 'late_tool';
@@ -30,8 +31,15 @@ export function settleCodexNativeNotification(journal: Journal, event: CodexNati
   const result = (kind: CodexNativeNotificationResult['kind'], wake = false): CodexNativeNotificationResult =>
     ({ kind, invalidate, wake, execution: execution ?? null });
   if (execution?.nativeHistory && runId === execution.runId && kind === 'item') {
-    journal.invalidateNativeHistory(sessionKey);
-    invalidate = true;
+    const postTurnBackgroundStream = execution.sync === 'current'
+      && execution.nativeHistory.state === 'blocked'
+      && execution.nativeHistory.reason === 'background-work'
+      && tool === null
+      && event.backgroundStream === true;
+    if (!postTurnBackgroundStream) {
+      journal.invalidateNativeHistory(sessionKey);
+      invalidate = true;
+    }
   }
   // Successor/Goal activity invalidates the predecessor's read proof without
   // adopting its native identity, including after terminal journal settlement.

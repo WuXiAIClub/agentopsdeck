@@ -75,6 +75,7 @@
   background: linear-gradient(110deg, #fffbea, #fde68a, #fffbea); background-size: 220% 100%; animation: session-status-breathe 3.6s ease-in-out infinite;
 }
 .session-workspace-pane:has(.session-state-header[data-session-state=completed]) > .session-pane-caption { background: linear-gradient(110deg, #ecfdf5, #d1fae5); }
+.session-workspace-pane:has(.session-state-header[data-session-state=warning]) > .session-pane-caption { background: linear-gradient(110deg, #fffbeb, #fde68a); }
 .session-workspace-pane:has(.session-state-header[data-session-state=error]) > .session-pane-caption { background: linear-gradient(110deg, #fff1f2, #fecdd3); }
 @keyframes session-status-breathe { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
 [data-session-card][aria-current=true] { outline: 2px solid #2563eb; outline-offset: 2px; }
@@ -99,6 +100,7 @@
 .session-workspace-pane:has(.session-state-header[data-session-state=running]), [data-session-card][data-session-state=running] { --pane-state-color: #2563eb; }
 .session-workspace-pane:has(.session-state-header[data-session-state=unread]), [data-session-card][data-session-state=unread] { --pane-state-color: #ca8a04; }
 .session-workspace-pane:has(.session-state-header[data-session-state=completed]), [data-session-card][data-session-state=completed] { --pane-state-color: #059669; }
+.session-workspace-pane:has(.session-state-header[data-session-state=warning]), [data-session-card][data-session-state=warning] { --pane-state-color: #d97706; }
 .session-workspace-pane:has(.session-state-header[data-session-state=error]), [data-session-card][data-session-state=error] { --pane-state-color: #e11d48; }
 [data-session-card][aria-current=true] { outline-color: var(--pane-state-color, #64748b); }
 .session-workspace-surface .session-workspace-pane[data-active=true] { border-color: var(--pane-state-color); box-shadow: inset 0 0 0 2px var(--pane-state-color), 0 0 0 2px var(--pane-state-color), 0 6px 18px #0f172a20; }

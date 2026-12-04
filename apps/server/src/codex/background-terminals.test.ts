@@ -808,7 +808,7 @@ test('worker-owned refresh on an unloaded unmanaged thread with commandExecution
   }
 });
 
-test('requestSessionRecovery clears recoveryAt cooldown and loaded background-work polls every 5s without re-reading unchanged rollout', async context => {
+test('requestSessionRecovery clears recoveryAt cooldown and loaded background-work polls every 2s without re-reading unchanged rollout', async context => {
   const setup = fixture(context);
   const directory = mkdtempSync(join(tmpdir(), 'agentopsdeck-bg-fast-poll-'));
   context.after(() => rmSync(directory, { recursive: true, force: true }));
@@ -845,8 +845,8 @@ test('requestSessionRecovery clears recoveryAt cooldown and loaded background-wo
   const initialRolloutReads = rolloutReads;
   const initialListCalls = listCalls;
 
-  // Within 5s cooldown, worker skips recheck unless explicitly requested.
-  now += 2_000;
+  // Within 2s cooldown, worker skips recheck unless explicitly requested.
+  now += 1_000;
   await setup.runtime.turnWorker.options.reconcile(setup.key);
   assert.equal(listCalls, initialListCalls);
 
@@ -857,11 +857,86 @@ test('requestSessionRecovery clears recoveryAt cooldown and loaded background-wo
   assert.ok(listCalls > initialListCalls, 'recovery button triggers immediate recheck');
   assert.equal(rolloutReads, initialRolloutReads, 'unchanged rollout is not re-read while still blocked on background-work');
 
-  // After 5s (not 30s), loaded background-work rechecks automatically and clears once terminals exit.
+  // After 2s (not 30s), loaded background-work rechecks automatically and clears without re-reading unchanged rollout once terminals exit.
   active = false;
-  now += 5_500;
+  now += 2_500;
   await setup.runtime.turnWorker.options.reconcile(setup.key);
   assert.equal(setup.database.codexExecutions.get(setup.key)?.nativeHistory?.state, 'verified');
+  assert.equal(rolloutReads, initialRolloutReads, 'fast-clear settles verified background-work without re-reading unchanged rollout');
+});
+
+test('post-turn background terminal outputDelta does not wipe cached display or force rollout re-read on fast-clear', async context => {
+  const setup = fixture(context);
+  const directory = mkdtempSync(join(tmpdir(), 'agentopsdeck-bg-stream-'));
+  context.after(() => rmSync(directory, { recursive: true, force: true }));
+  const rolloutPath = join(directory, 'rollout.jsonl');
+  writeFileSync(rolloutPath, JSON.stringify({ timestamp: '2026-10-23T00:00:00.000Z', type: 'event_msg', payload: { type: 'task_complete', turn_id: 'original-run' } }) + '\n');
+  setup.turn.status = 'completed';
+  (setup.history.thread as any).path = rolloutPath;
+  setup.runtime.loadedThreadIds.add('synthetic');
+  let now = 20_000;
+  context.mock.method(Date, 'now', () => now);
+  let active = true;
+  setup.runtime.request = async (method: string) => {
+    if (method === 'thread/read') return setup.history;
+    if (method === 'thread/goal/get') return { goal: null };
+    if (method === 'thread/backgroundTerminals/list') return { data: active ? [terminal] : [] };
+    throw new Error(`unexpected RPC method: ${method}`);
+  };
+  let rolloutReads = 0;
+  const originalRead = setup.runtime.rolloutReader.read.bind(setup.runtime.rolloutReader);
+  setup.runtime.rolloutReader.read = async (...args: any[]) => {
+    rolloutReads++;
+    return originalRead(...args);
+  };
+
+  setup.runtime.handleNotification('turn/completed', { threadId: 'synthetic', turn: setup.turn });
+  await setup.runtime.completingTurns.get(setup.key);
+  assert.equal(setup.database.codexExecutions.get(setup.key)?.nativeHistory?.reason, 'background-work');
+  const initialRolloutReads = rolloutReads;
+
+  setup.runtime.handleNotification('item/commandExecution/outputDelta', {
+    threadId: 'synthetic',
+    turnId: 'original-run',
+    itemId: terminal.itemId,
+    delta: 'still flushing stdout\n',
+  });
+  setup.runtime.handleNotification('item/commandExecution/terminalInteraction', {
+    threadId: 'synthetic',
+    turnId: 'original-run',
+    itemId: terminal.itemId,
+  });
+  assert.equal(setup.database.codexExecutions.get(setup.key)?.nativeHistory?.reason, 'background-work');
+  assert.ok(setup.runtime.threadRefreshResult.get(setup.key)?.display, 'cached display survives post-turn terminal outputDelta');
+
+  active = false;
+  now += 2_500;
+  await setup.runtime.turnWorker.options.reconcile(setup.key);
+  assert.equal(setup.database.codexExecutions.get(setup.key)?.nativeHistory?.state, 'verified');
+  assert.equal(rolloutReads, initialRolloutReads, 'outputDelta did not force a full rollout re-read on clear');
+});
+
+test('turn-end background terminal drain grace settles immediately when terminal exits within 250ms', async context => {
+  const setup = fixture(context);
+  setup.turn.status = 'completed';
+  setup.runtime.loadedThreadIds.add('synthetic');
+  let listCalls = 0;
+  setup.runtime.request = async (method: string) => {
+    if (method === 'thread/read') return setup.history;
+    if (method === 'thread/goal/get') return { goal: null };
+    if (method === 'thread/backgroundTerminals/list') {
+      listCalls++;
+      return { data: listCalls === 1 ? [terminal] : [] };
+    }
+    throw new Error(`unexpected RPC method: ${method}`);
+  };
+
+  setup.runtime.handleNotification('turn/completed', { threadId: 'synthetic', turn: setup.turn });
+  await setup.runtime.completingTurns.get(setup.key);
+  assert.equal(listCalls, 2);
+  assert.equal(setup.database.codexExecutions.get(setup.key)?.sync, 'current');
+  assert.equal(setup.database.codexExecutions.get(setup.key)?.nativeHistory, undefined);
+  assert.equal(setup.runtime.options.store.getSession(setup.key)?.runtime?.executionProtection, undefined);
 });
 
 test('stopOwnedBackgroundTerminals terminates owned post-turn terminals and refuses running, successor or unattributed work', async context => {

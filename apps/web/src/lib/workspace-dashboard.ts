@@ -14,7 +14,10 @@ export function overviewState(session: SessionSummary): OverviewState {
   if (runtime && (runtime.connection === 'disconnected' || runtime.sync === 'error'
     || runtime.phase === 'unknown' || runtime.threadActivity === 'unknown')) return 'attention';
   if (hasQueueBlockingRun(session)) return 'run';
-  if (runtime?.executionProtection?.state === 'blocked' && sessionPresentation(session).state === 'error') return 'attention';
+  if (runtime?.executionProtection?.state === 'blocked') {
+    const presentationState = sessionPresentation(session).state;
+    if (presentationState === 'error' || presentationState === 'warning') return 'attention';
+  }
   const outcome = sessionRunOutcome(session);
   if (outcome === 'completed') return 'completed';
   if (outcome === 'interrupted' && runtime?.threadActivity === 'idle') return 'idle';
@@ -26,7 +29,7 @@ export function overviewState(session: SessionSummary): OverviewState {
 /** Keep the category small, but expose the reason instead of a generic badge. */
 export function overviewLabel(session: SessionSummary) {
   const presentation = sessionPresentation(session);
-  if (presentation.state === 'running' || presentation.state === 'error'
+  if (presentation.state === 'running' || presentation.state === 'error' || presentation.state === 'warning'
     || presentation.label === 'Interrupted') return presentation.label;
   const state = overviewState(session);
   return state === 'run' ? 'Run' : state === 'completed' ? 'Done' : state === 'attention' ? 'Needs attention' : 'Idle';
