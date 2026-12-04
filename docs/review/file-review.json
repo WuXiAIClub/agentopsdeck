@@ -46990,8 +46990,8 @@
     },
     {
       "path": "apps/web/src/components/SessionWorkspaceView.tsx",
-      "size": 131213,
-      "sha256": "f69441c71e1f522dc6b5b924c06cc281cbfa7c97252d0340a61e5dc8f0bb7542",
+      "size": 133582,
+      "sha256": "b8b69a36d26a572e26524b918063b4dd6078154e5b57688ffc5719e44387b1d1",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -47958,8 +47958,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceSessionHub.tsx",
-      "size": 40536,
-      "sha256": "be68269e10278c0af1f5e7fba2fcc9b99f8a736733e68b3409640ae23470877d",
+      "size": 41026,
+      "sha256": "b124a3881cf187b6e887c0dd862ce6408d1dc4ee7859d374847c863d5c2e68ac",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -54564,8 +54564,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 311509,
-      "sha256": "6bdf65a12c8f41c7e4aa5ebbef6ddd58a025649ad7272c9953eca220a44887e6",
+      "size": 311550,
+      "sha256": "3958f63ee777cb93e8272610a9a4e79019c15fa1b2291df949e88dd8725d6266",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -55684,8 +55684,8 @@
     },
     {
       "path": "apps/web/src/lib/workspace-layout.test.ts",
-      "size": 31557,
-      "sha256": "b2d13e1783f30f0683601961ce406d561f68cf45f6ebdcf73fdebf40a0ce06e1",
+      "size": 32503,
+      "sha256": "ac616a286ac859f43cb7e4da08337bad63c049f5d4d00e67d2c9a5f187e9def8",
       "module": "web-state",
       "kind": "test",
       "depth": "semantic",
@@ -55702,8 +55702,8 @@
     },
     {
       "path": "apps/web/src/lib/workspace-layout.ts",
-      "size": 54057,
-      "sha256": "5fa2a693dc006bbba082d1e5b210dbc41debbb0647909cc69c1a34c6765bc554",
+      "size": 57035,
+      "sha256": "bd30013c9afa25997090c77fedf9e02c5f9d280f842d14048e9827791f4a5b4c",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -56108,8 +56108,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "b1363192be27a48dae1f8ead4cdc1bc25b73116c7e15de2268eafc438d4254cf",
-      "size": 401407,
+      "sha256": "7af2e654e129bb9da8cd0cb66c5ffde5ec15796feeaec8d2f7ca323c2ed2ec8c",
+      "size": 402790,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
@@ -67368,8 +67368,8 @@
     },
     {
       "path": "scripts/stage-candidate-release.mjs",
-      "size": 10070,
-      "sha256": "bdcbb98195aef8816fbe616800d8899158d792b83e251d057b4a34a72cee6f82",
+      "size": 12229,
+      "sha256": "7fbad3c2ecef5b20598cadf4f277f8e654508a0ddd4b2d5571fd9f4e732e8c81",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",
@@ -67387,8 +67387,8 @@
     },
     {
       "path": "scripts/stage-candidate-release.test.mjs",
-      "size": 10796,
-      "sha256": "e1df437aee3389c3121a4fdf28f01e59d8a504fe095e6f9ea14f0085b4297cf0",
+      "size": 11401,
+      "sha256": "5fff43effaa5b6f7e2dc432c8751f1082b4de40a2573c523cfde7d2c498fddc5",
       "module": "main",
       "kind": "test",
       "depth": "semantic",

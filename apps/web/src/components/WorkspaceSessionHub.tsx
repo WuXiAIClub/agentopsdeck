@@ -513,6 +513,7 @@ export default function WorkspaceSessionHub({
   renderPane,
   onOpenStandalone,
   onCreateSession,
+  onRequestCreateSession,
   onActiveSessionChange,
   sessionActions,
 }: {
@@ -526,6 +527,7 @@ export default function WorkspaceSessionHub({
   renderPane: (session: SessionSummary, options?: { active?: boolean }) => ReactNode;
   onOpenStandalone?: ((session: SessionSummary) => void) | undefined;
   onCreateSession?: (() => void) | undefined;
+  onRequestCreateSession?: ((onCreated: (sessionKey: string) => void) => void) | undefined;
   onActiveSessionChange?: ((sessionKey: string | undefined) => void) | undefined;
   sessionActions?: SessionHubActions | undefined;
 }) {
@@ -581,6 +583,19 @@ export default function WorkspaceSessionHub({
     setSelectedKey(key);
     writeStoredString(selectedKeyStorage, key);
   }, [selectedKeyStorage]);
+
+  const handleCreateSession = useMemo(() => {
+    if (onRequestCreateSession) {
+      return () => {
+        onRequestCreateSession((createdKey) => {
+          setSearch('');
+          setFilter('all');
+          selectSession(createdKey);
+        });
+      };
+    }
+    return onCreateSession;
+  }, [onRequestCreateSession, onCreateSession, selectSession]);
 
   useEffect(() => {
     if (!selectedKey && activeSession) {
@@ -795,8 +810,8 @@ export default function WorkspaceSessionHub({
         >
           {sidebarCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
         </ResourceAction>
-        {onCreateSession && (
-          <ResourceAction label={t('New session')} onClick={onCreateSession}>
+        {handleCreateSession && (
+          <ResourceAction label={t('New session')} onClick={handleCreateSession}>
             <Plus size={15} />
           </ResourceAction>
         )}
@@ -950,7 +965,7 @@ export default function WorkspaceSessionHub({
           sessions={sessions}
           flat={flat}
           onToggleFlat={toggleFlat}
-          onCreateSession={onCreateSession}
+          onCreateSession={handleCreateSession}
           onCreateGroup={() => nameGroup()}
           onRenameGroup={groupId => nameGroup(groupId)}
           onToggleGroupCollapsed={toggleGroupCollapsed}

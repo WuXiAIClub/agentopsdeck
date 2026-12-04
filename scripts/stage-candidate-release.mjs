@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, mkdir, open, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
@@ -6,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const defaultRoot = fileURLToPath(new URL('..', import.meta.url));
 const packageName = /^(?:@[a-z0-9._-]+\/)?[a-z0-9][a-z0-9._-]*$/;
+const SHARED_IMPORT_RE = /import\s*\{([\s\S]*?)\}\s*from\s*['"]@agentopsdeck\/shared['"]/g;
 const inside = (root, candidate) => candidate === root || candidate.startsWith(`${root}${sep}`);
 
 async function packageJson(directory) {
@@ -128,6 +130,50 @@ export async function verifyCandidateRelease(destination) {
   return { manifestSha256: createHash('sha256').update(content).digest('hex'), files: files.length, entrypoint: manifest.entrypoint };
 }
 
+async function collectNamedSharedImports(directory, names = new Set()) {
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const full = join(directory, entry.name);
+    if (entry.isDirectory()) {
+      await collectNamedSharedImports(full, names);
+      continue;
+    }
+    if (!entry.isFile() || !entry.name.endsWith('.js')) continue;
+    const source = await readFile(full, 'utf8');
+    for (const match of source.matchAll(SHARED_IMPORT_RE)) {
+      for (const rawSpec of match[1].split(',')) {
+        const cleaned = rawSpec.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '').trim();
+        if (!cleaned) continue;
+        const exportedName = cleaned.split(/\s+as\s+/)[0]?.trim();
+        if (exportedName && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(exportedName)) {
+          names.add(exportedName);
+        }
+      }
+    }
+  }
+  return names;
+}
+
+async function verifyStagedSharedExports(target) {
+  const imported = await collectNamedSharedImports(join(target, 'apps/server/dist'));
+  if (imported.size === 0) return;
+  const sharedEntry = join(target, 'apps/server/node_modules/@agentopsdeck/shared/dist/index.js');
+  const probe = spawnSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      'import { pathToFileURL } from "node:url"; const shared = await import(pathToFileURL(process.argv[1]).href); const required = JSON.parse(process.argv[2]); const missing = required.filter(name => !(name in shared)); if (missing.length > 0) { console.error("Missing @agentopsdeck/shared exports: " + missing.join(", ")); process.exit(1); }',
+      sharedEntry,
+      JSON.stringify([...imported].sort()),
+    ],
+    { cwd: target, encoding: 'utf8', timeout: 15_000 },
+  );
+  if (probe.status !== 0) {
+    const detail = (probe.stderr || probe.stdout || '').trim() || `exit code ${probe.status ?? 'unknown'}`;
+    throw new Error(`Staged @agentopsdeck/shared module is incompatible with server dist: ${detail}`);
+  }
+}
+
 export async function stageCandidateRelease({ root = defaultRoot, destination }) {
   if (typeof destination !== 'string' || !isAbsolute(destination)) throw new Error('Provide a new absolute candidate destination');
   root = await realpath(root);
@@ -153,6 +199,7 @@ export async function stageCandidateRelease({ root = defaultRoot, destination })
     for (const required of ['apps/server/dist/index.js', 'apps/server/dist/application.js', 'apps/web/dist/index.html']) {
       if (!(await lstat(join(target, required))).isFile()) throw new Error(`Missing built candidate entry: ${required}`);
     }
+    await verifyStagedSharedExports(target);
     await writeFile(join(target, 'package.json'), JSON.stringify({ name: 'agentopsdeck-candidate', private: true, type: 'module',
       scripts: { start: 'node apps/server/dist/index.js' } }, null, 2) + '\n', { flag: 'wx' });
     const manifest = { format: 1, status: 'staged-unverified', entrypoint: 'apps/server/dist/index.js',

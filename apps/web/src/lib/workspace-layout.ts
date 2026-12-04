@@ -175,6 +175,73 @@ export function availableDockArea(rects: Iterable<PaneRect>, x: number, y: numbe
   return freeDockAreas(rects, width, height, minimum).find(area => x >= area.x && x <= area.x + area.width && y >= area.y && y <= area.y + area.height);
 }
 
+/** Expand a pane rectangle into the largest contiguous free region of the canvas
+ * containing it without overlapping neighbouring rectangles (keeping a 10px gap).
+ * Evaluates both horizontal-first and vertical-first expansion and picks the larger area. */
+export function expandPaneIntoFreeSpace(
+  rect: PaneRect,
+  neighbours: Iterable<PaneRect>,
+  width: number,
+  height: number,
+  gap = 10,
+): PaneRect {
+  if (width <= 0 || height <= 0 || ![rect.x, rect.y, rect.width, rect.height, width, height].every(Number.isFinite)) {
+    return rect;
+  }
+  const others = [...neighbours];
+  const base: PaneRect = {
+    x: Math.max(0, Math.min(width, rect.x)),
+    y: Math.max(0, Math.min(height, rect.y)),
+    width: Math.max(1, Math.min(width - Math.max(0, rect.x), rect.width)),
+    height: Math.max(1, Math.min(height - Math.max(0, rect.y), rect.height)),
+  };
+  const overlapsRange = (startA: number, endA: number, startB: number, endB: number) =>
+    Math.max(startA, startB) < Math.min(endA, endB);
+
+  const expandHorizontal = (current: PaneRect): PaneRect => {
+    let left = 0;
+    let right = width;
+    const curTop = current.y;
+    const curBottom = current.y + current.height;
+    const curLeft = current.x;
+    const curRight = current.x + current.width;
+    for (const other of others) {
+      const oTop = other.y - gap;
+      const oBottom = other.y + other.height + gap;
+      if (!overlapsRange(curTop, curBottom, oTop, oBottom)) continue;
+      const oLeft = other.x;
+      const oRight = other.x + other.width;
+      if (oRight <= curLeft + 0.5) left = Math.max(left, Math.min(curLeft, oRight + gap));
+      if (oLeft >= curRight - 0.5) right = Math.min(right, Math.max(curRight, oLeft - gap));
+    }
+    return { x: left, y: current.y, width: Math.max(current.width, right - left), height: current.height };
+  };
+
+  const expandVertical = (current: PaneRect): PaneRect => {
+    let top = 0;
+    let bottom = height;
+    const curLeft = current.x;
+    const curRight = current.x + current.width;
+    const curTop = current.y;
+    const curBottom = current.y + current.height;
+    for (const other of others) {
+      const oLeft = other.x - gap;
+      const oRight = other.x + other.width + gap;
+      if (!overlapsRange(curLeft, curRight, oLeft, oRight)) continue;
+      const oTop = other.y;
+      const oBottom = other.y + other.height;
+      if (oBottom <= curTop + 0.5) top = Math.max(top, Math.min(curTop, oBottom + gap));
+      if (oTop >= curBottom - 0.5) bottom = Math.min(bottom, Math.max(curBottom, oTop - gap));
+    }
+    return { x: current.x, y: top, width: current.width, height: Math.max(current.height, bottom - top) };
+  };
+
+  const horizFirst = expandVertical(expandHorizontal(base));
+  const vertFirst = expandHorizontal(expandVertical(base));
+  const best = horizFirst.width * horizFirst.height >= vertFirst.width * vertFirst.height ? horizFirst : vertFirst;
+  return best.width * best.height >= base.width * base.height ? best : base;
+}
+
 /** Equalize along each axis without changing pane identities or the tree topology. */
 export function equalizeDock(dock: Dock | null): Dock | null {
   if (!dock || dock.kind !== 'split') return dock;

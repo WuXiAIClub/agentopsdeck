@@ -1087,6 +1087,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
   const [creatingSession, setCreatingSession] = useState(false);
   const [newSessionGroupId, setNewSessionGroupId] = useState('');
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const hubCreateCallbackRef = useRef<((sessionKey: string) => void) | undefined>(undefined);
   const [sessionSearch, setSessionSearch] = useState('');
   const [envFilter, setEnvFilter] = useState<string>('all'); // 'all' | 'local' | 'remote' | connectionId
   const [showHiddenSessions, setShowHiddenSessions] = useState(false);
@@ -1405,14 +1406,20 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
     if (selected) markSessionMessagesSeen(selected);
   }, [selected?.sessionKey, selected?.runCompletedAt]);
 
-  async function createSession(target: NewSessionTarget, label = 'New web session') {
+  async function createSession(target: NewSessionTarget, label = 'New web session', options?: { onCreated?: ((sessionKey: string) => void) | undefined }) {
     const agentId = target.ownerUserId ? 'codex' : target.agentId;
-    await createSessionForAgent(agentId, label, target.connectionId, target.ownerUserId);
+    await createSessionForAgent(agentId, label, target.connectionId, target.ownerUserId, options);
   }
 
   useRetireOpenedCreation(selected?.sessionKey);
 
-  async function createSessionForAgent(agentId: string, label = `New ${shortAgent(agentId)} session`, connectionId = 'local', ownerUserId?: string) {
+  async function createSessionForAgent(
+    agentId: string,
+    label = `New ${shortAgent(agentId)} session`,
+    connectionId = 'local',
+    ownerUserId?: string,
+    options?: { onCreated?: ((sessionKey: string) => void) | undefined },
+  ) {
     if (creatingSession) return;
     setError(undefined);
     setCreatingSession(true);
@@ -1421,6 +1428,16 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
       const title = label.trim() || `New ${shortAgent(agentId)} session`;
       await createSessionWithRecovery({ agentId, connectionId, ...(ownerUserId ? { ownerUserId } : {}) }, title, async (created) => {
         if (ownerUserId) {
+          if (options?.onCreated) {
+            if (recoveryScope() === scope) {
+              const sessionData = await refresh().catch(() => sessionsState);
+              if (recoveryScope() !== scope) return;
+              const session = findSessionByKey(sessionData, created.key) ?? { ...newSessionSummary(created.key, agentId, title, connectionForId(sessionsState, connectionId)), ownerUserId, accessMode: 'collaborator' as const };
+              setSessionsState((current) => ensureSessionInState(current, session));
+              options.onCreated(session.sessionKey);
+            }
+            return;
+          }
           if (recoveryScope() === scope) window.location.hash = `#/session/${encodeURIComponent(sessionAddress({ ownerUserId, sessionId: created.key }).key)}`;
           return;
         }
@@ -1430,7 +1447,11 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
         if (recoveryScope() !== scope) return;
         const session = findSessionByKey(sessionData, created.key) ?? newSessionSummary(created.key, agentId, title, connectionForId(sessionsState, connectionId));
         setSessionsState((current) => ensureSessionInState(current, session));
-        selectSession(session);
+        if (options?.onCreated) {
+          options.onCreated(session.sessionKey);
+        } else {
+          selectSession(session);
+        }
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -1708,7 +1729,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
         }} />
       </div>
       <div className="relative min-h-0 min-w-0 flex-1">
-      {tab === 'sessions' ? <SessionWorkspaceView onCreateSession={() => setCreateDialogOpen(true)} onCreateTemplateSession={async (title) => {
+      {tab === 'sessions' ? <SessionWorkspaceView onCreateSession={() => { hubCreateCallbackRef.current = undefined; setCreateDialogOpen(true); }} onCreateSessionInHub={(onCreated) => { hubCreateCallbackRef.current = onCreated; setCreateDialogOpen(true); }} onCreateTemplateSession={async (title) => {
         const scope = recoveryScope();
         const ownedConns = sessionsState.connections ?? [];
         let connectionId = (selected ? sessionConnectionId(selected) : undefined) ?? (allSessions[0] ? sessionConnectionId(allSessions[0]) : undefined) ?? (envFilter !== 'all' && envFilter !== 'remote' ? envFilter : (ownedConns[0]?.id ?? 'local'));
@@ -1754,10 +1775,12 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
         optionsForEnvironment={(connectionId) => agentGroupOptions(sessionsState, agents, gateway, connectionId)}
         initialConnectionId={envFilter !== 'all' && envFilter !== 'remote' ? envFilter : 'local'}
         initialGroupId={newSessionGroupId || defaultCreateGroupId(sessionsState, agents, gateway, envFilter !== 'all' && envFilter !== 'remote' ? envFilter : 'local')}
-        onClose={() => setCreateDialogOpen(false)}
+        onClose={() => { hubCreateCallbackRef.current = undefined; setCreateDialogOpen(false); }}
         onCreate={async (target, title) => {
           setNewSessionGroupId(target.groupId);
-          await createSession(target, title);
+          const onCreatedInHub = hubCreateCallbackRef.current;
+          hubCreateCallbackRef.current = undefined;
+          await createSession(target, title, onCreatedInHub ? { onCreated: onCreatedInHub } : undefined);
           setCreateDialogOpen(false);
         }}
       /> : null}
