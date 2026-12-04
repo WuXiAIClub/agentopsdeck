@@ -1,9 +1,22 @@
 import { useCallback, useSyncExternalStore } from 'react';
+import { registerCacheCleaner } from './cache-cleaners.js';
 
 const changed = 'agentopsdeck:board-view-preference';
 // Storage can be blocked or full. Keep display controls usable without touching
 // the board document, draft, file binding, or network.
+const MAX_FALLBACK_ENTRIES = 256;
 const fallback = new Map<string, boolean>();
+registerCacheCleaner(() => fallback.clear());
+
+function setFallback(key: string, value: boolean) {
+  fallback.delete(key);
+  fallback.set(key, value);
+  while (fallback.size > MAX_FALLBACK_ENTRIES) {
+    const oldest = fallback.keys().next().value;
+    if (oldest === undefined) break;
+    fallback.delete(oldest);
+  }
+}
 export function boardViewKey(scope: string, resourceId: string) {
   return `agentopsdeck.board-view.v1:${JSON.stringify([scope, resourceId])}`;
 }
@@ -15,7 +28,7 @@ export function saveBoardHideDone(key: string, hidden: boolean) {
   try {
     localStorage.setItem(key, hidden ? 'hide-done' : 'show-all');
     fallback.delete(key);
-  } catch { fallback.set(key, hidden); }
+  } catch { setFallback(key, hidden); }
   window.dispatchEvent(new CustomEvent(changed, { detail: key }));
 }
 export function useBoardHideDone(scope: string, resourceId: string) {

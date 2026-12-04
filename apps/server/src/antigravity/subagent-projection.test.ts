@@ -143,3 +143,24 @@ test('normalizeAntigravityTurnUsage folds separate thoughtTokens and normalizes 
     outputTokens: 2_000,
   });
 });
+
+test('AntigravitySubagentTracker bounds callParams and toolCallToAgentId maps', () => {
+  const tracker = new AntigravitySubagentTracker();
+  for (let i = 0; i < 300; i++) {
+    tracker.observeCall(
+      `call-${i}`,
+      'invoke_subagent',
+      'spawn_agent',
+      { sessionUpdate: 'tool_call', toolCallId: `call-${i}`, inputParams: { Role: `worker-${i}`, Prompt: `task-${i}` } },
+      1000 + i,
+    );
+  }
+  const internal = tracker as unknown as {
+    callParams: Map<string, unknown>;
+    toolCallToAgentId: Map<string, string>;
+  };
+  assert.ok(internal.callParams.size <= 256);
+  assert.equal(internal.callParams.has('call-0'), false);
+  assert.equal(internal.callParams.has('call-299'), true);
+  assert.ok(internal.toolCallToAgentId.size <= 256);
+});

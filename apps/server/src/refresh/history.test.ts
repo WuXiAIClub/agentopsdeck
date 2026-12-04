@@ -132,3 +132,14 @@ test('history close retains every independent original session until its own cle
   second.resolve(); await Promise.all([secondRead, closing]);
   assert.equal(closed, true);
 });
+
+test('history refresh bounds cached session timestamps with LRU eviction', async () => {
+  const refresh = createHistoryRefresh(async () => {});
+  for (let i = 0; i < 1030; i++) {
+    await refresh(`session-${i}`);
+  }
+  assert.equal(refresh.ready('session-0'), false);
+  assert.equal(refresh.ready('session-5'), false);
+  assert.equal(refresh.ready('session-6'), true);
+  assert.equal(refresh.ready('session-1029'), true);
+});

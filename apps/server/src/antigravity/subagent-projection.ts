@@ -136,6 +136,7 @@ export function antigravitySubagentObservation(
  * across ACP tool_call / tool_call_update events so the Subagent Companion shows accurate
  * labels, tasks, live step timelines, conversation IDs, and shutdown transitions. */
 export class AntigravitySubagentTracker {
+  private static readonly MAX_TRACKED_TOOL_CALLS = 256;
   private readonly agents = new Map<string, TrackedSubagent>();
   private readonly toolCallToAgentId = new Map<string, string>();
   private readonly callParams = new Map<string, {
@@ -144,6 +145,31 @@ export class AntigravitySubagentTracker {
     inputParams?: Record<string, string | number | boolean>;
     subagentIds?: string[];
   }>();
+
+  private rememberCallParams(toolCallId: string, entry: {
+    title?: string;
+    canonicalName?: string;
+    inputParams?: Record<string, string | number | boolean>;
+    subagentIds?: string[];
+  }): void {
+    this.callParams.delete(toolCallId);
+    this.callParams.set(toolCallId, entry);
+    while (this.callParams.size > AntigravitySubagentTracker.MAX_TRACKED_TOOL_CALLS) {
+      const oldest = this.callParams.keys().next().value;
+      if (oldest === undefined) break;
+      this.callParams.delete(oldest);
+    }
+  }
+
+  private rememberToolCallAgent(toolCallId: string, agentId: string): void {
+    this.toolCallToAgentId.delete(toolCallId);
+    this.toolCallToAgentId.set(toolCallId, agentId);
+    while (this.toolCallToAgentId.size > AntigravitySubagentTracker.MAX_TRACKED_TOOL_CALLS) {
+      const oldest = this.toolCallToAgentId.keys().next().value;
+      if (oldest === undefined) break;
+      this.toolCallToAgentId.delete(oldest);
+    }
+  }
 
   private upsertStep(agent: TrackedSubagent, step: CodexSubagentStep): void {
     const idx = agent.steps.findIndex(existing => existing.id === step.id);
@@ -186,7 +212,7 @@ export class AntigravitySubagentTracker {
     const classified = classifyAntigravitySubagentTool(title, canonicalName, update.inputParams);
     if (!classified) return undefined;
 
-    this.callParams.set(toolCallId, {
+    this.rememberCallParams(toolCallId, {
       ...(title ? { title } : {}),
       ...(canonicalName ? { canonicalName } : {}),
       ...(update.inputParams ? { inputParams: { ...update.inputParams } } : {}),
@@ -229,7 +255,7 @@ export class AntigravitySubagentTracker {
         steps: [step],
       };
       this.agents.set(agent.id, agent);
-      this.toolCallToAgentId.set(toolCallId, agent.id);
+      this.rememberToolCallAgent(toolCallId, agent.id);
       return {
         action: classified.action,
         source: 'live',
@@ -253,7 +279,7 @@ export class AntigravitySubagentTracker {
         };
         this.agents.set(agent.id, agent);
       }
-      this.toolCallToAgentId.set(toolCallId, agent.id);
+      this.rememberToolCallAgent(toolCallId, agent.id);
       agent.status = 'running';
       if (clippedMessage) agent.message = clippedMessage;
       agent.currentStep = 'Sending message…';
@@ -324,7 +350,7 @@ export class AntigravitySubagentTracker {
         this.agents.delete(agent.id);
         agent.id = conversationId;
         this.agents.set(conversationId, agent);
-        this.toolCallToAgentId.set(toolCallId, conversationId);
+        this.rememberToolCallAgent(toolCallId, conversationId);
       }
       if (!agent) {
         if (this.agents.size >= MAX_TRACKED_SUBAGENTS) return undefined;
@@ -342,7 +368,7 @@ export class AntigravitySubagentTracker {
           steps: [],
         };
         this.agents.set(agent.id, agent);
-        this.toolCallToAgentId.set(toolCallId, agent.id);
+        this.rememberToolCallAgent(toolCallId, agent.id);
       }
       agent.status = failed ? 'errored' : 'completed';
       agent.currentStep = undefined;

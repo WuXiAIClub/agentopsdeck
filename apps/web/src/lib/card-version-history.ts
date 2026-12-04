@@ -1,3 +1,5 @@
+import { registerCacheCleaner } from "./cache-cleaners.js";
+
 export type CardVersionKind = "notebook" | "taskboard" | "drawing";
 export type CardVersionSource = "auto" | "manual" | "pre-restore" | "initial";
 
@@ -29,6 +31,7 @@ export type CardVersionDiffSummary = {
 };
 
 export const MAX_CARD_VERSION_SNAPSHOTS = 20;
+const MAX_CACHED_CARD_VERSION_KEYS = 64;
 const STORAGE_PREFIX = "agentopsdeck:card-versions:v1:";
 
 function storageKey(scope: string | undefined, kind: CardVersionKind, resourceId: string): string {
@@ -37,6 +40,22 @@ function storageKey(scope: string | undefined, kind: CardVersionKind, resourceId
 }
 
 const snapshotMemoryCache = new Map<string, CardVersionSnapshot[]>();
+
+function setSnapshotMemoryCache(key: string, snapshots: CardVersionSnapshot[]): void {
+  snapshotMemoryCache.delete(key);
+  snapshotMemoryCache.set(key, snapshots);
+  while (snapshotMemoryCache.size > MAX_CACHED_CARD_VERSION_KEYS) {
+    const oldest = snapshotMemoryCache.keys().next().value;
+    if (oldest === undefined) break;
+    snapshotMemoryCache.delete(oldest);
+  }
+}
+
+export function clearCardVersionSnapshotCache(): void {
+  snapshotMemoryCache.clear();
+}
+
+registerCacheCleaner(clearCardVersionSnapshotCache);
 
 /** Fast deterministic FNV-1a 32-bit string hash for snapshot deduplication (stride-sampled above 8KB). */
 export function hashCardPayload(payload: string): string {
@@ -82,7 +101,7 @@ export function listCardVersionSnapshots(
           typeof item.hash === "string",
       )
       .slice(0, MAX_CARD_VERSION_SNAPSHOTS);
-    snapshotMemoryCache.set(key, list);
+    setSnapshotMemoryCache(key, list);
     return list;
   } catch {
     return snapshotMemoryCache.get(key) ?? [];
@@ -131,7 +150,7 @@ export function recordCardVersionSnapshot(input: {
   };
   const deduped = existing.filter((item) => item.hash !== hash || input.force);
   const updated = [snapshot, ...deduped].slice(0, MAX_CARD_VERSION_SNAPSHOTS);
-  snapshotMemoryCache.set(key, updated);
+  setSnapshotMemoryCache(key, updated);
   if (typeof localStorage !== "undefined") {
     try {
       localStorage.setItem(key, JSON.stringify(updated));
