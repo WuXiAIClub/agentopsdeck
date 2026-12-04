@@ -12252,8 +12252,8 @@
     },
     {
       "path": "apps/server/src/config-agentopsdeck.test.ts",
-      "size": 7452,
-      "sha256": "a14d60634d3c07bd86e9e4170909ce63d3d3580f902b4e102d8337adc7eb447a",
+      "size": 7482,
+      "sha256": "e6f4653ac9844e3573d357e35f8fd5a87b104ba161b7c3bc05f3112a0fc9e386",
       "module": "api-auth",
       "kind": "test",
       "depth": "semantic",
