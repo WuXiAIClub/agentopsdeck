@@ -22,16 +22,53 @@ export type LocalTerminalAccessController = {
   wrapAuthority(base: ConnectorMachineAuthority): ConnectorMachineAuthority;
 };
 
-function defaultLocalShellTarget(): TerminalTarget {
-  const home = os.homedir() || '/';
-  const cwd = process.cwd() && isAbsolute(process.cwd()) ? process.cwd() : home;
-  const candidateShell = process.env.SHELL;
-  const executable = candidateShell && isAbsolute(candidateShell) && existsSync(candidateShell)
-    ? candidateShell
-    : (process.platform === 'win32'
-      ? (process.env.COMSPEC || 'C:\\Windows\\System32\\cmd.exe')
-      : (existsSync('/bin/bash') ? '/bin/bash' : '/bin/sh'));
-  const rawPath = process.env.PATH || (process.platform === 'win32' ? 'C:\\Windows\\System32' : '/usr/local/bin:/usr/bin:/bin');
+export type DefaultLocalShellEnv = {
+  platform?: NodeJS.Platform;
+  env?: NodeJS.ProcessEnv;
+  home?: string;
+  cwd?: string;
+  exists?: (candidate: string) => boolean;
+};
+
+function resolveWindowsShell(env: NodeJS.ProcessEnv, exists: (candidate: string) => boolean): { executable: string; args: string[] } {
+  const systemRoot = env.SystemRoot || env.SYSTEMROOT || 'C:\\Windows';
+  const candidates: Array<{ executable: string; args: string[] }> = [
+    { executable: `${env.ProgramFiles || 'C:\\Program Files'}\\PowerShell\\7\\pwsh.exe`, args: ['-NoLogo'] },
+    { executable: `${systemRoot}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`, args: ['-NoLogo'] },
+  ];
+  for (const candidate of candidates) {
+    if (exists(candidate.executable)) return candidate;
+  }
+  const comspec = env.COMSPEC || env.ComSpec;
+  if (comspec && exists(comspec)) return { executable: comspec, args: [] };
+  return { executable: `${systemRoot}\\System32\\cmd.exe`, args: [] };
+}
+
+export function defaultLocalShellTarget(options: DefaultLocalShellEnv = {}): Extract<TerminalTarget, { kind: 'local' }> {
+  const platform = options.platform ?? process.platform;
+  const env = options.env ?? process.env;
+  const exists = options.exists ?? existsSync;
+  const home = options.home ?? (os.homedir() || (platform === 'win32' ? 'C:\\' : '/'));
+  const currentCwd = options.cwd ?? process.cwd();
+  const isAbs = (value: string) => (platform === 'win32' ? /^[a-zA-Z]:[\\/]/.test(value) || value.startsWith('\\\\') : isAbsolute(value));
+  const cwd = currentCwd && isAbs(currentCwd) ? currentCwd : home;
+
+  let executable: string;
+  let args: string[] = [];
+  if (platform === 'win32') {
+    const resolved = resolveWindowsShell(env, exists);
+    executable = resolved.executable;
+    args = resolved.args;
+  } else {
+    const candidateShell = env.SHELL;
+    executable = candidateShell && isAbs(candidateShell) && exists(candidateShell)
+      ? candidateShell
+      : (exists('/bin/bash') ? '/bin/bash' : '/bin/sh');
+  }
+
+  const pathValue = env.PATH || env.Path || (platform === 'win32'
+    ? `${env.SystemRoot || env.SYSTEMROOT || 'C:\\Windows'}\\System32;${env.SystemRoot || env.SYSTEMROOT || 'C:\\Windows'}`
+    : '/usr/local/bin:/usr/bin:/bin');
   return {
     id: 'local-shell',
     label: 'Local shell',
@@ -39,10 +76,10 @@ function defaultLocalShellTarget(): TerminalTarget {
     local: true,
     tokenIds: [],
     executable,
-    args: [],
+    args,
     cwd,
     home,
-    path: rawPath,
+    path: pathValue,
   };
 }
 

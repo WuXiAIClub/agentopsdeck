@@ -29,6 +29,29 @@ test('terminal config fails closed and never inherits broad scopes or shell envi
   assert.equal(permitsTerminal(target, { tokenId: 'bob', label: 'local:daily', scopes: ['terminals:use'] }), false);
   assert.equal(permitsTerminal({ ...target, local: true }, { tokenId: 'local:daily', label: 'In-process Hub', scopes: ['terminals:use'] }), true);
   const launch = terminalLaunch(target); assert.deepEqual(Object.keys(launch.env).sort(), ['HOME', 'LANG', 'PATH', 'TERM', 'USERPROFILE']);
+  const winLaunch = terminalLaunch(
+    { ...target, cwd: 'C:\\Users\\dev', home: 'C:\\Users\\dev', path: 'C:\\Windows\\System32', executable: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' },
+    'win32',
+    {
+      SystemRoot: 'C:\\Windows',
+      ComSpec: 'C:\\Windows\\System32\\cmd.exe',
+      PATHEXT: '.COM;.EXE;.BAT;.CMD;.PS1',
+      TEMP: 'C:\\Users\\dev\\AppData\\Local\\Temp',
+      APPDATA: 'C:\\Users\\dev\\AppData\\Roaming',
+      LOCALAPPDATA: 'C:\\Users\\dev\\AppData\\Local',
+      AOD_ACCESS_KEY: 'must-not-leak',
+      AOD_HUB_VAULT_SECRET: 'must-not-leak',
+    },
+  );
+  assert.equal(winLaunch.env.SystemRoot, 'C:\\Windows');
+  assert.equal(winLaunch.env.COMSPEC, 'C:\\Windows\\System32\\cmd.exe');
+  assert.equal(winLaunch.env.PATHEXT, '.COM;.EXE;.BAT;.CMD;.PS1');
+  assert.equal(winLaunch.env.TEMP, 'C:\\Users\\dev\\AppData\\Local\\Temp');
+  assert.equal(winLaunch.env.TMP, 'C:\\Users\\dev\\AppData\\Local\\Temp');
+  assert.equal(winLaunch.env.APPDATA, 'C:\\Users\\dev\\AppData\\Roaming');
+  assert.equal(winLaunch.env.LOCALAPPDATA, 'C:\\Users\\dev\\AppData\\Local');
+  assert.equal('AOD_ACCESS_KEY' in winLaunch.env, false);
+  assert.equal('AOD_HUB_VAULT_SECRET' in winLaunch.env, false);
   const ssh = terminalLaunch({ ...target, kind: 'ssh', host: 'host.example', port: 22, user: 'dev', identityFile: '/private/key', knownHosts: '/private/hosts' });
   assert.ok(ssh.args.includes('StrictHostKeyChecking=yes')); assert.ok(ssh.args.includes('BatchMode=yes')); assert.ok(ssh.args.includes('ForwardAgent=no')); assert.ok(!ssh.args.includes('-A'));
   assert.ok(ssh.args.includes('UserKnownHostsFile="/private/hosts"'));

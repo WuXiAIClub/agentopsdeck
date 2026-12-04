@@ -41,9 +41,52 @@ export function parseTerminalTargets(raw?: string): TerminalTarget[] {
 }
 // local:daily is reserved by the in-process runtime, never a user-created token ID.
 export const permitsTerminal = (target: TerminalTarget, actor: ConnectorPrincipal) => target.tokenIds.includes(actor.tokenId) || (target.local === true && actor.tokenId === 'local:daily');
-export function terminalLaunch(target: TerminalTarget) {
+export function terminalLaunch(
+  target: TerminalTarget,
+  platform: NodeJS.Platform = process.platform,
+  hostEnv: NodeJS.ProcessEnv = process.env,
+) {
   const args = target.kind === 'local' ? target.args : ['-F', 'none', '-tt', '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'ClearAllForwardings=yes', '-o', 'ForwardAgent=no', '-o', 'ForwardX11=no', '-o', 'ProxyCommand=none', '-o', 'PermitLocalCommand=no', '-o', 'EscapeChar=none', '-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=2', '-o', `UserKnownHostsFile="${target.knownHosts}"`, '-i', target.identityFile, '-p', String(target.port), '-l', target.user, target.host];
-  return { executable: target.executable, args, cwd: target.cwd, env: { HOME: target.home, USERPROFILE: target.home, PATH: target.path, TERM: 'xterm-256color', LANG: 'C.UTF-8', ...(process.platform === 'win32' && process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}) } };
+  const winEnv: Record<string, string> = {};
+  if (platform === 'win32') {
+    const pick = (canonical: string, ...aliases: string[]) => {
+      for (const name of [canonical, ...aliases]) {
+        const value = hostEnv[name];
+        if (typeof value === 'string' && value.length > 0) {
+          winEnv[canonical] = value;
+          return;
+        }
+      }
+    };
+    pick('SystemRoot', 'SYSTEMROOT');
+    pick('COMSPEC', 'ComSpec');
+    pick('PATHEXT');
+    pick('TEMP', 'TMP');
+    pick('TMP', 'TEMP');
+    pick('APPDATA');
+    pick('LOCALAPPDATA');
+    pick('ProgramData');
+    pick('ProgramFiles');
+    pick('ProgramFiles(x86)');
+    pick('SystemDrive');
+    pick('HOMEDRIVE');
+    pick('HOMEPATH');
+    pick('USERNAME');
+    pick('OS');
+  }
+  return {
+    executable: target.executable,
+    args,
+    cwd: target.cwd,
+    env: {
+      HOME: target.home,
+      USERPROFILE: target.home,
+      PATH: target.path,
+      TERM: 'xterm-256color',
+      LANG: 'C.UTF-8',
+      ...winEnv,
+    } as Record<string, string>,
+  };
 }
 export type TerminalPty = { write(data: string): void; resize(cols: number, rows: number): void; kill(): void; onData(fn: (text: string) => void): { dispose(): void }; onExit(fn: (event: { exitCode: number }) => void): { dispose(): void } };
 export type TerminalSpawner = (target: TerminalTarget, cols: number, rows: number) => Promise<TerminalPty>;
