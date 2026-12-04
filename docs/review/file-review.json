@@ -47987,8 +47987,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceTerminal.tsx",
-      "size": 17183,
-      "sha256": "bb6a5f338009748000638b2f3d658c6ce5c66c6893a44e6fb0160d0d208f98db",
+      "size": 18163,
+      "sha256": "d3e9b1025c2cd6f0aaa95437904e60bfab26f30e1ce039542a0fbb80a99cd08a",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -48351,8 +48351,8 @@
     },
     {
       "path": "apps/web/src/components/resource-cards.css",
-      "size": 6125,
-      "sha256": "159043d142680aabc749ca52541bf5e339c7bdd82bb1564823cbd015257ba37b",
+      "size": 7082,
+      "sha256": "2e9c790bf812b9ba6ac08cec435ba4031cc6e31718b23a1b0c0cb1687ca9ce70",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -54424,8 +54424,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 304370,
-      "sha256": "ed880c62ad6484088fa3bfa2091dd0ea59823ee48cc98eb7ad1519ef0b206d31",
+      "size": 304429,
+      "sha256": "4aa2310bdda530093810ea9c4fb056f650e57b34902aa8329df60372439954f2",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -69574,6 +69574,43 @@
         "notes": "main-owned；main integration will overwrite。依用户要求不重复深审主线 manifests/configs/CI/Docker/指定脚本；本分工保留 pending，主线最新修改与测试声明不作为本分工语义证据。",
         "findings": []
       }
+    },
+    {
+      "path": "apps/web/src/lib/terminal-osc-status.ts",
+      "size": 4889,
+      "sha256": "2b46608574a583582e35491a91e2ec1658413c73e43d75880c1e65318ef4394d",
+      "module": "web-state",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "inventory-size-and-sha256",
+        "typescript-complete-input-syntax-parse",
+        "ast-import-export-operation-test-structure",
+        "complete-human-file-reading",
+        "relevant-callers-and-contracts-inspected-as-noted"
+      ],
+      "notes": "Pure OSC 7501 status payload parser and label mapping for WorkspaceTerminal.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/terminal-osc-status.test.ts",
+      "size": 3053,
+      "sha256": "2388e6b6b1dffc8b4576ac335843602c4761f7ff73491b9aec67f9a0d549d708",
+      "module": "web-state",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "inventory-size-and-sha256",
+        "typescript-complete-input-syntax-parse",
+        "ast-import-export-operation-test-structure",
+        "complete-human-file-reading",
+        "assertions-and-runtime-contract-reviewed",
+        "isolated-test:exit=0,tests=4,pass=4,fail=0,log=web-state-test-terminal-preferences.log"
+      ],
+      "notes": "Unit tests for OSC 7501 workspace terminal status parser.",
+      "findings": []
     }
   ]
 }
