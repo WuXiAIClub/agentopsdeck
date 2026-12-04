@@ -78,7 +78,7 @@ try {
     assert.equal(await page.getByText('/api/events/stream active', { exact: true }).count(), 0);
     await page.getByText('ready', { exact: true }).waitFor();
     await page.getByText('unavailable', { exact: true }).waitFor();
-    await page.getByText('OpenClaw Gateway: disabled.', { exact: true }).waitFor();
+    assert.equal(await page.getByText('OpenClaw Gateway: disabled.', { exact: true }).count(), 0);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     const metrics = await page.evaluate(async () => {
       const { dashboardMetrics } = await import('/src/lib/session-utils.ts');

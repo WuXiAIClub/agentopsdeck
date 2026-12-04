@@ -13,12 +13,11 @@ export function ConnectorMark({ session }: { session: SessionSummary }) {
 }
 
 export function SessionIdentityRow({ session }: { session: SessionSummary }) {
-  // Runtime identity is not the user-defined OpenClaw agent name.
   const runtime = session.sessionRef?.runtimeId ?? session.source;
   const labels: Record<string, string> = { codex: 'Codex', hermes: 'Hermes', openclaw: 'OpenClaw', cc: 'CC', 'claude-code': 'CC', ghcp: 'GHCP', antigravity: 'Antigravity' };
-  const label = labels[runtime ?? ''] ?? 'OpenClaw';
+  const label = labels[runtime ?? ''] ?? 'Agent';
   return <span className="session-identity-row">
     <ConnectorMark session={session} />
-    <span className="session-runtime-label" data-runtime={runtime ?? 'openclaw'} aria-label={`Agent: ${label}`} title={session.agentId ? `${label} · ${session.agentId}` : label}>{label}</span>
+    <span className="session-runtime-label" data-runtime={runtime ?? 'agent'} aria-label={`Agent: ${label}`} title={session.agentId ? `${label} · ${session.agentId}` : label}>{label}</span>
   </span>;
 }

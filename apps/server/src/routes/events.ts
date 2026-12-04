@@ -94,10 +94,12 @@ export function registerEventRoutes(app: Hono, store: DeckStore, isAuthorizedReq
       // fan out into redundant session/message refreshes across desktop/mobile.
       try {
         let lastId: string | null = c.req.header('last-event-id') ?? c.req.query('lastEventId') ?? null;
+        let fastCursor = store.fastPath.head;
         if (c.req.raw.signal.aborted) { abort(); return; }
         while (!controller.signal.aborted) {
           if (await authorized(controller.signal) !== 'authorized' || controller.signal.aborted || closed) { abort(); break; }
           const revision = store.changes.revision;
+          const fastRevision = store.fastPath.changes.revision;
           const after = lastId;
           const { value: page } = await replayReads.run(new Request(c.req.raw, { signal: controller.signal }), async context => {
             const { value } = await context.stage(2, () => readReplay(after));
@@ -121,11 +123,26 @@ export function registerEventRoutes(app: Hono, store: DeckStore, isAuthorizedReq
             await write({ id: event.id, event: event.type, data: JSON.stringify(event) });
             lastId = event.id;
           }
+          const fastPage = store.fastPath.since(fastCursor);
+          fastCursor = fastPage.cursor;
+          for (const frame of fastPage.frames) {
+            if (controller.signal.aborted) break;
+            await write({ event: frame.event.type, data: JSON.stringify(frame.event) });
+          }
           if (controller.signal.aborted) break;
           if (lastId !== (page.cursor ?? null)) continue;
           // Event hints wake immediately; idle connections still recheck authority
           // within two seconds. Cancellation releases the waiter without polling.
-          await store.changes.wait(revision, controller.signal, 2_000);
+          const wait = new AbortController();
+          const cancel = () => wait.abort();
+          controller.signal.addEventListener('abort', cancel, { once: true });
+          if (controller.signal.aborted) wait.abort();
+          try {
+            await Promise.race([
+              store.changes.wait(revision, wait.signal, 2_000),
+              store.fastPath.changes.wait(fastRevision, wait.signal, 2_000),
+            ]);
+          } finally { wait.abort(); controller.signal.removeEventListener('abort', cancel); }
         }
       } catch { abort(); }
       finally {

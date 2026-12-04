@@ -3,7 +3,7 @@ import { readableText } from '../components/messages';
 import { sessionMessageCount } from './session-message-count';
 export { hasMatchingRealMessage, mergeMessages } from './optimistic-messages';
 
-export type Tab = 'dashboard' | 'sessions' | 'agents' | 'media' | 'channels' | 'gateway' | 'users';
+export type Tab = 'dashboard' | 'sessions' | 'notebooks' | 'agents' | 'media' | 'channels' | 'gateway' | 'users';
 
 export type SpeechRecognitionLike = {
   lang: string;
@@ -133,7 +133,7 @@ export function compactKey(key: string) {
 }
 
 export function navLabel(tab: Tab) {
-  return ({ dashboard: 'Dashboard', sessions: 'Chats', agents: 'Agents', media: 'Media', channels: 'Channels', gateway: 'Gateway', users: 'Users' } as const)[tab];
+  return ({ dashboard: 'Dashboard', sessions: 'Chats', notebooks: 'Notebooks', agents: 'Agents', media: 'Media', channels: 'Channels', gateway: 'Gateway', users: 'Users' } as const)[tab];
 }
 
 export function getSpeechRecognitionConstructor(): SpeechRecognitionConstructor | undefined {
@@ -214,7 +214,7 @@ export function writeHashRoute(route: { tab?: Tab; sessionKey?: string; desktop?
 }
 
 export function isTab(value: unknown): value is Tab {
-  return value === 'dashboard' || value === 'sessions' || value === 'agents' || value === 'media' || value === 'channels' || value === 'gateway' || value === 'users';
+  return value === 'dashboard' || value === 'sessions' || value === 'notebooks' || value === 'agents' || value === 'media' || value === 'channels' || value === 'gateway' || value === 'users';
 }
 
 export function dashboardMetrics(sessions: SessionsState, agents: AgentSummary[]) {

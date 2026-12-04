@@ -3034,6 +3034,15 @@ article:has(> .message-delivery[data-delivery="submitting"]) { background: #304b
 .session-notebook.session-notebook--embedded { position: relative; inset: auto; width: 100%; max-width: none; height: 100%; max-height: 100%; min-height: 0; border: 0; border-radius: 0; box-shadow: none; z-index: auto; }
 .session-notebook.session-notebook--embedded:focus-within { z-index: auto; }
 .workspace-notebook-host, .notebook-portal--docked { width: 100%; height: 100%; min-height: 0; }
+.notebooks-page-editor-body { display: flex; flex-direction: column; min-height: 0; }
+.notebooks-page-editor-body .workspace-notebook-host,
+.notebooks-page-editor-body .notebook-portal--docked { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.notebooks-page-editor-body .session-notebook.session-notebook--embedded { display: flex; flex-direction: column; flex: 1; min-height: 0; background: transparent !important; }
+.notebooks-page-editor-body .session-notebook--embedded .notebook-body { flex: 1; min-height: 0; padding: 14px 20px; }
+.notebooks-page-editor-body .session-notebook--embedded .notebook-footer { padding: 8px 20px; border-top: 1px solid #e2e8f0; background: #f8fafccc; }
+.global-notebook-manager-actions { display: inline-flex; align-items: center; gap: 6px; }
+.global-notebook-open-page { border: 1px solid #cbd5e1; border-radius: 999px; background: #ffffff; color: #1d4ed8; padding: 3px 9px; font-size: 11px; font-weight: 700; cursor: pointer; }
+.global-notebook-open-page:hover { background: #eff6ff; border-color: #93c5fd; }
 .workspace-notebook-choices { max-height: 180px; overflow-y: auto; border-block: 1px solid var(--border-color, #64748b30); }
 .workspace-notebook-choices button { width: 100%; text-align: left; }
 .workspace-notebook-choices button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3390,7 +3399,7 @@ article:has(> .message-delivery[data-delivery="submitting"]) { background: #304b
 .primary-navigation-content { display: flex; flex: 1; min-height: 0; flex-direction: column; align-items: center; gap: .75rem; width: 100%; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
 .primary-navigation-content::-webkit-scrollbar { display: none; }
 .primary-navigation:not([data-minimized="true"]) { padding-inline: 6px; }
-.primary-navigation-content > button:first-child { width: 32px; height: 32px; border-radius: 11px; font-size: 14px; }
+.primary-navigation-content > button:first-child { width: 38px; height: 38px; border-radius: 12px; font-size: 14px; }
 .primary-navigation-content > nav { justify-items: center; }
 .primary-navigation-content > nav > button,
 .primary-navigation-content > button:not(:first-child) { width: 40px; height: 40px; }
@@ -10917,6 +10926,377 @@ html[data-color-mode="dark"] .multi-screen-peer-item {
   color: #e2e8f0;
 }
 
+/* Instant, jank-free theme switching: pause CSS transitions/animations & heavy blur repaints during the 90ms flip frame */
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
+  animation-play-state: paused !important;
+}
+
+html.theme-switching .primary-navigation,
+html.theme-switching .desktop-session-rail,
+html.theme-switching .aod-card,
+html.theme-switching .session-peek,
+html.theme-switching .global-notebook-manager,
+html.theme-switching .action-menu-popover,
+html.theme-switching .saved-layouts-menu,
+html.theme-switching .session-workspace-preset-menu {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Comprehensive Classic UI Dark Mode (Shell, Primary Nav, Session Rail, Cards, Inputs, Popovers, Dialogs & Mobile) */
+html[data-color-mode="dark"] .desktop-workspace-shell {
+  background-color: #020617;
+  color: var(--ink);
+  --workspace-sidebar-background: rgba(15, 23, 42, 0.88);
+}
+
+html[data-color-mode="dark"] .aod-workspace-backdrop {
+  background:
+    radial-gradient(circle at 14% 12%, rgba(56, 189, 248, 0.14), transparent 32rem),
+    radial-gradient(circle at 82% 20%, rgba(99, 102, 241, 0.13), transparent 30rem),
+    linear-gradient(135deg, #020617 0%, #0b1120 48%, #0f172a 100%);
+}
+
+html[data-color-mode="dark"] .aod-ambient-orb {
+  opacity: 0.22;
+}
+
+/* Left primary navigation rail */
+html[data-color-mode="dark"] .primary-navigation {
+  background-color: rgba(15, 23, 42, 0.94);
+  border-right-color: rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+  box-shadow: inset -1px 0 0 rgba(148, 163, 184, 0.08);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html[data-color-mode="dark"] .primary-navigation-toggle {
+  color: #94a3b8;
+}
+
+html[data-color-mode="dark"] .primary-navigation-toggle:hover {
+  color: #7dd3fc;
+  background: rgba(51, 65, 85, 0.65);
+}
+
+html[data-color-mode="dark"] .primary-navigation .bg-slate-200\/80 {
+  background-color: rgba(148, 163, 184, 0.2);
+}
+
+html[data-color-mode="dark"] .primary-navigation-content > nav > button:not(.aod-blue-gradient),
+html[data-color-mode="dark"] .primary-navigation-content > button:not(:first-child):not(.aod-blue-gradient),
+html[data-color-mode="dark"] .primary-navigation .global-refresh-button {
+  color: #94a3b8;
+}
+
+html[data-color-mode="dark"] .primary-navigation-content > nav > button:not(.aod-blue-gradient):hover,
+html[data-color-mode="dark"] .primary-navigation-content > button:not(:first-child):not(.aod-blue-gradient):hover,
+html[data-color-mode="dark"] .primary-navigation .global-refresh-button:hover {
+  background-color: rgba(51, 65, 85, 0.65);
+  color: #f8fafc;
+}
+
+html[data-color-mode="dark"] .primary-navigation .aod-brand-mark {
+  box-shadow: 0 8px 20px rgba(2, 6, 23, 0.55);
+}
+
+html[data-color-mode="dark"] #workspace-layout-tools .session-workspace-controls button,
+html[data-color-mode="dark"] #workspace-layout-tools .session-workspace-presets summary,
+html[data-color-mode="dark"] #workspace-layout-tools .workspace-remote-host > summary {
+  color: #94a3b8;
+}
+
+html[data-color-mode="dark"] #workspace-layout-tools .session-workspace-controls button:hover,
+html[data-color-mode="dark"] #workspace-layout-tools .session-workspace-presets summary:hover,
+html[data-color-mode="dark"] #workspace-layout-tools .session-workspace-presets[open] summary,
+html[data-color-mode="dark"] #workspace-layout-tools .workspace-remote-host > summary:hover,
+html[data-color-mode="dark"] #workspace-layout-tools .workspace-remote-host[open] > summary {
+  background: rgba(51, 65, 85, 0.68);
+  color: #f8fafc;
+}
+
+/* Session rail & secondary sidebars */
+html[data-color-mode="dark"] #desktop-session-list,
+html[data-color-mode="dark"] .desktop-session-rail {
+  background-color: rgba(15, 23, 42, 0.86);
+  border-right-color: rgba(148, 163, 184, 0.16);
+  color: #e2e8f0;
+}
+
+html[data-color-mode="dark"] .desktop-session-rail[data-hover-revealed="true"] {
+  background: rgba(15, 23, 42, 0.96);
+  box-shadow: 12px 0 36px rgba(2, 6, 23, 0.6);
+}
+
+html[data-color-mode="dark"] .desktop-session-rail-header {
+  border-bottom-color: rgba(148, 163, 184, 0.16);
+}
+
+html[data-color-mode="dark"] .desktop-session-rail-header h1 {
+  color: #f8fafc;
+}
+
+html[data-color-mode="dark"] .desktop-session-rail-visibility {
+  background-color: rgba(30, 41, 59, 0.72);
+  border-color: rgba(148, 163, 184, 0.18);
+}
+
+html[data-color-mode="dark"] .session-group-header {
+  background: rgba(30, 41, 59, 0.85);
+  color: #cbd5e1;
+}
+
+html[data-color-mode="dark"] .session-pinned-group > .session-group-header {
+  background: rgba(30, 58, 138, 0.45);
+  color: #93c5fd;
+}
+
+html[data-color-mode="dark"] .session-organization-toolbar {
+  color: #94a3b8;
+}
+
+html[data-color-mode="dark"] .session-organization-toolbar button:hover {
+  background: rgba(51, 65, 85, 0.65);
+  color: #f8fafc;
+}
+
+/* Core UI primitives: Card, Input, Button, Badge */
+html[data-color-mode="dark"] .aod-card {
+  background-color: rgba(15, 23, 42, 0.84);
+  border-color: rgba(148, 163, 184, 0.18);
+  color: #e2e8f0;
+}
+
+html[data-color-mode="dark"] .aod-input,
+html[data-color-mode="dark"] .desktop-workspace-shell :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]), textarea, select):not(.session-notebook *):not(.os-desktop-shell.color-mode-light *) {
+  background-color: rgba(15, 23, 42, 0.9);
+  border-color: rgba(148, 163, 184, 0.28);
+  color: #f8fafc;
+}
+
+html[data-color-mode="dark"] .aod-input::placeholder,
+html[data-color-mode="dark"] .desktop-workspace-shell :is(input, textarea):not(.session-notebook *):not(.os-desktop-shell.color-mode-light *)::placeholder {
+  color: #64748b;
+}
+
+html[data-color-mode="dark"] .aod-btn-secondary {
+  background-color: rgba(30, 41, 59, 0.86);
+  border-color: rgba(148, 163, 184, 0.26);
+  color: #e2e8f0;
+}
+
+html[data-color-mode="dark"] .aod-btn-secondary:hover:not(:disabled) {
+  background-color: rgba(51, 65, 85, 0.92);
+  border-color: rgba(148, 163, 184, 0.38);
+  color: #f8fafc;
+}
+
+html[data-color-mode="dark"] .aod-btn-ghost {
+  color: #cbd5e1;
+}
+
+html[data-color-mode="dark"] .aod-btn-ghost:hover:not(:disabled) {
+  background-color: rgba(51, 65, 85, 0.65);
+  color: #f8fafc;
+}
+
+html[data-color-mode="dark"] .aod-badge-default {
+  background-color: rgba(30, 41, 59, 0.85);
+  border-color: rgba(148, 163, 184, 0.26);
+  color: #cbd5e1;
+}
+
+html[data-color-mode="dark"] .aod-badge-muted {
+  background-color: rgba(30, 41, 59, 0.65);
+  border-color: rgba(148, 163, 184, 0.22);
+  color: #94a3b8;
+}
+
+html[data-color-mode="dark"] .aod-badge-active {
+  background-color: rgba(16, 185, 129, 0.18);
+  border-color: rgba(52, 211, 153, 0.36);
+  color: #6ee7b7;
+}
+
+html[data-color-mode="dark"] .aod-badge-accent {
+  background-color: rgba(14, 165, 233, 0.18);
+  border-color: rgba(56, 189, 248, 0.36);
+  color: #7dd3fc;
+}
+
+/* Classic UI Tailwind utility harmonization inside dark mode (excludes light OS desktop & light paper notebooks) */
+html[data-color-mode="dark"] :is(.desktop-workspace-shell, .mobile-list-shell, .mobile-session-detail-shell, .action-dialog, .global-notebook-manager) :is(.text-slate-950, .text-slate-900):not(.os-desktop-shell.color-mode-light *):not(.session-notebook:not(.notebook-dark) *) {
+  color: #f8fafc;
+}
+
+html[data-color-mode="dark"] :is(.desktop-workspace-shell, .mobile-list-shell, .mobile-session-detail-shell, .action-dialog, .global-notebook-manager) :is(.text-slate-800, .text-slate-700):not(.os-desktop-shell.color-mode-light *):not(.session-notebook:not(.notebook-dark) *) {
+  color: #e2e8f0;
+}
+
+html[data-color-mode="dark"] :is(.desktop-workspace-shell, .mobile-list-shell, .mobile-session-detail-shell, .action-dialog, .global-notebook-manager) .text-slate-600:not(.os-desktop-shell.color-mode-light *):not(.session-notebook:not(.notebook-dark) *) {
+  color: #cbd5e1;
+}
+
+html[data-color-mode="dark"] :is(.desktop-workspace-shell, .mobile-list-shell, .mobile-session-detail-shell, .action-dialog, .global-notebook-manager) .text-slate-500:not(.os-desktop-shell.color-mode-light *):not(.session-notebook:not(.notebook-dark) *) {
+  color: #94a3b8;
+}
+
+html[data-color-mode="dark"] :is(.desktop-workspace-shell, .mobile-list-shell, .mobile-session-detail-shell, .action-dialog, .global-notebook-manager) :is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/85, .bg-white\/80, .bg-white\/75, .bg-white\/72, .bg-white\/70, .bg-white\/65, .bg-white\/60, .bg-white\/50, .bg-white\/48):not(.os-desktop-shell.color-mode-light *):not(.session-notebook:not(.notebook-dark) *):not(.aod-blue-gradient) {
+  background-color: rgba(15, 23, 42, 0.82);
+}
+
+html[data-color-mode="dark"] :is(.desktop-workspace-shell, .mobile-list-shell, .mobile-session-detail-shell, .action-dialog, .global-notebook-manager) :is(.bg-slate-50, .bg-slate-50\/90, .bg-slate-50\/85, .bg-slate-50\/80, .bg-slate-50\/70, .bg-slate-100, .bg-slate-100\/80, .bg-slate-100\/70):not(.os-desktop-shell.color-mode-light *):not(.session-notebook:not(.notebook-dark) *) {
+  background-color: rgba(30, 41, 59, 0.72);
+}
+
+html[data-color-mode="dark"] :is(.desktop-workspace-shell, .mobile-list-shell, .mobile-session-detail-shell, .action-dialog, .global-notebook-manager) :is(.border-white\/80, .border-white\/75, .border-white\/70, .border-white\/60, .border-slate-200, .border-slate-200\/90, .border-slate-200\/80, .border-slate-200\/75, .border-slate-200\/70, .border-slate-300):not(.os-desktop-shell.color-mode-light *):not(.session-notebook:not(.notebook-dark) *) {
+  border-color: rgba(148, 163, 184, 0.2);
+}
+
+/* Session workspace panes, composer, popovers, dialogs & notebooks */
+html[data-color-mode="dark"] .session-workspace-pane {
+  background-color: rgba(15, 23, 42, 0.92);
+  border-color: rgba(148, 163, 184, 0.2);
+  color: #e2e8f0;
+}
+
+html[data-color-mode="dark"] .session-pane-caption {
+  background: rgba(15, 23, 42, 0.96);
+  border-bottom-color: rgba(148, 163, 184, 0.18);
+  color: #e2e8f0;
+}
+
+html[data-color-mode="dark"] .session-workspace-surface[data-split=true] .desktop-composer-dock .composer-reveal {
+  background: rgba(15, 23, 42, 0.92);
+  border-top-color: rgba(148, 163, 184, 0.18);
+  color: #94a3b8;
+}
+
+html[data-color-mode="dark"] .session-workspace-surface[data-split=true] .desktop-message-form {
+  background: rgba(15, 23, 42, 0.96);
+  box-shadow: 0 -8px 28px rgba(2, 6, 23, 0.55);
+}
+
+html[data-color-mode="dark"] .session-workspace-preset-menu,
+html[data-color-mode="dark"] .session-management-menu,
+html[data-color-mode="dark"] .pane-tools-content[popover],
+html[data-color-mode="dark"] .global-notebook-manager,
+html[data-color-mode="dark"] .session-peek,
+html[data-color-mode="dark"] .action-dialog {
+  background: rgba(15, 23, 42, 0.96);
+  border-color: rgba(148, 163, 184, 0.26);
+  color: #e2e8f0;
+  box-shadow: 0 20px 50px rgba(2, 6, 23, 0.65);
+}
+
+html[data-color-mode="dark"] .session-workspace-preset-menu button {
+  color: #e2e8f0;
+}
+
+html[data-color-mode="dark"] .session-workspace-preset-menu button:hover {
+  background: rgba(51, 65, 85, 0.72);
+  color: #7dd3fc;
+}
+
+html[data-color-mode="dark"] .session-peek-message {
+  background: rgba(30, 41, 59, 0.8);
+  color: #e2e8f0;
+}
+
+html[data-color-mode="dark"] .session-peek-message.is-user {
+  background: rgba(30, 64, 175, 0.45);
+}
+
+html[data-color-mode="dark"] .notebook-trigger,
+html[data-color-mode="dark"] .auto-scroll-control,
+html[data-color-mode="dark"] .pane-tools-trigger,
+html[data-color-mode="dark"] .mobile-tactical-chip {
+  background: rgba(30, 41, 59, 0.88);
+  border-color: rgba(148, 163, 184, 0.26);
+  color: #cbd5e1;
+}
+
+html[data-color-mode="dark"] .notebook-trigger:hover,
+html[data-color-mode="dark"] .notebook-trigger.is-open {
+  background: rgba(120, 53, 15, 0.35);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+}
+
+html[data-color-mode="dark"] .auto-scroll-control[data-enabled="true"] {
+  background: rgba(6, 78, 59, 0.4);
+  border-color: rgba(52, 211, 153, 0.38);
+  color: #6ee7b7;
+}
+
+html[data-color-mode="dark"] .mobile-tactical-chip strong {
+  background: rgba(15, 23, 42, 0.75);
+  color: #cbd5e1;
+}
+
+html[data-color-mode="dark"] .mobile-tactical-chip.is-active {
+  background: #2563eb;
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+
+html[data-color-mode="dark"] .mobile-list-shell,
+html[data-color-mode="dark"] .mobile-session-detail-shell,
+html[data-color-mode="dark"] .mobile-bottom-nav {
+  background-color: #0b1120;
+  border-color: rgba(148, 163, 184, 0.18);
+  color: #f8fafc;
+}
+
+html[data-color-mode="dark"] .mobile-session-list {
+  border-color: rgba(148, 163, 184, 0.2);
+  background-color: rgba(15, 23, 42, 0.82);
+}
+
+html[data-color-mode="dark"] .markdown-file {
+  background: #0f172a;
+  color: #e2e8f0;
+  color-scheme: dark;
+}
+
+html[data-color-mode="dark"] .preview-mode-switch {
+  background: rgba(30, 41, 59, 0.9);
+}
+
+html[data-color-mode="dark"] .preview-mode-switch button[aria-pressed="true"] {
+  background: #1e293b;
+  color: #7dd3fc;
+}
+
+html[data-color-mode="dark"] .md-pre,
+html[data-color-mode="dark"] .source-preview-code {
+  background: #020617;
+  border-color: rgba(148, 163, 184, 0.2);
+}
+
+html[data-color-mode="dark"] .source-preview-number {
+  background: #0f172a;
+  color: #64748b;
+}
+
+html[data-color-mode="dark"] .source-preview-target {
+  background: rgba(37, 99, 235, 0.28);
+}
+
+html[data-color-mode="dark"] .md-cell,
+html[data-color-mode="dark"] .md-rule,
+html[data-color-mode="dark"] .source-preview-header {
+  border-color: rgba(148, 163, 184, 0.2);
+}
+
+html[data-color-mode="dark"] .md-cell[role="columnheader"] {
+  background: rgba(30, 41, 59, 0.72);
+}
+
 /* Desktop UI Light Mode Overrides (.os-desktop-shell.color-mode-light) */
 .os-desktop-shell.color-mode-light {
   color: #0f172a;
@@ -14254,8 +14634,8 @@ html[data-color-mode="light"] .os-new-session-footer {
     gap: 5px;
   }
   .primary-navigation-content > button:first-child {
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
   }
   .primary-navigation-content > nav {
     gap: 4px;

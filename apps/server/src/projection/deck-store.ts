@@ -4,6 +4,7 @@ import { nanoid } from 'nanoid';
 import { stableGatewayRowsRevision } from '../refresh/signature.js';
 import { ChangeSignal } from '../utils/change-signal.js';
 import { summarizeToolMessage } from '../messages/tool-summary.js';
+import { EphemeralFastPathBus } from './fast-path-bus.js';
 import { indexHistoryPages } from '../messages/history-page.js';
 import { mergeMessageIdentities } from '../messages/identity.js';
 import { sessionExecutionSnapshot } from './session-execution.js';
@@ -91,6 +92,7 @@ export class DeckStore {
   private openClawConnectionId: (() => string | undefined) | undefined;
   private openClawConnectionChangedAt = 0;
   readonly changes: ChangeSignal;
+  readonly fastPath = new EphemeralFastPathBus();
   private events: DeckEvent[] = [];
   private sessions = new Map<string, SessionSummary>();
   private messages = new Map<string, ChatMessage[]>();
@@ -305,6 +307,7 @@ export class DeckStore {
     if (sameSessionSummary(current, next)) return false;
     this.sessions.set(sessionKey, next);
     const completed = (next.status === 'idle' || next.status === 'failed') && current.status !== 'idle' && current.status !== 'failed';
+    this.fastPath.emitSession(next);
     this.append(completed ? 'run.completed' : 'run.updated', next, sessionContext(next));
     return completed;
   }
@@ -405,6 +408,7 @@ export class DeckStore {
     // need a journal event even when the visible title/status is unchanged.
     if (isDeepStrictEqual(this.sessions.get(next.sessionKey), next)) return;
     this.sessions.set(next.sessionKey, next);
+    this.fastPath.emitSession(next);
     this.append('session.updated', next, sessionContext(next));
   }
 
@@ -514,7 +518,9 @@ export class DeckStore {
     this.messageTouchedAt.set(message.sessionKey, this.nowMs());
     this.evictedMessageMetrics.delete(message.sessionKey);
     this.evictColdMessages(message.sessionKey);
-    this.append(previous ? 'message.updated' : 'message.created', summarizeToolMessage(message), { sessionKey: message.sessionKey });
+    const summarized = summarizeToolMessage(message);
+    this.fastPath.emitMessage(previous ? summarizeToolMessage(previous) : undefined, summarized);
+    this.append(previous ? 'message.updated' : 'message.created', summarized, { sessionKey: message.sessionKey });
   }
 
   removeMessage(sessionKey: string, messageId: string) {
@@ -523,6 +529,7 @@ export class DeckStore {
     const next = list.filter((item) => item.id !== messageId);
     if (next.length === list.length) return false;
     this.setResidentMessages(sessionKey, next);
+    this.fastPath.emitMessageDeleted(sessionKey, messageId);
     this.append('message.updated', { id: messageId, sessionKey, deleted: true }, { sessionKey });
     return true;
   }
@@ -579,8 +586,15 @@ export class DeckStore {
     // while the user is reading a busy session.
     for (const message of next) {
       const prior = previous.get(message.id);
-      if (!prior) events.push(projectionEvent('message.created', summarizeToolMessage(message), { sessionKey }));
-      else if (!sameChatMessage(prior, message)) events.push(projectionEvent('message.updated', summarizeToolMessage(message), { sessionKey }));
+      if (!prior) {
+        const summarized = summarizeToolMessage(message);
+        this.fastPath.emitMessage(undefined, summarized);
+        events.push(projectionEvent('message.created', summarized, { sessionKey }));
+      } else if (!sameChatMessage(prior, message)) {
+        const summarized = summarizeToolMessage(message);
+        this.fastPath.emitMessage(summarizeToolMessage(prior), summarized);
+        events.push(projectionEvent('message.updated', summarized, { sessionKey }));
+      }
     }
     this.setResidentMessages(sessionKey, next);
     this.appendBatch(events);

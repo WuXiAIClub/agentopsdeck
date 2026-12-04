@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3670,
+    "totalFiles": 3678,
     "byKind": {
       "config": 61,
       "docs": 59,
       "asset": 8,
-      "test": 1774,
-      "runtime": 1754,
+      "test": 1777,
+      "runtime": 1759,
       "generated": 14
     },
     "byModule": {
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 25,
+      "server": 27,
       "antigravity": 17,
       "execution": 471,
       "api-auth": 392,
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 407,
-      "web": 28,
+      "web": 33,
       "web-state": 383,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -52,18 +52,18 @@
       "final-docs": 3,
       "docs": 2,
       "integration": 1,
-      "shared": 4,
+      "shared": 5,
       "scripts": 14,
       "web-css-fixture": 1,
       "external": 2
     },
     "byDepth": {
-      "semantic": 3616,
+      "semantic": 3624,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3635,
+      "no-finding": 3643,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -3105,8 +3105,8 @@
     },
     {
       "path": "apps/server/src/antigravity/quota-guard.ts",
-      "size": 9588,
-      "sha256": "ff9c43a455c3442e35b50b4d89bb5f64f740933b884b55988c1fe7fab37f7f78",
+      "size": 9926,
+      "sha256": "254f716ac7cf26168021ef91f59493e47049c5308310644ed19ea07113684522",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -3163,8 +3163,8 @@
     },
     {
       "path": "apps/server/src/antigravity/sdk-runtime.ts",
-      "size": 57486,
-      "sha256": "89a7b1e78d202351d9f35a02892c966e64cd8ef954b11b80af43ff72017f5287",
+      "size": 60531,
+      "sha256": "bbd20b8acdd0dd20551b5013a3366da8a042de084dafb85f2f593f8fd0e90dcf",
       "module": "antigravity",
       "kind": "runtime",
       "depth": "semantic",
@@ -13400,8 +13400,8 @@
     },
     {
       "path": "apps/server/src/connector/async-connector-surface.ts",
-      "sha256": "6a7180fb7843a71aea7f19ec1944957b6b97e23dc9bd757a07119a780d8f8b7f",
-      "size": 35302,
+      "sha256": "357708b8f0ce48e3d6f4312e98525b8c3684d0fe07e9b3b4980b920a524a7c22",
+      "size": 35327,
       "module": "api-completion",
       "kind": "runtime",
       "depth": "semantic",
@@ -19605,8 +19605,8 @@
     },
     {
       "path": "apps/server/src/connector/public-reads-http.ts",
-      "size": 14221,
-      "sha256": "94714f60fc6ac52a290fc346577d8fc7f419782cbd1483f2d6b5d79cb74b5508",
+      "size": 15050,
+      "sha256": "0f69956f0b1397aafffd8de48e78b387f90f4c16e3486e72770ecf50821b9d63",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -27745,8 +27745,8 @@
     },
     {
       "path": "apps/server/src/hub/event-broker.ts",
-      "size": 30926,
-      "sha256": "e6f3cdacf8e5ab9a2d8e3d81cbcc0919eb7771fd9d2cbd96e971330ee8157f2e",
+      "size": 33053,
+      "sha256": "5719db18bdd5a386321e21d45c8f75529f9e3b481984e1402dba7fd0e69b9b6b",
       "module": "hub",
       "kind": "runtime",
       "depth": "semantic",
@@ -27853,8 +27853,8 @@
     },
     {
       "path": "apps/server/src/hub/event-stream.ts",
-      "size": 11023,
-      "sha256": "231459b1629ff49c4523f59624f7bb41b586e1807696e0dc6ad2f805e54d4b4a",
+      "size": 12087,
+      "sha256": "19a364ef30203e538fb8c08ab01333a15a38ed636ce5314db811d6adf10d21c0",
       "module": "hub",
       "kind": "runtime",
       "depth": "semantic",
@@ -38132,8 +38132,8 @@
     },
     {
       "path": "apps/server/src/projection/deck-store.ts",
-      "size": 98773,
-      "sha256": "7b677d2dda31753aa6d31e9eb17fdcc71205e4264a017619ebbcd655b8d8fe80",
+      "size": 99392,
+      "sha256": "2b19c31a7c5e6f9eab0b885ca817d27f283d08f0f091b2261845d636379ecacc",
       "module": "storage",
       "kind": "runtime",
       "depth": "semantic",
@@ -38149,6 +38149,34 @@
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/server/src/projection/deck-store.ts (storage/runtime); all historical findings and license/security/correctness checks are verified.",
       "findings": [],
       "status": "reviewed-clean"
+    },
+    {
+      "path": "apps/server/src/projection/fast-path-bus.test.ts",
+      "size": 4789,
+      "sha256": "885178583a7a695b90de863ca7eb104a7dd4b16aaccdbf9fa8e8a59a3726abc3",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/projection/fast-path-bus.ts",
+      "size": 6593,
+      "sha256": "53174445f01673d32ab7ffd840271a62d31cf3c894f1db6e92a8369420ee38d4",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
     },
     {
       "path": "apps/server/src/projection/session-deletion.test.ts",
@@ -38811,8 +38839,8 @@
     },
     {
       "path": "apps/server/src/routes/connector.ts",
-      "sha256": "ed5117f1871af683a9492f258e09c4819fcc97c477c75a141ab32241e20be889",
-      "size": 93713,
+      "sha256": "87b295c346b395e56437635242daa6215ebc1ea19a61f318be3a593d5bf4b33f",
+      "size": 93744,
       "module": "api-completion",
       "kind": "runtime",
       "depth": "semantic",
@@ -38896,8 +38924,8 @@
     },
     {
       "path": "apps/server/src/routes/events.ts",
-      "size": 8686,
-      "sha256": "ef680bde11d21f24e7e130ae8fae16346dad8087363dbfb325fcc234d7934fac",
+      "size": 9550,
+      "sha256": "6bdefac2c8e852c36bf66aef810275651aeff54fd850a2954f412829994ded6e",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -39059,8 +39087,8 @@
     },
     {
       "path": "apps/server/src/routes/hub-async-usage-manifests.ts",
-      "size": 11092,
-      "sha256": "275e9d93c043fd514912e690b6a0b930effed804de3abea50700c087112c76b3",
+      "size": 11991,
+      "sha256": "117ae6e30ec8420ee8fa8bf8d2005bcb7ba98720fc488367ca3ba4c3a4b123e1",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -39095,8 +39123,8 @@
     },
     {
       "path": "apps/server/src/routes/hub-async-workspace-content-batches.ts",
-      "size": 14979,
-      "sha256": "cd6e9301c65006646f69ac1beb3acba4812759a419054fa706939383e236a7c5",
+      "size": 15345,
+      "sha256": "7fd91c87c4b835be1a2ea2e4deb30e6518b4a9a13df809fcd31613397a24d3a4",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -44715,8 +44743,8 @@
     },
     {
       "path": "apps/server/src/system/self-update.ts",
-      "size": 35616,
-      "sha256": "006c3293915943289abf52b94031f28b61c85d11bfac606824778a5d0c4bd928",
+      "size": 36489,
+      "sha256": "924056d3346c7d5f7784c75d23deb39ed2bcdbb2712fa0acb4b6348f19b9c4ea",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -45037,8 +45065,8 @@
     },
     {
       "path": "apps/server/src/web-bundle.ts",
-      "size": 4876,
-      "sha256": "d0b6718f8333c0284340591bfc76ba2d2680b04d91d1f674036c4a09c46c3540",
+      "size": 6203,
+      "sha256": "2590d9d7859d9fdf233a57999b9f0f0af23b94bee14e03be0d1c7b6f07fb3c54",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -45641,8 +45669,8 @@
     },
     {
       "path": "apps/web/src/components/ChannelsPage.tsx",
-      "size": 5057,
-      "sha256": "3caf3d949cec334d5dd51d03875890e3d91f918315f6e0e90872b1f897e69fac",
+      "size": 7356,
+      "sha256": "1574e7898452da13303542f827cb612c7c6cbf19efbbd2635ff517067a766768",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -45695,8 +45723,8 @@
     },
     {
       "path": "apps/web/src/components/ConnectorMark.tsx",
-      "size": 1549,
-      "sha256": "bd64a6540a4038b17b18aecaccf5e405e101631b199bd347a05bdc58f0140f39",
+      "size": 1476,
+      "sha256": "e1eab2ba1a5a28aeba914a77413b1ca0c570881aeb2c08c9336996966e3689df",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -45926,8 +45954,8 @@
     },
     {
       "path": "apps/web/src/components/HubUserAccess.tsx",
-      "size": 35311,
-      "sha256": "4a237f457852e4b4c7b70f91254d8562e5ef03b25e6c2dcd526de1c6a4f2956e",
+      "size": 35277,
+      "sha256": "1a40afe21e6e7936e76c7e14fcd867362f9b2f67656825cb62e2aaea2c1c2249",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -46272,6 +46300,20 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "[\"全文检查为保编辑器 selection 而不 auto-focus；visualViewport、ResizeObserver、scroll/resize listener 清理。Escape 恢复 anchor，Tab 离开后 next RAF 关闭，关闭/卸载取消 RAF。\",\"NotebookEditor 全文与 selection/controller 实现未读完；真实 IME、触屏及弹层焦点路线未执行。\"]",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/components/NotebooksPage.tsx",
+      "size": 23895,
+      "sha256": "9724783c99d81f48b395a2f72936df9efc2f86bd17445e45074c04573e448600",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -46728,8 +46770,8 @@
     },
     {
       "path": "apps/web/src/components/SessionNotebook.tsx",
-      "size": 47430,
-      "sha256": "985c496ab2f59dea6348f09ba2775e62a62bcddcce3fd77a73f59d663e21f4cd",
+      "size": 48906,
+      "sha256": "13bcab375e0b783a93c5385832f498d6df8549041e9efed6b2fad7c799646b62",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -47987,8 +48029,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceTerminal.tsx",
-      "size": 17183,
-      "sha256": "bb6a5f338009748000638b2f3d658c6ce5c66c6893a44e6fb0160d0d208f98db",
+      "size": 18163,
+      "sha256": "d3e9b1025c2cd6f0aaa95437904e60bfab26f30e1ce039542a0fbb80a99cd08a",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -48215,8 +48257,8 @@
     },
     {
       "path": "apps/web/src/components/hub-connections.tsx",
-      "size": 96494,
-      "sha256": "c1c773924c9825f20255e229a4bb18fdcafd8164207f9e91fde615ed16c88607",
+      "size": 96731,
+      "sha256": "d2cb2475be34b8b01bd0abae6bd11d35c9b01364117e72632b9d92c1c8f88123",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -48351,8 +48393,8 @@
     },
     {
       "path": "apps/web/src/components/resource-cards.css",
-      "size": 6125,
-      "sha256": "159043d142680aabc749ca52541bf5e339c7bdd82bb1564823cbd015257ba37b",
+      "size": 7082,
+      "sha256": "2e9c790bf812b9ba6ac08cec435ba4031cc6e31718b23a1b0c0cb1687ca9ce70",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -48434,8 +48476,8 @@
     },
     {
       "path": "apps/web/src/components/ui/badge.tsx",
-      "size": 980,
-      "sha256": "811c0f12226c1900f6ae7d20ccb9db7329e4b0fab6dffce6e57fc02b7cbdb91e",
+      "size": 1058,
+      "sha256": "2290f9f9e880e90b1a2d90e021bf882f1a8550fe1cca1f2d8167bdded44d1ac5",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -48452,8 +48494,8 @@
     },
     {
       "path": "apps/web/src/components/ui/button.tsx",
-      "size": 1333,
-      "sha256": "2e842ec8f52c28d687c81e1eeed1f0c349b8bfbacd5fb24b660fb3dcd9b487ad",
+      "size": 1365,
+      "sha256": "fdd83fcea93be7db5e9b4a09866c3964ccd024bd3636a64ead9fe215e7e863f2",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -48470,8 +48512,8 @@
     },
     {
       "path": "apps/web/src/components/ui/card.tsx",
-      "size": 672,
-      "sha256": "49912e775c8880008fb94b0ecc17f8dcb21c6ebdf98f97b5a7fe0e5ba7a8460c",
+      "size": 679,
+      "sha256": "d850869914d204e096cfc571bd523508c7d98239549dc71b78306e0c142a97fe",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -48522,8 +48564,8 @@
     },
     {
       "path": "apps/web/src/components/ui/input.tsx",
-      "size": 592,
-      "sha256": "587e5888708636069c7fcaa4968bbdbc0b4790227df2205f8fe708cc60042055",
+      "size": 602,
+      "sha256": "8fe4db4d33cb3aa0072cc7693c06f778df02292695f48d8a28d60367a008843c",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -49892,8 +49934,8 @@
     },
     {
       "path": "apps/web/src/lib/desktop-os-mode.test.ts",
-      "size": 46176,
-      "sha256": "842a6ae6d661b748fc3dd8790c8c61c3802b97d99230975da296c88166931b27",
+      "size": 47243,
+      "sha256": "ba50d0e65b768fae52889364fd5662d4abdd4d7b3d27c498d24e580795610883",
       "module": "web-state",
       "kind": "test",
       "depth": "structural",
@@ -49907,8 +49949,8 @@
     },
     {
       "path": "apps/web/src/lib/desktop-os-mode.ts",
-      "size": 88567,
-      "sha256": "80a5543a5545f128c06aa00b4656ee591b9684790a5360cb3444a6ebedc56025",
+      "size": 89062,
+      "sha256": "5012f6eba92a4da6d8968132088e9a9a8043b99e83972a458bdf84ec00907d25",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -53806,8 +53848,8 @@
     },
     {
       "path": "apps/web/src/lib/session-utils.ts",
-      "size": 12847,
-      "sha256": "7b7fd5ca2427e7768046b8826d5f1b1012fceb84b7c8f1ee9f7349e938af714c",
+      "size": 12910,
+      "sha256": "f3aeebe4940f34a6735d0c0836cab88b23bd5d9e348bae1980b51025d759c735",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -54114,6 +54156,34 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/lib/sse-fast-path.test.ts",
+      "size": 5582,
+      "sha256": "55f2f02ad0b47eac92ce67c915b043b22f2eee05c25d3edc8487557763df4710",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/sse-fast-path.ts",
+      "size": 6962,
+      "sha256": "d3557226e4f18dd55f9efa7da62e4bbea40d08e9f452cba99cb9def900f03ec1",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/lib/startup-auth.test.ts",
       "size": 3463,
       "sha256": "9fb34f6042573adc21e4362ad9f934e618de52106c197b5309c34386a93d3a93",
@@ -54256,6 +54326,34 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "仅自动结构检查，未据此宣称完整语义：11行；语法诊断0；导出1个（taskboardContextStatus:5）；导入1个（@agentopsdeck/shared）；test/it调用点0个；AST未识别直接网络/存储/计时器调用（不含间接调用）。完整人工阅读或相关契约未完成；语义审查待续。",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/terminal-osc-status.test.ts",
+      "size": 3053,
+      "sha256": "2388e6b6b1dffc8b4576ac335843602c4761f7ff73491b9aec67f9a0d549d708",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/terminal-osc-status.ts",
+      "size": 4889,
+      "sha256": "2b46608574a583582e35491a91e2ec1658413c73e43d75880c1e65318ef4394d",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -54424,8 +54522,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 304370,
-      "sha256": "ed880c62ad6484088fa3bfa2091dd0ea59823ee48cc98eb7ad1519ef0b206d31",
+      "size": 308615,
+      "sha256": "92508263c9ffd575b78c16e44ba7129f9e9fc1841bfd4700558ee56ed5b2eb3f",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -55968,8 +56066,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "16dc49887aa347ff7018e2825ad63e6133ebcc1d96ddabeeec7df84cd347ae89",
-      "size": 381274,
+      "sha256": "20f94b5215e2fa355ee23f24314e345933a2c79a5edff0c48a1cd4ba1bc15b1e",
+      "size": 399978,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
@@ -55988,8 +56086,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "4a9e24936b7e07dd404cd9fcecdb0376e0ab360416535f161efbb04b7d9ee3fc",
-      "size": 565675,
+      "sha256": "2e98c5eb62cb8dfc7b4847acefd45727ff9674957c3342acb7b079c5cfe3585e",
+      "size": 580259,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"
@@ -56425,8 +56523,8 @@
     },
     {
       "path": "apps/web/tests/dashboard-users.browser.mjs",
-      "size": 15715,
-      "sha256": "5de5373c164b2d2ba271748a4387d98961ffae4d7277789a63181eb44c23b8ee",
+      "size": 15730,
+      "sha256": "e3fbd466dfbcdffa4bda367513e00d1f426cfe5352c950db09bc712189f92b4f",
       "module": "web-ui",
       "kind": "test",
       "depth": "semantic",
@@ -60146,7 +60244,7 @@
     {
       "path": "docs/api/openapi.json",
       "size": 543660,
-      "sha256": "d486383f0a19eb36b9f4d628548f211599439c185c7870ca4b94a06267ee1611",
+      "sha256": "910bcdaa66c9e6f5acf7bd4131b9208af9aa8eb2e473bc633bab17ea6f146a74",
       "module": "release-boundary",
       "kind": "config",
       "depth": "structural",
@@ -62573,8 +62671,8 @@
     },
     {
       "path": "package.json",
-      "size": 2477,
-      "sha256": "e3fd60933fce188f6080d454486a428272c2a29d1ea99ef7c85499294496509b",
+      "size": 2686,
+      "sha256": "71391813bf5f52323dc725c032bee0e2895eabdef4d02dfb6d1e8f93ca651e85",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -62936,8 +63034,8 @@
     },
     {
       "path": "packages/shared/src/index.ts",
-      "size": 19986,
-      "sha256": "abe2a6bdedf32fab4a4446eb2b27d3fb7747ceb4e23b53c569f1e514fa94b9b1",
+      "size": 20296,
+      "sha256": "0c452201f1db1fa3cf78416332678b664adfbdf22f8777ec158744c44737c407",
       "module": "governance",
       "kind": "runtime",
       "depth": "structural",
@@ -63274,6 +63372,20 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Absolute POSIX/drive paths only; decode once, control/query/traversal rejection and extension allowlist; lines 1..10000000; scanning bounded to 256 KiB/16 results; inline parsing skips fenced code. Syntax validation is not filesystem authorization. Full application authority, browser/native sinks and regression contracts are not closed; structural only.",
+      "findings": []
+    },
+    {
+      "path": "packages/shared/src/sse-fast-path.ts",
+      "size": 3508,
+      "sha256": "1c5886118d45e607bcc5ea0eca4439b3156047374a2b28f9f0b5d6af9053c3ac",
+      "module": "shared",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -63638,8 +63750,8 @@
     },
     {
       "path": "scripts/api-docs.mjs",
-      "size": 8717,
-      "sha256": "00ecc9baa0a39a6b59b5d770cecad6a1d68d327484180ef1ec4c781da055a986",
+      "size": 10579,
+      "sha256": "c335750d1df26e90b0f3fdc7aaf9d0da9b6e7aafa05950d98ba90b61621cf376",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",
@@ -63655,8 +63767,8 @@
     },
     {
       "path": "scripts/api-docs.test.mjs",
-      "size": 4397,
-      "sha256": "7801ef9a2bdc2cb181e50226c973fd10d98801611b58f440d12e115236314bae",
+      "size": 5331,
+      "sha256": "a4c24944e18c67feccdb208f68b35929317625372dd5067f859448993f823526",
       "module": "main",
       "kind": "test",
       "depth": "semantic",
@@ -64009,8 +64121,8 @@
     },
     {
       "path": "scripts/check-web-i18n.mjs",
-      "size": 7512,
-      "sha256": "e72e48cebd24b78a1fae3a04d8744ae4ccae6d09a105366d0300f5bd3e5df9b5",
+      "size": 7469,
+      "sha256": "90d8c81e8df6f3ec52d9aa20a39322b1056d655d092b2742c1a585d5f8b5ca60",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",

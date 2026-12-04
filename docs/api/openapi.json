@@ -214,7 +214,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/events.ts",
-            "line": 141
+            "line": 158
           }
         ],
         "x-aod-raw-path": "/api/attention",
@@ -9269,7 +9269,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-async-usage-manifests.ts",
-            "line": 130
+            "line": 149
           },
           {
             "file": "apps/server/src/routes/hub-usage-manifests.ts",
@@ -9306,7 +9306,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-async-usage-manifests.ts",
-            "line": 144
+            "line": 163
           },
           {
             "file": "apps/server/src/routes/hub-usage-manifests.ts",
@@ -9341,7 +9341,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-async-usage-manifests.ts",
-            "line": 169
+            "line": 188
           },
           {
             "file": "apps/server/src/routes/hub-usage-manifests.ts",
@@ -9378,7 +9378,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-async-usage-manifests.ts",
-            "line": 153
+            "line": 172
           },
           {
             "file": "apps/server/src/routes/hub-usage-manifests.ts",
@@ -9415,7 +9415,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-async-usage-manifests.ts",
-            "line": 153
+            "line": 172
           },
           {
             "file": "apps/server/src/routes/hub-usage-manifests.ts",
@@ -11862,7 +11862,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-async-workspace-content-batches.ts",
-            "line": 171
+            "line": 174
           },
           {
             "file": "apps/server/src/routes/hub-workspace-content.ts",
@@ -11905,7 +11905,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-async-workspace-content-batches.ts",
-            "line": 183
+            "line": 186
           },
           {
             "file": "apps/server/src/routes/hub-workspace-content.ts",
@@ -11948,7 +11948,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-async-workspace-content-batches.ts",
-            "line": 196
+            "line": 199
           },
           {
             "file": "apps/server/src/routes/hub-workspace-content.ts",
@@ -11993,7 +11993,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-async-workspace-content-batches.ts",
-            "line": 184
+            "line": 187
           },
           {
             "file": "apps/server/src/routes/hub-workspace-content.ts",
@@ -13713,12 +13713,12 @@
     {
       "method": "get",
       "file": "apps/server/src/connector/public-reads-http.ts",
-      "line": 68
+      "line": 70
     },
     {
       "method": "get",
       "file": "apps/server/src/connector/public-reads-http.ts",
-      "line": 168
+      "line": 170
     },
     {
       "method": "get",
