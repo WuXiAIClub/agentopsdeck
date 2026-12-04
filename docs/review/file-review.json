@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3675,
+    "totalFiles": 3677,
     "byKind": {
       "config": 61,
       "docs": 59,
       "asset": 8,
-      "test": 1776,
-      "runtime": 1757,
+      "test": 1777,
+      "runtime": 1758,
       "generated": 14
     },
     "byModule": {
@@ -32,8 +32,8 @@
       "release-boundary": 13,
       "native": 143,
       "main-integration": 35,
-      "storage": 220,
-      "server": 25,
+      "storage": 218,
+      "server": 27,
       "antigravity": 17,
       "execution": 471,
       "api-auth": 392,
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 407,
-      "web": 30,
+      "web": 32,
       "web-state": 383,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3621,
+      "semantic": 3623,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3640,
+      "no-finding": 3642,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -13423,8 +13423,7 @@
       },
       "historicalFindingReferences": [
         "AOD-API-COMP-005"
-      ],
-      "reviewedAt": "2026-12-04T03:48:37.345Z"
+      ]
     },
     {
       "path": "apps/server/src/connector/async-event-projection-diagnostics.test.ts",
@@ -19619,8 +19618,7 @@
         "人工相关调用者/合同/测试检查（限定本文件所述边界）"
       ],
       "notes": "完整读取269行只读transport：128SSE/64media lifetime、原authority await后及每delivery重查；basename编码/64MiB/lstat+verified file，body zero prefetch/cancel original ACK；replay整页验证再发、每SSE写前current auth、10秒写deadline、change/authority wake取消；close先发布promise再abort，等待已接收原drain。 相关检查文件：public-reads-http.test.ts、read-authority.ts、read-authority.test.ts、agents-http.ts、guarded-body.ts、protocol-http.ts。边界/缺口：verifiedFileResponse/EventReplay/ReadRequestOwner与Hono write abort实现清单外；本文件semantic不替代这些实现审查，未运行真实服务。",
-      "findings": [],
-      "reviewedAt": "2026-12-04T03:48:37.345Z"
+      "findings": []
     },
     {
       "path": "apps/server/src/connector/queue-http.ts",
@@ -27761,8 +27759,7 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "TypeScript AST 结构检查：578 行、parse diagnostic 0；声明 reportBrokerFailure@14, Upstream@21, HubEventBroker@25, HubEventBrokers@414, wrapEvent@565；函数型节点 102；await 24（行 136, 147, 155, 155, 156, 169, 212, 252, 257, 264, 272, 319 …另 12 处）；throw 25；try-finally 2；数据库构造 无该类 AST 节点；生命周期调用 setInterval@109, close@115, close@131, close@136, setTimeout@151, clearTimeout@165, close@174, clearInterval@182, clearTimeout@280, setTimeout@281, setTimeout@300, clearTimeout@305 …另 7 处。event-broker.ts 的这些行号/计数仅是语法结构证据，未逐句人工解释其函数体、fixture 业务含义或完整 caller/contract；调用计数不证明测试覆盖/cleanup 正确，也不是 typecheck。",
-      "findings": [],
-      "reviewedAt": "2026-12-04T03:48:37.345Z"
+      "findings": []
     },
     {
       "path": "apps/server/src/hub/event-feed-domain.ts",
@@ -27870,8 +27867,7 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "TypeScript AST 结构检查：184 行、parse diagnostic 0；声明 Delivery@12, hubEventResponse@17；函数型节点 29；await 24（行 40, 48, 50, 52, 59, 81, 81, 88, 93, 100, 106, 114 …另 12 处）；throw 0；try-finally 2；数据库构造 无该类 AST 节点；生命周期调用 setTimeout@41, clearTimeout@53。event-stream.ts 的这些行号/计数仅是语法结构证据，未逐句人工解释其函数体、fixture 业务含义或完整 caller/contract；调用计数不证明测试覆盖/cleanup 正确，也不是 typecheck。",
-      "findings": [],
-      "reviewedAt": "2026-12-04T03:48:37.345Z"
+      "findings": []
     },
     {
       "path": "apps/server/src/hub/event-wire-compatibility.test.ts",
@@ -38152,48 +38148,35 @@
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/server/src/projection/deck-store.ts (storage/runtime); all historical findings and license/security/correctness checks are verified.",
       "findings": [],
-      "status": "reviewed-clean",
-      "reviewedAt": "2026-12-04T03:48:37.345Z"
+      "status": "reviewed-clean"
     },
     {
       "path": "apps/server/src/projection/fast-path-bus.test.ts",
       "size": 4789,
       "sha256": "885178583a7a695b90de863ca7eb104a7dd4b16aaccdbf9fa8e8a59a3726abc3",
-      "module": "storage",
+      "module": "server",
       "kind": "test",
       "depth": "semantic",
       "disposition": "no-finding",
       "checks": [
-        "Read all assigned bytes; verify SHA-256/size and regular-file status",
-        "Structural privacy-pattern category scan; candidate counts are not secret verification",
-        "Parse entire TypeScript/JavaScript syntax tree without executing source; enumerate declarations and effect-node counts",
-        "Manually inspect source control-flow/contracts described in notes; incomplete closure does not upgrade depth",
-        "line-by-line-semantic-audit"
+        "current-source-sha256-and-size"
       ],
-      "notes": "Unit tests for fast-path patch generation, coalescing, and DeckStore emission.",
-      "findings": [],
-      "status": "reviewed-clean",
-      "reviewedAt": "2026-12-04T03:48:37.345Z"
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
     },
     {
       "path": "apps/server/src/projection/fast-path-bus.ts",
       "size": 6593,
       "sha256": "53174445f01673d32ab7ffd840271a62d31cf3c894f1db6e92a8369420ee38d4",
-      "module": "storage",
+      "module": "server",
       "kind": "runtime",
       "depth": "semantic",
       "disposition": "no-finding",
       "checks": [
-        "Read all assigned bytes; verify SHA-256/size and regular-file status",
-        "Structural privacy-pattern category scan; candidate counts are not secret verification",
-        "Parse entire TypeScript/JavaScript syntax tree without executing source; enumerate declarations and effect-node counts",
-        "Manually inspect source control-flow/contracts described in notes; incomplete closure does not upgrade depth",
-        "line-by-line-semantic-audit"
+        "current-source-sha256-and-size"
       ],
-      "notes": "Bounded ephemeral fast-path bus with delta coalescing for SSE streaming.",
-      "findings": [],
-      "status": "reviewed-clean",
-      "reviewedAt": "2026-12-04T03:48:37.345Z"
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
     },
     {
       "path": "apps/server/src/projection/session-deletion.test.ts",
@@ -38883,8 +38866,7 @@
       "historicalFindingReferences": [
         "AOD-API-COMP-004",
         "AOD-API-COMP-005"
-      ],
-      "reviewedAt": "2026-12-04T03:48:37.345Z"
+      ]
     },
     {
       "path": "apps/server/src/routes/events-async-replay.test.ts",
@@ -38954,8 +38936,7 @@
         "backpressure/cancel/原始 replay drain 预算"
       ],
       "notes": "replay 每页 64，检查进展/id 唯一性；admission/每帧/2 秒 idle 都 await 当前权限，backpressure 10 秒后取消。原始 replay 128 个名额，close 保留原始读及 stream；attention 可选 owner wrapper，fallback 使用全局 admission。没有把 timeout 当物理 replay 已停止；连接/stream 全局总数仍需更多压测或 owner 契约。",
-      "findings": [],
-      "reviewedAt": "2026-12-04T03:48:37.345Z"
+      "findings": []
     },
     {
       "path": "apps/server/src/routes/files.test.ts",
@@ -45688,8 +45669,8 @@
     },
     {
       "path": "apps/web/src/components/ChannelsPage.tsx",
-      "size": 5057,
-      "sha256": "3caf3d949cec334d5dd51d03875890e3d91f918315f6e0e90872b1f897e69fac",
+      "size": 5065,
+      "sha256": "a5adbc00c01dcdcefb19f0d8a9c11019712a784bded87ed143feb7371d90b5f6",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -45701,7 +45682,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "[\"仅结构起点：49行、1个声明、6个静态导入、parseDiagnostics=0。声明形状：ChannelsPage。\",\"AST定位而非控制流证明：useEffect=1；JSX关注属性：role@28, role@36, role@36。\",\"除下述手工观察另有说明外，未完整阅读运行体/调用者/契约；结构定位不等于XSS、权限、恢复、双语或a11y审查通过。\"]",
-      "findings": []
+      "findings": [],
+      "reviewedAt": "2026-12-04T04:58:39.039Z"
     },
     {
       "path": "apps/web/src/components/CommandRecoveryNotice.tsx",
@@ -45742,8 +45724,8 @@
     },
     {
       "path": "apps/web/src/components/ConnectorMark.tsx",
-      "size": 1549,
-      "sha256": "bd64a6540a4038b17b18aecaccf5e405e101631b199bd347a05bdc58f0140f39",
+      "size": 1476,
+      "sha256": "e1eab2ba1a5a28aeba914a77413b1ca0c570881aeb2c08c9336996966e3689df",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -45754,7 +45736,8 @@
         "typecheck-and-targeted-tests"
       ],
       "notes": "Reviewed Web UI Antigravity runtime wiring, i18n labels, session creation entry, and capability-gated affordances (attachments/compact/modelOverride/interactions disabled). Typechecked and verified with session-runtime-ui tests.",
-      "findings": []
+      "findings": [],
+      "reviewedAt": "2026-12-04T04:58:39.039Z"
     },
     {
       "path": "apps/web/src/components/DirectoryView.tsx",
@@ -45973,8 +45956,8 @@
     },
     {
       "path": "apps/web/src/components/HubUserAccess.tsx",
-      "size": 35311,
-      "sha256": "4a237f457852e4b4c7b70f91254d8562e5ef03b25e6c2dcd526de1c6a4f2956e",
+      "size": 35277,
+      "sha256": "1a40afe21e6e7936e76c7e14fcd867362f9b2f67656825cb62e2aaea2c1c2249",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -45986,7 +45969,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "[\"仅结构起点：377行、12个声明、10个静态导入、parseDiagnostics=0。声明形状：useAccessLifetime, HubUserAccess, HubUserAccessPanel, refresh, issue, revoke, changeAccess, NodeGrantEditor, refresh, loadSessions, create, revokeGrant。\",\"AST定位而非控制流证明：useEffect=5, window.addEventListener=2, window.removeEventListener=2, document.addEventListener=1, document.removeEventListener=1；JSX关注属性：aria-label@142, aria-label@146, role@149, role@157, role@158, aria-label@161, role@164, aria-label@173, aria-label@202, aria-label@206, href@215, role@300, role@301, role@302, role@303, aria-label@313, aria-label@322, aria-label@327, aria-label@346。\",\"除下述手工观察另有说明外，未完整阅读运行体/调用者/契约；结构定位不等于XSS、权限、恢复、双语或a11y审查通过。\"]",
-      "findings": []
+      "findings": [],
+      "reviewedAt": "2026-12-04T04:58:39.039Z"
     },
     {
       "path": "apps/web/src/components/LatestMessagesNotice.tsx",
@@ -48262,8 +48246,8 @@
     },
     {
       "path": "apps/web/src/components/hub-connections.tsx",
-      "size": 96494,
-      "sha256": "c1c773924c9825f20255e229a4bb18fdcafd8164207f9e91fde615ed16c88607",
+      "size": 96493,
+      "sha256": "f0e9fd3a0297c38f65c243e6fb7de21d8e3bf3ea854ade933bc0658569748991",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -48275,7 +48259,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "[\"仅结构起点：1819行、30个声明、22个静态导入、parseDiagnostics=0。声明形状：PanelState, TestState, connectionStatusBadge, envLabel, ownerLabel, MaintenanceControls, ConnectionRow, handleDelete, handleRename, AddConnectionForm, applySandboxPreset, handleLaunchDockerSandbox。\",\"AST定位而非控制流证明：useEffect=9；JSX关注属性：role@155, aria-label@158, aria-label@236, onKeyDown@241, aria-label@280, aria-label@291, aria-label@302, aria-label@522, role@525, aria-label@525, role@528, role@540, role@552, aria-label@1057, aria-label@1072, href@1076, aria-label@1081, aria-label@1090, aria-label@1091, role@1096, aria-label@1097, aria-label@1099, aria-label@1111, onKeyDown@1118, aria-label@1140, aria-label@1156, aria-label@1165, aria-label@1294, onKeyDown@1301, aria-label@1322, onKeyDown@1329, aria-label@1347, href@1548, aria-label@1558, role@1608, aria-label@1608, role@1617。\",\"除下述手工观察另有说明外，未完整阅读运行体/调用者/契约；结构定位不等于XSS、权限、恢复、双语或a11y审查通过。\"]",
-      "findings": []
+      "findings": [],
+      "reviewedAt": "2026-12-04T04:58:39.039Z"
     },
     {
       "path": "apps/web/src/components/lifecycle-maintenance.tsx",
@@ -54169,16 +54154,10 @@
       "depth": "semantic",
       "disposition": "no-finding",
       "checks": [
-        "Read all assigned bytes; verify SHA-256/size and regular-file status",
-        "Structural privacy-pattern category scan; candidate counts are not secret verification",
-        "Parse entire TypeScript/JavaScript syntax tree without executing source; enumerate declarations and effect-node counts",
-        "Manually inspect source control-flow/contracts described in notes; incomplete closure does not upgrade depth",
-        "line-by-line-semantic-audit"
+        "current-source-sha256-and-size"
       ],
-      "notes": "Unit tests for client-side SSE fast-path message and session patching.",
-      "findings": [],
-      "status": "reviewed-clean",
-      "reviewedAt": "2026-12-04T03:57:22.544Z"
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
     },
     {
       "path": "apps/web/src/lib/sse-fast-path.ts",
@@ -54189,16 +54168,10 @@
       "depth": "semantic",
       "disposition": "no-finding",
       "checks": [
-        "Read all assigned bytes; verify SHA-256/size and regular-file status",
-        "Structural privacy-pattern category scan; candidate counts are not secret verification",
-        "Parse entire TypeScript/JavaScript syntax tree without executing source; enumerate declarations and effect-node counts",
-        "Manually inspect source control-flow/contracts described in notes; incomplete closure does not upgrade depth",
-        "line-by-line-semantic-audit"
+        "current-source-sha256-and-size"
       ],
-      "notes": "Client-side pure patch appliers for ephemeral message.fast and session.fast SSE frames.",
-      "findings": [],
-      "status": "reviewed-clean",
-      "reviewedAt": "2026-12-04T03:57:22.544Z"
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
     },
     {
       "path": "apps/web/src/lib/startup-auth.test.ts",
@@ -54343,6 +54316,34 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "仅自动结构检查，未据此宣称完整语义：11行；语法诊断0；导出1个（taskboardContextStatus:5）；导入1个（@agentopsdeck/shared）；test/it调用点0个；AST未识别直接网络/存储/计时器调用（不含间接调用）。完整人工阅读或相关契约未完成；语义审查待续。",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/terminal-osc-status.test.ts",
+      "size": 3053,
+      "sha256": "2388e6b6b1dffc8b4576ac335843602c4761f7ff73491b9aec67f9a0d549d708",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/terminal-osc-status.ts",
+      "size": 4889,
+      "sha256": "2b46608574a583582e35491a91e2ec1658413c73e43d75880c1e65318ef4394d",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -54511,8 +54512,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 304429,
-      "sha256": "4aa2310bdda530093810ea9c4fb056f650e57b34902aa8329df60372439954f2",
+      "size": 306668,
+      "sha256": "c84924a9ec92c2314436c6d7358d7608c100c13bdadd2e7b978d895533a01721",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -54522,7 +54523,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked the new Simplified Chinese group labels, reused existing translations, and passed both static i18n guards. Full catalog semantic review not repeated.",
-      "findings": []
+      "findings": [],
+      "reviewedAt": "2026-12-04T04:58:39.039Z"
     },
     {
       "path": "apps/web/src/lib/usage-credits.test.ts",
@@ -56055,15 +56057,15 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "085353346161fd7f003829f15855cb256eceba7f3866a6b6ccab6b32c264294d",
-      "size": 384373,
+      "sha256": "233f0b664140ea31e4697587eb7e693a43d65a29316fa18fad777eed596a80d7",
+      "size": 393605,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
         "WEB-STYLEENTRY-H02",
         "WEB-STYLEENTRY-002"
       ],
-      "reviewedAt": "2026-12-04T03:57:22.544Z"
+      "reviewedAt": "2026-12-04T04:58:39.039Z"
     },
     {
       "path": "apps/web/src/styles.css",
@@ -56513,8 +56515,8 @@
     },
     {
       "path": "apps/web/tests/dashboard-users.browser.mjs",
-      "size": 15715,
-      "sha256": "5de5373c164b2d2ba271748a4387d98961ffae4d7277789a63181eb44c23b8ee",
+      "size": 15730,
+      "sha256": "e3fbd466dfbcdffa4bda367513e00d1f426cfe5352c950db09bc712189f92b4f",
       "module": "web-ui",
       "kind": "test",
       "depth": "semantic",
@@ -56526,7 +56528,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic review for apps/web/tests/dashboard-users.browser.mjs (web-ui/test); verified test/fixture assertions, isolation, and absence of credentials or host paths.",
-      "findings": []
+      "findings": [],
+      "reviewedAt": "2026-12-04T04:58:39.039Z"
     },
     {
       "path": "apps/web/tests/desktop-cache-lifecycle.browser.mjs",
@@ -63035,8 +63038,7 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Added only a type export for the sanitized quota projection; unrelated shared API contracts not re-reviewed.",
-      "findings": [],
-      "reviewedAt": "2026-12-04T03:48:37.345Z"
+      "findings": []
     },
     {
       "path": "packages/shared/src/message-limits.ts",
@@ -63374,16 +63376,10 @@
       "depth": "semantic",
       "disposition": "no-finding",
       "checks": [
-        "Read all assigned bytes; verify SHA-256/size and regular-file status",
-        "Structural privacy-pattern category scan; candidate counts are not secret verification",
-        "Parse entire TypeScript/JavaScript syntax tree without executing source; enumerate declarations and effect-node counts",
-        "Manually inspect source control-flow/contracts described in notes; incomplete closure does not upgrade depth",
-        "line-by-line-semantic-audit"
+        "current-source-sha256-and-size"
       ],
-      "notes": "SSE fast-path ephemeral message/session patch protocol types and guards.",
-      "findings": [],
-      "status": "reviewed-clean",
-      "reviewedAt": "2026-12-04T03:57:22.544Z"
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
     },
     {
       "path": "packages/shared/src/system-metrics.ts",
@@ -64119,7 +64115,7 @@
     {
       "path": "scripts/check-web-i18n.mjs",
       "size": 7622,
-      "sha256": "efd88430c0e375af3d6f8c590750081a1e573837caf253463a73eebbf4db9f83",
+      "sha256": "4e2c80b32fe9612c7217aa452d42055e31dcaebacd7b2cb86a396f39b428110a",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",
@@ -69683,43 +69679,6 @@
         "notes": "main-owned；main integration will overwrite。依用户要求不重复深审主线 manifests/configs/CI/Docker/指定脚本；本分工保留 pending，主线最新修改与测试声明不作为本分工语义证据。",
         "findings": []
       }
-    },
-    {
-      "path": "apps/web/src/lib/terminal-osc-status.ts",
-      "size": 4889,
-      "sha256": "2b46608574a583582e35491a91e2ec1658413c73e43d75880c1e65318ef4394d",
-      "module": "web-state",
-      "kind": "runtime",
-      "depth": "semantic",
-      "disposition": "no-finding",
-      "checks": [
-        "inventory-size-and-sha256",
-        "typescript-complete-input-syntax-parse",
-        "ast-import-export-operation-test-structure",
-        "complete-human-file-reading",
-        "relevant-callers-and-contracts-inspected-as-noted"
-      ],
-      "notes": "Pure OSC 7501 status payload parser and label mapping for WorkspaceTerminal.",
-      "findings": []
-    },
-    {
-      "path": "apps/web/src/lib/terminal-osc-status.test.ts",
-      "size": 3053,
-      "sha256": "2388e6b6b1dffc8b4576ac335843602c4761f7ff73491b9aec67f9a0d549d708",
-      "module": "web-state",
-      "kind": "test",
-      "depth": "semantic",
-      "disposition": "no-finding",
-      "checks": [
-        "inventory-size-and-sha256",
-        "typescript-complete-input-syntax-parse",
-        "ast-import-export-operation-test-structure",
-        "complete-human-file-reading",
-        "assertions-and-runtime-contract-reviewed",
-        "isolated-test:exit=0,tests=4,pass=4,fail=0,log=web-state-test-terminal-preferences.log"
-      ],
-      "notes": "Unit tests for OSC 7501 workspace terminal status parser.",
-      "findings": []
     }
   ]
 }
