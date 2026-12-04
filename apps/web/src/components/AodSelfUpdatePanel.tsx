@@ -207,13 +207,15 @@ export default function AodSelfUpdatePanel({
               <span>
                 {isActive
                   ? t(phaseLabelKey(snapshot.phase))
-                  : hasNewReleaseTag
-                    ? t('New release {tag}', { tag: snapshot.latestTag ?? '' })
-                    : hasUpdates
-                      ? t('{count} update(s) available', { count: behindCount })
-                      : snapshot.upToDate
-                        ? t('Up to date')
-                        : t(phaseLabelKey(snapshot.phase))}
+                  : snapshot.phase === 'failed'
+                    ? t(phaseLabelKey(snapshot.phase))
+                    : hasNewReleaseTag
+                      ? t('New release {tag}', { tag: snapshot.latestTag ?? '' })
+                      : hasUpdates
+                        ? t('{count} update(s) available', { count: behindCount })
+                        : snapshot.upToDate
+                          ? t('Up to date')
+                          : t(phaseLabelKey(snapshot.phase))}
               </span>
             </span>
           )}
