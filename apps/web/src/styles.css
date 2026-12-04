@@ -3388,7 +3388,7 @@ article:has(> .message-delivery[data-delivery="submitting"]) { background: #304b
 .primary-navigation-content { display: flex; flex: 1; min-height: 0; flex-direction: column; align-items: center; gap: .75rem; width: 100%; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
 .primary-navigation-content::-webkit-scrollbar { display: none; }
 .primary-navigation:not([data-minimized="true"]) { padding-inline: 6px; }
-.primary-navigation-content > button:first-child { width: 32px; height: 32px; border-radius: 11px; font-size: 14px; }
+.primary-navigation-content > button:first-child { width: 38px; height: 38px; border-radius: 12px; font-size: 14px; }
 .primary-navigation-content > nav { justify-items: center; }
 .primary-navigation-content > nav > button,
 .primary-navigation-content > button:not(:first-child) { width: 40px; height: 40px; }
@@ -14252,8 +14252,8 @@ html[data-color-mode="light"] .os-new-session-footer {
     gap: 5px;
   }
   .primary-navigation-content > button:first-child {
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
   }
   .primary-navigation-content > nav {
     gap: 4px;
