@@ -217,6 +217,7 @@ import { prependHistory, refreshHistory } from './lib/message-history';
 import { COMPACT_NOTICE_IDLE_CLEAR_MS, createCompactNoticeState, reconcileCompactNoticeState, type CompactNoticeState } from './lib/maintenance-controls';
 import { SessionInputMap } from './components/SessionInputMap';
 import { activeToolProgressSummary, canStopSession, compactProgressLabel, hasMessageSnapshotRevision, hasOptimisticActiveSend, hasQueueBlockingRun, hasQueuedMessageControls, isSessionBusy, isStreamCatchup, runSyncNotice, sessionRunOutcome, withOptimisticRunningState } from './lib/live-session';
+import { applyFastMessagePatch, applyFastSessionPatchToSelected, applyFastSessionPatchToState } from './lib/sse-fast-path';
 import { completedReplyId, hasInvalidCompletedReply, sessionPresentation, sessionSyncIssueLabel } from './lib/session-presentation';
 import { INVALID_ASSISTANT_OUTPUT_LABEL } from './lib/assistant-output';
 import { HistorySyncIssue } from './components/HistorySyncIssue';
@@ -915,6 +916,29 @@ const DesktopSessionPane = memo(function DesktopSessionPane({ session, active, r
     const scheduleRefreshMessages = liveRefresh.request;
     const unsubscribeCatchup = messageRequests.subscribe(scheduleRefreshMessages);
     const events = openDeckEventStream((event) => {
+      if (event.type === 'message.fast') {
+        if (hasTextSelectionInside(paneRef.current)) {
+          scheduleRefreshMessages();
+          return;
+        }
+        let shouldReconcile = false;
+        setMessageState((current) => {
+          if (current.sessionKey !== sessionKey) return current;
+          // Do not inject fast-path frames before the initial REST snapshot has hydrated;
+          // otherwise loading flips to false with a partial single-message transcript.
+          if (current.loading && current.items.length === 0) {
+            shouldReconcile = true;
+            return current;
+          }
+          const patched = applyFastMessagePatch(current.items, sessionKey, event.payload);
+          if (patched.needsReconcile) shouldReconcile = true;
+          if (!patched.applied) return current;
+          delete messageRevisionRef.current[`${sessionKey}:${messageLimitRef.current}`];
+          return { ...current, items: patched.items, revision: undefined, loading: false };
+        });
+        if (shouldReconcile) scheduleRefreshMessages();
+        return;
+      }
       if (!shouldRefreshMessagesForEvent(event, sessionKey)) return;
       if (event.type === 'stream.reset') messageRequests.invalidate();
       const changed = messageRequests.observe(event.remoteEventId, sessionKey);
@@ -1412,6 +1436,14 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
     const unsubscribeCatchup = sessionRequests.subscribe(scheduleRefresh);
     scheduleRefresh();
     const events = openDeckEventStream((event) => {
+      if (event.type === 'session.fast') {
+        setSessionsState((current) => {
+          const patched = applyFastSessionPatchToState(current, event.payload);
+          if (patched.applied) sessionsRevisionRef.current = undefined;
+          return patched.state;
+        });
+        return;
+      }
       if (event.type === 'stream.reset') sessionRequests.invalidate(event.envConnectionId);
       if (shouldRefreshSessionsForEvent(event) && sessionRequests.observe(event.envConnectionId, event.remoteEventId)) {
         if (isCompletionRefreshEvent(event)) return completeSessionRefresh();
@@ -3466,6 +3498,27 @@ function MobileApp() {
     const scheduleRefreshSelectedMessages = liveRefresh.request;
     const unsubscribeCatchup = messageRequests.subscribe(scheduleRefreshSelectedMessages);
     const events = openDeckEventStream((event) => {
+      if (event.type === 'message.fast') {
+        if (hasActiveMessageTextSelection()) {
+          scheduleRefreshSelectedMessages();
+          return;
+        }
+        let shouldReconcile = false;
+        setMessageState((current) => {
+          if (current.sessionKey !== sessionKey) return current;
+          if (current.loading && current.items.length === 0) {
+            shouldReconcile = true;
+            return current;
+          }
+          const patched = applyFastMessagePatch(current.items, sessionKey, event.payload);
+          if (patched.needsReconcile) shouldReconcile = true;
+          if (!patched.applied) return current;
+          delete messageRevisionRef.current[`${sessionKey}:${messageLimitRef.current}`];
+          return { ...current, items: patched.items, revision: undefined, loading: false };
+        });
+        if (shouldReconcile) scheduleRefreshSelectedMessages();
+        return;
+      }
       if (!shouldRefreshMessagesForEvent(event, sessionKey)) return;
       if (event.type === 'stream.reset') messageRequests.invalidate();
       const changed = messageRequests.observe(event.remoteEventId, sessionKey);
@@ -3497,6 +3550,15 @@ function MobileApp() {
     const unsubscribeCatchup = sessionRequests.subscribe(scheduleRefresh);
     scheduleRefresh();
     const events = openDeckEventStream((event) => {
+      if (event.type === 'session.fast') {
+        setSessionsState((current) => {
+          const patched = applyFastSessionPatchToState(current, event.payload);
+          if (patched.applied) sessionsRevisionRef.current = undefined;
+          return patched.state;
+        });
+        setSelectedState((current) => applyFastSessionPatchToSelected(current, event.payload));
+        return;
+      }
       if (event.type === 'stream.reset') sessionRequests.invalidate(event.envConnectionId);
       if (shouldRefreshSessionsForEvent(event) && sessionRequests.observe(event.envConnectionId, event.remoteEventId)) {
         if (isCompletionRefreshEvent(event)) return completeSessionRefresh();
@@ -5846,6 +5908,13 @@ function openDeckEventStream(onEvent: (event: DeckEvent) => void | Promise<unkno
         return; // Resource updates must not invalidate transcripts or notify completion.
       }
       const event = JSON.parse(message.data) as DeckEvent;
+      if (event.type === 'message.fast' || event.type === 'session.fast') {
+        for (const listener of Array.from(deckEventListeners)) {
+          const result = listener(event);
+          if (result) void result.catch(() => {});
+        }
+        return;
+      }
       if (streamScope && streamScope === recoveryScope()) layoutUnreadEvents.receive(streamScope, event);
       if (event.type === 'interaction.updated') {
         if (streamScope && streamScope === recoveryScope()) sessionInteractionReads.receive(streamScope, event);
@@ -5916,6 +5985,8 @@ const DECK_EVENT_TYPES = [
   'interaction.updated',
   'stream.reset',
   'stream.status',
+  'session.fast',
+  'message.fast',
   'session.updated',
   'message.created',
   'message.updated',

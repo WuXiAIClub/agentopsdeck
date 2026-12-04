@@ -283,7 +283,7 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
         maintenance = createAsyncConnectorMaintenance(app, { owner, nodeId, config, runtimes: assembly!, deck,
           available: ready, pauseRefresh: refreshes.pause, diagnostics });
       },
-      publicReads: { authority, changes: events.changes, replay: replayEvents, agents: () => binding!.agents(),
+      publicReads: { authority, changes: events.changes, fastPath: deck.fastPath, replay: replayEvents, agents: () => binding!.agents(),
         mediaRoot: config.inboundMediaDir, sampler, connector: options.connector, diagnostics, ...wait } });
     if (config.ahp) ahp = registerConnectorAhp(app, config.ahp, { command: (kind, input) => owner.command(kind, input), available: ready });
     const base = '/api/connector/v1';

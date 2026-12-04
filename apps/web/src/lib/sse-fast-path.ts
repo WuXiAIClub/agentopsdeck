@@ -1,0 +1,163 @@
+import {
+  isFastMessagePatch,
+  isFastSessionPatch,
+  type ChatMessage,
+  type FastMessagePatch,
+  type FastSessionPatch,
+  type SessionSummary,
+  type SessionsState,
+} from '@agentopsdeck/shared';
+
+export type FastMessageApplyResult = {
+  items: ChatMessage[];
+  applied: boolean;
+  needsReconcile: boolean;
+};
+
+function buildMessageFromPatch(existing: ChatMessage | undefined, patch: Extract<FastMessagePatch, { kind: 'delta' | 'snapshot' }>, text: string): ChatMessage {
+  const base: ChatMessage = existing
+    ? { ...existing }
+    : {
+        id: patch.id,
+        sessionKey: patch.sessionKey,
+        role: patch.role,
+        text,
+        createdAt: patch.createdAt,
+      };
+  base.role = patch.role;
+  base.text = text;
+  base.createdAt = patch.createdAt;
+  if (patch.updatedAt !== undefined) base.updatedAt = patch.updatedAt;
+  if (patch.status !== undefined) base.status = patch.status;
+  if (patch.phase !== undefined) base.phase = patch.phase;
+  if (patch.turnId !== undefined) base.turnId = patch.turnId;
+  if (patch.parentToolUseId !== undefined) base.parentToolUseId = patch.parentToolUseId;
+  if (patch.toolName !== undefined) base.toolName = patch.toolName;
+  if (patch.toolPhase !== undefined) base.toolPhase = patch.toolPhase;
+  if (patch.toolCallId !== undefined) base.toolCallId = patch.toolCallId;
+  if (patch.toolPreview !== undefined) base.toolPreview = patch.toolPreview;
+  if (patch.toolDetailAvailable !== undefined) base.toolDetailAvailable = patch.toolDetailAvailable;
+  if (patch.toolLineCount !== undefined) base.toolLineCount = patch.toolLineCount;
+  if (patch.contentTruncated !== undefined) base.contentTruncated = patch.contentTruncated;
+  if (patch.failureReason !== undefined) base.failureReason = patch.failureReason;
+  return base;
+}
+
+export function applyFastMessagePatch(
+  items: readonly ChatMessage[],
+  sessionKey: string,
+  rawPatch: unknown,
+): FastMessageApplyResult {
+  if (!isFastMessagePatch(rawPatch) || rawPatch.sessionKey !== sessionKey) {
+    return { items: items as ChatMessage[], applied: false, needsReconcile: false };
+  }
+  if (rawPatch.kind === 'deleted') {
+    const next = items.filter(item => item.id !== rawPatch.id);
+    if (next.length === items.length) {
+      return { items: items as ChatMessage[], applied: false, needsReconcile: true };
+    }
+    return { items: next, applied: true, needsReconcile: true };
+  }
+
+  const index = items.findIndex(item => item.id === rawPatch.id);
+  const existing = index >= 0 ? items[index] : undefined;
+
+  if (rawPatch.kind === 'delta') {
+    if (!existing) {
+      if (rawPatch.baseLength === 0) {
+        const created = buildMessageFromPatch(undefined, rawPatch, rawPatch.delta);
+        const next = insertMessageOrdered(items, created);
+        return { items: next, applied: true, needsReconcile: false };
+      }
+      return { items: items as ChatMessage[], applied: false, needsReconcile: true };
+    }
+    const existingText = typeof existing.text === 'string' ? existing.text : '';
+    if (existingText.length !== rawPatch.baseLength) {
+      if (existingText.length >= rawPatch.textLength) {
+        return { items: items as ChatMessage[], applied: false, needsReconcile: false };
+      }
+      return { items: items as ChatMessage[], applied: false, needsReconcile: true };
+    }
+    const updated = buildMessageFromPatch(existing, rawPatch, existingText + rawPatch.delta);
+    const next = items.slice();
+    next[index] = updated;
+    return { items: next, applied: true, needsReconcile: false };
+  }
+
+  // Snapshot patch
+  if (rawPatch.textTruncated) {
+    const existingTextLength = typeof existing?.text === 'string' ? existing.text.length : 0;
+    if (existing && existingTextLength >= rawPatch.text.length) {
+      return { items: items as ChatMessage[], applied: false, needsReconcile: true };
+    }
+    const truncatedMessage = buildMessageFromPatch(existing, rawPatch, rawPatch.text);
+    const next = index >= 0 ? replaceAt(items, index, truncatedMessage) : insertMessageOrdered(items, truncatedMessage);
+    return { items: next, applied: true, needsReconcile: true };
+  }
+
+  const updated = buildMessageFromPatch(existing, rawPatch, rawPatch.text);
+  if (index >= 0) {
+    const next = replaceAt(items, index, updated);
+    return { items: next, applied: true, needsReconcile: false };
+  }
+  return { items: insertMessageOrdered(items, updated), applied: true, needsReconcile: false };
+}
+
+function replaceAt(items: readonly ChatMessage[], index: number, value: ChatMessage): ChatMessage[] {
+  const next = items.slice();
+  next[index] = value;
+  return next;
+}
+
+function insertMessageOrdered(items: readonly ChatMessage[], message: ChatMessage): ChatMessage[] {
+  if (items.length === 0 || items[items.length - 1]!.createdAt <= message.createdAt) {
+    return [...items, message];
+  }
+  const next = [...items, message];
+  next.sort((a, b) => a.createdAt - b.createdAt);
+  return next;
+}
+
+export function applyFastSessionPatchToSummary(session: SessionSummary, patch: FastSessionPatch): SessionSummary {
+  if (session.sessionKey !== patch.sessionKey) return session;
+  return {
+    ...session,
+    status: patch.status,
+    ...(patch.title !== undefined ? { title: patch.title } : {}),
+    ...(patch.recent !== undefined ? { recent: patch.recent } : {}),
+    ...(patch.structuredStatus !== undefined ? { structuredStatus: patch.structuredStatus } : {}),
+    ...(patch.runtime !== undefined ? { runtime: patch.runtime } : {}),
+    ...(patch.hasActiveRun !== undefined ? { hasActiveRun: patch.hasActiveRun } : {}),
+    ...(patch.runStartedAt !== undefined ? { runStartedAt: patch.runStartedAt } : {}),
+    ...(patch.runCompletedAt !== undefined ? { runCompletedAt: patch.runCompletedAt } : {}),
+    ...(patch.lastActiveAt !== undefined ? { lastActiveAt: patch.lastActiveAt } : {}),
+    ...(patch.messageCount !== undefined ? { messageCount: patch.messageCount } : {}),
+  };
+}
+
+export function applyFastSessionPatchToState<T extends SessionsState>(state: T, rawPatch: unknown): { state: T; applied: boolean } {
+  if (!isFastSessionPatch(rawPatch)) return { state, applied: false };
+  let matched = false;
+  const groups = state.groups.map(group => {
+    let groupChanged = false;
+    const sessions = group.sessions.map(session => {
+      if (session.sessionKey !== rawPatch.sessionKey) return session;
+      matched = true;
+      groupChanged = true;
+      return applyFastSessionPatchToSummary(session, rawPatch);
+    });
+    return groupChanged ? { ...group, sessions } : group;
+  });
+  if (!matched) return { state, applied: false };
+  return { state: { ...state, groups }, applied: true };
+}
+
+export function applyFastSessionPatchToSelected(
+  selected: SessionSummary | undefined,
+  rawPatch: unknown,
+): SessionSummary | undefined {
+  if (!selected || !isFastSessionPatch(rawPatch) || selected.sessionKey !== rawPatch.sessionKey) {
+    return selected;
+  }
+  return applyFastSessionPatchToSummary(selected, rawPatch);
+}
