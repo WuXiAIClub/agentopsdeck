@@ -1,6 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import {
@@ -26,6 +27,7 @@ const MAX_ERROR_CHARS = 500;
 const DEFAULT_GIT_TIMEOUT_MS = 60_000;
 const DEFAULT_BUILD_TIMEOUT_MS = 10 * 60_000;
 const INITIAL_AUTO_CHECK_DELAY_MS = 15_000;
+const MIN_BUILD_OLD_SPACE_MB = 2048;
 
 export class AodSelfUpdateError extends Error {
   constructor(
@@ -48,6 +50,7 @@ export type SelfUpdateCommandRunner = (options: {
   cwd: string;
   timeoutMs: number;
   signal?: AbortSignal | undefined;
+  envOverrides?: NodeJS.ProcessEnv | undefined;
 }) => Promise<SelfUpdateCommandResult>;
 
 export type SelfUpdateStageRelease = (options: {
@@ -114,7 +117,7 @@ const SAFE_ENV_KEYS = new Set([
   'PNPM_HOME',
 ]);
 
-function filteredCommandEnv(): NodeJS.ProcessEnv {
+function filteredCommandEnv(envOverrides?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
     GIT_TERMINAL_PROMPT: '0',
     CI: 'true',
@@ -123,7 +126,36 @@ function filteredCommandEnv(): NodeJS.ProcessEnv {
     const value = process.env[key];
     if (value !== undefined) env[key] = value;
   }
+  if (envOverrides) {
+    for (const [key, value] of Object.entries(envOverrides)) {
+      if (value === undefined) delete env[key];
+      else env[key] = value;
+    }
+  }
   return env;
+}
+
+export function ensureBuildNodeOptions(existingNodeOptions: string | undefined, minOldSpaceMb = MIN_BUILD_OLD_SPACE_MB): string {
+  const raw = (existingNodeOptions ?? '').trim();
+  if (!raw) return `--max-old-space-size=${minOldSpaceMb}`;
+  const matches = [...raw.matchAll(/--max-old-space-size(?:=|\s+)(\d+)/g)];
+  if (matches.length === 0) {
+    return `${raw} --max-old-space-size=${minOldSpaceMb}`;
+  }
+  const maxConfigured = matches.reduce((best, match) => {
+    const parsed = Number(match[1]);
+    return Number.isFinite(parsed) && parsed > best ? parsed : best;
+  }, 0);
+  if (maxConfigured >= minOldSpaceMb) return raw;
+  const stripped = raw.replace(/(?:^|\s)--max-old-space-size(?:=|\s+)\d+/g, '').trim();
+  return stripped ? `${stripped} --max-old-space-size=${minOldSpaceMb}` : `--max-old-space-size=${minOldSpaceMb}`;
+}
+
+function commitMatchesRevision(commit: string | undefined, revision: string | undefined): boolean {
+  const left = commit?.trim();
+  const right = revision?.trim();
+  if (!left || !right || right === 'unknown') return false;
+  return left === right || left.startsWith(right) || right.startsWith(left);
 }
 
 function sanitizeLine(input: string, maxLen = MAX_LOG_LINE_CHARS): string {
@@ -141,10 +173,11 @@ async function defaultRunCommand(options: {
   cwd: string;
   timeoutMs: number;
   signal?: AbortSignal | undefined;
+  envOverrides?: NodeJS.ProcessEnv | undefined;
 }): Promise<SelfUpdateCommandResult> {
   const { stdout, stderr } = await execFileAsync(options.file, options.args, {
     cwd: options.cwd,
-    env: filteredCommandEnv(),
+    env: filteredCommandEnv(options.envOverrides),
     timeout: options.timeoutMs,
     maxBuffer: 8 * 1024 * 1024,
     ...(options.signal ? { signal: options.signal } : {}),
@@ -298,6 +331,7 @@ export class AodSelfUpdateService {
   private activeTagCheck: Promise<AodSelfUpdateSnapshot> | undefined;
   private autoCheckInitialTimer: NodeJS.Timeout | undefined;
   private autoCheckTimer: NodeJS.Timeout | undefined;
+  private pendingPersist: Promise<void> = Promise.resolve();
   private closed = false;
 
   constructor(deps: SelfUpdateDependencies) {
@@ -373,6 +407,24 @@ export class AodSelfUpdateService {
   }
 
   private persistState(): void {
+    const snapshotJson = JSON.stringify(this.state, null, 2);
+    const stateFile = this.config.stateFile;
+    this.pendingPersist = this.pendingPersist
+      .catch(() => {})
+      .then(async () => {
+        const tmp = `${stateFile}.${randomUUID()}.tmp`;
+        try {
+          await mkdir(dirname(stateFile), { recursive: true, mode: 0o700 });
+          await writeFile(tmp, snapshotJson, { mode: 0o600 });
+          await rename(tmp, stateFile);
+        } catch {
+          await rm(tmp, { force: true }).catch(() => {});
+          /* State persistence is best-effort and must not abort update flow */
+        }
+      });
+  }
+
+  private persistStateSync(): void {
     try {
       mkdirSync(dirname(this.config.stateFile), { recursive: true, mode: 0o700 });
       const tmp = `${this.config.stateFile}.${randomUUID()}.tmp`;
@@ -416,13 +468,13 @@ export class AodSelfUpdateService {
         this.state.error = `Service restarted on revision ${current || 'unknown'} instead of expected ${target.slice(0, 7)}.`;
         this.appendLog(this.state.error);
       }
-      this.persistState();
+      this.persistStateSync();
     } else if (isAodSelfUpdateActivePhase(this.state.phase)) {
       this.state.phase = 'failed';
       this.state.finishedAt = this.now();
       this.state.error = 'Previous update was interrupted before completion.';
       this.appendLog(this.state.error);
-      this.persistState();
+      this.persistStateSync();
     }
   }
 
@@ -590,35 +642,40 @@ export class AodSelfUpdateService {
           this.git(repoDir, ['status', '--porcelain'], DEFAULT_GIT_TIMEOUT_MS, signal),
           this.inspectReleaseTags(repoDir, remote, signal),
         ]);
-        const localCommit = localHead.stdout.trim();
-        const remoteCommit = remoteHead.stdout.trim();
-        const { aheadCount, behindCount } = parseAheadBehind(revCounts.stdout);
-        const commits = parseCommits(commitLog.stdout);
-        const workingTreeDirty = statusOut.stdout.trim().length > 0;
-        const checkedAt = this.now();
-        this.state.localCommit = localCommit;
-        this.state.remoteCommit = remoteCommit;
-        this.state.aheadCount = aheadCount;
-        this.state.behindCount = behindCount;
-        this.state.upToDate = behindCount === 0 && localCommit === remoteCommit;
-        this.state.commits = commits;
-        this.state.workingTreeDirty = workingTreeDirty;
-        this.state.lastCheckedAt = checkedAt;
-        this.state.lastAutoCheckedAt = checkedAt;
-        this.applyReleaseTagState(tagInfo);
-        this.state.phase = previousPhase === 'succeeded' ? 'succeeded' : 'idle';
-        const tagNote = tagInfo.hasNewReleaseTag && tagInfo.latestTag
-          ? ` New release tag ${tagInfo.latestTag} available.`
-          : tagInfo.latestTag
-            ? ` Latest tag ${tagInfo.latestTag}.`
-            : '';
-        this.appendLog(
-          (this.state.upToDate
-            ? `Up to date on ${branch} (${localCommit.slice(0, 7)}).`
-            : `Found ${behindCount} new commit(s) on ${remote}/${branch} (${localCommit.slice(0, 7)} -> ${remoteCommit.slice(0, 7)}).`) + tagNote,
-        );
-        this.persistState();
-        return this.snapshot();
+      const localCommit = localHead.stdout.trim();
+      const remoteCommit = remoteHead.stdout.trim();
+      const { aheadCount, behindCount } = parseAheadBehind(revCounts.stdout);
+      const commits = parseCommits(commitLog.stdout);
+      const workingTreeDirty = statusOut.stdout.trim().length > 0;
+      const checkedAt = this.now();
+      const runningMatchesRemote = this.currentRevision === 'unknown'
+        ? true
+        : commitMatchesRevision(remoteCommit, this.currentRevision);
+      this.state.localCommit = localCommit;
+      this.state.remoteCommit = remoteCommit;
+      this.state.aheadCount = aheadCount;
+      this.state.behindCount = behindCount;
+      this.state.upToDate = behindCount === 0 && localCommit === remoteCommit && runningMatchesRemote;
+      this.state.commits = commits;
+      this.state.workingTreeDirty = workingTreeDirty;
+      this.state.lastCheckedAt = checkedAt;
+      this.state.lastAutoCheckedAt = checkedAt;
+      this.applyReleaseTagState(tagInfo);
+      this.state.phase = previousPhase === 'succeeded' ? 'succeeded' : 'idle';
+      const tagNote = tagInfo.hasNewReleaseTag && tagInfo.latestTag
+        ? ` New release tag ${tagInfo.latestTag} available.`
+        : tagInfo.latestTag
+          ? ` Latest tag ${tagInfo.latestTag}.`
+          : '';
+      this.appendLog(
+        (this.state.upToDate
+          ? `Up to date on ${branch} (${localCommit.slice(0, 7)}).`
+          : behindCount > 0 || localCommit !== remoteCommit
+            ? `Found ${behindCount} new commit(s) on ${remote}/${branch} (${localCommit.slice(0, 7)} -> ${remoteCommit.slice(0, 7)}).`
+            : `Running revision ${this.currentRevision.slice(0, 7)} differs from checked-out ${branch} (${localCommit.slice(0, 7)}); rebuild/restart required.`) + tagNote,
+      );
+      this.persistState();
+      return this.snapshot();
       } catch (error) {
         const message = extractCommandFailureMessage(error);
         this.state.phase = previousPhase === 'succeeded' ? 'succeeded' : 'idle';
@@ -676,7 +733,7 @@ export class AodSelfUpdateService {
 
   /** Exposed for unit tests to await completion of an in-flight update job. */
   waitForIdle(): Promise<void> {
-    return this.activeJob ?? Promise.resolve();
+    return (this.activeJob ?? Promise.resolve()).then(() => this.pendingPersist);
   }
 
   private async executeUpdate(repoDir: string, branch: string, options: AodSelfUpdateApplyRequest): Promise<void> {
@@ -707,7 +764,9 @@ export class AodSelfUpdateService {
       this.state.remoteCommit = targetCommit;
       this.state.behindCount = 0;
       this.state.aheadCount = 0;
-      this.state.upToDate = true;
+      this.state.upToDate = this.currentRevision === 'unknown'
+        ? false
+        : commitMatchesRevision(targetCommit, this.currentRevision);
       this.state.commits = [];
       this.appendLog(`Checked out ${branch} at ${targetCommit.slice(0, 7)}.`);
       this.persistState();
@@ -744,11 +803,15 @@ export class AodSelfUpdateService {
       this.state.phase = 'building';
       this.appendLog('Building shared, server, and web workspaces…');
       this.persistState();
+      const buildEnvOverrides: NodeJS.ProcessEnv = {
+        NODE_OPTIONS: ensureBuildNodeOptions(process.env.NODE_OPTIONS),
+      };
       await this.runCommand({
         file: 'pnpm',
         args: ['--workspace-concurrency=1', '-r', 'build'],
         cwd: repoDir,
         timeoutMs: DEFAULT_BUILD_TIMEOUT_MS,
+        envOverrides: buildEnvOverrides,
       });
 
       if (this.config.releasesDir && this.config.currentSymlink && !options.dryRun) {
@@ -768,12 +831,16 @@ export class AodSelfUpdateService {
         this.state.phase = 'restarting';
         this.appendLog(`Scheduling restart of ${this.config.systemdUnit}…`);
         this.persistState();
+        await this.pendingPersist;
         this.scheduleRestart(this.config.systemdUnit);
         return;
       }
 
       this.state.phase = 'succeeded';
       this.state.finishedAt = this.now();
+      if (!options.dryRun) {
+        this.state.upToDate = true;
+      }
       this.appendLog(options.dryRun
         ? `Dry-run build succeeded at ${targetCommit.slice(0, 7)} (release swap and restart skipped).`
         : `Update completed at ${targetCommit.slice(0, 7)}.`);

@@ -28,12 +28,15 @@ import { requestOpenSubagentCompanion, resolveSessionSubagentCompanion } from '.
 import { publishLiveSessionMessages } from './lib/subagent-live-store';
 const LazyChannelsPage = lazy(() => import('./components/ChannelsPage').then(module => ({ default: module.ChannelsPage })));
 const ChannelsPage = (props: React.ComponentProps<typeof LazyChannelsPage>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyChannelsPage {...props} /></Suspense>;
+const LazyNotebooksPage = lazy(() => import('./components/NotebooksPage').then(module => ({ default: module.NotebooksPage })));
+const NotebooksPage = (props: React.ComponentProps<typeof LazyNotebooksPage>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyNotebooksPage {...props} /></Suspense>;
 import { gatewayDisplayState } from './lib/gateway-display';
 const LazyGatewayStatus = lazy(() => import('./components/GatewayStatus').then(module => ({ default: module.GatewayStatus })));
 const GatewayStatus = (props: React.ComponentProps<typeof LazyGatewayStatus>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyGatewayStatus {...props} /></Suspense>;
 import { createPortal } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
-import { Archive, ArchiveRestore, ArrowLeft, BarChart3, Bot, Check, ChevronDown, Clock3, Eye, EyeOff, Film, Home, LogOut, Mic, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, Pin, PinOff, Plus, RefreshCcw, RotateCcw, Search, Send, ServerCog, Sparkles, Square, Trash2, UserCog, Wifi, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowLeft, BarChart3, BookOpen, Bot, Check, ChevronDown, Clock3, Eye, EyeOff, Film, Home, LogOut, Mic, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, Pin, PinOff, Plus, RefreshCcw, RotateCcw, Search, Send, ServerCog, Sparkles, Square, Sun, Trash2, UserCog, Wifi, X } from 'lucide-react';
+import { COLOR_MODE_CHANGE_EVENT, readWorkspaceColorMode, toggleWorkspaceColorMode, type WorkspaceColorMode } from './lib/desktop-os-mode';
 import { handleContextMenuKeyDown, useContextMenuPosition } from './lib/context-menu-position';
 import type { AgentSummary, ChatMessage, GatewayHealth, SessionHistoryStatus, SendDeliveryMode, SendMessageUpload, SessionSummary } from '@agentopsdeck/shared';
 import { api, eventStreamUrl, invalidateMetadataReads, invalidateSnapshotReads, invalidateStreamSnapshotReads, invalidateNavigationHistory, recoveryScope, recoveryEpoch, setRecoveryScope, subscribeRecoveryScope, type ConnectorUsersByConnection, type HubConnection, type HubDeckEvent as DeckEvent, type HubSessionsState, type HubUser } from './api';
@@ -223,6 +226,34 @@ import { HistorySyncIssue } from './components/HistorySyncIssue';
 import { mergeSelectionSafeMessages } from './lib/message-selection';
 const LazySharedSessionBoundary = lazy(() => import('./components/SharedSessionView').then(module => ({ default: module.SharedSessionBoundary })));
 const LazyAodSelfUpdatePanel = lazy(() => import('./components/AodSelfUpdatePanel'));
+function PrimaryColorModeToggle() {
+  const { t: tr } = useI18n();
+  const [colorMode, setColorMode] = useState<WorkspaceColorMode>(() => readWorkspaceColorMode());
+
+  useEffect(() => {
+    const onColorChange = (event: Event) => {
+      const detail = (event as CustomEvent<{ mode?: WorkspaceColorMode }>).detail;
+      setColorMode(detail?.mode === 'dark' ? 'dark' : readWorkspaceColorMode());
+    };
+    window.addEventListener(COLOR_MODE_CHANGE_EVENT, onColorChange);
+    return () => window.removeEventListener(COLOR_MODE_CHANGE_EVENT, onColorChange);
+  }, []);
+
+  const label = tr(colorMode === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode');
+  return <Button
+    variant="ghost"
+    size="icon"
+    data-testid="primary-nav-theme-toggle"
+    aria-pressed={colorMode === 'dark'}
+    className="aod-primary-theme-toggle relative h-10 w-10 rounded-[1.05rem] text-slate-500 hover:bg-white/70 hover:text-blue-700 xl:h-12 xl:w-12 xl:rounded-[1.15rem]"
+    onClick={() => setColorMode(toggleWorkspaceColorMode(colorMode))}
+    aria-label={label}
+    title={label}
+  >
+    {colorMode === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+  </Button>;
+}
+
 function AodSelfUpdateTrigger() {
   const { t: tr } = useI18n();
   const [open, setOpen] = useState(false);
@@ -1448,17 +1479,18 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
   }, [showHiddenSessions, showArchivedSessions]);
 
 
+  const openClawEnabled = gateway?.enabled === true;
   const navItems: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: 'dashboard', label: 'Dashboard', icon: <BarChart3 size={20} /> },
     { id: 'sessions', label: 'Sessions', icon: <NavIcon name="messages" /> },
+    { id: 'notebooks', label: 'Notebooks', icon: <BookOpen size={20} /> },
     { id: 'agents', label: 'Agents', icon: <NavIcon name="agents" /> },
-    { id: 'media', label: 'Media', icon: <Film size={20} /> },
-    { id: 'channels', label: 'Channels', icon: <NavIcon name="ops" /> },
+    ...(openClawEnabled ? [{ id: 'channels' as const, label: 'Channels', icon: <NavIcon name="ops" /> }] : []),
     { id: 'gateway', label: 'Gateway', icon: <NavIcon name="gateway" /> },
     { id: 'users', label: 'Users', icon: <UserCog size={20} /> },
   ];
 
-  const hideRailForFocusedPage = (!LEGACY_SESSION_RAIL_ENABLED && tab === 'sessions') || tab === 'media' || tab === 'gateway' || tab === 'users' || tab === 'channels';
+  const hideRailForFocusedPage = (!LEGACY_SESSION_RAIL_ENABLED && tab === 'sessions') || tab === 'dashboard' || tab === 'notebooks' || tab === 'agents' || tab === 'media' || tab === 'gateway' || tab === 'users' || tab === 'channels';
   const railCollapsedForLayout = (LEGACY_SESSION_RAIL_ENABLED && tab === 'sessions' && sessionRail.collapsed) || hideRailForFocusedPage;
   const railHidden = railCollapsedForLayout && !railReveal.open;
   const navWidth = sessionRail.navigationCollapsed ? 28 : navigationRailWidth(viewportWidth);
@@ -1467,32 +1499,54 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
     'desktop-workspace-shell fixed inset-0 grid min-w-0 overflow-hidden bg-slate-950 text-slate-950 xl:grid-cols-[80px_minmax(270px,330px)_minmax(0,1fr)]',
     railCollapsedForLayout ? 'grid-cols-[56px_0px_minmax(0,1fr)] md:grid-cols-[60px_0px_minmax(0,1fr)] xl:grid-cols-[80px_0px_minmax(0,1fr)]' : tab === 'sessions' ? 'grid-cols-[56px_minmax(151px,190px)_minmax(0,1fr)] md:grid-cols-[60px_minmax(167px,201px)_minmax(0,1fr)] xl:grid-cols-[80px_minmax(238px,290px)_minmax(0,1fr)]' : 'grid-cols-[56px_minmax(172px,216px)_minmax(0,1fr)] md:grid-cols-[60px_minmax(190px,228px)_minmax(0,1fr)] xl:grid-cols-[80px_minmax(270px,330px)_minmax(0,1fr)]',
   )} style={{ gridTemplateColumns: `${navWidth}px ${railCollapsedForLayout ? '0px' : tab === 'sessions' ? `${sessionRail.width}px` : 'minmax(172px,290px)'} minmax(0,1fr)` }}>
-    <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_13%_11%,rgba(37,99,235,0.32),transparent_30rem),radial-gradient(circle_at_78%_18%,rgba(34,211,238,0.20),transparent_28rem),linear-gradient(135deg,#eff6ff_0%,#f8fafc_42%,#e0f2fe_100%)]" aria-hidden="true" />
+    <div className="aod-workspace-backdrop pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_13%_11%,rgba(37,99,235,0.32),transparent_30rem),radial-gradient(circle_at_78%_18%,rgba(34,211,238,0.20),transparent_28rem),linear-gradient(135deg,#eff6ff_0%,#f8fafc_42%,#e0f2fe_100%)]" aria-hidden="true" />
     <div className="aod-ambient-orb aod-ambient-orb-top" aria-hidden="true" />
     <div className="aod-ambient-orb aod-ambient-orb-bottom" aria-hidden="true" />
     {error ? <div className="absolute left-1/2 top-4 z-50 max-w-xl -translate-x-1/2 rounded-2xl border border-red-200/80 bg-red-50/90 px-4 py-3 text-sm font-medium text-red-700   ">{error}</div> : null}
 
-    <aside data-minimized={sessionRail.navigationCollapsed} className="primary-navigation relative z-10 flex min-h-0 flex-col items-center gap-3 border-r border-white/55 bg-white/35 px-1.5 py-4 md:gap-3 md:px-1.5 md:py-4 xl:gap-5 xl:px-3 xl:py-5" aria-label={tr("Primary navigation")}>
+    <aside data-minimized={sessionRail.navigationCollapsed} className="primary-navigation relative z-10 flex min-h-0 flex-col items-center gap-2.5 border-r border-slate-200/70 bg-white/72 px-1.5 py-3.5 backdrop-blur-xl md:gap-3 md:px-1.5 md:py-4 xl:gap-4 xl:px-3 xl:py-5" aria-label={tr("Primary navigation")}>
       <button type="button" className="primary-navigation-toggle" onClick={() => sessionRail.setNavigationCollapsed(!sessionRail.navigationCollapsed)} aria-expanded={!sessionRail.navigationCollapsed} aria-label={tr(sessionRail.navigationCollapsed ? 'Expand navigation' : 'Minimize navigation')} title={tr(sessionRail.navigationCollapsed ? 'Expand navigation' : 'Minimize navigation')}>{sessionRail.navigationCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}</button>
       <GlobalRefreshButton />
       <div className="primary-navigation-content">
-      <button className="aod-blue-gradient grid h-10 w-10 place-items-center rounded-[1.15rem] text-base font-black text-white ring-1 ring-white/40 transition hover:scale-[1.03] active:scale-[0.98] xl:h-12 xl:w-12 xl:rounded-[1.35rem] xl:text-lg" onClick={() => setTab('dashboard')} aria-label={tr("Home dashboard")}>C</button>
-      <nav className="grid w-full gap-2.5 xl:gap-3" aria-label={tr("Sections")}>
-        {navItems.map((item) => <Button
-          variant="ghost"
-          size="icon"
-          className={cn(
-            'h-10 w-10 rounded-[1.05rem] text-slate-500 hover:bg-white/70 hover:text-blue-700 hover:shadow-lg hover: xl:h-12 xl:w-12 xl:rounded-[1.15rem]',
-            tab === item.id && 'aod-blue-gradient text-white shadow-xl hover:text-white',
-          )}
-          onClick={() => setTab(item.id)}
-          aria-label={tr(navLabel(item.id))}
-          key={item.id}
-        >{item.icon}</Button>)}
+      <button
+        type="button"
+        className={cn(
+          'aod-brand-mark aod-blue-gradient group relative grid h-10 w-10 place-items-center rounded-[1.15rem] text-white shadow-md shadow-blue-600/20 ring-1 ring-white/50 transition hover:scale-[1.04] hover:shadow-lg hover:shadow-blue-600/30 active:scale-[0.97] xl:h-12 xl:w-12 xl:rounded-[1.35rem]',
+          tab === 'dashboard' && 'ring-2 ring-blue-300/80',
+        )}
+        onClick={() => setTab('dashboard')}
+        aria-label={tr("Home dashboard")}
+        title={`AgentOpsDeck · ${tr("Home dashboard")}`}
+      >
+        <AodBrandMark />
+      </button>
+      <div className="h-px w-6 bg-slate-200/80" aria-hidden="true" />
+      <nav className="grid w-full gap-2 xl:gap-2.5" aria-label={tr("Sections")}>
+        {navItems.map((item) => {
+          const active = tab === item.id || (item.id === 'agents' && tab === 'media');
+          return <Button
+            variant="ghost"
+            size="icon"
+            className={cn(
+              'relative h-10 w-10 rounded-[1.05rem] text-slate-500 transition hover:bg-white/85 hover:text-blue-700 hover:shadow-sm xl:h-12 xl:w-12 xl:rounded-[1.15rem]',
+              active && 'aod-blue-gradient text-white shadow-lg shadow-blue-600/20 hover:text-white',
+            )}
+            onClick={() => setTab(item.id)}
+            aria-label={tr(navLabel(item.id))}
+            aria-current={active ? 'page' : undefined}
+            title={tr(navLabel(item.id))}
+            key={item.id}
+          >
+            {active ? <span className="pointer-events-none absolute left-0.5 top-1/2 h-5 w-1 -translate-y-1/2 rounded-full bg-white/85" aria-hidden="true" /> : null}
+            {item.icon}
+          </Button>;
+        })}
       </nav>
       {LEGACY_SESSION_RAIL_ENABLED && tab === 'sessions' && sessionRail.collapsed ? <Button data-rail-reveal variant="secondary" size="icon" className="h-10 w-10 xl:h-12 xl:w-12" onPointerEnter={railReveal.show} onPointerLeave={railReveal.hide} onFocus={railReveal.show} onBlur={railReveal.hide} onClick={() => sessionRail.setCollapsed(false)} aria-controls="desktop-session-list" aria-expanded={railReveal.open} aria-label={tr("Expand session list")} title={tr("Expand session list")}><PanelLeftOpen size={17} /></Button> : null}
       <div id="workspace-layout-tools" />
       <div className="mt-auto" />
+      <div className="h-px w-6 bg-slate-200/80" aria-hidden="true" />
+      <PrimaryColorModeToggle />
       <BrowserSettings />
       <AodSelfUpdateTrigger />
       <GlobalNotebookTrigger />
@@ -1594,9 +1648,10 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
             </button>;
           }}</OrganizedSessions>
         </div> : null}
-        {tab === 'agents' ? <AgentsPage agents={agents} sessions={sessionsState} compact mode="rail" selectedAgentId={selectedAgentId} onSelectAgent={setSelectedAgentId} /> : null}
+        {tab === 'agents' ? <Card className="p-4 text-sm text-slate-500">{tr("Agents and workspaces are shown in the main panel.")}</Card> : null}
+        {tab === 'notebooks' ? <Card className="p-4 text-sm text-slate-500">{tr("Notebooks are shown in the main panel.")}</Card> : null}
         {tab === 'media' ? <Card className="p-4 text-sm text-slate-500">{tr("Media library is shown in the main panel.")}</Card> : null}
-        {tab === 'gateway' ? <Card className="p-4 text-sm text-slate-500">{tr("Gateway controls are shown in the main panel.")}</Card> : null}
+        {tab === 'gateway' ? <Card className="p-4 text-sm text-slate-500">{tr("Environments and Connectors are shown in the main panel.")}</Card> : null}
         {tab === 'users' ? <Card className="p-4 text-sm text-slate-500">{tr("Users / Access controls are shown in the main panel.")}</Card> : null}
       </div>
     </aside> : null}
@@ -1685,8 +1740,9 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
       /> : null}
       {tab !== 'sessions' ? <div className="h-full overflow-auto rounded-[2rem] border border-white/70 bg-white/62 p-5">
         {tab === 'dashboard' ? <DashboardPage sessions={sessionsState} agents={agents} gateway={gateway} /> : null}
-        {tab === 'agents' ? <AgentsPage agents={agents} sessions={sessionsState} mode="browser" selectedAgentId={selectedAgentId} onSelectAgent={setSelectedAgentId} /> : null}
-        {tab === 'media' ? <MediaLibrary /> : null}
+        {tab === 'notebooks' ? <NotebooksPage sessions={allSessions} onOpenSession={selectSession} /> : null}
+        {tab === 'agents' ? <AgentsPage agents={agents} sessions={sessionsState} selectedAgentId={selectedAgentId} onSelectAgent={setSelectedAgentId} onOpenSession={selectSession} /> : null}
+        {tab === 'media' ? <AgentsPage agents={agents} sessions={sessionsState} selectedAgentId={selectedAgentId} onSelectAgent={setSelectedAgentId} onOpenSession={selectSession} initialView="media" /> : null}
         {tab === 'channels' ? <ChannelsPage sessions={sessionsState} onOpenSession={selectSession} /> : null}
         {tab === 'gateway' ? <GatewayPage gateway={gateway} {...(sessionsState.connections ? { hubConnections: sessionsState.connections } : {})} /> : null}
         {tab === 'users' ? <UsersAccessPage connections={sessionsState.connections ?? []} /> : null}
@@ -3644,18 +3700,19 @@ function MobileApp() {
 
         <section className="space-y-4">
           {tab === 'dashboard' ? <DashboardPage sessions={sessionsState} agents={agents} gateway={gateway} /> : null}
+          {tab === 'notebooks' ? <NotebooksPage sessions={homeSessions} onOpenSession={setSelected} /> : null}
           {tab === 'sessions' ? <SessionsPage state={sessionsState} agents={agents} {...(gateway ? { gateway } : {})} creating={creatingSession} newGroupId={newSessionGroupId} onOpen={setSelected} onRenamed={applyRenamedSession} onCreate={(target, title) => {
             setNewSessionGroupId(target.groupId);
             return createSession(target, title);
           }} /> : null}
           {tab === 'agents' ? <AgentsPage agents={agents} sessions={sessionsState} creating={creatingSession} onOpenSession={setSelected} onCreateSession={(agentId, title) => void createSessionForAgent(agentId, title)} /> : null}
-          {tab === 'media' ? <MediaLibrary /> : null}
+          {tab === 'media' ? <AgentsPage agents={agents} sessions={sessionsState} creating={creatingSession} onOpenSession={setSelected} onCreateSession={(agentId, title) => void createSessionForAgent(agentId, title)} initialView="media" /> : null}
           {tab === 'channels' ? <ChannelsPage sessions={sessionsState} onOpenSession={setSelected} /> : null}
           {tab === 'gateway' ? <GatewayPage gateway={gateway} {...(sessionsState.connections ? { hubConnections: sessionsState.connections } : {})} /> : null}
           {tab === 'users' ? <UsersAccessPage connections={sessionsState.connections ?? []} /> : null}
         </section>
       </main>
-      <BottomNav tab={tab} setTab={setTab} />
+      <BottomNav tab={tab} setTab={setTab} showChannels={gateway?.enabled === true} />
     </>
   );
 }
@@ -4624,17 +4681,18 @@ function DashboardSummary({ sessions, agents, compact = false }: { sessions: Hub
   const metrics = dashboardMetrics(sessions, agents);
   const sources = sessions.sourceStates ?? [];
   const ready = sources.filter(source => source.state === 'ready').length;
+  const attention = Math.max(0, sources.length - ready);
   const cards = [
-    ['Sessions', metrics.sessions.toString(), tr('{running} run · {failed} failed', { running: metrics.running, failed: metrics.failed })],
-    ['Agents', metrics.agents.toString(), tr('Listed agents and visible sessions')],
-    ['Messages', metrics.messages.toString(), tr('Visible session projection')],
-    ['Environments', (sessions.connections?.length ?? sources.length).toString(), sources.length ? tr('{ready} ready · {attention} need attention', { ready, attention: sources.length - ready }) : tr('Health not yet reported')],
+    ['Sessions', metrics.sessions.toString(), tr('{running} run · {failed} failed', { running: metrics.running, failed: metrics.failed }), metrics.running > 0 ? 'text-blue-600' : metrics.failed > 0 ? 'text-red-600' : 'text-slate-950'],
+    ['Agents', metrics.agents.toString(), tr('Listed agents and visible sessions'), 'text-slate-950'],
+    ['Messages', metrics.messages.toString(), tr('Visible session projection'), 'text-slate-950'],
+    ['Environments', (sessions.connections?.length ?? sources.length).toString(), sources.length ? tr('{ready} ready · {attention} need attention', { ready, attention }) : tr('Health not yet reported'), attention > 0 ? 'text-amber-600' : ready > 0 ? 'text-emerald-700' : 'text-slate-950'],
   ] as const;
   return <div className={cn('grid gap-3', compact ? 'grid-cols-2' : 'grid-cols-2 xl:grid-cols-4')}>
-    {cards.map(([label, value, hint]) => <Card className="border-white/70 bg-white/68 p-4" key={label}>
-      <p className="text-[0.68rem] font-black uppercase tracking-[0.16em] text-blue-600">{tr(label)}</p>
-      <strong className="mt-1 block truncate text-2xl font-black tracking-[-0.04em] text-slate-950">{value}</strong>
-      <span className="mt-1 block text-xs text-slate-500">{hint}</span>
+    {cards.map(([label, value, hint, tone]) => <Card className="border-white/80 bg-white/82 p-4 shadow-sm transition hover:border-blue-200/80" key={label}>
+      <p className="text-[0.65rem] font-black uppercase tracking-[0.16em] text-slate-400">{tr(label)}</p>
+      <strong className={cn('mt-1.5 block truncate text-2xl font-black tracking-[-0.04em]', tone)}>{value}</strong>
+      <span className="mt-1 block text-xs font-medium text-slate-500">{hint}</span>
     </Card>)}
   </div>;
 }
@@ -4646,65 +4704,94 @@ function DashboardPage({ sessions, agents, gateway }: { sessions: HubSessionsSta
   const coverage = (count: number) => tr('{count}/{total} sessions reporting', { count, total: metrics.sessions });
   const usage = (value: number, count: number) => count ? formatNumber(value) : tr('Not reported');
   const recent = sessions.groups.flatMap((group) => group.sessions).sort((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0)).slice(0, 8);
+  const agentRows = [...new Set([...agents.map(agent => agent.id), ...sessions.groups.map(group => group.agentId)])].map((agentId) => {
+    const agentSessions = sessions.groups.filter(group => group.agentId === agentId).flatMap(group => group.sessions);
+    const running = agentSessions.filter((session) => effectiveSessionStatus(session) === 'running').length;
+    const failed = agentSessions.filter((session) => effectiveSessionStatus(session) === 'failed').length;
+    return { agentId, label: agents.find(agent => agent.id === agentId)?.label ?? agentId, total: agentSessions.length, running, failed };
+  }).sort((a, b) => b.running - a.running || b.total - a.total || a.label.localeCompare(b.label));
   return <div className="min-w-0 space-y-5" aria-label={tr("Workspace dashboard")}>
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><p className="text-xs font-black uppercase tracking-[0.18em] text-blue-600">{tr("AgentOpsDeck dashboard")}</p>
-      <h2 className="mt-1 text-3xl font-black tracking-[-0.055em] text-slate-950">{tr("Workspace overview")}</h2>
-      <p className="mt-2 max-w-2xl text-sm text-slate-500">{tr("Visible sessions and environment snapshots for this login. Missing usage is not zero; projected tokens are not billing data.")}</p></div>
-      <Button variant="secondary" onClick={() => writeHashRoute({ tab: 'sessions' })}>{tr("Browse sessions")}</Button>
-    </div>
+    <Card className="overflow-hidden border-white/80 bg-white/82 p-5 shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-[0.68rem] font-black uppercase tracking-[0.18em] text-blue-600">{tr("AgentOpsDeck dashboard")}</p>
+          <h2 className="mt-1 text-2xl font-black tracking-[-0.045em] text-slate-950 sm:text-3xl">{tr("Workspace overview")}</h2>
+          <p className="mt-1.5 max-w-2xl text-xs font-medium leading-relaxed text-slate-500 sm:text-sm">{tr("Visible sessions and environment snapshots for this login. Missing usage is not zero; projected tokens are not billing data.")}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="secondary" size="sm" onClick={() => writeHashRoute({ tab: 'agents' })}>{tr("Agents")}</Button>
+          <Button variant="secondary" size="sm" onClick={() => writeHashRoute({ tab: 'gateway' })}>{tr("Gateway")}</Button>
+          <Button size="sm" onClick={() => writeHashRoute({ tab: 'sessions' })}>{tr("Browse sessions")}</Button>
+        </div>
+      </div>
+    </Card>
     <DashboardSummary sessions={sessions} agents={agents} gateway={gateway} />
-    <div className="grid gap-4 xl:grid-cols-[1.1fr_0.9fr]">
-      <Card className="border-white/70 bg-white/68 p-4">
-        <h3 className="text-sm font-black uppercase tracking-[0.14em] text-slate-500">{tr("Agent activity")}</h3>
+    <div className="grid gap-4 xl:grid-cols-[1.15fr_0.85fr]">
+      <Card className="border-white/80 bg-white/82 p-4 shadow-sm sm:p-5">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">{tr("Recent sessions")}</h3>
+          <button type="button" onClick={() => writeHashRoute({ tab: 'sessions' })} className="text-xs font-bold text-blue-600 transition hover:text-blue-700">{tr("View all")}</button>
+        </div>
         <div className="mt-3 grid gap-2">
-          {[...new Set([...agents.map(agent => agent.id), ...sessions.groups.map(group => group.agentId)])].map((agentId) => {
-            const group = { agentId, sessions: sessions.groups.filter(group => group.agentId === agentId).flatMap(group => group.sessions) };
-            const running = group.sessions.filter((session) => effectiveSessionStatus(session) === 'running').length;
-            const failed = group.sessions.filter((session) => effectiveSessionStatus(session) === 'failed').length;
-            return <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/70 bg-white/70 px-3 py-2" key={group.agentId}>
-              <span className="break-all font-bold text-slate-800">{agents.find(agent => agent.id === agentId)?.label ?? group.agentId}</span>
-              <span className="text-xs text-slate-500">{group.sessions.length} {tr("sessions ·")}{running} {tr("run ·")}{failed} {tr("failed")}</span>
-            </div>;
+          {recent.map((session) => {
+            const status = effectiveSessionStatus(session);
+            return <button type="button" onClick={() => writeHashRoute({ sessionKey: session.sessionKey })} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-slate-200/70 bg-white/85 px-3.5 py-2.5 text-left transition hover:border-blue-300 hover:bg-blue-50/70" key={session.sessionKey}>
+              <span className="min-w-0">
+                <span className="flex min-w-0 items-center gap-2"><SessionColorMark sessionKey={session.sessionKey} /><strong className="block truncate text-sm font-bold text-slate-900">{displayTitle(session)}</strong></span>
+                <small className="mt-0.5 block truncate text-xs text-slate-500">{compactKey(session.sessionKey)}{session.lastActiveAt ? ` · ${formatAgo(session.lastActiveAt)}` : ''}</small>
+              </span>
+              <Badge variant={sessionStatusBadgeVariant(status)} className={cn('shrink-0 px-2 py-0.5 text-[0.62rem]', sessionStatusBadgeClass(status))}>{translate(sessionStatusLabel(status))}</Badge>
+            </button>;
           })}
-          {!metrics.agents ? <p className="text-sm text-slate-500">{tr("No agents reported yet. Check environment availability before creating a session.")}</p> : null}
+          {!recent.length ? <p className="rounded-2xl bg-slate-50/80 px-4 py-6 text-center text-sm text-slate-500">{tr("No visible sessions yet. Open Sessions to create your first conversation.")}</p> : null}
         </div>
       </Card>
-      <Card className="border-white/70 bg-white/68 p-4">
-        <h3 className="text-sm font-black uppercase tracking-[0.14em] text-slate-500">{tr("Usage & coverage")}</h3>
-        <dl className="mt-3 grid gap-2 text-sm">
-          <MetricRow label="Reported input tokens" value={usage(metrics.inputTokens, metrics.inputReported)} />
-          <MetricRow label="Input coverage" value={coverage(metrics.inputReported)} />
-          <MetricRow label="Reported output tokens" value={usage(metrics.outputTokens, metrics.outputReported)} />
-          <MetricRow label="Output coverage" value={coverage(metrics.outputReported)} />
-          <MetricRow label="Projected token total" value={usage(metrics.contextTokens, metrics.projectedReported)} />
-        </dl>
-        <p className="mt-3 text-xs leading-relaxed text-slate-500">{tr("Reported values are summed only where supplied. The projection may include estimates and is neither exact context occupancy nor provider-billed usage. Codex usage is not currently populated in this summary.")}</p>
-      </Card>
-    </div>
-    <Card className="border-white/70 bg-white/68 p-4">
-      <h3 className="text-sm font-black uppercase tracking-[0.14em] text-slate-500">{tr("Environment health")}</h3>
-      <p className="mt-1 text-xs text-slate-500">{tr("Last snapshot:")} {sessions.updatedAt ? new Date(sessions.updatedAt).toLocaleString(locale) : tr('Waiting for data')}{tr(". Snapshot readiness is not proof of a live event connection.")}</p>
-      <div className="mt-3 grid gap-2 sm:grid-cols-2">
-        {(sessions.connections ?? []).map(connection => {
-          const source = sessions.sourceStates?.find(source => source.connectionId === connection.id);
-          return <div key={connection.id} className="min-w-0 rounded-2xl border border-slate-200/70 bg-white/70 p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2"><strong className="break-words text-sm">{connection.environmentLabel ?? connection.label}</strong><Badge variant={source?.state === 'ready' ? 'running' : 'muted'}>{translate(source?.state ?? 'Not reported')}</Badge></div>
-            <p className="mt-1 break-all text-xs text-slate-500">{connection.kind} · {connection.id}</p>
-          </div>;
-        })}
-        {!sessions.connections?.length ? <p className="text-sm text-slate-500">{tr("No environments in this view.")}</p> : null}
+      <div className="space-y-4">
+        <Card className="border-white/80 bg-white/82 p-4 shadow-sm sm:p-5">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">{tr("Environment health")}</h3>
+            <button type="button" onClick={() => writeHashRoute({ tab: 'gateway' })} className="text-xs font-bold text-blue-600 transition hover:text-blue-700">{tr("Manage")}</button>
+          </div>
+          <p className="mt-1 text-xs text-slate-500">{tr("Last snapshot:")} {sessions.updatedAt ? new Date(sessions.updatedAt).toLocaleString(locale) : tr('Waiting for data')}{tr(". Snapshot readiness is not proof of a live event connection.")}</p>
+          <div className="mt-3 grid gap-2">
+            {(sessions.connections ?? []).map(connection => {
+              const source = sessions.sourceStates?.find(source => source.connectionId === connection.id);
+              return <div key={connection.id} className="min-w-0 rounded-2xl border border-slate-200/70 bg-white/85 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2"><strong className="break-words text-sm text-slate-900">{connection.environmentLabel ?? connection.label}</strong><Badge variant={source?.state === 'ready' ? 'running' : 'muted'}>{translate(source?.state ?? 'Not reported')}</Badge></div>
+                <p className="mt-1 break-all text-xs text-slate-500">{connection.kind} · {connection.id}</p>
+              </div>;
+            })}
+            {!sessions.connections?.length ? <p className="text-sm text-slate-500">{tr("No environments in this view.")}</p> : null}
+          </div>
+          {gateway?.enabled === true ? <div className="mt-3 rounded-xl bg-slate-50 p-3 text-xs text-slate-600"><strong>OpenClaw Gateway: {translate(gatewayDisplay.label)}.</strong> {gateway?.error ?? gateway?.note ?? translate(gatewayDisplay.hint)}</div> : null}
+        </Card>
+        <Card className="border-white/80 bg-white/82 p-4 shadow-sm sm:p-5">
+          <h3 className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">{tr("Usage & coverage")}</h3>
+          <dl className="mt-3 grid gap-2 text-sm">
+            <MetricRow label="Reported input tokens" value={usage(metrics.inputTokens, metrics.inputReported)} />
+            <MetricRow label="Input coverage" value={coverage(metrics.inputReported)} />
+            <MetricRow label="Reported output tokens" value={usage(metrics.outputTokens, metrics.outputReported)} />
+            <MetricRow label="Output coverage" value={coverage(metrics.outputReported)} />
+            <MetricRow label="Projected token total" value={usage(metrics.contextTokens, metrics.projectedReported)} />
+          </dl>
+          <p className="mt-3 text-xs leading-relaxed text-slate-500">{tr("Reported values are summed only where supplied. The projection may include estimates and is neither exact context occupancy nor provider-billed usage. Codex usage is not currently populated in this summary.")}</p>
+        </Card>
       </div>
-      <div className="mt-3 rounded-xl bg-slate-50 p-3 text-xs text-slate-600"><strong>OpenClaw Gateway: {translate(gatewayDisplay.label)}.</strong> {gateway?.error ?? gateway?.note ?? translate(gatewayDisplay.hint)}</div>
-    </Card>
-    <Card className="border-white/70 bg-white/68 p-4">
-      <h3 className="text-sm font-black uppercase tracking-[0.14em] text-slate-500">{tr("Recent sessions")}</h3>
-      <div className="mt-3 grid gap-2">
-        {recent.map((session) => <button type="button" onClick={() => writeHashRoute({ sessionKey: session.sessionKey })} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-2xl border border-slate-200/70 bg-white/70 px-3 py-2 text-left transition hover:border-blue-300 hover:bg-blue-50" key={session.sessionKey}>
-          <span className="min-w-0"><span className="flex min-w-0 items-center gap-2"><SessionColorMark sessionKey={session.sessionKey} /><strong className="block truncate text-sm text-slate-900">{displayTitle(session)}</strong></span><small className="block truncate text-xs text-slate-500">{compactKey(session.sessionKey)}</small></span>
-          <Badge variant={effectiveSessionStatus(session) === 'running' ? 'running' : 'muted'}>{translate(sessionStatusLabel(effectiveSessionStatus(session)))}</Badge>
+    </div>
+    <Card className="border-white/80 bg-white/82 p-4 shadow-sm sm:p-5">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">{tr("Agent activity")}</h3>
+        <button type="button" onClick={() => writeHashRoute({ tab: 'agents' })} className="text-xs font-bold text-blue-600 transition hover:text-blue-700">{tr("Inspect agents")}</button>
+      </div>
+      <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {agentRows.map((row) => <button type="button" onClick={() => writeHashRoute({ tab: 'agents' })} className="flex min-w-0 items-center justify-between gap-2 rounded-2xl border border-slate-200/70 bg-white/85 px-3.5 py-2.5 text-left transition hover:border-blue-300 hover:bg-blue-50/70" key={row.agentId}>
+          <span className="flex min-w-0 items-center gap-2.5">
+            <span style={{ background: agentTone(row.agentId).gradient }} className="grid h-7 w-7 shrink-0 place-items-center rounded-xl text-xs font-black text-white">{agentInitial(row.agentId)}</span>
+            <span className="truncate text-sm font-bold text-slate-800">{row.label}</span>
+          </span>
+          <span className="shrink-0 text-xs font-medium text-slate-500">{row.total} {tr("sessions ·")}{row.running} {tr("run ·")}{row.failed} {tr("failed")}</span>
         </button>)}
-        {!recent.length ? <p className="py-4 text-sm text-slate-500">{tr("No visible sessions yet. Open Sessions to create your first conversation.")}</p> : null}
+        {!metrics.agents ? <p className="text-sm text-slate-500 sm:col-span-2 lg:col-span-3">{tr("No agents reported yet. Check environment availability before creating a session.")}</p> : null}
       </div>
     </Card>
   </div>;
@@ -5017,6 +5104,7 @@ type AgentsPageProps = {
   sessions: HubSessionsState;
   compact?: boolean;
   mode?: 'full' | 'rail' | 'browser';
+  initialView?: 'agents' | 'media';
   selectedAgentId?: string;
   onSelectAgent?: (agentId: string) => void;
   creating?: boolean;
@@ -5038,12 +5126,16 @@ type AgentPageItem = AgentSummary & {
   groupLabel: string;
 };
 
-function AgentsPage({ agents, sessions, compact = false, mode = 'full', selectedAgentId: controlledSelectedAgentId, onSelectAgent }: AgentsPageProps) {
+function AgentsPage({ agents, sessions, compact = false, mode = 'full', initialView = 'agents', selectedAgentId: controlledSelectedAgentId, onSelectAgent, onOpenSession }: AgentsPageProps) {
   const { t: tr } = useI18n();
+  const [sectionView, setSectionView] = useState<'agents' | 'media'>(initialView);
   const [agentSearch, setAgentSearch] = useState('');
+  const [envFilter, setEnvFilter] = useState('all');
+  const [detailTab, setDetailTab] = useState<'sessions' | 'files'>('sessions');
   const [localSelectedAgentId, setLocalSelectedAgentId] = useState('');
   const selectedAgentId = controlledSelectedAgentId ?? localSelectedAgentId;
   const setSelectedAgentId = onSelectAgent ?? setLocalSelectedAgentId;
+  useEffect(() => { setSectionView(initialView); }, [initialView]);
   const deferredAgentSearch = useDeferredValue(agentSearch);
   const [inventory, setInventory] = useState<Array<{ connectionId: string; agent: AgentSummary }>>([]);
   const [inventoryError, setInventoryError] = useState('');
@@ -5096,20 +5188,33 @@ function AgentsPage({ agents, sessions, compact = false, mode = 'full', selected
     }).sort((a, b) => a.groupLabel.localeCompare(b.groupLabel) || agentRank(a.nativeAgentId) - agentRank(b.nativeAgentId) || a.nativeAgentId.localeCompare(b.nativeAgentId));
   }, [inventory, sessions]);
 
+  const envOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const agent of effectiveAgents) {
+      if (!seen.has(agent.connectionId)) seen.set(agent.connectionId, agent.groupLabel);
+    }
+    return [...seen.entries()].map(([id, label]) => ({ id, label }));
+  }, [effectiveAgents]);
+
+  const activeEnvFilter = envFilter !== 'all' && envOptions.some(option => option.id === envFilter) ? envFilter : 'all';
+
   const filteredAgents = useMemo(() => {
     const query = deferredAgentSearch.trim().toLowerCase();
-    if (!query) return effectiveAgents;
-    return effectiveAgents.filter((agent) => [
-      agent.id,
-      agent.label,
-      agent.status,
-      agent.displayStatus,
-      agent.groupLabel,
-      agent.latestSession?.title,
-      agent.latestSession?.recent,
-      agent.latestSession?.model,
-    ].some((value) => value?.toLowerCase().includes(query)));
-  }, [deferredAgentSearch, effectiveAgents]);
+    return effectiveAgents.filter((agent) => {
+      if (activeEnvFilter !== 'all' && agent.connectionId !== activeEnvFilter) return false;
+      if (!query) return true;
+      return [
+        agent.id,
+        agent.label,
+        agent.status,
+        agent.displayStatus,
+        agent.groupLabel,
+        agent.latestSession?.title,
+        agent.latestSession?.recent,
+        agent.latestSession?.model,
+      ].some((value) => value?.toLowerCase().includes(query));
+    });
+  }, [activeEnvFilter, deferredAgentSearch, effectiveAgents]);
 
   const pageStats = useMemo(() => ({
     running: effectiveAgents.reduce((sum, agent) => sum + agent.runningCount, 0),
@@ -5150,82 +5255,169 @@ function AgentsPage({ agents, sessions, compact = false, mode = 'full', selected
   if (mode === 'rail') return <>{inventoryLoading && <p role="status">{tr("Loading environments…")}</p>}{inventoryError && <p role="status" className="p-2 text-xs text-amber-800">{translate(inventoryError)}</p>}{agentRail}</>;
   if (mode === 'browser') return <>{inventoryError && <p role="status" className="p-3 text-sm text-amber-800">{translate(inventoryError)}</p>}{browserPanel}</>;
 
-  if (effectiveAgents.length === 0) {
-    return <div className="page-stack"><article className="card" role="status"><strong>{inventoryLoading ? tr("Loading environments…") : tr('No agents available')}</strong><p>{inventoryError ? translate(inventoryError) : tr('Connect an environment and enable an agent to browse its configured workspace.')}</p></article></div>;
-  }
-
-  return <div className="space-y-3">
+  return <div className="space-y-4">
     {inventoryError && <p role="status" className="p-3 text-sm text-amber-800">{translate(inventoryError)}</p>}
-    {!compact ? <Card className="overflow-hidden border-white/70 bg-white/72 p-4 shadow-sm">
-      <div className="flex items-start justify-between gap-3">
+    {!compact ? <Card className="overflow-hidden border-white/70 bg-white/75 p-4 shadow-sm sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-[0.68rem] font-black uppercase tracking-[0.18em] text-blue-600">{tr("Agent files")}</p>
-          <h2 className="mt-1 text-xl font-black tracking-[-0.04em] text-slate-950">{tr("Browse agent workspaces")}</h2>
-          <p className="mt-1 text-xs font-semibold text-slate-500">{tr('{agents} agents · {sessions} sessions · {running} run · {failed} failed', { agents: effectiveAgents.length, sessions: pageStats.sessions, running: pageStats.running, failed: pageStats.failed })}</p>
+          <p className="text-[0.68rem] font-black uppercase tracking-[0.18em] text-blue-600">{tr("Agents")}</p>
+          <h2 className="mt-1 text-2xl font-black tracking-[-0.045em] text-slate-950">{tr("Agents & workspaces")}</h2>
+          <p className="mt-1 text-xs font-medium text-slate-500">{tr("Inspect configured agents across environments, jump into their sessions, or browse read-only workspace files.")}</p>
+          <div className="mt-3 inline-flex rounded-xl border border-slate-200/80 bg-slate-100/75 p-1" role="tablist" aria-label={tr("Agents and media sections")}>
+            <button type="button" role="tab" aria-selected={sectionView === 'agents'} onClick={() => setSectionView('agents')} className={cn('rounded-lg px-3 py-1.5 text-xs font-bold transition', sectionView === 'agents' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900')}>
+              {tr("Agents & workspaces")}
+            </button>
+            <button type="button" role="tab" aria-selected={sectionView === 'media'} onClick={() => setSectionView('media')} className={cn('inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition', sectionView === 'media' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900')}>
+              <Film size={13} /> {tr("Media library")}
+            </button>
+          </div>
         </div>
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[1.2rem] bg-blue-600 text-white shadow-lg shadow-blue-600/20"><Bot size={21} /></span>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="rounded-2xl border border-slate-200/70 bg-white/80 px-3 py-2 text-right">
+            <p className="text-[0.62rem] font-bold uppercase tracking-[0.12em] text-slate-400">{tr("Environments")}</p>
+            <p className="mt-0.5 text-base font-black text-slate-900">{envOptions.length}</p>
+          </div>
+          <div className="rounded-2xl border border-slate-200/70 bg-white/80 px-3 py-2 text-right">
+            <p className="text-[0.62rem] font-bold uppercase tracking-[0.12em] text-slate-400">{tr("Agents")}</p>
+            <p className="mt-0.5 text-base font-black text-slate-900">{effectiveAgents.length}</p>
+          </div>
+          <div className="rounded-2xl border border-slate-200/70 bg-white/80 px-3 py-2 text-right">
+            <p className="text-[0.62rem] font-bold uppercase tracking-[0.12em] text-slate-400">{tr("Sessions")}</p>
+            <p className="mt-0.5 text-base font-black text-slate-900">{formatCompactNumber(pageStats.sessions)}</p>
+          </div>
+          <div className="rounded-2xl border border-slate-200/70 bg-white/80 px-3 py-2 text-right">
+            <p className="text-[0.62rem] font-bold uppercase tracking-[0.12em] text-slate-400">{tr("Running")}</p>
+            <p className={cn('mt-0.5 text-base font-black', pageStats.running > 0 ? 'text-blue-600' : pageStats.failed > 0 ? 'text-red-600' : 'text-slate-900')}>{pageStats.running}{pageStats.failed > 0 ? <span className="ml-1 text-xs font-bold text-red-600">· {pageStats.failed}!</span> : null}</p>
+          </div>
+        </div>
       </div>
     </Card> : null}
 
-    <div className="grid gap-3 xl:grid-cols-[minmax(220px,300px)_minmax(0,1fr)]">
-      <Card className="overflow-hidden border-white/70 bg-white/72 p-0 shadow-sm">
-        <div className="border-b border-slate-200/70 p-3">
+    {sectionView === 'media' ? <MediaLibrary /> : effectiveAgents.length === 0 ? (
+      <div className="page-stack"><article className="card" role="status"><strong>{inventoryLoading ? tr("Loading environments…") : tr('No agents available')}</strong><p>{inventoryError ? translate(inventoryError) : tr('Connect an environment and enable an agent to browse its configured workspace.')}</p></article></div>
+    ) : (
+    <div className="grid gap-4 xl:grid-cols-[minmax(250px,320px)_minmax(0,1fr)]">
+      <Card className="overflow-hidden border-white/70 bg-white/75 p-0 shadow-sm">
+        <div className="space-y-2.5 border-b border-slate-200/70 p-3">
           <div className="flex items-center justify-between gap-2">
             <div>
               <p className="text-[0.62rem] font-black uppercase tracking-[0.16em] text-blue-600">{tr("Agents")}</p>
-              <p className="text-xs font-semibold text-slate-500">{tr("Pick one workspace")}</p>
+              <p className="text-xs font-semibold text-slate-500">{tr("Select an agent")}</p>
             </div>
             <Badge variant="muted" className="px-2 py-0.5 text-[0.6rem]">{filteredAgents.length}/{effectiveAgents.length}</Badge>
           </div>
-          <div className="relative mt-3">
+          {envOptions.length > 1 ? <div className="flex flex-wrap gap-1.5" role="group" aria-label={tr("Filter by environment")}>
+            <button type="button" onClick={() => setEnvFilter('all')} className={cn('rounded-full border px-2.5 py-1 text-[0.66rem] font-bold transition', activeEnvFilter === 'all' ? 'border-blue-500 bg-blue-600 text-white shadow-sm' : 'border-slate-200/80 bg-white/80 text-slate-600 hover:border-blue-300 hover:text-blue-700')}>{tr("All")}</button>
+            {envOptions.map(option => <button key={option.id} type="button" onClick={() => setEnvFilter(option.id)} className={cn('max-w-[10rem] truncate rounded-full border px-2.5 py-1 text-[0.66rem] font-bold transition', activeEnvFilter === option.id ? 'border-blue-500 bg-blue-600 text-white shadow-sm' : 'border-slate-200/80 bg-white/80 text-slate-600 hover:border-blue-300 hover:text-blue-700')} title={option.label}>{option.label}</button>)}
+          </div> : null}
+          <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
             <Input aria-label={tr("Search agents")} className="h-8 rounded-2xl border-white/80 bg-white/75 pl-8 pr-8 text-[0.72rem] shadow-none" placeholder={tr("Search agents...")} value={agentSearch} onChange={(event) => setAgentSearch(event.currentTarget.value)} />
             {agentSearch ? <button type="button" className="absolute right-2 top-1/2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded-full text-xs font-black text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" onClick={() => setAgentSearch('')} aria-label={tr("Clear agent search")}>×</button> : null}
           </div>
         </div>
 
-        <div className="max-h-[calc(100vh-14rem)] overflow-auto p-2">
-          {filteredAgents.length === 0 ? <div className="rounded-2xl bg-slate-50 p-3 text-xs font-semibold text-slate-500">{tr('No agents match “{query}”.', { query: deferredAgentSearch.trim() })}</div> : null}
+        <div className="max-h-[calc(100vh-16rem)] overflow-auto p-2">
+          {filteredAgents.length === 0 ? <div className="rounded-2xl bg-slate-50 p-3 text-xs font-semibold text-slate-500">{deferredAgentSearch.trim() ? tr('No agents match “{query}”.', { query: deferredAgentSearch.trim() }) : tr('No agents in this environment.')}</div> : null}
           {filteredAgents.map((agent) => {
             const tone = agentTone(agent.nativeAgentId);
             const active = agent.id === selectedAgent?.id;
             return <button
               key={agent.id}
               type="button"
-              className={cn('mb-1.5 grid w-full gap-1 rounded-2xl border px-2.5 py-2 text-left transition last:mb-0 hover:-translate-y-px hover:bg-white', active ? 'border-blue-200 bg-blue-50/80 shadow-sm shadow-blue-600/10' : 'border-transparent bg-white/45')}
+              className={cn('mb-1.5 grid w-full gap-1.5 rounded-2xl border px-3 py-2.5 text-left transition last:mb-0 hover:-translate-y-px hover:bg-white', active ? 'border-blue-300 bg-blue-50/85 shadow-sm shadow-blue-600/10' : 'border-slate-200/40 bg-white/55')}
               onClick={() => setSelectedAgentId(agent.id)}
               aria-pressed={active}
             >
-              <span className="flex min-w-0 items-center gap-2">
-                <span style={{ background: tone.gradient }} className="grid h-7 w-7 shrink-0 place-items-center rounded-xl text-[0.68rem] font-black text-white shadow-sm">{agentInitial(agent.nativeAgentId)}</span>
+              <span className="flex min-w-0 items-center gap-2.5">
+                <span style={{ background: tone.gradient }} className="grid h-8 w-8 shrink-0 place-items-center rounded-xl text-xs font-black text-white shadow-sm">{agentInitial(agent.nativeAgentId)}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-xs font-black leading-4 text-slate-900">{agent.label ?? shortAgent(agent.nativeAgentId)}</span>
                   <span className="block truncate text-[0.64rem] font-semibold text-slate-500">{agent.nativeAgentId}</span>
                 </span>
                 <Badge variant={sessionStatusBadgeVariant(agent.displayStatus)} className="shrink-0 px-1.5 py-0 text-[0.56rem] uppercase">{translate(sessionStatusLabel(agent.displayStatus))}</Badge>
               </span>
-              <span className="flex items-center justify-between gap-2 pl-9 text-[0.62rem] font-bold text-slate-500">
-                <span>{agent.groupLabel}</span>
-                <span>{tr('{count} sessions', { count: formatCompactNumber(agent.sessionCount) })}</span>
+              <span className="flex items-center justify-between gap-2 pl-10 text-[0.64rem] font-semibold text-slate-500">
+                <span className="truncate">{agent.groupLabel}</span>
+                <span className="shrink-0">{tr('{count} sessions', { count: formatCompactNumber(agent.sessionCount) })}</span>
               </span>
             </button>;
           })}
         </div>
       </Card>
 
-      <div className="min-w-0">
-        {selectedAgent ? <FileBrowser
-          key={selectedAgent.id}
-          title={tr("Workspace browser")}
-          description={tr("Read-only workspace on the selected Connector. Sensitive files are hidden server-side.")}
-          mode="agent"
-          connectionId={selectedAgent.connectionId}
-          agentIds={[selectedAgent.nativeAgentId]}
-          initialAgentId={selectedAgent.nativeAgentId}
-          hideAgentSelector
-        /> : <Card className="grid min-h-80 place-items-center border-white/70 bg-white/70 p-6 text-center text-sm font-semibold text-slate-500">{tr("Select an agent to browse its workspace.")}</Card>}
+      <div className="min-w-0 space-y-3">
+        {selectedAgent ? <>
+          <Card className="border-white/70 bg-white/75 p-4 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <span style={{ background: agentTone(selectedAgent.nativeAgentId).gradient }} className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl text-sm font-black text-white shadow-sm">{agentInitial(selectedAgent.nativeAgentId)}</span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="truncate text-base font-black tracking-[-0.03em] text-slate-950">{selectedAgent.label ?? shortAgent(selectedAgent.nativeAgentId)}</h3>
+                    <Badge variant={sessionStatusBadgeVariant(selectedAgent.displayStatus)} className="px-2 py-0.5 text-[0.62rem] uppercase">{translate(sessionStatusLabel(selectedAgent.displayStatus))}</Badge>
+                  </div>
+                  <p className="mt-0.5 truncate text-xs font-medium text-slate-500">
+                    {selectedAgent.groupLabel} · {selectedAgent.nativeAgentId} · {tr('{count} sessions', { count: formatCompactNumber(selectedAgent.sessionCount) })}
+                    {selectedAgent.runningCount > 0 ? ` · ${selectedAgent.runningCount} ${tr('running')}` : ''}
+                    {selectedAgent.failedCount > 0 ? ` · ${selectedAgent.failedCount} ${tr('failed')}` : ''}
+                  </p>
+                </div>
+              </div>
+              <div className="inline-flex rounded-xl border border-slate-200/80 bg-slate-100/70 p-1" role="tablist" aria-label={tr("Agent detail view")}>
+                <button type="button" role="tab" aria-selected={detailTab === 'sessions'} onClick={() => setDetailTab('sessions')} className={cn('rounded-lg px-3 py-1.5 text-xs font-bold transition', detailTab === 'sessions' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900')}>
+                  {tr("Sessions")} ({selectedAgent.sessionCount})
+                </button>
+                <button type="button" role="tab" aria-selected={detailTab === 'files'} onClick={() => setDetailTab('files')} className={cn('rounded-lg px-3 py-1.5 text-xs font-bold transition', detailTab === 'files' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900')}>
+                  {tr("Workspace files")}
+                </button>
+              </div>
+            </div>
+          </Card>
+
+          {detailTab === 'sessions' ? <Card className="border-white/70 bg-white/75 p-4 shadow-sm">
+            {selectedAgent.sessions.length > 0 ? <div className="grid gap-2">
+              {selectedAgent.sessions.slice(0, 30).map((session) => {
+                const status = effectiveSessionStatus(session);
+                return <button
+                  key={session.sessionKey}
+                  type="button"
+                  onClick={() => {
+                    if (onOpenSession) onOpenSession(session);
+                    else writeHashRoute({ sessionKey: session.sessionKey });
+                  }}
+                  className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-slate-200/70 bg-white/80 px-3.5 py-2.5 text-left transition hover:border-blue-300 hover:bg-blue-50/70"
+                >
+                  <span className="min-w-0">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <SessionColorMark sessionKey={session.sessionKey} />
+                      <strong className="block truncate text-sm font-bold text-slate-900">{displayTitle(session)}</strong>
+                    </span>
+                    <span className="mt-0.5 block truncate text-xs text-slate-500">
+                      {session.model ? `${displayModelName(session)} · ` : ''}{session.lastActiveAt ? formatAgo(session.lastActiveAt) : tr('No activity yet')}{session.messageCount ? ` · ${formatNumber(session.messageCount)} ${tr('msgs')}` : ''}
+                    </span>
+                  </span>
+                  <Badge variant={sessionStatusBadgeVariant(status)} className={cn('shrink-0 px-2 py-0.5 text-[0.62rem]', sessionStatusBadgeClass(status))}>{translate(sessionStatusLabel(status))}</Badge>
+                </button>;
+              })}
+            </div> : <div className="rounded-2xl bg-slate-50/80 p-6 text-center text-sm text-slate-500">
+              <p className="font-semibold text-slate-700">{tr("No sessions for this agent yet.")}</p>
+              <p className="mt-1 text-xs">{tr("Switch to Workspace files to inspect files, or open Chats to start a new session.")}</p>
+            </div>}
+          </Card> : <FileBrowser
+            key={selectedAgent.id}
+            title={tr("Workspace browser")}
+            description={tr("Read-only workspace on the selected Connector. Sensitive files are hidden server-side.")}
+            mode="agent"
+            connectionId={selectedAgent.connectionId}
+            agentIds={[selectedAgent.nativeAgentId]}
+            initialAgentId={selectedAgent.nativeAgentId}
+            hideAgentSelector
+          />}
+        </> : <Card className="grid min-h-80 place-items-center border-white/70 bg-white/70 p-6 text-center text-sm font-semibold text-slate-500">{tr("Select an agent to inspect its sessions and workspace.")}</Card>}
       </div>
     </div>
+    )}
   </div>;
 }
 
@@ -5513,9 +5705,23 @@ function UsersAccessPage({ connections }: { connections: HubConnection[] }) {
     finally { setDirectoryWrites(count => count - 1); }
   }
 
-  return <div className="w-full min-w-0 space-y-2" aria-label={tr("Users and access workspace")}>
-    {principalError ? <p role="alert">{tr("Current permissions unavailable. Administration is disabled; refresh to retry.")}</p> : null}
-    <div className="flex justify-end"><Button variant="secondary" disabled={hubUsersLoading || connectorUsersLoading || directoryWrites > 0} onClick={() => void refreshHubUsers()}>{tr("Refresh directories")}</Button></div>
+  return <div className="w-full min-w-0 space-y-4" aria-label={tr("Users and access workspace")}>
+    <Card className="overflow-hidden border-white/80 bg-white/82 p-4 shadow-sm sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-[0.68rem] font-black uppercase tracking-[0.18em] text-blue-600">{tr("Access control")}</p>
+          <h2 className="mt-1 text-2xl font-black tracking-[-0.045em] text-slate-950">{tr("Users & access")}</h2>
+          <p className="mt-1 text-xs font-medium text-slate-500">{tr("Manage Hub people, member login keys, environment grants, and Connector accounts.")}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {principal ? <Badge variant={principal.admin ? 'running' : 'muted'} className="px-2.5 py-1 text-[0.68rem] font-bold">
+            {principal.userId} · {tr(principal.admin ? 'Administrator' : 'Member')}
+          </Badge> : null}
+          <Button variant="secondary" size="sm" disabled={hubUsersLoading || connectorUsersLoading || directoryWrites > 0} onClick={() => void refreshHubUsers()}>{tr("Refresh directories")}</Button>
+        </div>
+      </div>
+    </Card>
+    {principalError ? <p role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">{tr("Current permissions unavailable. Administration is disabled; refresh to retry.")}</p> : null}
     {hubUsersError ? <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{tr("Hub directory unavailable; any previous records may be stale:")}{hubUsersError}</p> : null}
     {connectorUsersError ? <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{tr("Connector directory unavailable; any previous records may be stale:")}{connectorUsersError}</p> : null}
     <AccessControlPage
@@ -5537,16 +5743,28 @@ function UsersAccessPage({ connections }: { connections: HubConnection[] }) {
 
 function GatewayPage({ gateway, hubConnections }: { gateway: GatewayHealth | undefined; hubConnections?: HubConnection[] }) {
   const { t: tr } = useI18n();
-  return <div className="space-y-4">
-    <GatewayStatus gateway={gateway} />
+  const openClawEnabled = gateway?.enabled === true;
+  const summary = connectionHealthSummary(hubConnections ?? []);
+  return <div className="min-w-0 space-y-4">
+    <Card className="overflow-hidden border-white/70 bg-white/75 p-4 shadow-sm sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[0.68rem] font-black uppercase tracking-[0.18em] text-blue-600">{tr("Environments & Connectors")}</p>
+          <h2 className="mt-1 text-2xl font-black tracking-[-0.045em] text-slate-950">{tr("Connectors & system status")}</h2>
+          <p className="mt-1 text-xs font-medium text-slate-500">{tr("Manage local and remote Connector nodes, inspect environment health, and keep AgentOpsDeck up to date.")}</p>
+        </div>
+        {summary.total > 0 ? <ConnectionHealthPill connections={hubConnections ?? []} /> : null}
+      </div>
+    </Card>
+    {openClawEnabled ? <GatewayStatus gateway={gateway} /> : null}
     <Suspense fallback={null}><LazyAodSelfUpdatePanel mode="card" /></Suspense>
     {hubConnections && hubConnections.length > 0 ? <EnvironmentHealthSummary connections={hubConnections} /> : null}
     <HubConnectionsPanel {...(hubConnections ? { initialConnections: hubConnections } : {})} />
-    <FileBrowser
+    {openClawEnabled ? <FileBrowser
       title={tr("Gateway OpenClaw browser")}
       description={tr("Rooted at the server's configured OpenClaw home. Sensitive items are hidden/blocked; openclaw.json files are read-only and not downloadable.")}
       mode="gateway"
-    />
+    /> : null}
   </div>;
 }
 
@@ -5554,26 +5772,37 @@ function Placeholder({ title, text }: { title: string; text: string }) {
   return <article className="card hero"><strong>{title}</strong><p>{text}</p></article>;
 }
 
-function BottomNav({ tab, setTab }: { tab: Tab; setTab: (tab: Tab) => void }) {
+function BottomNav({ tab, setTab, showChannels = false }: { tab: Tab; setTab: (tab: Tab) => void; showChannels?: boolean }) {
   const { t: tr } = useI18n();
   const tabs: { id: Tab; icon: React.ReactNode }[] = [
     { id: 'dashboard', icon: <BarChart3 size={14} /> },
     { id: 'sessions', icon: <Home size={14} /> },
+    { id: 'notebooks', icon: <BookOpen size={14} /> },
     { id: 'agents', icon: <Bot size={14} /> },
-    { id: 'media', icon: <Film size={14} /> },
-    { id: 'channels', icon: <NavIcon name="ops" /> },
+    ...(showChannels ? [{ id: 'channels' as const, icon: <NavIcon name="ops" /> }] : []),
     { id: 'gateway', icon: <ServerCog size={14} /> },
     { id: 'users', icon: <UserCog size={14} /> },
   ];
   return <nav className="mobile-bottom-nav">
     <div className="mobile-bottom-nav-inner">
-      {tabs.map((item) => <button
-        className={cn('flex min-h-9 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[0.58rem] font-bold leading-none text-slate-500 transition active:scale-[0.98]', tab === item.id && 'aod-blue-gradient text-white shadow-sm')}
-        onClick={() => setTab(item.id)}
-        key={item.id}
-      >{item.icon}<span className="truncate max-w-full">{tr(navLabel(item.id))}</span></button>)}
+      {tabs.map((item) => {
+        const active = tab === item.id || (item.id === 'agents' && tab === 'media');
+        return <button
+          className={cn('flex min-h-9 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[0.58rem] font-bold leading-none text-slate-500 transition active:scale-[0.98]', active && 'aod-blue-gradient text-white shadow-sm')}
+          onClick={() => setTab(item.id)}
+          aria-current={active ? 'page' : undefined}
+          key={item.id}
+        >{item.icon}<span className="truncate max-w-full">{tr(navLabel(item.id))}</span></button>;
+      })}
     </div>
   </nav>;
+}
+
+function AodBrandMark() {
+  return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M12 2.75 20 7.25v9.5l-8 4.5-8-4.5v-9.5l8-4.5Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" opacity="0.55" />
+    <path d="M12 6.2 16.8 17h-2.3l-1-2.45h-3L9.5 17H7.2L12 6.2Zm.75 6.45L12 10.7l-.75 1.95h1.5Z" fill="currentColor" />
+  </svg>;
 }
 
 function NavIcon({ name }: { name: 'messages' | 'agents' | 'ops' | 'gateway' | 'refresh' | 'back' | 'image' }) {

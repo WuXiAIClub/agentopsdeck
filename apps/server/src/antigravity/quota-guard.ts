@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
   DEFAULT_ANTIGRAVITY_WEEKLY_QUOTA_GUARD_ACTION,
@@ -46,15 +47,15 @@ function readPersistedPolicy(filePath: string): AntigravityWeeklyQuotaGuardPolic
   }
 }
 
-function writePersistedPolicy(filePath: string, policy: AntigravityWeeklyQuotaGuardPolicy): void {
+async function writePersistedPolicy(filePath: string, policy: AntigravityWeeklyQuotaGuardPolicy): Promise<void> {
   const dir = dirname(filePath);
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  await mkdir(dir, { recursive: true, mode: 0o700 });
   const temp = join(dir, `.weekly-quota-guard.${randomUUID()}.tmp`);
   try {
-    writeFileSync(temp, `${JSON.stringify(policy, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
-    renameSync(temp, filePath);
+    await writeFile(temp, `${JSON.stringify(policy, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
+    await rename(temp, filePath);
   } catch (error) {
-    try { rmSync(temp, { force: true }); } catch { /* ignore cleanup error */ }
+    try { await rm(temp, { force: true }); } catch { /* ignore cleanup error */ }
     throw error;
   }
 }
@@ -77,6 +78,7 @@ export class AntigravityWeeklyQuotaGuard {
   private wasActive = false;
   private liftTimer: ReturnType<typeof setTimeout> | undefined;
   private pollTimer: ReturnType<typeof setInterval> | undefined;
+  private persistQueue: Promise<void> = Promise.resolve();
   private closed = false;
 
   constructor(options: AntigravityWeeklyQuotaGuardOptions) {
@@ -124,7 +126,13 @@ export class AntigravityWeeklyQuotaGuard {
     if (!parsed) throw Error('Invalid Antigravity weekly quota guard policy');
     this.policy = parsed;
     if (this.persist) {
-      writePersistedPolicy(this.filePath, parsed);
+      const snapshot = { ...parsed };
+      const write = this.persistQueue.then(
+        () => writePersistedPolicy(this.filePath, snapshot),
+        () => writePersistedPolicy(this.filePath, snapshot),
+      );
+      this.persistQueue = write.catch(() => undefined);
+      await write;
     }
     this.syncTimers();
     if (parsed.reservePercent > 0) {
