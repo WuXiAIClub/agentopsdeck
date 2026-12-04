@@ -1115,3 +1115,20 @@ test("computeCompanionWindowGeometry places compact floating companion near the 
   assert.equal(geo.x, 1440 - geo.width - 24);
   assert.ok(geo.y >= 44);
 });
+
+test("Dark mode covers primary navigation rail, shell backdrop, UI primitives, and smooth theme-switching class", async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('src/styles.css', `file://${process.cwd()}/`), 'utf8');
+  const mainSource = readFileSync(new URL('src/main.tsx', `file://${process.cwd()}/`), 'utf8');
+  const osModeSource = readFileSync(new URL('src/lib/desktop-os-mode.ts', `file://${process.cwd()}/`), 'utf8');
+
+  assert.match(mainSource, /aod-workspace-backdrop/);
+  assert.match(mainSource, /primary-nav-theme-toggle/);
+  assert.match(osModeSource, /theme-switching/);
+  assert.match(css, /html\.theme-switching \*/);
+  assert.match(css, /html\[data-color-mode="dark"\] \.primary-navigation\b/);
+  assert.match(css, /html\[data-color-mode="dark"\] \.aod-workspace-backdrop\b/);
+  assert.match(css, /html\[data-color-mode="dark"\] \.aod-card\b/);
+  assert.match(css, /html\[data-color-mode="dark"\] \.aod-input\b/);
+  assert.match(css, /html\[data-color-mode="dark"\] \.aod-btn-secondary\b/);
+});

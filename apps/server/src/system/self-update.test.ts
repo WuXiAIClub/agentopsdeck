@@ -14,6 +14,7 @@ import { loadConfig } from '../config.js';
 import {
   AodSelfUpdateError,
   AodSelfUpdateService,
+  ensureBuildNodeOptions,
   parseLsRemoteTags,
   type SelfUpdateCommandResult,
 } from './self-update.js';
@@ -351,6 +352,64 @@ test('AodSelfUpdateService auto-check tracks newer release tags without flagging
     assert.equal(checkedNewTag.latestTagCommit, '9999999999999999999999999999999999999999');
     assert.equal(checkedNewTag.hasNewReleaseTag, true);
     assert.equal(checkedNewTag.lastAutoCheckedAt, 1_700_000_000_000);
+    service.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('ensureBuildNodeOptions raises low max-old-space-size while preserving higher limits and other flags', () => {
+  assert.equal(ensureBuildNodeOptions(undefined), '--max-old-space-size=2048');
+  assert.equal(ensureBuildNodeOptions('--max-old-space-size=768'), '--max-old-space-size=2048');
+  assert.equal(ensureBuildNodeOptions('--enable-source-maps --max-old-space-size=512'), '--enable-source-maps --max-old-space-size=2048');
+  assert.equal(ensureBuildNodeOptions('--enable-source-maps --max-old-space-size=4096'), '--enable-source-maps --max-old-space-size=4096');
+  assert.equal(ensureBuildNodeOptions('--trace-warnings'), '--trace-warnings --max-old-space-size=2048');
+});
+
+test('AodSelfUpdateService keeps upToDate=false when running revision lags checked-out commit and overrides NODE_OPTIONS for build', async () => {
+  const dir = createTempDir();
+  try {
+    let capturedBuildNodeOptions: string | undefined;
+    const service = new AodSelfUpdateService({
+      config: {
+        enabled: true,
+        repoDir: dir,
+        remote: 'origin',
+        branch: 'main',
+        releasesDir: undefined,
+        currentSymlink: undefined,
+        systemdUnit: undefined,
+        stateFile: join(dir, 'build-mem-state.json'),
+        ignoreScripts: true,
+        autoCheckIntervalMs: 0,
+      },
+      currentVersion: '1.0.0',
+      currentRevision: '8a8fcc2',
+      verifyRepoDir: () => true,
+      runCommand: async ({ file, args, envOverrides }): Promise<SelfUpdateCommandResult> => {
+        const joined = args.join(' ');
+        if (joined.includes('rev-parse HEAD')) return { stdout: '1ccc072cbec8e40e6f7047297887bdee24645fdf\n', stderr: '' };
+        if (joined.includes('rev-parse origin/main')) return { stdout: '1ccc072cbec8e40e6f7047297887bdee24645fdf\n', stderr: '' };
+        if (joined.includes('rev-parse --abbrev-ref HEAD')) return { stdout: 'main\n', stderr: '' };
+        if (joined.includes('rev-list')) return { stdout: '0\t0\n', stderr: '' };
+        if (file === 'pnpm' && args.includes('build')) {
+          capturedBuildNodeOptions = envOverrides?.NODE_OPTIONS;
+          throw new Error('simulated build OOM');
+        }
+        return { stdout: '', stderr: '' };
+      },
+    });
+
+    const checked = await service.check();
+    assert.equal(checked.behindCount, 0);
+    assert.equal(checked.upToDate, false);
+
+    service.startUpdate();
+    await service.waitForIdle();
+    const failed = service.snapshot();
+    assert.equal(failed.phase, 'failed');
+    assert.equal(failed.upToDate, false);
+    assert.match(capturedBuildNodeOptions ?? '', /--max-old-space-size=2048/);
     service.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });

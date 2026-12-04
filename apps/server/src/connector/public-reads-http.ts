@@ -12,6 +12,7 @@ import { summarizeToolMessage } from '../messages/tool-summary.js';
 import { assertEventReplayPage, type EventReplayRead } from '../routes/events.js';
 import { registerMetricsRead } from '../system/metrics-http.js';
 import type { ChangeSignal } from '../utils/change-signal.js';
+import type { EphemeralFastPathBus } from '../projection/fast-path-bus.js';
 import { verifiedFileResponse } from '../utils/file-response.js';
 import { mimeTypeFor } from '../utils/mime.js';
 import { registerConnectorAgentRoutes } from './agents-http.js';
@@ -21,6 +22,7 @@ import type { ConnectorReadAuthority } from './read-authority.js';
 export type ConnectorPublicReads = {
   authority: ConnectorReadAuthority;
   changes: Pick<ChangeSignal, 'revision' | 'wait'>;
+  fastPath?: Pick<EphemeralFastPathBus, 'changes' | 'head' | 'since'>;
   replay: EventReplayRead;
   agents(): AgentSummary[] | PromiseLike<AgentSummary[]>;
   sampler: { sample(): Promise<SystemMetrics>; close(): Promise<void> };
@@ -209,8 +211,10 @@ export function registerConnectorPublicReads(app: Hono, base: string, deps: Conn
       try {
         if (controller.signal.aborted) { abort(); return; }
         let lastId: string | null = c.req.header('last-event-id') ?? c.req.query('lastEventId') ?? null;
+        let fastCursor = deps.fastPath?.head ?? 0;
         while (!stream.aborted && !controller.signal.aborted) {
           const revision = deps.changes.revision, authorityRevision = deps.authority.changes.revision;
+          const fastRevision = deps.fastPath?.changes.revision ?? 0;
           await check();
           const after = lastId;
           const { value: page } = await reads.run(request, async context => {
@@ -232,6 +236,16 @@ export function registerConnectorPublicReads(app: Hono, base: string, deps: Conn
             await write({ id: event.id, event: event.type, data: JSON.stringify({ ...event, payload, connector }) });
             trace.add('records', 1); lastId = event.id;
           }
+          if (deps.fastPath) {
+            const fastPage = deps.fastPath.since(fastCursor);
+            fastCursor = fastPage.cursor;
+            if (page.events.length === 0) {
+              for (const frame of fastPage.frames) {
+                await write({ event: frame.event.type, data: JSON.stringify({ ...frame.event, connector }) });
+                trace.add('records', 1);
+              }
+            }
+          }
           if (lastId !== (page.cursor ?? null)) continue;
           const wait = new AbortController();
           const cancel = () => wait.abort();
@@ -240,6 +254,7 @@ export function registerConnectorPublicReads(app: Hono, base: string, deps: Conn
           try {
             await Promise.race([
               deps.changes.wait(revision, wait.signal, Math.max(0, heartbeatAt - Date.now())),
+              ...(deps.fastPath ? [deps.fastPath.changes.wait(fastRevision, wait.signal, Math.max(0, heartbeatAt - Date.now()))] : []),
               deps.authority.changes.wait(authorityRevision, wait.signal),
             ]);
           } finally { wait.abort(); controller.signal.removeEventListener('abort', cancel); }

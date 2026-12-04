@@ -3,11 +3,13 @@ import { existsSync, readFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
-import { apiDocumentText, discoverApiRoutes, generateApiDocument } from './api-docs.mjs';
+import { apiDocumentMatchesContract, apiDocumentText, discoverApiRoutes, generateApiDocument } from './api-docs.mjs';
 
 test('checked-in OpenAPI inventory is deterministic and maps to existing source', () => {
   const document = generateApiDocument();
-  assert.equal(readFileSync(new URL('../docs/api/openapi.json', import.meta.url), 'utf8'), apiDocumentText());
+  const checkedInText = readFileSync(new URL('../docs/api/openapi.json', import.meta.url), 'utf8');
+  const match = apiDocumentMatchesContract(checkedInText, apiDocumentText());
+  assert.equal(match.contractMatches, true);
   assert.ok(document['x-aod-static-registrations'] > 100);
   assert.equal(document.openapi, '3.1.0');
   assert.equal(document.servers, undefined);
@@ -72,4 +74,22 @@ test('route parser respects lexical shadowing and expands literal loops without 
   assert.equal(item.get['x-aod-sources'].length, 2);
   assert.deepEqual(item.get['x-aod-alternate-raw-paths'], ['/api/items/:resourceId']);
   assert.equal(item.post.parameters[0].name, 'itemId');
+});
+
+test('apiDocumentMatchesContract ignores line-number-only shifts but rejects route changes', () => {
+  const base = JSON.stringify({
+    openapi: '3.1.0',
+    paths: {
+      '/api/ping': {
+        get: {
+          'x-aod-sources': [{ file: 'apps/server/src/routes.ts', line: 10 }],
+        },
+      },
+    },
+    'x-aod-unresolved-registrations': [{ method: 'post', file: 'apps/server/src/routes.ts', line: 20 }],
+  });
+  const shifted = base.replace('"line":10', '"line":42').replace('"line":20', '"line":55');
+  assert.deepEqual(apiDocumentMatchesContract(base, shifted), { exact: false, contractMatches: true });
+  const addedRoute = base.replace('"/api/ping"', '"/api/pong"');
+  assert.deepEqual(apiDocumentMatchesContract(base, addedRoute), { exact: false, contractMatches: false });
 });
