@@ -13,6 +13,7 @@ import {
   Sliders,
   Sparkles,
   Sun,
+  X,
 } from 'lucide-react';
 import { api, ApiResponseError, recoveryEpoch, subscribeRecoveryScope, type SafePasskey } from '../api';
 import {
@@ -51,8 +52,12 @@ function validatedPasskeys(result: { passkeys: SafePasskey[] }): SafePasskey[] {
 
 export function SettingsPage({
   onSignOut,
+  onClose,
+  variant = 'page',
 }: {
   onSignOut?: () => Promise<void> | void;
+  onClose?: () => void;
+  variant?: 'page' | 'modal';
 }) {
   const { t, locale, setLocale } = useI18n();
   const completionEffect = useCompletionEffect();
@@ -279,8 +284,14 @@ export function SettingsPage({
   ];
 
   return (
-    <div className="settings-page flex h-full min-h-0 flex-col gap-4" aria-label={t('Settings')}>
-      <Card className="shrink-0 overflow-hidden border-white/80 bg-white/84 p-4 shadow-sm sm:p-5">
+    <div
+      className={cn(
+        'settings-page flex h-full min-h-0 flex-col gap-4',
+        variant === 'modal' && 'settings-page-modal',
+      )}
+      aria-label={t('Settings')}
+    >
+      <Card className="settings-page-header shrink-0 overflow-hidden border-white/80 bg-white/84 p-4 shadow-sm sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[0.68rem] font-black uppercase tracking-[0.18em] text-blue-600">{t('Workspace preferences')}</p>
@@ -310,6 +321,18 @@ export function SettingsPage({
                 <LogOut size={14} />
                 {t('Sign out')}
               </Button>
+            ) : null}
+            {onClose ? (
+              <button
+                type="button"
+                className="settings-glass-close"
+                onClick={onClose}
+                aria-label={t('Close')}
+                title={t('Close')}
+                data-testid="settings-modal-close"
+              >
+                <X size={16} />
+              </button>
             ) : null}
           </div>
         </div>
