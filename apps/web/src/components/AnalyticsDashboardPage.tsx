@@ -704,7 +704,9 @@ export function AnalyticsDashboardPage({
           </div>
           {gateway?.enabled === true ? (
             <div className="mt-3 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
-              <strong>OpenClaw Gateway: {translate(gateway.status)}.</strong>{' '}
+              <strong>
+                {tr('OpenClaw Gateway: {status}.', { status: translate(gateway.status) })}
+              </strong>{' '}
               {gateway.error ?? gateway.note ?? ''}
             </div>
           ) : null}
