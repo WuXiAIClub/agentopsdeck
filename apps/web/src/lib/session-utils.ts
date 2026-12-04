@@ -133,7 +133,7 @@ export function compactKey(key: string) {
 }
 
 export function navLabel(tab: Tab) {
-  return ({ dashboard: 'Dashboard', sessions: 'Chats', notebooks: 'Notebooks', agents: 'Agents', media: 'Media', channels: 'Channels', gateway: 'Gateway', users: 'Users', settings: 'Settings' } as const)[tab];
+  return ({ dashboard: 'Dashboard', sessions: 'Chats', notebooks: 'Notebooks', agents: 'Agents', media: 'Media', channels: 'Channels', gateway: 'Management', users: 'Management', settings: 'Settings' } as const)[tab];
 }
 
 export function getSpeechRecognitionConstructor(): SpeechRecognitionConstructor | undefined {

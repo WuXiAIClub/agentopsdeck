@@ -16882,3 +16882,79 @@ html[data-color-mode="dark"] .settings-page-danger-card {
   line-height: 1.35;
   gap: 8px;
 }
+
+/* AOD Management & Analytics Dashboard dark-mode surfaces */
+html[data-color-mode="dark"] .aod-management-header,
+html[data-color-mode="dark"] .aod-mgmt-subcard,
+html[data-color-mode="dark"] .aod-dashboard-hero,
+html[data-color-mode="dark"] .aod-kpi-card,
+html[data-color-mode="dark"] .aod-chart-card {
+  background: rgba(15, 23, 42, 0.82);
+  border-color: rgba(148, 163, 184, 0.22);
+}
+
+html[data-color-mode="dark"] .aod-management-header h2,
+html[data-color-mode="dark"] .aod-dashboard-hero h2,
+html[data-color-mode="dark"] .aod-kpi-card .text-slate-950,
+html[data-color-mode="dark"] .aod-chart-card h3,
+html[data-color-mode="dark"] .aod-mgmt-stat .text-slate-900,
+html[data-color-mode="dark"] .aod-status-pill strong,
+html[data-color-mode="dark"] .aod-metric-row dd,
+html[data-color-mode="dark"] .aod-dashboard-session-row strong,
+html[data-color-mode="dark"] .aod-dashboard-env-row strong {
+  color: #f8fafc;
+}
+
+html[data-color-mode="dark"] .aod-mgmt-stat,
+html[data-color-mode="dark"] .aod-status-pill,
+html[data-color-mode="dark"] .aod-dashboard-session-row,
+html[data-color-mode="dark"] .aod-dashboard-env-row {
+  background: rgba(30, 41, 59, 0.78);
+  border-color: rgba(148, 163, 184, 0.2);
+}
+
+html[data-color-mode="dark"] .aod-dashboard-session-row:hover {
+  background: rgba(37, 99, 235, 0.18);
+  border-color: rgba(96, 165, 250, 0.45);
+}
+
+html[data-color-mode="dark"] .aod-management-tabs {
+  border-top-color: rgba(148, 163, 184, 0.2);
+}
+
+html[data-color-mode="dark"] .aod-management-tab:not(.is-active) {
+  background: rgba(30, 41, 59, 0.72);
+  border-color: rgba(148, 163, 184, 0.24);
+  color: #cbd5e1;
+}
+
+html[data-color-mode="dark"] .aod-management-tab:not(.is-active):hover {
+  background: rgba(37, 99, 235, 0.22);
+  border-color: rgba(96, 165, 250, 0.45);
+  color: #93c5fd;
+}
+
+html[data-color-mode="dark"] .aod-bar-track {
+  background: rgba(51, 65, 85, 0.65);
+}
+
+html[data-color-mode="dark"] .aod-metric-row {
+  background: rgba(30, 41, 59, 0.72);
+}
+
+html[data-color-mode="dark"] .aod-chart-empty {
+  background: rgba(30, 41, 59, 0.45);
+  border-color: rgba(148, 163, 184, 0.24);
+  color: #94a3b8;
+}
+
+html[data-color-mode="dark"] .aod-bar-chart .text-slate-700,
+html[data-color-mode="dark"] .aod-status-pill .text-slate-600 {
+  color: #e2e8f0;
+}
+
+html[data-color-mode="dark"] .aod-kpi-card .text-slate-500,
+html[data-color-mode="dark"] .aod-chart-card .text-slate-500,
+html[data-color-mode="dark"] .aod-metric-row dt {
+  color: #94a3b8;
+}

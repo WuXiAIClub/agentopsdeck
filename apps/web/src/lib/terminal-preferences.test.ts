@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readTerminalPreference, saveTerminalPreference, takeTerminalResume } from './terminal-preferences.js';
+import {
+  clampTerminalFontSize,
+  DEFAULT_TERMINAL_FONT_SIZE,
+  MAX_TERMINAL_FONT_SIZE,
+  MIN_TERMINAL_FONT_SIZE,
+  readTerminalFontSize,
+  readTerminalPreference,
+  saveTerminalFontSize,
+  saveTerminalPreference,
+  takeTerminalResume,
+} from './terminal-preferences.js';
 
 const preference = { connection: 'connector', target: 'shell', reconnect: true, resume: true };
 function store() { const data = new Map<string, string>(); return { data, getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => { data.set(k, v); } }; }
@@ -41,4 +51,20 @@ test('storage failure disables automatic start without breaking manual use', () 
   storage.setItem = () => { throw Error('quota'); };
   assert.equal(takeTerminalResume(storage, 'a', 'c', true), undefined);
   assert.equal(saveTerminalPreference(storage, '', 'c', preference), false);
+});
+test('terminal font size is clamped and persisted per card and globally', () => {
+  assert.equal(clampTerminalFontSize(undefined), DEFAULT_TERMINAL_FONT_SIZE);
+  assert.equal(clampTerminalFontSize(4), MIN_TERMINAL_FONT_SIZE);
+  assert.equal(clampTerminalFontSize(99), MAX_TERMINAL_FONT_SIZE);
+  assert.equal(clampTerminalFontSize(16.4), 16);
+
+  const storage = store();
+  assert.equal(readTerminalFontSize(storage), DEFAULT_TERMINAL_FONT_SIZE);
+  assert.equal(saveTerminalFontSize(storage, 18), true);
+  assert.equal(readTerminalFontSize(storage), 18);
+  assert.equal(saveTerminalFontSize(storage, 40), true);
+  assert.equal(readTerminalFontSize(storage), MAX_TERMINAL_FONT_SIZE);
+
+  saveTerminalPreference(storage, 'account', 'card', { ...preference, fontSize: 17 });
+  assert.deepEqual(readTerminalPreference(storage, 'account', 'card'), { ...preference, fontSize: 17 });
 });

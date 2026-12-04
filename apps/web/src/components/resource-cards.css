@@ -11,6 +11,9 @@
 .resource-card-tools .workspace-terminal-osc-badge.is-done { border-color: #22c55e55; background: #22c55e18; color: #16a34a; }
 .resource-card-tools .workspace-terminal-osc-badge.is-attention { border-color: #f59e0b66; background: #f59e0b1c; color: #d97706; }
 .resource-card-tools .workspace-terminal-osc-badge.is-error { border-color: #ef444466; background: #ef44441a; color: #dc2626; }
+.resource-card-tools .workspace-terminal-font-controls { display: inline-flex; align-items: center; gap: 1px; height: 24px; padding: 0 2px; border-radius: 7px; border: 1px solid #94a3b833; background: #94a3b810; }
+.resource-card-tools .workspace-terminal-font-controls .workspace-terminal-font-btn { min-width: 20px; width: 20px; height: 20px; padding: 0; border-radius: 5px; }
+.resource-card-tools .workspace-terminal-font-controls .workspace-terminal-font-value { min-width: 32px; height: 20px; padding: 0 4px; border-radius: 5px; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .resource-card-tools > strong { font-size: 11px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .resource-card-tools button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 28px; height: 28px; padding: 4px 6px; border: 0; border-radius: 7px; background: transparent; color: inherit; cursor: pointer; }
 .resource-card-tools button:hover:not(:disabled) { background: #60a5fa18; color: #3b82f6; }
