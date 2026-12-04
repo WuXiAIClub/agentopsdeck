@@ -16953,6 +16953,56 @@ html[data-color-mode="dark"] .aod-status-pill .text-slate-600 {
   color: #e2e8f0;
 }
 
+html[data-color-mode="dark"] .aod-panel-control {
+  background: rgba(15, 23, 42, 0.9);
+  border-color: rgba(148, 163, 184, 0.28);
+  color: #f1f5f9;
+}
+
+html[data-color-mode="dark"] .aod-panel-checkbox,
+html[data-color-mode="dark"] .aod-panel-note,
+html[data-color-mode="dark"] .aod-metric-card,
+html[data-color-mode="dark"] .aod-usage-metric-item,
+html[data-color-mode="dark"] .aod-usage-pending,
+html[data-color-mode="dark"] .aod-usage-member-row,
+html[data-color-mode="dark"] .aod-usage-details {
+  background: rgba(30, 41, 59, 0.72);
+  border-color: rgba(148, 163, 184, 0.22);
+}
+
+html[data-color-mode="dark"] .aod-panel-checkbox,
+html[data-color-mode="dark"] .aod-metric-card dd,
+html[data-color-mode="dark"] .aod-usage-metric-item .text-slate-900,
+html[data-color-mode="dark"] .aod-usage-metric-item .text-slate-700,
+html[data-color-mode="dark"] .aod-usage-member-row .text-slate-800,
+html[data-color-mode="dark"] .aod-usage-details summary,
+html[data-color-mode="dark"] .aod-usage-details h5,
+html[data-color-mode="dark"] .aod-usage-pending .text-slate-700 {
+  color: #f1f5f9;
+}
+
+html[data-color-mode="dark"] .aod-panel-note,
+html[data-color-mode="dark"] .aod-usage-pending .text-slate-600,
+html[data-color-mode="dark"] .aod-usage-pending .text-slate-500 {
+  color: #94a3b8;
+}
+
+html[data-color-mode="dark"] .aod-panel-btn-secondary {
+  background: rgba(30, 41, 59, 0.88);
+  border-color: rgba(148, 163, 184, 0.28);
+  color: #e2e8f0;
+}
+
+html[data-color-mode="dark"] .aod-panel-btn-secondary:hover {
+  background: rgba(51, 65, 85, 0.92);
+}
+
+html[data-color-mode="dark"] .aod-metric-pill {
+  background: rgba(37, 99, 235, 0.22);
+  border-color: rgba(96, 165, 250, 0.35);
+  color: #93c5fd;
+}
+
 html[data-color-mode="dark"] .aod-kpi-card .text-slate-500,
 html[data-color-mode="dark"] .aod-chart-card .text-slate-500,
 html[data-color-mode="dark"] .aod-metric-row dt {
