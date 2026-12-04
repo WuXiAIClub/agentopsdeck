@@ -47349,8 +47349,8 @@
     },
     {
       "path": "apps/web/src/components/ui/badge.tsx",
-      "size": 980,
-      "sha256": "811c0f12226c1900f6ae7d20ccb9db7329e4b0fab6dffce6e57fc02b7cbdb91e",
+      "size": 1058,
+      "sha256": "2290f9f9e880e90b1a2d90e021bf882f1a8550fe1cca1f2d8167bdded44d1ac5",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -47367,8 +47367,8 @@
     },
     {
       "path": "apps/web/src/components/ui/button.tsx",
-      "size": 1333,
-      "sha256": "2e842ec8f52c28d687c81e1eeed1f0c349b8bfbacd5fb24b660fb3dcd9b487ad",
+      "size": 1365,
+      "sha256": "fdd83fcea93be7db5e9b4a09866c3964ccd024bd3636a64ead9fe215e7e863f2",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -47385,8 +47385,8 @@
     },
     {
       "path": "apps/web/src/components/ui/card.tsx",
-      "size": 672,
-      "sha256": "49912e775c8880008fb94b0ecc17f8dcb21c6ebdf98f97b5a7fe0e5ba7a8460c",
+      "size": 679,
+      "sha256": "d850869914d204e096cfc571bd523508c7d98239549dc71b78306e0c142a97fe",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -47437,8 +47437,8 @@
     },
     {
       "path": "apps/web/src/components/ui/input.tsx",
-      "size": 592,
-      "sha256": "587e5888708636069c7fcaa4968bbdbc0b4790227df2205f8fe708cc60042055",
+      "size": 602,
+      "sha256": "8fe4db4d33cb3aa0072cc7693c06f778df02292695f48d8a28d60367a008843c",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -49681,8 +49681,8 @@
     },
     {
       "path": "apps/web/src/lib/desktop-os-mode.test.ts",
-      "size": 46176,
-      "sha256": "842a6ae6d661b748fc3dd8790c8c61c3802b97d99230975da296c88166931b27",
+      "size": 47243,
+      "sha256": "ba50d0e65b768fae52889364fd5662d4abdd4d7b3d27c498d24e580795610883",
       "module": "web-state",
       "kind": "test",
       "depth": "structural",
@@ -49696,8 +49696,8 @@
     },
     {
       "path": "apps/web/src/lib/desktop-os-mode.ts",
-      "size": 88567,
-      "sha256": "80a5543a5545f128c06aa00b4656ee591b9684790a5360cb3444a6ebedc56025",
+      "size": 89062,
+      "sha256": "5012f6eba92a4da6d8968132088e9a9a8043b99e83972a458bdf84ec00907d25",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -55758,8 +55758,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "6af4800f60a4b6a5585023e2d633ae70625b5255dd8a9833ecd77c0759e9c355",
-      "size": 398014,
+      "sha256": "6aac86e1abac2a3bdb922845529f166bf15a75f4d1e699d41a3d11411f08721b",
+      "size": 399383,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
@@ -55779,8 +55779,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "2405ddd28eff108193344be3375a8363622a437fca4a41a2e556320a0197b5a2",
-      "size": 566415,
+      "sha256": "7f4813233fbe6ef068861477b1d69497982761369eee4d388c678e1c41a0c1be",
+      "size": 579936,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"

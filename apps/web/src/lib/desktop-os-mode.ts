@@ -343,12 +343,26 @@ export function readWorkspaceColorMode(): WorkspaceColorMode {
   return 'light';
 }
 
-export function syncWorkspaceColorModeDataset(mode: WorkspaceColorMode): void {
+let themeSwitchTimer: number | null = null;
+
+export function syncWorkspaceColorModeDataset(mode: WorkspaceColorMode, options?: { animate?: boolean }): void {
   if (typeof document === 'undefined' || !document.documentElement) return;
-  document.documentElement.dataset.colorMode = mode;
-  document.documentElement.classList.toggle('theme-dark', mode === 'dark');
-  document.documentElement.classList.toggle('theme-light', mode === 'light');
-  document.documentElement.style.colorScheme = mode;
+  const root = document.documentElement;
+  const changed = root.dataset.colorMode !== undefined && root.dataset.colorMode !== mode;
+  if (changed && options?.animate !== false) {
+    root.classList.add('theme-switching');
+    if (typeof window !== 'undefined') {
+      if (themeSwitchTimer !== null) window.clearTimeout(themeSwitchTimer);
+      themeSwitchTimer = window.setTimeout(() => {
+        root.classList.remove('theme-switching');
+        themeSwitchTimer = null;
+      }, 90);
+    }
+  }
+  root.dataset.colorMode = mode;
+  root.classList.toggle('theme-dark', mode === 'dark');
+  root.classList.toggle('theme-light', mode === 'light');
+  root.style.colorScheme = mode;
 }
 
 export function writeWorkspaceColorMode(mode: WorkspaceColorMode): WorkspaceColorMode {
