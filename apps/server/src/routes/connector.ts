@@ -271,7 +271,7 @@ export function registerConnectorRoutes(app: Hono, deps: {
     ...sdkHttp, ...hermesHttp,
     publicReads: {
       authority: deps.publicReadAuthority ?? synchronousConnectorReadAuthority(deps.tokens),
-      changes: deps.store.changes, replay: replayEvents, agents: () => deps.fallbackAgents(),
+      changes: deps.store.changes, fastPath: deps.store.fastPath, replay: replayEvents, agents: () => deps.fallbackAgents(),
       sampler: new MetricsSampler({ kind: 'connector', id: deps.connectorUsers.nodeId }, linuxMetricsProvider(deps.config.metricVolumes)),
       connector: connectorMeta(deps.config), ...(deps.eventReadWaitMs === undefined ? {} : { waitMs: deps.eventReadWaitMs }),
     },

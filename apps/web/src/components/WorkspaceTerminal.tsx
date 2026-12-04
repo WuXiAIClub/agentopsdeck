@@ -9,6 +9,7 @@ import { useI18n } from '../lib/i18n';
 import { usePageRefreshGuard } from '../lib/use-page-refresh-guard';
 import { useFileCardSettings } from '../lib/workspace-file-card-context';
 import { readTerminalPreference, saveTerminalPreference, takeTerminalResume, type TerminalPreference } from '../lib/terminal-preferences';
+import { TERMINAL_OSC_STATUS_CODE, parseTerminalOsc7501, terminalOscStatusLabelKey, type TerminalOscStatus } from '../lib/terminal-osc-status';
 
 const tabStorage = () => { try { return window.sessionStorage; } catch { return undefined; } };
 
@@ -23,6 +24,7 @@ export default function WorkspaceTerminal({ scope, cardId }: { scope: string; ca
   const [targets, setTargets] = useState<{ id: string; label: string; kind: string }[]>([]), [target, setTarget] = useState('');
   const [busy, setBusy] = useState(true), [running, setRunning] = useState(false), [error, setError] = useState<TerminalError>(''), [reload, setReload] = useState(0);
   const [connectedBefore, setConnectedBefore] = useState(false);
+  const [oscStatus, setOscStatus] = useState<TerminalOscStatus | undefined>(undefined);
   const mounted = useRef(false), starting = useRef<AbortController | undefined>(undefined);
   const desiredTarget = useRef<{ connection: string; target: string } | undefined>(saved);
   const autoResume = useRef<TerminalPreference | undefined>(undefined), leaving = useRef(false);
@@ -45,7 +47,7 @@ export default function WorkspaceTerminal({ scope, cardId }: { scope: string; ca
     starting.current?.abort(); starting.current = undefined;
     const value = live.current; live.current = undefined;
     if (value) { clearTimeout(value.timer); value.controller.abort(); void api.terminalStop(value.connection, value.id).catch(() => {}); }
-    if (mounted.current) { setRunning(false); setBusy(false); }
+    if (mounted.current) { setRunning(false); setBusy(false); setOscStatus(undefined); }
   };
   const fail = () => { stop(); if (valid()) setError('stream'); };
   const flush = async (value: Live) => {
@@ -66,6 +68,14 @@ export default function WorkspaceTerminal({ scope, cardId }: { scope: string; ca
     const term = new XTerminal({ scrollback: 1000, fontSize: 13, fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace', cursorBlink: true, allowProposedApi: false,
       theme: { background: '#171e2b', foreground: '#e0e7f1', cursor: '#91bcff', selectionBackground: '#405a7e' } });
     const addon = new FitAddon(); term.loadAddon(addon); term.open(node); terminal.current = term; fit.current = addon;
+    const oscSubscription = term.parser.registerOscHandler(TERMINAL_OSC_STATUS_CODE, data => {
+      const parsed = parseTerminalOsc7501(data);
+      if (mounted.current) {
+        if (parsed.kind === 'set') setOscStatus(parsed.status);
+        else if (parsed.kind === 'clear') setOscStatus(undefined);
+      }
+      return true;
+    });
     const subscription = term.onData(data => {
       const value = live.current;
       if (!value || !valid()) return;
@@ -91,7 +101,7 @@ export default function WorkspaceTerminal({ scope, cardId }: { scope: string; ca
       leaving.current = true; stop();
     // Persist the handoff before tearing down this card's reads.
     }; window.addEventListener('pagehide', hide, true);
-    return () => { mounted.current = false; stop(); clearTimeout(resizeTimer); observer.disconnect(); subscription.dispose(); term.dispose(); window.removeEventListener('pagehide', hide, true); terminal.current = undefined; fit.current = undefined; };
+    return () => { mounted.current = false; stop(); clearTimeout(resizeTimer); observer.disconnect(); oscSubscription.dispose(); subscription.dispose(); term.dispose(); window.removeEventListener('pagehide', hide, true); terminal.current = undefined; fit.current = undefined; };
   }, [scope, cardId]);
   useEffect(() => { if (running) terminal.current?.focus(); }, [running]);
   useEffect(() => {
@@ -135,7 +145,7 @@ export default function WorkspaceTerminal({ scope, cardId }: { scope: string; ca
       const result = await api.terminalStart(connection, target, Math.min(300, Math.max(20, terminal.current?.cols ?? 80)), Math.min(120, Math.max(5, terminal.current?.rows ?? 24)), controller.signal);
       if (controller.signal.aborted || !valid()) { void api.terminalStop(connection, result.id).catch(() => {}); return; }
       const value: Live = { connection, id: result.id, controller, sequence: 0, buffer: '', sending: false }; live.current = value; starting.current = undefined;
-      terminal.current?.reset(); setBusy(false); setRunning(true); setConnectedBefore(true);
+      terminal.current?.reset(); setOscStatus(undefined); setBusy(false); setRunning(true); setConnectedBefore(true);
       let cursor = 0;
       while (live.current === value && valid() && !controller.signal.aborted) {
         const result = await api.terminalOutput(connection, value.id, cursor, controller.signal);
@@ -178,6 +188,7 @@ export default function WorkspaceTerminal({ scope, cardId }: { scope: string; ca
         : <strong title={selected?.label}>{connections.find(c => c.id === connection)?.environmentLabel || connections.find(c => c.id === connection)?.label}</strong>}
       {!running && targets.length > 0 && (targets.length > 1 || targets[0]?.kind !== 'local') && <select name="workspaceterminal-select-2" aria-label={t('Execution location')} value={target} disabled={busy} onChange={e => { autoResume.current = undefined; setTarget(e.target.value); setError(''); }}><option value="">{t('Choose a target')}</option>{targets.map(item => <option key={item.id} value={item.id}>{item.kind === 'local' ? t('On this Connector') : 'SSH'} · {item.label}</option>)}</select>}
       <span role="status">{running ? t('Connected') : busy ? t('Loading…') : error || (connection && !targets.length) ? t('Unavailable') : connectedBefore ? t('Disconnected') : t('Not started')}</span>
+      {running && oscStatus && <span className={`workspace-terminal-osc-badge is-${oscStatus.state}`} data-osc-status={oscStatus.state} title={oscStatus.detail || t(terminalOscStatusLabelKey(oscStatus.state))}><span className="workspace-terminal-osc-dot" aria-hidden="true" />{t(terminalOscStatusLabelKey(oscStatus.state))}</span>}
       {(running || starting.current) ? <ResourceAction label={t('Stop')} className="danger" onClick={stop}><Square size={15}/></ResourceAction> : <ResourceAction label={t('Start terminal')} disabled={!target || busy || !!error} onClick={() => void start()}><Play size={15}/></ResourceAction>}
       {!running && <ResourceAction label={t('Refresh')} disabled={busy} onClick={() => { autoResume.current = undefined; resolvedConnection.current = ''; if (target) desiredTarget.current = { connection, target }; setReload(n => n + 1); }}><RefreshCw size={15}/></ResourceAction>}
     </ResourceToolbar>

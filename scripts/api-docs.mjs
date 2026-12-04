@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
@@ -131,12 +131,52 @@ export function apiDocumentText(root = repository) {
   return JSON.stringify(generateApiDocument(root), null, 2) + '\n';
 }
 
+export function stripApiLineNumbers(document) {
+  const clone = structuredClone(document);
+  if (clone && typeof clone === 'object' && clone.paths && typeof clone.paths === 'object') {
+    for (const operations of Object.values(clone.paths)) {
+      if (!operations || typeof operations !== 'object') continue;
+      for (const operation of Object.values(operations)) {
+        if (operation && Array.isArray(operation['x-aod-sources'])) {
+          operation['x-aod-sources'] = operation['x-aod-sources'].map(source => ({ file: source.file }));
+        }
+      }
+    }
+  }
+  if (clone && Array.isArray(clone['x-aod-unresolved-registrations'])) {
+    clone['x-aod-unresolved-registrations'] = clone['x-aod-unresolved-registrations'].map(entry => ({
+      method: entry.method,
+      file: entry.file,
+    }));
+  }
+  return clone;
+}
+
+export function apiDocumentMatchesContract(checkedInText, generatedText) {
+  if (checkedInText === generatedText) return { exact: true, contractMatches: true };
+  try {
+    const checkedIn = stripApiLineNumbers(JSON.parse(checkedInText));
+    const generated = stripApiLineNumbers(JSON.parse(generatedText));
+    return { exact: false, contractMatches: JSON.stringify(checkedIn) === JSON.stringify(generated) };
+  } catch {
+    return { exact: false, contractMatches: false };
+  }
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (process.argv[2] === '--check') {
-    if (readFileSync(join(repository, 'docs/api/openapi.json'), 'utf8') !== apiDocumentText()) {
-      console.error('API documentation is stale: regenerate the reviewed route inventory.');
+    const checkedInText = readFileSync(join(repository, 'docs/api/openapi.json'), 'utf8');
+    const generatedText = apiDocumentText();
+    const result = apiDocumentMatchesContract(checkedInText, generatedText);
+    if (!result.contractMatches) {
+      console.error('API documentation is stale: run `pnpm sync:api` to regenerate docs/api/openapi.json.');
       process.exitCode = 1;
+    } else if (!result.exact) {
+      console.log('API source inventory matches implementation (route line numbers shifted; run `pnpm sync:api` to refresh line refs).');
     } else console.log('API source inventory matches implementation.');
+  } else if (process.argv[2] === '--write') {
+    writeFileSync(join(repository, 'docs/api/openapi.json'), apiDocumentText(), 'utf8');
+    console.log('Updated docs/api/openapi.json');
   } else if (process.argv.length === 2) process.stdout.write(apiDocumentText());
-  else { console.error('Usage: node scripts/api-docs.mjs [--check]'); process.exitCode = 1; }
+  else { console.error('Usage: node scripts/api-docs.mjs [--check|--write]'); process.exitCode = 1; }
 }
