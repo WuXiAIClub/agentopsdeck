@@ -1,4 +1,6 @@
 import { delimiter, isAbsolute } from 'node:path';
+import { spawn as spawnChild } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { HTTPException } from 'hono/http-exception';
 import type { ConnectorPrincipal } from '../auth/connector-token.js';
@@ -45,9 +47,235 @@ export function terminalLaunch(target: TerminalTarget) {
 }
 export type TerminalPty = { write(data: string): void; resize(cols: number, rows: number): void; kill(): void; onData(fn: (text: string) => void): { dispose(): void }; onExit(fn: (event: { exitCode: number }) => void): { dispose(): void } };
 export type TerminalSpawner = (target: TerminalTarget, cols: number, rows: number) => Promise<TerminalPty>;
+
+const PYTHON_PTY_HELPER = `
+import fcntl, json, os, pty, select, signal, struct, sys, termios
+
+def set_winsize(fd, cols, rows):
+    try:
+        fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', rows, cols, 0, 0))
+    except OSError:
+        pass
+
+def main():
+    cfg = json.loads(sys.argv[1])
+    cols = int(cfg['cols'])
+    rows = int(cfg['rows'])
+    cwd = cfg['cwd']
+    exe = cfg['executable']
+    args = cfg['args']
+    env = cfg['env']
+    pid, master_fd = pty.fork()
+    if pid == 0:
+        try:
+            os.chdir(cwd)
+        except OSError:
+            pass
+        try:
+            os.execve(exe, [exe] + args, env)
+        except OSError:
+            os._exit(127)
+    set_winsize(master_fd, cols, rows)
+    stdin_fd = 0
+    stdout_fd = 1
+    ctrl_fd = 3
+    os.set_blocking(master_fd, False)
+    os.set_blocking(stdin_fd, False)
+    os.set_blocking(ctrl_fd, False)
+    ctrl_buf = b''
+    stdin_open = True
+    ctrl_open = True
+    while True:
+        watch = [master_fd]
+        if stdin_open:
+            watch.append(stdin_fd)
+        if ctrl_open:
+            watch.append(ctrl_fd)
+        try:
+            rlist, _, _ = select.select(watch, [], [], 0.25)
+        except (OSError, ValueError):
+            break
+        if ctrl_fd in rlist:
+            try:
+                chunk = os.read(ctrl_fd, 4096)
+                if not chunk:
+                    ctrl_open = False
+                else:
+                    ctrl_buf += chunk
+                    while b'\\n' in ctrl_buf:
+                        line, ctrl_buf = ctrl_buf.split(b'\\n', 1)
+                        if not line:
+                            continue
+                        try:
+                            msg = json.loads(line.decode('utf-8'))
+                            if msg.get('type') == 'resize':
+                                set_winsize(master_fd, int(msg['cols']), int(msg['rows']))
+                                try:
+                                    os.killpg(os.getpgid(pid), signal.SIGWINCH)
+                                except OSError:
+                                    pass
+                        except Exception:
+                            pass
+            except BlockingIOError:
+                pass
+            except OSError:
+                ctrl_open = False
+        if stdin_fd in rlist:
+            try:
+                data = os.read(stdin_fd, 8192)
+                if not data:
+                    stdin_open = False
+                else:
+                    view = memoryview(data)
+                    while view:
+                        try:
+                            written = os.write(master_fd, view)
+                            view = view[written:]
+                        except BlockingIOError:
+                            select.select([], [master_fd], [], 0.1)
+            except BlockingIOError:
+                pass
+            except OSError:
+                stdin_open = False
+        if master_fd in rlist:
+            try:
+                out = os.read(master_fd, 16384)
+                if not out:
+                    break
+                view = memoryview(out)
+                while view:
+                    try:
+                        written = os.write(stdout_fd, view)
+                        view = view[written:]
+                    except BlockingIOError:
+                        select.select([], [stdout_fd], [], 0.1)
+            except BlockingIOError:
+                pass
+            except OSError:
+                break
+        done_pid, status = os.waitpid(pid, os.WNOHANG)
+        if done_pid == pid:
+            while True:
+                try:
+                    out = os.read(master_fd, 16384)
+                    if not out:
+                        break
+                    os.write(stdout_fd, out)
+                except OSError:
+                    break
+            code = os.waitstatus_to_exitcode(status) if hasattr(os, 'waitstatus_to_exitcode') else ((status >> 8) & 0xff)
+            os._exit(code if code >= 0 else 128 + abs(code))
+    try:
+        _, status = os.waitpid(pid, 0)
+        code = os.waitstatus_to_exitcode(status) if hasattr(os, 'waitstatus_to_exitcode') else ((status >> 8) & 0xff)
+        os._exit(code if code >= 0 else 128 + abs(code))
+    except OSError:
+        os._exit(0)
+
+main()
+`.trim();
+
+function resolvePython3Binary(): string | undefined {
+  for (const candidate of ['/usr/bin/python3', '/usr/local/bin/python3', '/bin/python3']) {
+    if (existsSync(candidate)) return candidate;
+  }
+  return undefined;
+}
+
+export function spawnPythonFallbackTerminal(target: TerminalTarget, cols: number, rows: number): Promise<TerminalPty> {
+  if (process.platform === 'win32') {
+    return Promise.reject(new Error('Python PTY fallback is not available on win32'));
+  }
+  const python3 = resolvePython3Binary();
+  if (!python3) {
+    return Promise.reject(new Error('python3 not found for PTY fallback'));
+  }
+  const launch = terminalLaunch(target);
+  const payload = JSON.stringify({
+    executable: launch.executable,
+    args: launch.args,
+    cwd: launch.cwd,
+    env: launch.env,
+    cols,
+    rows,
+  });
+  return new Promise<TerminalPty>((resolve, reject) => {
+    const child = spawnChild(python3, ['-u', '-c', PYTHON_PTY_HELPER, payload], {
+      cwd: launch.cwd,
+      env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' },
+      stdio: ['pipe', 'pipe', 'ignore', 'pipe'],
+    });
+    const dataListeners = new Set<(text: string) => void>();
+    const exitListeners = new Set<(event: { exitCode: number }) => void>();
+    let settled = false;
+    let exited = false;
+    const ctrlStream = child.stdio[3] as NodeJS.WritableStream | null;
+    const emitExit = (exitCode: number) => {
+      if (exited) return;
+      exited = true;
+      for (const fn of [...exitListeners]) fn({ exitCode });
+    };
+    child.once('error', error => {
+      if (!settled) {
+        settled = true;
+        reject(error);
+      } else {
+        emitExit(1);
+      }
+    });
+    child.once('spawn', () => {
+      if (settled) return;
+      settled = true;
+      child.stdout?.setEncoding('utf8');
+      child.stdout?.on('data', (chunk: string) => {
+        for (const fn of [...dataListeners]) fn(chunk);
+      });
+      child.once('exit', (code, signal) => {
+        emitExit(typeof code === 'number' ? code : (signal ? 128 : 0));
+      });
+      resolve({
+        write(data: string) {
+          if (!exited && child.stdin && !child.stdin.destroyed) {
+            child.stdin.write(data);
+          }
+        },
+        resize(nextCols: number, nextRows: number) {
+          if (!exited && ctrlStream && 'writable' in ctrlStream && ctrlStream.writable) {
+            ctrlStream.write(`${JSON.stringify({ type: 'resize', cols: nextCols, rows: nextRows })}\n`);
+          }
+        },
+        kill() {
+          if (exited) return;
+          try { child.kill('SIGKILL'); } catch {}
+        },
+        onData(fn: (text: string) => void) {
+          dataListeners.add(fn);
+          return { dispose: () => { dataListeners.delete(fn); } };
+        },
+        onExit(fn: (event: { exitCode: number }) => void) {
+          exitListeners.add(fn);
+          return { dispose: () => { exitListeners.delete(fn); } };
+        },
+      });
+    });
+  });
+}
+
 export const spawnTerminal: TerminalSpawner = async (target, cols, rows) => {
-  const pty = await import('node-pty'), launch = terminalLaunch(target);
-  return pty.spawn(launch.executable, launch.args, { name: 'xterm-256color', cols, rows, cwd: launch.cwd, env: launch.env });
+  const launch = terminalLaunch(target);
+  try {
+    const pty = await import('node-pty');
+    return pty.spawn(launch.executable, launch.args, { name: 'xterm-256color', cols, rows, cwd: launch.cwd, env: launch.env });
+  } catch (error) {
+    if (process.platform !== 'win32') {
+      try {
+        return await spawnPythonFallbackTerminal(target, cols, rows);
+      } catch {
+        // Fall through to throw the original node-pty error if python3 fallback also fails.
+      }
+    }
+    throw error;
+  }
 };
 type Entry = { id: string; owner: string; target: string; requestId: string; signature: string; pty?: TerminalPty; subscriptions: { dispose(): void }[];
   text: string; offset: number; sequence: number; created: number; seen: number; ended?: number; reason?: string; stopping?: string; exited: Promise<void>; confirmExit: () => void; wake?: (() => void) | undefined; polling: boolean; inputBytes: number; inputAt: number };

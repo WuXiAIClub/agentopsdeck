@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ConnectorTokenStore, DEFAULT_SCOPES } from '../auth/connector-token.js';
 import { registerConnectorTerminals } from './terminals-http.js';
-import { parseTerminalTargets, permitsTerminal, terminalLaunch, TerminalSessions, type TerminalPty, type TerminalTarget } from './terminals.js';
+import { parseTerminalTargets, permitsTerminal, spawnPythonFallbackTerminal, terminalLaunch, TerminalSessions, type TerminalPty, type TerminalTarget } from './terminals.js';
 
 const target: TerminalTarget = { id: 'local', label: 'Test shell', kind: 'local', tokenIds: ['alice'], cwd: '/tmp', home: '/tmp', path: '/usr/bin:/bin', executable: '/bin/sh', args: [] };
 class FakePty implements TerminalPty {
@@ -149,5 +149,35 @@ test('configured daily shell loads login profile, interactive aliases and comple
     if (inherited === undefined) delete process.env.AOD_TERMINAL_TEST_SECRET;
     else process.env.AOD_TERMINAL_TEST_SECRET = inherited;
     clearTimeout(timeout); s.close(); rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('python3 PTY fallback supports input, resize, exit, and isolated env when node-pty is unavailable', { skip: process.platform !== 'linux' }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'agentopsdeck-terminal-pyfallback-'));
+  const sessions = new TerminalSessions(spawnPythonFallbackTerminal);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10_000);
+  const inherited = process.env.AOD_TERMINAL_TEST_SECRET;
+  process.env.AOD_TERMINAL_TEST_SECRET = 'synthetic-fallback-secret';
+  try {
+    const { id } = await sessions.start('alice', { ...target, cwd: dir, home: dir, executable: '/bin/bash', args: ['-i'] }, randomUUID(), 80, 24);
+    sessions.resize('alice', id, 97, 29);
+    sessions.write('alice', id, 1, "printf 'PY_FALLBACK_OK\\n'; test -z \"${AOD_TERMINAL_TEST_SECRET+x}\" && printf 'ENV_CLEAN\\n'; stty size; exit\r");
+    let output = '', cursor = 0;
+    for (;;) {
+      const result = await sessions.read('alice', id, cursor, controller.signal, 1000);
+      output += result.data; cursor = result.cursor;
+      if (!result.running && !result.more) break;
+    }
+    assert.match(output, /PY_FALLBACK_OK/);
+    assert.match(output, /ENV_CLEAN/);
+    assert.match(output, /29 97/);
+    assert.ok(!output.includes('synthetic-fallback-secret'));
+  } finally {
+    if (inherited === undefined) delete process.env.AOD_TERMINAL_TEST_SECRET;
+    else process.env.AOD_TERMINAL_TEST_SECRET = inherited;
+    clearTimeout(timeout);
+    await sessions.close();
+    rmSync(dir, { recursive: true, force: true });
   }
 });
