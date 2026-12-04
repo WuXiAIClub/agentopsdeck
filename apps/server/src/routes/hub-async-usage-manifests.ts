@@ -54,7 +54,13 @@ export function registerAsyncHubUsageManifests(app: Hono, deps: { access: AsyncH
     if (snapshot.action !== 'catalog') throw new HubMemberRequestError(503);
     const pin = snapshot.catalog.pin;
     const bounded = AbortSignal.any([request.signal,AbortSignal.timeout(5000)]);
-    const check = async () => { work.check(); bounded.throwIfAborted(); await scope.command({ action:'check',selection,pin }); };
+    let scopeChain: Promise<unknown> = Promise.resolve();
+    const runScoped = <T>(fn: () => Promise<T>): Promise<T> => {
+      const next = scopeChain.then(fn, fn);
+      scopeChain = next.then(() => undefined, () => undefined);
+      return next;
+    };
+    const check = async () => { work.check(); bounded.throwIfAborted(); await runScoped(() => scope.command({ action:'check',selection,pin })); };
     const connections = snapshot.catalog.connections;
     const perConnection = new Array<{ connectionId: string; sessionKey: string; runtime: string }[]>(connections.length);
     let nextIndex = 0;
@@ -107,41 +113,32 @@ export function registerAsyncHubUsageManifests(app: Hono, deps: { access: AsyncH
     const bounded = AbortSignal.any([request.signal,AbortSignal.timeout(15000)]);
     const check = async () => { work.check(); await scope.check(); bounded.throwIfAborted(); await read(scope,r.requestId); };
     try {
-      let nextIndex = 0;
-      let deferredRecorded = false;
-      const workerCount = Math.min(4, r.members.length);
-      await Promise.all(Array.from({ length: workerCount }, async () => {
-        while (nextIndex < r.members.length) {
-          if (bounded.aborted) {
-            if (!deferredRecorded) { deferredRecorded = true; trace.add('deferred',1); }
-            break;
-          }
-          const member = r.members[nextIndex++]!;
-          await check();
-          if (member.state === 'complete' || !creating && member.state === 'prepared') continue;
-          // Even an explicit continue never re-POSTs UNKNOWN. Recovery is GET of
-          // the original child requestId, with its original immutable range.
-          const post = creating && member.state === 'prepared';
-          if (post) {
-            const claim = await scope.command({ action:'claim',id:r.requestId,childId:member.requestId });
-            if (claim.action !== 'claim') throw new HubMemberRequestError(503);
-            if (!claim.claimed) continue;
-          }
-          await check();
-          const decoded = decodeHubSessionId(member.member.sessionId);
-          if (!decoded || decoded.connectionId !== member.member.connectionId) throw Error('member-identity');
-          try {
-            const connectionClient = await client(scope,request,decoded.connectionId,bounded); await check();
-            const snapshot: unknown = await connectionClient.jsonOriginal(`/sessions/${encodeURIComponent(decoded.remoteSessionKey)}/token-usage/snapshots${post ? '' : '/'+member.requestId}`,
-              { signal:bounded,...(post ? { method:'POST',headers:{ 'content-type':'application/json' },body:JSON.stringify({ requestId:member.requestId,from:r.selection.from,to:r.selection.to,bucketMs:r.selection.bucketMs }) } : {}) });
-            await check(); await scope.command({ action:'record',id:r.requestId,childId:member.requestId,snapshot }); trace.add('records',1);
-          } catch (error) {
-            // Do not let a transport error hide revocation, changed member epoch,
-            // closure or cancellation. A permitted failed snapshot stays UNKNOWN.
-            await check(); trace.add('unknown',1);
-          }
+      for (const member of r.members) {
+        if (bounded.aborted) { trace.add('deferred',1); break; }
+        await check();
+        if (member.state === 'complete' || !creating && member.state === 'prepared') continue;
+        // Even an explicit continue never re-POSTs UNKNOWN. Recovery is GET of
+        // the original child requestId, with its original immutable range.
+        const post = creating && member.state === 'prepared';
+        if (post) {
+          const claim = await scope.command({ action:'claim',id:r.requestId,childId:member.requestId });
+          if (claim.action !== 'claim') throw new HubMemberRequestError(503);
+          if (!claim.claimed) continue;
         }
-      }));
+        await check();
+        const decoded = decodeHubSessionId(member.member.sessionId);
+        if (!decoded || decoded.connectionId !== member.member.connectionId) throw Error('member-identity');
+        try {
+          const connectionClient = await client(scope,request,decoded.connectionId,bounded); await check();
+          const snapshot: unknown = await connectionClient.jsonOriginal(`/sessions/${encodeURIComponent(decoded.remoteSessionKey)}/token-usage/snapshots${post ? '' : '/'+member.requestId}`,
+            { signal:bounded,...(post ? { method:'POST',headers:{ 'content-type':'application/json' },body:JSON.stringify({ requestId:member.requestId,from:r.selection.from,to:r.selection.to,bucketMs:r.selection.bucketMs }) } : {}) });
+          await check(); await scope.command({ action:'record',id:r.requestId,childId:member.requestId,snapshot }); trace.add('records',1);
+        } catch (error) {
+          // Do not let a transport error hide revocation, changed member epoch,
+          // closure or cancellation. A permitted failed snapshot stays UNKNOWN.
+          await check(); trace.add('unknown',1);
+        }
+      }
       await scope.check(); work.check(); failed = false;
     } finally { trace.finish(failed); }
   };

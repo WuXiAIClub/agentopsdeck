@@ -39059,8 +39059,8 @@
     },
     {
       "path": "apps/server/src/routes/hub-async-usage-manifests.ts",
-      "size": 12113,
-      "sha256": "07680a8efbe0ccddbb1203408ca4f2d03c281c87d7f8639e292723fdd7638279",
+      "size": 11991,
+      "sha256": "117ae6e30ec8420ee8fa8bf8d2005bcb7ba98720fc488367ca3ba4c3a4b123e1",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -60146,7 +60146,7 @@
     {
       "path": "docs/api/openapi.json",
       "size": 543660,
-      "sha256": "d486383f0a19eb36b9f4d628548f211599439c185c7870ca4b94a06267ee1611",
+      "sha256": "f65e78a92a74c43a33703e020eef30f0892bc47b3f14f107fab094c49c7c652d",
       "module": "release-boundary",
       "kind": "config",
       "depth": "structural",
