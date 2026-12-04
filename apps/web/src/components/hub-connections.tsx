@@ -1055,17 +1055,17 @@ export function AccessControlPage({
   const defaultUser = users.find((user) => user.id === 'default');
 
   return (
-    <Card className="min-w-0 overflow-hidden border-slate-200 bg-white">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-3 py-3 sm:px-4" aria-label={tr("People overview")}>
+    <Card className="min-w-0 overflow-hidden border-white/80 bg-white/82 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/70 px-4 py-3.5 sm:px-5" aria-label={tr("People overview")}>
         <div className="flex min-w-0 items-center gap-2">
           <ShieldCheck size={20} className="shrink-0 text-blue-600" />
           <h3 className="text-lg font-bold tracking-tight text-slate-950">{tr("People & access")}</h3>
           {loading ? <Loader2 size={16} className="shrink-0 animate-spin text-blue-600" /> : null}
         </div>
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
-          <span><strong className="text-slate-900">{loading ? '…' : hubUnavailable ? tr("Unavailable") : users.length}</strong> {tr("people")}</span>
-          <span><strong className="text-slate-900">{connections.length}</strong> {tr("environments")}</span>
-          <span><strong className="text-slate-900">{connectorLoading ? '…' : connectorUnavailable ? tr("Unavailable") : connectorConnections.reduce((sum, connection) => sum + connection.users.length, 0)}</strong> {tr("connector accounts")}</span>
+        <div className="flex flex-wrap gap-2 text-xs text-slate-500">
+          <span className="rounded-xl border border-slate-200/80 bg-slate-50/80 px-2.5 py-1"><strong className="text-slate-900">{loading ? '…' : hubUnavailable ? tr("Unavailable") : users.length}</strong> {tr("people")}</span>
+          <span className="rounded-xl border border-slate-200/80 bg-slate-50/80 px-2.5 py-1"><strong className="text-slate-900">{connections.length}</strong> {tr("environments")}</span>
+          <span className="rounded-xl border border-slate-200/80 bg-slate-50/80 px-2.5 py-1"><strong className="text-slate-900">{connectorLoading ? '…' : connectorUnavailable ? tr("Unavailable") : connectorConnections.reduce((sum, connection) => sum + connection.users.length, 0)}</strong> {tr("connector accounts")}</span>
         </div>
       </div>
 

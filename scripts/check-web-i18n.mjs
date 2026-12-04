@@ -43,7 +43,6 @@ const exceptions = [
   ['components/hub-connections.tsx', 'text', 'ID:', 'Identifier label'],
   ['components/hub-connections.tsx', 'text', 'U', 'Single-letter avatar fallback'],
   ['components/hub-connections.tsx', 'text', 'C', 'Single-letter avatar fallback'],
-  ['main.tsx', 'text', 'A', 'Brand mark'],
   ['main.tsx', 'text', 'OpenClaw Gateway:', 'Product name'],
 ];
 
@@ -100,7 +99,7 @@ export function staticCopy(source, filename = 'fixture.tsx') {
 }
 
 export async function checkWebI18n(root) {
-  const used = new Set(), failures = [], warnings = [];
+  const used = new Set(), failures = [];
   let files = 0;
   const walk = async directory => {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -120,14 +119,13 @@ export async function checkWebI18n(root) {
   };
   await walk(root);
   exceptions.forEach(([file, , text], index) => {
-    if (!used.has(index)) warnings.push(`Stale i18n exception (can be cleaned up): ${file} ${JSON.stringify(text)}`);
+    if (!used.has(index)) failures.push(`Remove stale i18n exception: ${file} ${JSON.stringify(text)}`);
   });
-  return { files, failures, warnings };
+  return { files, failures };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const result = await checkWebI18n(resolve(dirname(fileURLToPath(import.meta.url)), '../apps/web/src'));
-  if (result.warnings.length) console.warn(result.warnings.join('\n'));
   if (result.failures.length) { console.error(result.failures.join('\n')); process.exitCode = 1; }
   else console.log(`i18n static JSX guard passed (${result.files} files; dynamic copy requires separate review)`);
 }

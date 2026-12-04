@@ -45669,8 +45669,8 @@
     },
     {
       "path": "apps/web/src/components/ChannelsPage.tsx",
-      "size": 5065,
-      "sha256": "a5adbc00c01dcdcefb19f0d8a9c11019712a784bded87ed143feb7371d90b5f6",
+      "size": 7356,
+      "sha256": "1574e7898452da13303542f827cb612c7c6cbf19efbbd2635ff517067a766768",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -45683,7 +45683,7 @@
       ],
       "notes": "[\"仅结构起点：49行、1个声明、6个静态导入、parseDiagnostics=0。声明形状：ChannelsPage。\",\"AST定位而非控制流证明：useEffect=1；JSX关注属性：role@28, role@36, role@36。\",\"除下述手工观察另有说明外，未完整阅读运行体/调用者/契约；结构定位不等于XSS、权限、恢复、双语或a11y审查通过。\"]",
       "findings": [],
-      "reviewedAt": "2026-12-04T04:58:39.039Z"
+      "reviewedAt": "2026-12-04"
     },
     {
       "path": "apps/web/src/components/CommandRecoveryNotice.tsx",
@@ -48246,8 +48246,8 @@
     },
     {
       "path": "apps/web/src/components/hub-connections.tsx",
-      "size": 96493,
-      "sha256": "f0e9fd3a0297c38f65c243e6fb7de21d8e3bf3ea854ade933bc0658569748991",
+      "size": 96731,
+      "sha256": "d2cb2475be34b8b01bd0abae6bd11d35c9b01364117e72632b9d92c1c8f88123",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -48260,7 +48260,7 @@
       ],
       "notes": "[\"仅结构起点：1819行、30个声明、22个静态导入、parseDiagnostics=0。声明形状：PanelState, TestState, connectionStatusBadge, envLabel, ownerLabel, MaintenanceControls, ConnectionRow, handleDelete, handleRename, AddConnectionForm, applySandboxPreset, handleLaunchDockerSandbox。\",\"AST定位而非控制流证明：useEffect=9；JSX关注属性：role@155, aria-label@158, aria-label@236, onKeyDown@241, aria-label@280, aria-label@291, aria-label@302, aria-label@522, role@525, aria-label@525, role@528, role@540, role@552, aria-label@1057, aria-label@1072, href@1076, aria-label@1081, aria-label@1090, aria-label@1091, role@1096, aria-label@1097, aria-label@1099, aria-label@1111, onKeyDown@1118, aria-label@1140, aria-label@1156, aria-label@1165, aria-label@1294, onKeyDown@1301, aria-label@1322, onKeyDown@1329, aria-label@1347, href@1548, aria-label@1558, role@1608, aria-label@1608, role@1617。\",\"除下述手工观察另有说明外，未完整阅读运行体/调用者/契约；结构定位不等于XSS、权限、恢复、双语或a11y审查通过。\"]",
       "findings": [],
-      "reviewedAt": "2026-12-04T04:58:39.039Z"
+      "reviewedAt": "2026-12-04"
     },
     {
       "path": "apps/web/src/components/lifecycle-maintenance.tsx",
@@ -54512,8 +54512,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 306668,
-      "sha256": "c84924a9ec92c2314436c6d7358d7608c100c13bdadd2e7b978d895533a01721",
+      "size": 307122,
+      "sha256": "92e96e12b7dd661c73860a5fbcc4357ff6f16a958ef2bf0b4c6804d134b9e1af",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -54524,7 +54524,7 @@
       ],
       "notes": "Checked the new Simplified Chinese group labels, reused existing translations, and passed both static i18n guards. Full catalog semantic review not repeated.",
       "findings": [],
-      "reviewedAt": "2026-12-04T04:58:39.039Z"
+      "reviewedAt": "2026-12-04"
     },
     {
       "path": "apps/web/src/lib/usage-credits.test.ts",
@@ -56057,15 +56057,15 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "233f0b664140ea31e4697587eb7e693a43d65a29316fa18fad777eed596a80d7",
-      "size": 393605,
+      "sha256": "1754448dc5086d1bcb0b6860d48960aa1ed5d720c82c049136469d8874b6994e",
+      "size": 397170,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
         "WEB-STYLEENTRY-H02",
         "WEB-STYLEENTRY-002"
       ],
-      "reviewedAt": "2026-12-04T04:58:39.039Z"
+      "reviewedAt": "2026-12-04"
     },
     {
       "path": "apps/web/src/styles.css",
@@ -56078,12 +56078,13 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "1515f19c106e1a452fa63002d5029b0b479a2f16303bc57fb7c06f78fdb46694",
+      "sha256": "33a73e8dd933022058809fa8b9e6f9031dd8e4232a054901ca31399000a9f654",
       "size": 565352,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"
-      ]
+      ],
+      "reviewedAt": "2026-12-04"
     },
     {
       "path": "apps/web/tests/README.md",
@@ -64114,8 +64115,8 @@
     },
     {
       "path": "scripts/check-web-i18n.mjs",
-      "size": 7622,
-      "sha256": "4e2c80b32fe9612c7217aa452d42055e31dcaebacd7b2cb86a396f39b428110a",
+      "size": 7469,
+      "sha256": "90d8c81e8df6f3ec52d9aa20a39322b1056d655d092b2742c1a585d5f8b5ca60",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",

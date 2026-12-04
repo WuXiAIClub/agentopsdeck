@@ -217,7 +217,6 @@ import { prependHistory, refreshHistory } from './lib/message-history';
 import { COMPACT_NOTICE_IDLE_CLEAR_MS, createCompactNoticeState, reconcileCompactNoticeState, type CompactNoticeState } from './lib/maintenance-controls';
 import { SessionInputMap } from './components/SessionInputMap';
 import { activeToolProgressSummary, canStopSession, compactProgressLabel, hasMessageSnapshotRevision, hasOptimisticActiveSend, hasQueueBlockingRun, hasQueuedMessageControls, isSessionBusy, isStreamCatchup, runSyncNotice, sessionRunOutcome, withOptimisticRunningState } from './lib/live-session';
-import { applyFastMessagePatch, applyFastSessionPatchToSelected, applyFastSessionPatchToState } from './lib/sse-fast-path';
 import { completedReplyId, hasInvalidCompletedReply, sessionPresentation, sessionSyncIssueLabel } from './lib/session-presentation';
 import { INVALID_ASSISTANT_OUTPUT_LABEL } from './lib/assistant-output';
 import { HistorySyncIssue } from './components/HistorySyncIssue';
@@ -916,29 +915,6 @@ const DesktopSessionPane = memo(function DesktopSessionPane({ session, active, r
     const scheduleRefreshMessages = liveRefresh.request;
     const unsubscribeCatchup = messageRequests.subscribe(scheduleRefreshMessages);
     const events = openDeckEventStream((event) => {
-      if (event.type === 'message.fast') {
-        if (hasTextSelectionInside(paneRef.current)) {
-          scheduleRefreshMessages();
-          return;
-        }
-        let shouldReconcile = false;
-        setMessageState((current) => {
-          if (current.sessionKey !== sessionKey) return current;
-          // Do not inject fast-path frames before the initial REST snapshot has hydrated;
-          // otherwise loading flips to false with a partial single-message transcript.
-          if (current.loading && current.items.length === 0) {
-            shouldReconcile = true;
-            return current;
-          }
-          const patched = applyFastMessagePatch(current.items, sessionKey, event.payload);
-          if (patched.needsReconcile) shouldReconcile = true;
-          if (!patched.applied) return current;
-          delete messageRevisionRef.current[`${sessionKey}:${messageLimitRef.current}`];
-          return { ...current, items: patched.items, revision: undefined, loading: false };
-        });
-        if (shouldReconcile) scheduleRefreshMessages();
-        return;
-      }
       if (!shouldRefreshMessagesForEvent(event, sessionKey)) return;
       if (event.type === 'stream.reset') messageRequests.invalidate();
       const changed = messageRequests.observe(event.remoteEventId, sessionKey);
@@ -1436,14 +1412,6 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
     const unsubscribeCatchup = sessionRequests.subscribe(scheduleRefresh);
     scheduleRefresh();
     const events = openDeckEventStream((event) => {
-      if (event.type === 'session.fast') {
-        setSessionsState((current) => {
-          const patched = applyFastSessionPatchToState(current, event.payload);
-          if (patched.applied) sessionsRevisionRef.current = undefined;
-          return patched.state;
-        });
-        return;
-      }
       if (event.type === 'stream.reset') sessionRequests.invalidate(event.envConnectionId);
       if (shouldRefreshSessionsForEvent(event) && sessionRequests.observe(event.envConnectionId, event.remoteEventId)) {
         if (isCompletionRefreshEvent(event)) return completeSessionRefresh();
@@ -1485,13 +1453,12 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
     { id: 'dashboard', label: 'Dashboard', icon: <BarChart3 size={20} /> },
     { id: 'sessions', label: 'Sessions', icon: <NavIcon name="messages" /> },
     { id: 'agents', label: 'Agents', icon: <NavIcon name="agents" /> },
-    { id: 'media', label: 'Media', icon: <Film size={20} /> },
     ...(openClawEnabled ? [{ id: 'channels' as const, label: 'Channels', icon: <NavIcon name="ops" /> }] : []),
     { id: 'gateway', label: 'Gateway', icon: <NavIcon name="gateway" /> },
     { id: 'users', label: 'Users', icon: <UserCog size={20} /> },
   ];
 
-  const hideRailForFocusedPage = (!LEGACY_SESSION_RAIL_ENABLED && tab === 'sessions') || tab === 'agents' || tab === 'media' || tab === 'gateway' || tab === 'users' || tab === 'channels';
+  const hideRailForFocusedPage = (!LEGACY_SESSION_RAIL_ENABLED && tab === 'sessions') || tab === 'dashboard' || tab === 'agents' || tab === 'media' || tab === 'gateway' || tab === 'users' || tab === 'channels';
   const railCollapsedForLayout = (LEGACY_SESSION_RAIL_ENABLED && tab === 'sessions' && sessionRail.collapsed) || hideRailForFocusedPage;
   const railHidden = railCollapsedForLayout && !railReveal.open;
   const navWidth = sessionRail.navigationCollapsed ? 28 : navigationRailWidth(viewportWidth);
@@ -1505,28 +1472,48 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
     <div className="aod-ambient-orb aod-ambient-orb-bottom" aria-hidden="true" />
     {error ? <div className="absolute left-1/2 top-4 z-50 max-w-xl -translate-x-1/2 rounded-2xl border border-red-200/80 bg-red-50/90 px-4 py-3 text-sm font-medium text-red-700   ">{error}</div> : null}
 
-    <aside data-minimized={sessionRail.navigationCollapsed} className="primary-navigation relative z-10 flex min-h-0 flex-col items-center gap-3 border-r border-white/55 bg-white/35 px-1.5 py-4 md:gap-3 md:px-1.5 md:py-4 xl:gap-5 xl:px-3 xl:py-5" aria-label={tr("Primary navigation")}>
+    <aside data-minimized={sessionRail.navigationCollapsed} className="primary-navigation relative z-10 flex min-h-0 flex-col items-center gap-2.5 border-r border-slate-200/70 bg-white/72 px-1.5 py-3.5 backdrop-blur-xl md:gap-3 md:px-1.5 md:py-4 xl:gap-4 xl:px-3 xl:py-5" aria-label={tr("Primary navigation")}>
       <button type="button" className="primary-navigation-toggle" onClick={() => sessionRail.setNavigationCollapsed(!sessionRail.navigationCollapsed)} aria-expanded={!sessionRail.navigationCollapsed} aria-label={tr(sessionRail.navigationCollapsed ? 'Expand navigation' : 'Minimize navigation')} title={tr(sessionRail.navigationCollapsed ? 'Expand navigation' : 'Minimize navigation')}>{sessionRail.navigationCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}</button>
       <GlobalRefreshButton />
       <div className="primary-navigation-content">
-      <button className="aod-blue-gradient grid h-10 w-10 place-items-center rounded-[1.15rem] text-base font-black text-white ring-1 ring-white/40 transition hover:scale-[1.03] active:scale-[0.98] xl:h-12 xl:w-12 xl:rounded-[1.35rem] xl:text-lg" onClick={() => setTab('dashboard')} aria-label={tr("Home dashboard")} title={tr("Home dashboard")}>A</button>
-      <nav className="grid w-full gap-2.5 xl:gap-3" aria-label={tr("Sections")}>
-        {navItems.map((item) => <Button
-          variant="ghost"
-          size="icon"
-          className={cn(
-            'h-10 w-10 rounded-[1.05rem] text-slate-500 hover:bg-white/70 hover:text-blue-700 hover:shadow-lg hover: xl:h-12 xl:w-12 xl:rounded-[1.15rem]',
-            tab === item.id && 'aod-blue-gradient text-white shadow-xl hover:text-white',
-          )}
-          onClick={() => setTab(item.id)}
-          aria-label={tr(navLabel(item.id))}
-          title={tr(navLabel(item.id))}
-          key={item.id}
-        >{item.icon}</Button>)}
+      <button
+        type="button"
+        className={cn(
+          'aod-brand-mark aod-blue-gradient group relative grid h-10 w-10 place-items-center rounded-[1.15rem] text-white shadow-md shadow-blue-600/20 ring-1 ring-white/50 transition hover:scale-[1.04] hover:shadow-lg hover:shadow-blue-600/30 active:scale-[0.97] xl:h-12 xl:w-12 xl:rounded-[1.35rem]',
+          tab === 'dashboard' && 'ring-2 ring-blue-300/80',
+        )}
+        onClick={() => setTab('dashboard')}
+        aria-label={tr("Home dashboard")}
+        title={`AgentOpsDeck · ${tr("Home dashboard")}`}
+      >
+        <AodBrandMark />
+      </button>
+      <div className="h-px w-6 bg-slate-200/80" aria-hidden="true" />
+      <nav className="grid w-full gap-2 xl:gap-2.5" aria-label={tr("Sections")}>
+        {navItems.map((item) => {
+          const active = tab === item.id || (item.id === 'agents' && tab === 'media');
+          return <Button
+            variant="ghost"
+            size="icon"
+            className={cn(
+              'relative h-10 w-10 rounded-[1.05rem] text-slate-500 transition hover:bg-white/85 hover:text-blue-700 hover:shadow-sm xl:h-12 xl:w-12 xl:rounded-[1.15rem]',
+              active && 'aod-blue-gradient text-white shadow-lg shadow-blue-600/20 hover:text-white',
+            )}
+            onClick={() => setTab(item.id)}
+            aria-label={tr(navLabel(item.id))}
+            aria-current={active ? 'page' : undefined}
+            title={tr(navLabel(item.id))}
+            key={item.id}
+          >
+            {active ? <span className="pointer-events-none absolute left-0.5 top-1/2 h-5 w-1 -translate-y-1/2 rounded-full bg-white/85" aria-hidden="true" /> : null}
+            {item.icon}
+          </Button>;
+        })}
       </nav>
       {LEGACY_SESSION_RAIL_ENABLED && tab === 'sessions' && sessionRail.collapsed ? <Button data-rail-reveal variant="secondary" size="icon" className="h-10 w-10 xl:h-12 xl:w-12" onPointerEnter={railReveal.show} onPointerLeave={railReveal.hide} onFocus={railReveal.show} onBlur={railReveal.hide} onClick={() => sessionRail.setCollapsed(false)} aria-controls="desktop-session-list" aria-expanded={railReveal.open} aria-label={tr("Expand session list")} title={tr("Expand session list")}><PanelLeftOpen size={17} /></Button> : null}
       <div id="workspace-layout-tools" />
       <div className="mt-auto" />
+      <div className="h-px w-6 bg-slate-200/80" aria-hidden="true" />
       <BrowserSettings />
       <AodSelfUpdateTrigger />
       <GlobalNotebookTrigger />
@@ -1720,7 +1707,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
       {tab !== 'sessions' ? <div className="h-full overflow-auto rounded-[2rem] border border-white/70 bg-white/62 p-5">
         {tab === 'dashboard' ? <DashboardPage sessions={sessionsState} agents={agents} gateway={gateway} /> : null}
         {tab === 'agents' ? <AgentsPage agents={agents} sessions={sessionsState} selectedAgentId={selectedAgentId} onSelectAgent={setSelectedAgentId} onOpenSession={selectSession} /> : null}
-        {tab === 'media' ? <MediaLibrary /> : null}
+        {tab === 'media' ? <AgentsPage agents={agents} sessions={sessionsState} selectedAgentId={selectedAgentId} onSelectAgent={setSelectedAgentId} onOpenSession={selectSession} initialView="media" /> : null}
         {tab === 'channels' ? <ChannelsPage sessions={sessionsState} onOpenSession={selectSession} /> : null}
         {tab === 'gateway' ? <GatewayPage gateway={gateway} {...(sessionsState.connections ? { hubConnections: sessionsState.connections } : {})} /> : null}
         {tab === 'users' ? <UsersAccessPage connections={sessionsState.connections ?? []} /> : null}
@@ -3500,27 +3487,6 @@ function MobileApp() {
     const scheduleRefreshSelectedMessages = liveRefresh.request;
     const unsubscribeCatchup = messageRequests.subscribe(scheduleRefreshSelectedMessages);
     const events = openDeckEventStream((event) => {
-      if (event.type === 'message.fast') {
-        if (hasActiveMessageTextSelection()) {
-          scheduleRefreshSelectedMessages();
-          return;
-        }
-        let shouldReconcile = false;
-        setMessageState((current) => {
-          if (current.sessionKey !== sessionKey) return current;
-          if (current.loading && current.items.length === 0) {
-            shouldReconcile = true;
-            return current;
-          }
-          const patched = applyFastMessagePatch(current.items, sessionKey, event.payload);
-          if (patched.needsReconcile) shouldReconcile = true;
-          if (!patched.applied) return current;
-          delete messageRevisionRef.current[`${sessionKey}:${messageLimitRef.current}`];
-          return { ...current, items: patched.items, revision: undefined, loading: false };
-        });
-        if (shouldReconcile) scheduleRefreshSelectedMessages();
-        return;
-      }
       if (!shouldRefreshMessagesForEvent(event, sessionKey)) return;
       if (event.type === 'stream.reset') messageRequests.invalidate();
       const changed = messageRequests.observe(event.remoteEventId, sessionKey);
@@ -3552,15 +3518,6 @@ function MobileApp() {
     const unsubscribeCatchup = sessionRequests.subscribe(scheduleRefresh);
     scheduleRefresh();
     const events = openDeckEventStream((event) => {
-      if (event.type === 'session.fast') {
-        setSessionsState((current) => {
-          const patched = applyFastSessionPatchToState(current, event.payload);
-          if (patched.applied) sessionsRevisionRef.current = undefined;
-          return patched.state;
-        });
-        setSelectedState((current) => applyFastSessionPatchToSelected(current, event.payload));
-        return;
-      }
       if (event.type === 'stream.reset') sessionRequests.invalidate(event.envConnectionId);
       if (shouldRefreshSessionsForEvent(event) && sessionRequests.observe(event.envConnectionId, event.remoteEventId)) {
         if (isCompletionRefreshEvent(event)) return completeSessionRefresh();
@@ -3702,7 +3659,7 @@ function MobileApp() {
             return createSession(target, title);
           }} /> : null}
           {tab === 'agents' ? <AgentsPage agents={agents} sessions={sessionsState} creating={creatingSession} onOpenSession={setSelected} onCreateSession={(agentId, title) => void createSessionForAgent(agentId, title)} /> : null}
-          {tab === 'media' ? <MediaLibrary /> : null}
+          {tab === 'media' ? <AgentsPage agents={agents} sessions={sessionsState} creating={creatingSession} onOpenSession={setSelected} onCreateSession={(agentId, title) => void createSessionForAgent(agentId, title)} initialView="media" /> : null}
           {tab === 'channels' ? <ChannelsPage sessions={sessionsState} onOpenSession={setSelected} /> : null}
           {tab === 'gateway' ? <GatewayPage gateway={gateway} {...(sessionsState.connections ? { hubConnections: sessionsState.connections } : {})} /> : null}
           {tab === 'users' ? <UsersAccessPage connections={sessionsState.connections ?? []} /> : null}
@@ -4677,17 +4634,18 @@ function DashboardSummary({ sessions, agents, compact = false }: { sessions: Hub
   const metrics = dashboardMetrics(sessions, agents);
   const sources = sessions.sourceStates ?? [];
   const ready = sources.filter(source => source.state === 'ready').length;
+  const attention = Math.max(0, sources.length - ready);
   const cards = [
-    ['Sessions', metrics.sessions.toString(), tr('{running} run · {failed} failed', { running: metrics.running, failed: metrics.failed })],
-    ['Agents', metrics.agents.toString(), tr('Listed agents and visible sessions')],
-    ['Messages', metrics.messages.toString(), tr('Visible session projection')],
-    ['Environments', (sessions.connections?.length ?? sources.length).toString(), sources.length ? tr('{ready} ready · {attention} need attention', { ready, attention: sources.length - ready }) : tr('Health not yet reported')],
+    ['Sessions', metrics.sessions.toString(), tr('{running} run · {failed} failed', { running: metrics.running, failed: metrics.failed }), metrics.running > 0 ? 'text-blue-600' : metrics.failed > 0 ? 'text-red-600' : 'text-slate-950'],
+    ['Agents', metrics.agents.toString(), tr('Listed agents and visible sessions'), 'text-slate-950'],
+    ['Messages', metrics.messages.toString(), tr('Visible session projection'), 'text-slate-950'],
+    ['Environments', (sessions.connections?.length ?? sources.length).toString(), sources.length ? tr('{ready} ready · {attention} need attention', { ready, attention }) : tr('Health not yet reported'), attention > 0 ? 'text-amber-600' : ready > 0 ? 'text-emerald-700' : 'text-slate-950'],
   ] as const;
   return <div className={cn('grid gap-3', compact ? 'grid-cols-2' : 'grid-cols-2 xl:grid-cols-4')}>
-    {cards.map(([label, value, hint]) => <Card className="border-white/70 bg-white/68 p-4" key={label}>
-      <p className="text-[0.68rem] font-black uppercase tracking-[0.16em] text-blue-600">{tr(label)}</p>
-      <strong className="mt-1 block truncate text-2xl font-black tracking-[-0.04em] text-slate-950">{value}</strong>
-      <span className="mt-1 block text-xs text-slate-500">{hint}</span>
+    {cards.map(([label, value, hint, tone]) => <Card className="border-white/80 bg-white/82 p-4 shadow-sm transition hover:border-blue-200/80" key={label}>
+      <p className="text-[0.65rem] font-black uppercase tracking-[0.16em] text-slate-400">{tr(label)}</p>
+      <strong className={cn('mt-1.5 block truncate text-2xl font-black tracking-[-0.04em]', tone)}>{value}</strong>
+      <span className="mt-1 block text-xs font-medium text-slate-500">{hint}</span>
     </Card>)}
   </div>;
 }
@@ -4699,65 +4657,94 @@ function DashboardPage({ sessions, agents, gateway }: { sessions: HubSessionsSta
   const coverage = (count: number) => tr('{count}/{total} sessions reporting', { count, total: metrics.sessions });
   const usage = (value: number, count: number) => count ? formatNumber(value) : tr('Not reported');
   const recent = sessions.groups.flatMap((group) => group.sessions).sort((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0)).slice(0, 8);
+  const agentRows = [...new Set([...agents.map(agent => agent.id), ...sessions.groups.map(group => group.agentId)])].map((agentId) => {
+    const agentSessions = sessions.groups.filter(group => group.agentId === agentId).flatMap(group => group.sessions);
+    const running = agentSessions.filter((session) => effectiveSessionStatus(session) === 'running').length;
+    const failed = agentSessions.filter((session) => effectiveSessionStatus(session) === 'failed').length;
+    return { agentId, label: agents.find(agent => agent.id === agentId)?.label ?? agentId, total: agentSessions.length, running, failed };
+  }).sort((a, b) => b.running - a.running || b.total - a.total || a.label.localeCompare(b.label));
   return <div className="min-w-0 space-y-5" aria-label={tr("Workspace dashboard")}>
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><p className="text-xs font-black uppercase tracking-[0.18em] text-blue-600">{tr("AgentOpsDeck dashboard")}</p>
-      <h2 className="mt-1 text-3xl font-black tracking-[-0.055em] text-slate-950">{tr("Workspace overview")}</h2>
-      <p className="mt-2 max-w-2xl text-sm text-slate-500">{tr("Visible sessions and environment snapshots for this login. Missing usage is not zero; projected tokens are not billing data.")}</p></div>
-      <Button variant="secondary" onClick={() => writeHashRoute({ tab: 'sessions' })}>{tr("Browse sessions")}</Button>
-    </div>
+    <Card className="overflow-hidden border-white/80 bg-white/82 p-5 shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-[0.68rem] font-black uppercase tracking-[0.18em] text-blue-600">{tr("AgentOpsDeck dashboard")}</p>
+          <h2 className="mt-1 text-2xl font-black tracking-[-0.045em] text-slate-950 sm:text-3xl">{tr("Workspace overview")}</h2>
+          <p className="mt-1.5 max-w-2xl text-xs font-medium leading-relaxed text-slate-500 sm:text-sm">{tr("Visible sessions and environment snapshots for this login. Missing usage is not zero; projected tokens are not billing data.")}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="secondary" size="sm" onClick={() => writeHashRoute({ tab: 'agents' })}>{tr("Agents")}</Button>
+          <Button variant="secondary" size="sm" onClick={() => writeHashRoute({ tab: 'gateway' })}>{tr("Gateway")}</Button>
+          <Button size="sm" onClick={() => writeHashRoute({ tab: 'sessions' })}>{tr("Browse sessions")}</Button>
+        </div>
+      </div>
+    </Card>
     <DashboardSummary sessions={sessions} agents={agents} gateway={gateway} />
-    <div className="grid gap-4 xl:grid-cols-[1.1fr_0.9fr]">
-      <Card className="border-white/70 bg-white/68 p-4">
-        <h3 className="text-sm font-black uppercase tracking-[0.14em] text-slate-500">{tr("Agent activity")}</h3>
+    <div className="grid gap-4 xl:grid-cols-[1.15fr_0.85fr]">
+      <Card className="border-white/80 bg-white/82 p-4 shadow-sm sm:p-5">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">{tr("Recent sessions")}</h3>
+          <button type="button" onClick={() => writeHashRoute({ tab: 'sessions' })} className="text-xs font-bold text-blue-600 transition hover:text-blue-700">{tr("View all")}</button>
+        </div>
         <div className="mt-3 grid gap-2">
-          {[...new Set([...agents.map(agent => agent.id), ...sessions.groups.map(group => group.agentId)])].map((agentId) => {
-            const group = { agentId, sessions: sessions.groups.filter(group => group.agentId === agentId).flatMap(group => group.sessions) };
-            const running = group.sessions.filter((session) => effectiveSessionStatus(session) === 'running').length;
-            const failed = group.sessions.filter((session) => effectiveSessionStatus(session) === 'failed').length;
-            return <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/70 bg-white/70 px-3 py-2" key={group.agentId}>
-              <span className="break-all font-bold text-slate-800">{agents.find(agent => agent.id === agentId)?.label ?? group.agentId}</span>
-              <span className="text-xs text-slate-500">{group.sessions.length} {tr("sessions ·")}{running} {tr("run ·")}{failed} {tr("failed")}</span>
-            </div>;
+          {recent.map((session) => {
+            const status = effectiveSessionStatus(session);
+            return <button type="button" onClick={() => writeHashRoute({ sessionKey: session.sessionKey })} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-slate-200/70 bg-white/85 px-3.5 py-2.5 text-left transition hover:border-blue-300 hover:bg-blue-50/70" key={session.sessionKey}>
+              <span className="min-w-0">
+                <span className="flex min-w-0 items-center gap-2"><SessionColorMark sessionKey={session.sessionKey} /><strong className="block truncate text-sm font-bold text-slate-900">{displayTitle(session)}</strong></span>
+                <small className="mt-0.5 block truncate text-xs text-slate-500">{compactKey(session.sessionKey)}{session.lastActiveAt ? ` · ${formatAgo(session.lastActiveAt)}` : ''}</small>
+              </span>
+              <Badge variant={sessionStatusBadgeVariant(status)} className={cn('shrink-0 px-2 py-0.5 text-[0.62rem]', sessionStatusBadgeClass(status))}>{translate(sessionStatusLabel(status))}</Badge>
+            </button>;
           })}
-          {!metrics.agents ? <p className="text-sm text-slate-500">{tr("No agents reported yet. Check environment availability before creating a session.")}</p> : null}
+          {!recent.length ? <p className="rounded-2xl bg-slate-50/80 px-4 py-6 text-center text-sm text-slate-500">{tr("No visible sessions yet. Open Sessions to create your first conversation.")}</p> : null}
         </div>
       </Card>
-      <Card className="border-white/70 bg-white/68 p-4">
-        <h3 className="text-sm font-black uppercase tracking-[0.14em] text-slate-500">{tr("Usage & coverage")}</h3>
-        <dl className="mt-3 grid gap-2 text-sm">
-          <MetricRow label="Reported input tokens" value={usage(metrics.inputTokens, metrics.inputReported)} />
-          <MetricRow label="Input coverage" value={coverage(metrics.inputReported)} />
-          <MetricRow label="Reported output tokens" value={usage(metrics.outputTokens, metrics.outputReported)} />
-          <MetricRow label="Output coverage" value={coverage(metrics.outputReported)} />
-          <MetricRow label="Projected token total" value={usage(metrics.contextTokens, metrics.projectedReported)} />
-        </dl>
-        <p className="mt-3 text-xs leading-relaxed text-slate-500">{tr("Reported values are summed only where supplied. The projection may include estimates and is neither exact context occupancy nor provider-billed usage. Codex usage is not currently populated in this summary.")}</p>
-      </Card>
-    </div>
-    <Card className="border-white/70 bg-white/68 p-4">
-      <h3 className="text-sm font-black uppercase tracking-[0.14em] text-slate-500">{tr("Environment health")}</h3>
-      <p className="mt-1 text-xs text-slate-500">{tr("Last snapshot:")} {sessions.updatedAt ? new Date(sessions.updatedAt).toLocaleString(locale) : tr('Waiting for data')}{tr(". Snapshot readiness is not proof of a live event connection.")}</p>
-      <div className="mt-3 grid gap-2 sm:grid-cols-2">
-        {(sessions.connections ?? []).map(connection => {
-          const source = sessions.sourceStates?.find(source => source.connectionId === connection.id);
-          return <div key={connection.id} className="min-w-0 rounded-2xl border border-slate-200/70 bg-white/70 p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2"><strong className="break-words text-sm">{connection.environmentLabel ?? connection.label}</strong><Badge variant={source?.state === 'ready' ? 'running' : 'muted'}>{translate(source?.state ?? 'Not reported')}</Badge></div>
-            <p className="mt-1 break-all text-xs text-slate-500">{connection.kind} · {connection.id}</p>
-          </div>;
-        })}
-        {!sessions.connections?.length ? <p className="text-sm text-slate-500">{tr("No environments in this view.")}</p> : null}
+      <div className="space-y-4">
+        <Card className="border-white/80 bg-white/82 p-4 shadow-sm sm:p-5">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">{tr("Environment health")}</h3>
+            <button type="button" onClick={() => writeHashRoute({ tab: 'gateway' })} className="text-xs font-bold text-blue-600 transition hover:text-blue-700">{tr("Manage")}</button>
+          </div>
+          <p className="mt-1 text-xs text-slate-500">{tr("Last snapshot:")} {sessions.updatedAt ? new Date(sessions.updatedAt).toLocaleString(locale) : tr('Waiting for data')}{tr(". Snapshot readiness is not proof of a live event connection.")}</p>
+          <div className="mt-3 grid gap-2">
+            {(sessions.connections ?? []).map(connection => {
+              const source = sessions.sourceStates?.find(source => source.connectionId === connection.id);
+              return <div key={connection.id} className="min-w-0 rounded-2xl border border-slate-200/70 bg-white/85 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2"><strong className="break-words text-sm text-slate-900">{connection.environmentLabel ?? connection.label}</strong><Badge variant={source?.state === 'ready' ? 'running' : 'muted'}>{translate(source?.state ?? 'Not reported')}</Badge></div>
+                <p className="mt-1 break-all text-xs text-slate-500">{connection.kind} · {connection.id}</p>
+              </div>;
+            })}
+            {!sessions.connections?.length ? <p className="text-sm text-slate-500">{tr("No environments in this view.")}</p> : null}
+          </div>
+          {gateway?.enabled === true ? <div className="mt-3 rounded-xl bg-slate-50 p-3 text-xs text-slate-600"><strong>OpenClaw Gateway: {translate(gatewayDisplay.label)}.</strong> {gateway?.error ?? gateway?.note ?? translate(gatewayDisplay.hint)}</div> : null}
+        </Card>
+        <Card className="border-white/80 bg-white/82 p-4 shadow-sm sm:p-5">
+          <h3 className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">{tr("Usage & coverage")}</h3>
+          <dl className="mt-3 grid gap-2 text-sm">
+            <MetricRow label="Reported input tokens" value={usage(metrics.inputTokens, metrics.inputReported)} />
+            <MetricRow label="Input coverage" value={coverage(metrics.inputReported)} />
+            <MetricRow label="Reported output tokens" value={usage(metrics.outputTokens, metrics.outputReported)} />
+            <MetricRow label="Output coverage" value={coverage(metrics.outputReported)} />
+            <MetricRow label="Projected token total" value={usage(metrics.contextTokens, metrics.projectedReported)} />
+          </dl>
+          <p className="mt-3 text-xs leading-relaxed text-slate-500">{tr("Reported values are summed only where supplied. The projection may include estimates and is neither exact context occupancy nor provider-billed usage. Codex usage is not currently populated in this summary.")}</p>
+        </Card>
       </div>
-      {gateway?.enabled === true ? <div className="mt-3 rounded-xl bg-slate-50 p-3 text-xs text-slate-600"><strong>OpenClaw Gateway: {translate(gatewayDisplay.label)}.</strong> {gateway?.error ?? gateway?.note ?? translate(gatewayDisplay.hint)}</div> : null}
-    </Card>
-    <Card className="border-white/70 bg-white/68 p-4">
-      <h3 className="text-sm font-black uppercase tracking-[0.14em] text-slate-500">{tr("Recent sessions")}</h3>
-      <div className="mt-3 grid gap-2">
-        {recent.map((session) => <button type="button" onClick={() => writeHashRoute({ sessionKey: session.sessionKey })} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-2xl border border-slate-200/70 bg-white/70 px-3 py-2 text-left transition hover:border-blue-300 hover:bg-blue-50" key={session.sessionKey}>
-          <span className="min-w-0"><span className="flex min-w-0 items-center gap-2"><SessionColorMark sessionKey={session.sessionKey} /><strong className="block truncate text-sm text-slate-900">{displayTitle(session)}</strong></span><small className="block truncate text-xs text-slate-500">{compactKey(session.sessionKey)}</small></span>
-          <Badge variant={effectiveSessionStatus(session) === 'running' ? 'running' : 'muted'}>{translate(sessionStatusLabel(effectiveSessionStatus(session)))}</Badge>
+    </div>
+    <Card className="border-white/80 bg-white/82 p-4 shadow-sm sm:p-5">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">{tr("Agent activity")}</h3>
+        <button type="button" onClick={() => writeHashRoute({ tab: 'agents' })} className="text-xs font-bold text-blue-600 transition hover:text-blue-700">{tr("Inspect agents")}</button>
+      </div>
+      <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {agentRows.map((row) => <button type="button" onClick={() => writeHashRoute({ tab: 'agents' })} className="flex min-w-0 items-center justify-between gap-2 rounded-2xl border border-slate-200/70 bg-white/85 px-3.5 py-2.5 text-left transition hover:border-blue-300 hover:bg-blue-50/70" key={row.agentId}>
+          <span className="flex min-w-0 items-center gap-2.5">
+            <span style={{ background: agentTone(row.agentId).gradient }} className="grid h-7 w-7 shrink-0 place-items-center rounded-xl text-xs font-black text-white">{agentInitial(row.agentId)}</span>
+            <span className="truncate text-sm font-bold text-slate-800">{row.label}</span>
+          </span>
+          <span className="shrink-0 text-xs font-medium text-slate-500">{row.total} {tr("sessions ·")}{row.running} {tr("run ·")}{row.failed} {tr("failed")}</span>
         </button>)}
-        {!recent.length ? <p className="py-4 text-sm text-slate-500">{tr("No visible sessions yet. Open Sessions to create your first conversation.")}</p> : null}
+        {!metrics.agents ? <p className="text-sm text-slate-500 sm:col-span-2 lg:col-span-3">{tr("No agents reported yet. Check environment availability before creating a session.")}</p> : null}
       </div>
     </Card>
   </div>;
@@ -5070,6 +5057,7 @@ type AgentsPageProps = {
   sessions: HubSessionsState;
   compact?: boolean;
   mode?: 'full' | 'rail' | 'browser';
+  initialView?: 'agents' | 'media';
   selectedAgentId?: string;
   onSelectAgent?: (agentId: string) => void;
   creating?: boolean;
@@ -5091,14 +5079,16 @@ type AgentPageItem = AgentSummary & {
   groupLabel: string;
 };
 
-function AgentsPage({ agents, sessions, compact = false, mode = 'full', selectedAgentId: controlledSelectedAgentId, onSelectAgent, onOpenSession }: AgentsPageProps) {
+function AgentsPage({ agents, sessions, compact = false, mode = 'full', initialView = 'agents', selectedAgentId: controlledSelectedAgentId, onSelectAgent, onOpenSession }: AgentsPageProps) {
   const { t: tr } = useI18n();
+  const [sectionView, setSectionView] = useState<'agents' | 'media'>(initialView);
   const [agentSearch, setAgentSearch] = useState('');
   const [envFilter, setEnvFilter] = useState('all');
   const [detailTab, setDetailTab] = useState<'sessions' | 'files'>('sessions');
   const [localSelectedAgentId, setLocalSelectedAgentId] = useState('');
   const selectedAgentId = controlledSelectedAgentId ?? localSelectedAgentId;
   const setSelectedAgentId = onSelectAgent ?? setLocalSelectedAgentId;
+  useEffect(() => { setSectionView(initialView); }, [initialView]);
   const deferredAgentSearch = useDeferredValue(agentSearch);
   const [inventory, setInventory] = useState<Array<{ connectionId: string; agent: AgentSummary }>>([]);
   const [inventoryError, setInventoryError] = useState('');
@@ -5218,10 +5208,6 @@ function AgentsPage({ agents, sessions, compact = false, mode = 'full', selected
   if (mode === 'rail') return <>{inventoryLoading && <p role="status">{tr("Loading environments…")}</p>}{inventoryError && <p role="status" className="p-2 text-xs text-amber-800">{translate(inventoryError)}</p>}{agentRail}</>;
   if (mode === 'browser') return <>{inventoryError && <p role="status" className="p-3 text-sm text-amber-800">{translate(inventoryError)}</p>}{browserPanel}</>;
 
-  if (effectiveAgents.length === 0) {
-    return <div className="page-stack"><article className="card" role="status"><strong>{inventoryLoading ? tr("Loading environments…") : tr('No agents available')}</strong><p>{inventoryError ? translate(inventoryError) : tr('Connect an environment and enable an agent to browse its configured workspace.')}</p></article></div>;
-  }
-
   return <div className="space-y-4">
     {inventoryError && <p role="status" className="p-3 text-sm text-amber-800">{translate(inventoryError)}</p>}
     {!compact ? <Card className="overflow-hidden border-white/70 bg-white/75 p-4 shadow-sm sm:p-5">
@@ -5230,6 +5216,14 @@ function AgentsPage({ agents, sessions, compact = false, mode = 'full', selected
           <p className="text-[0.68rem] font-black uppercase tracking-[0.18em] text-blue-600">{tr("Agents")}</p>
           <h2 className="mt-1 text-2xl font-black tracking-[-0.045em] text-slate-950">{tr("Agents & workspaces")}</h2>
           <p className="mt-1 text-xs font-medium text-slate-500">{tr("Inspect configured agents across environments, jump into their sessions, or browse read-only workspace files.")}</p>
+          <div className="mt-3 inline-flex rounded-xl border border-slate-200/80 bg-slate-100/75 p-1" role="tablist" aria-label={tr("Agents and media sections")}>
+            <button type="button" role="tab" aria-selected={sectionView === 'agents'} onClick={() => setSectionView('agents')} className={cn('rounded-lg px-3 py-1.5 text-xs font-bold transition', sectionView === 'agents' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900')}>
+              {tr("Agents & workspaces")}
+            </button>
+            <button type="button" role="tab" aria-selected={sectionView === 'media'} onClick={() => setSectionView('media')} className={cn('inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition', sectionView === 'media' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900')}>
+              <Film size={13} /> {tr("Media library")}
+            </button>
+          </div>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <div className="rounded-2xl border border-slate-200/70 bg-white/80 px-3 py-2 text-right">
@@ -5252,6 +5246,9 @@ function AgentsPage({ agents, sessions, compact = false, mode = 'full', selected
       </div>
     </Card> : null}
 
+    {sectionView === 'media' ? <MediaLibrary /> : effectiveAgents.length === 0 ? (
+      <div className="page-stack"><article className="card" role="status"><strong>{inventoryLoading ? tr("Loading environments…") : tr('No agents available')}</strong><p>{inventoryError ? translate(inventoryError) : tr('Connect an environment and enable an agent to browse its configured workspace.')}</p></article></div>
+    ) : (
     <div className="grid gap-4 xl:grid-cols-[minmax(250px,320px)_minmax(0,1fr)]">
       <Card className="overflow-hidden border-white/70 bg-white/75 p-0 shadow-sm">
         <div className="space-y-2.5 border-b border-slate-200/70 p-3">
@@ -5373,6 +5370,7 @@ function AgentsPage({ agents, sessions, compact = false, mode = 'full', selected
         </> : <Card className="grid min-h-80 place-items-center border-white/70 bg-white/70 p-6 text-center text-sm font-semibold text-slate-500">{tr("Select an agent to inspect its sessions and workspace.")}</Card>}
       </div>
     </div>
+    )}
   </div>;
 }
 
@@ -5660,9 +5658,23 @@ function UsersAccessPage({ connections }: { connections: HubConnection[] }) {
     finally { setDirectoryWrites(count => count - 1); }
   }
 
-  return <div className="w-full min-w-0 space-y-2" aria-label={tr("Users and access workspace")}>
-    {principalError ? <p role="alert">{tr("Current permissions unavailable. Administration is disabled; refresh to retry.")}</p> : null}
-    <div className="flex justify-end"><Button variant="secondary" disabled={hubUsersLoading || connectorUsersLoading || directoryWrites > 0} onClick={() => void refreshHubUsers()}>{tr("Refresh directories")}</Button></div>
+  return <div className="w-full min-w-0 space-y-4" aria-label={tr("Users and access workspace")}>
+    <Card className="overflow-hidden border-white/80 bg-white/82 p-4 shadow-sm sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-[0.68rem] font-black uppercase tracking-[0.18em] text-blue-600">{tr("Access control")}</p>
+          <h2 className="mt-1 text-2xl font-black tracking-[-0.045em] text-slate-950">{tr("Users & access")}</h2>
+          <p className="mt-1 text-xs font-medium text-slate-500">{tr("Manage Hub people, member login keys, environment grants, and Connector accounts.")}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {principal ? <Badge variant={principal.admin ? 'running' : 'muted'} className="px-2.5 py-1 text-[0.68rem] font-bold">
+            {principal.userId} · {tr(principal.admin ? 'Administrator' : 'Member')}
+          </Badge> : null}
+          <Button variant="secondary" size="sm" disabled={hubUsersLoading || connectorUsersLoading || directoryWrites > 0} onClick={() => void refreshHubUsers()}>{tr("Refresh directories")}</Button>
+        </div>
+      </div>
+    </Card>
+    {principalError ? <p role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">{tr("Current permissions unavailable. Administration is disabled; refresh to retry.")}</p> : null}
     {hubUsersError ? <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{tr("Hub directory unavailable; any previous records may be stale:")}{hubUsersError}</p> : null}
     {connectorUsersError ? <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{tr("Connector directory unavailable; any previous records may be stale:")}{connectorUsersError}</p> : null}
     <AccessControlPage
@@ -5719,20 +5731,30 @@ function BottomNav({ tab, setTab, showChannels = false }: { tab: Tab; setTab: (t
     { id: 'dashboard', icon: <BarChart3 size={14} /> },
     { id: 'sessions', icon: <Home size={14} /> },
     { id: 'agents', icon: <Bot size={14} /> },
-    { id: 'media', icon: <Film size={14} /> },
     ...(showChannels ? [{ id: 'channels' as const, icon: <NavIcon name="ops" /> }] : []),
     { id: 'gateway', icon: <ServerCog size={14} /> },
     { id: 'users', icon: <UserCog size={14} /> },
   ];
   return <nav className="mobile-bottom-nav">
     <div className="mobile-bottom-nav-inner">
-      {tabs.map((item) => <button
-        className={cn('flex min-h-9 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[0.58rem] font-bold leading-none text-slate-500 transition active:scale-[0.98]', tab === item.id && 'aod-blue-gradient text-white shadow-sm')}
-        onClick={() => setTab(item.id)}
-        key={item.id}
-      >{item.icon}<span className="truncate max-w-full">{tr(navLabel(item.id))}</span></button>)}
+      {tabs.map((item) => {
+        const active = tab === item.id || (item.id === 'agents' && tab === 'media');
+        return <button
+          className={cn('flex min-h-9 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[0.58rem] font-bold leading-none text-slate-500 transition active:scale-[0.98]', active && 'aod-blue-gradient text-white shadow-sm')}
+          onClick={() => setTab(item.id)}
+          aria-current={active ? 'page' : undefined}
+          key={item.id}
+        >{item.icon}<span className="truncate max-w-full">{tr(navLabel(item.id))}</span></button>;
+      })}
     </div>
   </nav>;
+}
+
+function AodBrandMark() {
+  return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M12 2.75 20 7.25v9.5l-8 4.5-8-4.5v-9.5l8-4.5Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" opacity="0.55" />
+    <path d="M12 6.2 16.8 17h-2.3l-1-2.45h-3L9.5 17H7.2L12 6.2Zm.75 6.45L12 10.7l-.75 1.95h1.5Z" fill="currentColor" />
+  </svg>;
 }
 
 function NavIcon({ name }: { name: 'messages' | 'agents' | 'ops' | 'gateway' | 'refresh' | 'back' | 'image' }) {
@@ -6016,13 +6038,6 @@ function openDeckEventStream(onEvent: (event: DeckEvent) => void | Promise<unkno
         return; // Resource updates must not invalidate transcripts or notify completion.
       }
       const event = JSON.parse(message.data) as DeckEvent;
-      if (event.type === 'message.fast' || event.type === 'session.fast') {
-        for (const listener of Array.from(deckEventListeners)) {
-          const result = listener(event);
-          if (result) void result.catch(() => {});
-        }
-        return;
-      }
       if (streamScope && streamScope === recoveryScope()) layoutUnreadEvents.receive(streamScope, event);
       if (event.type === 'interaction.updated') {
         if (streamScope && streamScope === recoveryScope()) sessionInteractionReads.receive(streamScope, event);
@@ -6093,8 +6108,6 @@ const DECK_EVENT_TYPES = [
   'interaction.updated',
   'stream.reset',
   'stream.status',
-  'session.fast',
-  'message.fast',
   'session.updated',
   'message.created',
   'message.updated',
