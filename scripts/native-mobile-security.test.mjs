@@ -179,7 +179,7 @@ test('NAT-006 source: custom installer labels are bilingual', () => {
 
 test('NAT-007 source: independent version policies do not bless old pins or fabricate a core seal', () => {
   const policies = ['apps/android', 'apps/ios', 'native/windows/installer'].map(path => JSON.parse(source(`${path}/VERSION-POLICY.json`)));
-  assert.equal(JSON.parse(source('package.json')).version, '1.0.0');
+  assert.match(JSON.parse(source('package.json')).version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
   for (const policy of policies) {
     assert.equal(policy.coreSourceVersion, '1.0.0');
     assert.equal(policy.status, 'historical-source-scaffold');

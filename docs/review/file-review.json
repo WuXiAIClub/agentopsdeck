@@ -273,8 +273,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size": 4012,
-      "sha256": "3834100885b989206f3a771d9257a1ca89128f35c5615f073ce4b6f45cd91aa5",
+      "size": 8731,
+      "sha256": "15cdeb189fce99ffb14dedf1cb676d0f9670e38df6ff132742f940c13ae6d355",
       "module": "governance",
       "kind": "docs",
       "depth": "semantic",
@@ -287,8 +287,8 @@
     },
     {
       "path": "CHANGELOG.zh-CN.md",
-      "size": 4007,
-      "sha256": "022981f022026798f10162578ed62f9e5fc91c403f33c9177a4cd2a22b11302b",
+      "size": 8730,
+      "sha256": "0058f6c561ec3f9f8b8e3b15e1cb5136dd526ef0a01977643b49bd998143d405",
       "module": "governance",
       "kind": "docs",
       "depth": "semantic",
@@ -2512,7 +2512,7 @@
     {
       "path": "apps/server/package.json",
       "size": 1078,
-      "sha256": "f77a367509a428e3fec056b7c3fba82a8c8d365132cd501ea7c7f70af2b82e78",
+      "sha256": "5cb308117d1c77329c0820bd5834a91fb7d5311fd52db37e8b5abf48303b204c",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -12252,8 +12252,8 @@
     },
     {
       "path": "apps/server/src/config-agentopsdeck.test.ts",
-      "size": 7452,
-      "sha256": "a14d60634d3c07bd86e9e4170909ce63d3d3580f902b4e102d8337adc7eb447a",
+      "size": 7482,
+      "sha256": "e6f4653ac9844e3573d357e35f8fd5a87b104ba161b7c3bc05f3112a0fc9e386",
       "module": "api-auth",
       "kind": "test",
       "depth": "semantic",
@@ -45182,7 +45182,7 @@
     {
       "path": "apps/web/package.json",
       "size": 1515,
-      "sha256": "80a71e1e00341a255330d0c05eca0f27dffd3accf8881a1dda50651d50554921",
+      "sha256": "e4e143a2167d38c0bc5786456784a666b71f110abbf3c677de49939f8adc2b75",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -60146,7 +60146,7 @@
     {
       "path": "docs/api/openapi.json",
       "size": 543660,
-      "sha256": "24612b6a5d449c134a4cf8b0aea657f0a2ea61ea42928b8ce214d1c406333fa7",
+      "sha256": "d486383f0a19eb36b9f4d628548f211599439c185c7870ca4b94a06267ee1611",
       "module": "release-boundary",
       "kind": "config",
       "depth": "structural",
@@ -62574,7 +62574,7 @@
     {
       "path": "package.json",
       "size": 2477,
-      "sha256": "aaac63819c80fb12af6dee5fd9354a834bb5548d39ef63c8d423b9b012cc2b18",
+      "sha256": "e3fd60933fce188f6080d454486a428272c2a29d1ea99ef7c85499294496509b",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -62590,7 +62590,7 @@
     {
       "path": "packages/shared/package.json",
       "size": 462,
-      "sha256": "fa2ffb8e65fa4212f4fc28eb0370c81c2d5c20ee62e19d0e8aedc7c61cfc5bc3",
+      "sha256": "5d31fe0b64d81b1fb7e7d5fe8f5b468520ca6331ffb96c090494dd3dbe6d33ec",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -63109,7 +63109,7 @@
     {
       "path": "packages/shared/src/protocol.ts",
       "size": 1200,
-      "sha256": "c5d0e7bab5f201b318bce699a34b971238af724fc8d1feccdce17a2e962113fc",
+      "sha256": "bdc6b9f5d87d263e679cb107126605b96ea3a16653c22b4bf4cc649714d604f0",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",
@@ -64474,8 +64474,8 @@
     },
     {
       "path": "scripts/dependency-security.test.mjs",
-      "size": 3640,
-      "sha256": "3a0200ef1b1fba86ae453bb16d7b8693aa28713bed96754be94f8b810a93982d",
+      "size": 3760,
+      "sha256": "53e608ba094a289675a3f320acd1fc9bc621886d590c688be67b3b92a5b7c5c1",
       "module": "main",
       "kind": "test",
       "depth": "semantic",
@@ -66405,8 +66405,8 @@
     },
     {
       "path": "scripts/native-mobile-security.test.mjs",
-      "size": 17449,
-      "sha256": "0a10c8aaa36d512c5c9f4ec2bf91109c5ed3a5f6cbe2215325bbfc30e73b42c4",
+      "size": 17479,
+      "sha256": "6614e45e08ab5d639c24a85a2c9751f75340e86074ba699b3bf0d7e47765fd1e",
       "module": "native",
       "kind": "test",
       "depth": "semantic",

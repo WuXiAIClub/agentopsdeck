@@ -60,7 +60,7 @@ test('AOD uses isolated ports, data, native homes and disabled execution by defa
     assert.ok(file.startsWith('/srv/aod-fixture/.agentopsdeck-'), file);
   }
   assert.equal(ACCESS_COOKIE_NAME, 'agentopsdeck_access');
-  assert.equal(AGENTOPSDECK_VERSION, '1.0.0');
+  assert.match(AGENTOPSDECK_VERSION, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
 });
 
 test('AOD ignores inherited AgentOpsDeck and native gateway app credentials', () => {

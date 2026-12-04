@@ -1,7 +1,7 @@
 /** Product version and wire compatibility are deliberately independent.
  * Additive features are negotiated by capabilities, never by version strings. */
 // Manually maintained release version; never inferred from the build date or Git.
-export const AGENTOPSDECK_VERSION = '1.0.0';
+export const AGENTOPSDECK_VERSION = '1.0.1';
 export const AGENTOPSDECK_PRODUCT_NAME = 'AgentOpsDeck';
 export const CONNECTOR_PROTOCOL = { min: 1, max: 1 } as const;
 export const CONNECTOR_PROTOCOL_HEADER = 'x-agentopsdeck-protocol';

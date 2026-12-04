@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "AgentOpsDeck API route inventory",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "description": "Generated from static HTTP registrations. Not a normative SDK contract or authorization specification. No private runtime data, server origin or credentials are included.",
     "contact": {
       "name": "AgentOpsDeck",
