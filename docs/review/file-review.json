@@ -45641,8 +45641,8 @@
     },
     {
       "path": "apps/web/src/components/ChannelsPage.tsx",
-      "size": 5057,
-      "sha256": "3caf3d949cec334d5dd51d03875890e3d91f918315f6e0e90872b1f897e69fac",
+      "size": 5065,
+      "sha256": "a5adbc00c01dcdcefb19f0d8a9c11019712a784bded87ed143feb7371d90b5f6",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -45654,7 +45654,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "[\"仅结构起点：49行、1个声明、6个静态导入、parseDiagnostics=0。声明形状：ChannelsPage。\",\"AST定位而非控制流证明：useEffect=1；JSX关注属性：role@28, role@36, role@36。\",\"除下述手工观察另有说明外，未完整阅读运行体/调用者/契约；结构定位不等于XSS、权限、恢复、双语或a11y审查通过。\"]",
-      "findings": []
+      "findings": [],
+      "reviewedAt": "2026-12-04T04:58:39.039Z"
     },
     {
       "path": "apps/web/src/components/CommandRecoveryNotice.tsx",
@@ -45695,8 +45696,8 @@
     },
     {
       "path": "apps/web/src/components/ConnectorMark.tsx",
-      "size": 1549,
-      "sha256": "bd64a6540a4038b17b18aecaccf5e405e101631b199bd347a05bdc58f0140f39",
+      "size": 1476,
+      "sha256": "e1eab2ba1a5a28aeba914a77413b1ca0c570881aeb2c08c9336996966e3689df",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -45707,7 +45708,8 @@
         "typecheck-and-targeted-tests"
       ],
       "notes": "Reviewed Web UI Antigravity runtime wiring, i18n labels, session creation entry, and capability-gated affordances (attachments/compact/modelOverride/interactions disabled). Typechecked and verified with session-runtime-ui tests.",
-      "findings": []
+      "findings": [],
+      "reviewedAt": "2026-12-04T04:58:39.039Z"
     },
     {
       "path": "apps/web/src/components/DirectoryView.tsx",
@@ -45926,8 +45928,8 @@
     },
     {
       "path": "apps/web/src/components/HubUserAccess.tsx",
-      "size": 35311,
-      "sha256": "4a237f457852e4b4c7b70f91254d8562e5ef03b25e6c2dcd526de1c6a4f2956e",
+      "size": 35277,
+      "sha256": "1a40afe21e6e7936e76c7e14fcd867362f9b2f67656825cb62e2aaea2c1c2249",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -45939,7 +45941,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "[\"仅结构起点：377行、12个声明、10个静态导入、parseDiagnostics=0。声明形状：useAccessLifetime, HubUserAccess, HubUserAccessPanel, refresh, issue, revoke, changeAccess, NodeGrantEditor, refresh, loadSessions, create, revokeGrant。\",\"AST定位而非控制流证明：useEffect=5, window.addEventListener=2, window.removeEventListener=2, document.addEventListener=1, document.removeEventListener=1；JSX关注属性：aria-label@142, aria-label@146, role@149, role@157, role@158, aria-label@161, role@164, aria-label@173, aria-label@202, aria-label@206, href@215, role@300, role@301, role@302, role@303, aria-label@313, aria-label@322, aria-label@327, aria-label@346。\",\"除下述手工观察另有说明外，未完整阅读运行体/调用者/契约；结构定位不等于XSS、权限、恢复、双语或a11y审查通过。\"]",
-      "findings": []
+      "findings": [],
+      "reviewedAt": "2026-12-04T04:58:39.039Z"
     },
     {
       "path": "apps/web/src/components/LatestMessagesNotice.tsx",
@@ -48215,8 +48218,8 @@
     },
     {
       "path": "apps/web/src/components/hub-connections.tsx",
-      "size": 96494,
-      "sha256": "c1c773924c9825f20255e229a4bb18fdcafd8164207f9e91fde615ed16c88607",
+      "size": 96493,
+      "sha256": "f0e9fd3a0297c38f65c243e6fb7de21d8e3bf3ea854ade933bc0658569748991",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -48228,7 +48231,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "[\"仅结构起点：1819行、30个声明、22个静态导入、parseDiagnostics=0。声明形状：PanelState, TestState, connectionStatusBadge, envLabel, ownerLabel, MaintenanceControls, ConnectionRow, handleDelete, handleRename, AddConnectionForm, applySandboxPreset, handleLaunchDockerSandbox。\",\"AST定位而非控制流证明：useEffect=9；JSX关注属性：role@155, aria-label@158, aria-label@236, onKeyDown@241, aria-label@280, aria-label@291, aria-label@302, aria-label@522, role@525, aria-label@525, role@528, role@540, role@552, aria-label@1057, aria-label@1072, href@1076, aria-label@1081, aria-label@1090, aria-label@1091, role@1096, aria-label@1097, aria-label@1099, aria-label@1111, onKeyDown@1118, aria-label@1140, aria-label@1156, aria-label@1165, aria-label@1294, onKeyDown@1301, aria-label@1322, onKeyDown@1329, aria-label@1347, href@1548, aria-label@1558, role@1608, aria-label@1608, role@1617。\",\"除下述手工观察另有说明外，未完整阅读运行体/调用者/契约；结构定位不等于XSS、权限、恢复、双语或a11y审查通过。\"]",
-      "findings": []
+      "findings": [],
+      "reviewedAt": "2026-12-04T04:58:39.039Z"
     },
     {
       "path": "apps/web/src/components/lifecycle-maintenance.tsx",
@@ -54424,8 +54428,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 304370,
-      "sha256": "ed880c62ad6484088fa3bfa2091dd0ea59823ee48cc98eb7ad1519ef0b206d31",
+      "size": 306609,
+      "sha256": "c827f61966172413a783db75958b746a219600196939f3c68ea42b28a13d7c1e",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -54435,7 +54439,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked the new Simplified Chinese group labels, reused existing translations, and passed both static i18n guards. Full catalog semantic review not repeated.",
-      "findings": []
+      "findings": [],
+      "reviewedAt": "2026-12-04T04:58:39.039Z"
     },
     {
       "path": "apps/web/src/lib/usage-credits.test.ts",
@@ -55968,14 +55973,15 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "42fab2e074aa42b774da35809e33e476ffb5104c5e26b43bb2f506367b2f6b5b",
-      "size": 381222,
+      "sha256": "dee0f796683485720bd718b69651c78d837402467800fe0b69ad309599a1c3e5",
+      "size": 390454,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
         "WEB-STYLEENTRY-H02",
         "WEB-STYLEENTRY-002"
-      ]
+      ],
+      "reviewedAt": "2026-12-04T04:58:39.039Z"
     },
     {
       "path": "apps/web/src/styles.css",
@@ -56425,8 +56431,8 @@
     },
     {
       "path": "apps/web/tests/dashboard-users.browser.mjs",
-      "size": 15715,
-      "sha256": "5de5373c164b2d2ba271748a4387d98961ffae4d7277789a63181eb44c23b8ee",
+      "size": 15730,
+      "sha256": "e3fbd466dfbcdffa4bda367513e00d1f426cfe5352c950db09bc712189f92b4f",
       "module": "web-ui",
       "kind": "test",
       "depth": "semantic",
@@ -56438,7 +56444,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic review for apps/web/tests/dashboard-users.browser.mjs (web-ui/test); verified test/fixture assertions, isolation, and absence of credentials or host paths.",
-      "findings": []
+      "findings": [],
+      "reviewedAt": "2026-12-04T04:58:39.039Z"
     },
     {
       "path": "apps/web/tests/desktop-cache-lifecycle.browser.mjs",

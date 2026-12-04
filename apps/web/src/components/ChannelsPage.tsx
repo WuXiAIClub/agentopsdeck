@@ -40,7 +40,7 @@ export function ChannelsPage({ sessions, onOpenSession }: { sessions: HubSession
         </div>}
         <div className="mt-4 border-t border-slate-100 pt-3"><h3 className="text-xs font-semibold text-slate-600">{t('Known external routes')}</h3>
           {routes.length ? <ul className="mt-2 space-y-2">{routes.map(route => <li key={route.session.sessionKey}><button type="button" disabled={!onOpenSession} onClick={() => onOpenSession?.(route.session)} className="flex w-full min-w-0 items-center justify-between gap-3 rounded-xl bg-slate-50 px-3 py-2 text-left hover:bg-blue-50"><span className="min-w-0 truncate text-sm">{route.session.title}</span><span className="shrink-0 text-xs text-slate-500">{route.channel} · {t(route.shape)}</span></button></li>)}</ul> : <p className="mt-2 text-sm text-slate-500">{t('No external routes in the visible session list. Codex and Hermes use web chat; this is not a connection error.')}</p>}
-          <p className="mt-2 text-xs text-slate-400">{t('Routes come from visible OpenClaw sessions, not a complete account inventory. Sending still checks runtime and session permissions.')}</p>
+          <p className="mt-2 text-xs text-slate-400">{t('Routes come from visible external channel sessions, not a complete account inventory. Sending still checks runtime and session permissions.')}</p>
         </div>
       </article>;
     })}
