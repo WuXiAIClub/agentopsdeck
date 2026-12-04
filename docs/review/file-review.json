@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3677,
+    "totalFiles": 3678,
     "byKind": {
       "config": 61,
       "docs": 59,
       "asset": 8,
       "test": 1777,
-      "runtime": 1758,
+      "runtime": 1759,
       "generated": 14
     },
     "byModule": {
@@ -42,7 +42,7 @@
       "connector": 583,
       "api-completion": 7,
       "hub": 552,
-      "web-ui": 407,
+      "web-ui": 408,
       "web": 32,
       "web-state": 383,
       "web-menu-tests": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3623,
+      "semantic": 3624,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3642,
+      "no-finding": 3643,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -46306,6 +46306,23 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/components/NotebooksPage.tsx",
+      "size": 23895,
+      "sha256": "9724783c99d81f48b395a2f72936df9efc2f86bd17445e45074c04573e448600",
+      "module": "web-ui",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "inventory-sha256-size",
+        "typescript-typecheck",
+        "web-build-and-unit-tests",
+        "line-by-line-semantic-audit"
+      ],
+      "notes": "Dedicated global & session notebooks page reusing WorkspaceNotebook and NotebookRegistry without altering floating/docked notebook contracts.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/components/PaneActions.tsx",
       "size": 2798,
       "sha256": "82380c2f61a19e50b3b67d25bbe6741622b7966aaee80d8e9d4b0109245d6b13",
@@ -46759,8 +46776,8 @@
     },
     {
       "path": "apps/web/src/components/SessionNotebook.tsx",
-      "size": 47430,
-      "sha256": "985c496ab2f59dea6348f09ba2775e62a62bcddcce3fd77a73f59d663e21f4cd",
+      "size": 48906,
+      "sha256": "13bcab375e0b783a93c5385832f498d6df8549041e9efed6b2fad7c799646b62",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -53838,8 +53855,8 @@
     },
     {
       "path": "apps/web/src/lib/session-utils.ts",
-      "size": 12847,
-      "sha256": "7b7fd5ca2427e7768046b8826d5f1b1012fceb84b7c8f1ee9f7349e938af714c",
+      "size": 12910,
+      "sha256": "f3aeebe4940f34a6735d0c0836cab88b23bd5d9e348bae1980b51025d759c735",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -54512,8 +54529,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 307122,
-      "sha256": "92e96e12b7dd661c73860a5fbcc4357ff6f16a958ef2bf0b4c6804d134b9e1af",
+      "size": 308615,
+      "sha256": "92508263c9ffd575b78c16e44ba7129f9e9fc1841bfd4700558ee56ed5b2eb3f",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -56057,8 +56074,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "1754448dc5086d1bcb0b6860d48960aa1ed5d720c82c049136469d8874b6994e",
-      "size": 397170,
+      "sha256": "6af4800f60a4b6a5585023e2d633ae70625b5255dd8a9833ecd77c0759e9c355",
+      "size": 398014,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
@@ -56078,8 +56095,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "33a73e8dd933022058809fa8b9e6f9031dd8e4232a054901ca31399000a9f654",
-      "size": 565352,
+      "sha256": "2405ddd28eff108193344be3375a8363622a437fca4a41a2e556320a0197b5a2",
+      "size": 566415,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"
