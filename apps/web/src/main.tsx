@@ -30,12 +30,14 @@ const LazyChannelsPage = lazy(() => import('./components/ChannelsPage').then(mod
 const ChannelsPage = (props: React.ComponentProps<typeof LazyChannelsPage>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyChannelsPage {...props} /></Suspense>;
 const LazyNotebooksPage = lazy(() => import('./components/NotebooksPage').then(module => ({ default: module.NotebooksPage })));
 const NotebooksPage = (props: React.ComponentProps<typeof LazyNotebooksPage>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyNotebooksPage {...props} /></Suspense>;
+const LazySettingsPage = lazy(() => import('./components/SettingsPage').then(module => ({ default: module.SettingsPage })));
+const SettingsPage = (props: React.ComponentProps<typeof LazySettingsPage>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazySettingsPage {...props} /></Suspense>;
 import { gatewayDisplayState } from './lib/gateway-display';
 const LazyGatewayStatus = lazy(() => import('./components/GatewayStatus').then(module => ({ default: module.GatewayStatus })));
 const GatewayStatus = (props: React.ComponentProps<typeof LazyGatewayStatus>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyGatewayStatus {...props} /></Suspense>;
 import { createPortal } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
-import { Archive, ArchiveRestore, ArrowLeft, BarChart3, BookOpen, Bot, Check, ChevronDown, Clock3, Eye, EyeOff, Film, Home, LogOut, Mic, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, Pin, PinOff, Plus, RefreshCcw, RotateCcw, Search, Send, ServerCog, Sparkles, Square, Sun, Trash2, UserCog, Wifi, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowLeft, BookOpen, Bot, Check, ChevronDown, Clock3, Eye, EyeOff, Film, LayoutDashboard, LogOut, MessageSquareText, Mic, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, Pin, PinOff, Plus, Radio, RefreshCcw, RotateCcw, Search, Send, Server, Settings, Sparkles, Square, Sun, Trash2, Users, Wifi, X } from 'lucide-react';
 import { COLOR_MODE_CHANGE_EVENT, readWorkspaceColorMode, toggleWorkspaceColorMode, type WorkspaceColorMode } from './lib/desktop-os-mode';
 import { handleContextMenuKeyDown, useContextMenuPosition } from './lib/context-menu-position';
 import type { AgentSummary, ChatMessage, GatewayHealth, SessionHistoryStatus, SendDeliveryMode, SendMessageUpload, SessionSummary } from '@agentopsdeck/shared';
@@ -170,7 +172,6 @@ import {
   emitAntigravityQuotaPulse,
   isAntigravitySession,
 } from './lib/antigravity-quota-fx';
-import { GlobalRefreshButton } from './components/GlobalRefreshButton';
 import { usePageRefreshGuard } from './lib/use-page-refresh-guard';
 import { SessionRailDivider, useSessionRail } from './components/SessionRail';
 import { navigationRailWidth } from './lib/session-rail';
@@ -250,7 +251,7 @@ function PrimaryColorModeToggle() {
     aria-label={label}
     title={label}
   >
-    {colorMode === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+    {colorMode === 'dark' ? <Sun size={18} strokeWidth={1.85} /> : <Moon size={18} strokeWidth={1.85} />}
   </Button>;
 }
 
@@ -305,7 +306,7 @@ function AodSelfUpdateTrigger() {
       title={triggerLabel}
       data-aod-update-available={releaseTag || undefined}
     >
-      <RefreshCcw size={17} />
+      <RefreshCcw size={18} strokeWidth={1.85} />
       {releaseTag ? (
         <span
           aria-hidden="true"
@@ -1481,16 +1482,16 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
 
   const openClawEnabled = gateway?.enabled === true;
   const navItems: { id: Tab; label: string; icon: React.ReactNode }[] = [
-    { id: 'dashboard', label: 'Dashboard', icon: <BarChart3 size={20} /> },
-    { id: 'sessions', label: 'Sessions', icon: <NavIcon name="messages" /> },
-    { id: 'notebooks', label: 'Notebooks', icon: <BookOpen size={20} /> },
-    { id: 'agents', label: 'Agents', icon: <NavIcon name="agents" /> },
-    ...(openClawEnabled ? [{ id: 'channels' as const, label: 'Channels', icon: <NavIcon name="ops" /> }] : []),
-    { id: 'gateway', label: 'Gateway', icon: <NavIcon name="gateway" /> },
-    { id: 'users', label: 'Users', icon: <UserCog size={20} /> },
+    { id: 'sessions', label: 'Sessions', icon: <MessageSquareText size={20} strokeWidth={2.1} /> },
+    { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard size={18} strokeWidth={1.85} /> },
+    { id: 'notebooks', label: 'Notebooks', icon: <BookOpen size={18} strokeWidth={1.85} /> },
+    { id: 'agents', label: 'Agents', icon: <Bot size={18} strokeWidth={1.85} /> },
+    ...(openClawEnabled ? [{ id: 'channels' as const, label: 'Channels', icon: <Radio size={18} strokeWidth={1.85} /> }] : []),
+    { id: 'gateway', label: 'Gateway', icon: <Server size={18} strokeWidth={1.85} /> },
+    { id: 'users', label: 'Users', icon: <Users size={18} strokeWidth={1.85} /> },
   ];
 
-  const hideRailForFocusedPage = (!LEGACY_SESSION_RAIL_ENABLED && tab === 'sessions') || tab === 'dashboard' || tab === 'notebooks' || tab === 'agents' || tab === 'media' || tab === 'gateway' || tab === 'users' || tab === 'channels';
+  const hideRailForFocusedPage = (!LEGACY_SESSION_RAIL_ENABLED && tab === 'sessions') || tab === 'dashboard' || tab === 'notebooks' || tab === 'agents' || tab === 'media' || tab === 'gateway' || tab === 'users' || tab === 'channels' || tab === 'settings';
   const railCollapsedForLayout = (LEGACY_SESSION_RAIL_ENABLED && tab === 'sessions' && sessionRail.collapsed) || hideRailForFocusedPage;
   const railHidden = railCollapsedForLayout && !railReveal.open;
   const navWidth = sessionRail.navigationCollapsed ? 28 : navigationRailWidth(viewportWidth);
@@ -1505,18 +1506,16 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
     {error ? <div className="absolute left-1/2 top-4 z-50 max-w-xl -translate-x-1/2 rounded-2xl border border-red-200/80 bg-red-50/90 px-4 py-3 text-sm font-medium text-red-700   ">{error}</div> : null}
 
     <aside data-minimized={sessionRail.navigationCollapsed} className="primary-navigation relative z-10 flex min-h-0 flex-col items-center gap-2.5 border-r border-slate-200/70 bg-white/72 px-1.5 py-3.5 backdrop-blur-xl md:gap-3 md:px-1.5 md:py-4 xl:gap-4 xl:px-3 xl:py-5" aria-label={tr("Primary navigation")}>
-      <button type="button" className="primary-navigation-toggle" onClick={() => sessionRail.setNavigationCollapsed(!sessionRail.navigationCollapsed)} aria-expanded={!sessionRail.navigationCollapsed} aria-label={tr(sessionRail.navigationCollapsed ? 'Expand navigation' : 'Minimize navigation')} title={tr(sessionRail.navigationCollapsed ? 'Expand navigation' : 'Minimize navigation')}>{sessionRail.navigationCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}</button>
-      <GlobalRefreshButton />
       <div className="primary-navigation-content">
       <button
         type="button"
         className={cn(
           'aod-brand-mark aod-blue-gradient group relative grid h-10 w-10 place-items-center rounded-[1.15rem] text-white shadow-md shadow-blue-600/20 ring-1 ring-white/50 transition hover:scale-[1.04] hover:shadow-lg hover:shadow-blue-600/30 active:scale-[0.97] xl:h-12 xl:w-12 xl:rounded-[1.35rem]',
-          tab === 'dashboard' && 'ring-2 ring-blue-300/80',
+          tab === 'sessions' && 'ring-2 ring-blue-300/80',
         )}
-        onClick={() => setTab('dashboard')}
-        aria-label={tr("Home dashboard")}
-        title={`AgentOpsDeck · ${tr("Home dashboard")}`}
+        onClick={() => setTab('sessions')}
+        aria-label={tr("Chats")}
+        title={`AgentOpsDeck · ${tr("Chats")}`}
       >
         <AodBrandMark />
       </button>
@@ -1529,6 +1528,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
             size="icon"
             className={cn(
               'relative h-10 w-10 rounded-[1.05rem] text-slate-500 transition hover:bg-white/85 hover:text-blue-700 hover:shadow-sm xl:h-12 xl:w-12 xl:rounded-[1.15rem]',
+              item.id === 'sessions' && !active && 'primary-nav-chat-btn',
               active && 'aod-blue-gradient text-white shadow-lg shadow-blue-600/20 hover:text-white',
             )}
             onClick={() => setTab(item.id)}
@@ -1547,11 +1547,34 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
       <div className="mt-auto" />
       <div className="h-px w-6 bg-slate-200/80" aria-hidden="true" />
       <PrimaryColorModeToggle />
-      <BrowserSettings />
+      <Button
+        variant="ghost"
+        size="icon"
+        data-testid="primary-nav-settings"
+        className={cn(
+          'relative h-10 w-10 rounded-[1.05rem] text-slate-500 transition hover:bg-white/85 hover:text-blue-700 hover:shadow-sm xl:h-12 xl:w-12 xl:rounded-[1.15rem]',
+          tab === 'settings' && 'aod-blue-gradient text-white shadow-lg shadow-blue-600/20 hover:text-white',
+        )}
+        onClick={() => setTab('settings')}
+        aria-label={tr("Settings")}
+        aria-current={tab === 'settings' ? 'page' : undefined}
+        title={tr("Settings")}
+      >
+        {tab === 'settings' ? <span className="pointer-events-none absolute left-0.5 top-1/2 h-5 w-1 -translate-y-1/2 rounded-full bg-white/85" aria-hidden="true" /> : null}
+        <Settings size={18} strokeWidth={1.85} />
+      </Button>
       <AodSelfUpdateTrigger />
-      <GlobalNotebookTrigger />
-      <Button variant="ghost" size="icon" className="h-10 w-10 rounded-[1.05rem] text-slate-500 hover:bg-white/70 hover:text-red-700 xl:h-12 xl:w-12 xl:rounded-[1.15rem]" onClick={() => void confirmSignOut()} aria-label={tr("Sign out")} title={tr("Sign out")}><LogOut size={17} /></Button>
       </div>
+      <button
+        type="button"
+        className="primary-navigation-toggle"
+        onClick={() => sessionRail.setNavigationCollapsed(!sessionRail.navigationCollapsed)}
+        aria-expanded={!sessionRail.navigationCollapsed}
+        aria-label={tr(sessionRail.navigationCollapsed ? 'Expand navigation' : 'Minimize navigation')}
+        title={tr(sessionRail.navigationCollapsed ? 'Expand navigation' : 'Minimize navigation')}
+      >
+        {sessionRail.navigationCollapsed ? <PanelLeftOpen size={16} strokeWidth={1.85} /> : <PanelLeftClose size={16} strokeWidth={1.85} />}
+      </button>
     </aside>
 
     {LEGACY_SESSION_RAIL_ENABLED && tab === 'sessions' && !sessionRail.collapsed ? <SessionRailDivider rail={sessionRail} viewport={viewportWidth} /> : null}
@@ -1746,6 +1769,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
         {tab === 'channels' ? <ChannelsPage sessions={sessionsState} onOpenSession={selectSession} /> : null}
         {tab === 'gateway' ? <GatewayPage gateway={gateway} {...(sessionsState.connections ? { hubConnections: sessionsState.connections } : {})} /> : null}
         {tab === 'users' ? <UsersAccessPage connections={sessionsState.connections ?? []} /> : null}
+        {tab === 'settings' ? <SettingsPage onSignOut={() => void confirmSignOut()} /> : null}
       </div> : null}
       </div>
     </main>
@@ -3710,6 +3734,7 @@ function MobileApp() {
           {tab === 'channels' ? <ChannelsPage sessions={sessionsState} onOpenSession={setSelected} /> : null}
           {tab === 'gateway' ? <GatewayPage gateway={gateway} {...(sessionsState.connections ? { hubConnections: sessionsState.connections } : {})} /> : null}
           {tab === 'users' ? <UsersAccessPage connections={sessionsState.connections ?? []} /> : null}
+          {tab === 'settings' ? <SettingsPage onSignOut={() => void confirmSignOut()} /> : null}
         </section>
       </main>
       <BottomNav tab={tab} setTab={setTab} showChannels={gateway?.enabled === true} />
@@ -5775,13 +5800,13 @@ function Placeholder({ title, text }: { title: string; text: string }) {
 function BottomNav({ tab, setTab, showChannels = false }: { tab: Tab; setTab: (tab: Tab) => void; showChannels?: boolean }) {
   const { t: tr } = useI18n();
   const tabs: { id: Tab; icon: React.ReactNode }[] = [
-    { id: 'dashboard', icon: <BarChart3 size={14} /> },
-    { id: 'sessions', icon: <Home size={14} /> },
-    { id: 'notebooks', icon: <BookOpen size={14} /> },
-    { id: 'agents', icon: <Bot size={14} /> },
-    ...(showChannels ? [{ id: 'channels' as const, icon: <NavIcon name="ops" /> }] : []),
-    { id: 'gateway', icon: <ServerCog size={14} /> },
-    { id: 'users', icon: <UserCog size={14} /> },
+    { id: 'sessions', icon: <MessageSquareText size={15} strokeWidth={2} /> },
+    { id: 'dashboard', icon: <LayoutDashboard size={14} strokeWidth={1.85} /> },
+    { id: 'notebooks', icon: <BookOpen size={14} strokeWidth={1.85} /> },
+    { id: 'agents', icon: <Bot size={14} strokeWidth={1.85} /> },
+    ...(showChannels ? [{ id: 'channels' as const, icon: <Radio size={14} strokeWidth={1.85} /> }] : []),
+    { id: 'gateway', icon: <Server size={14} strokeWidth={1.85} /> },
+    { id: 'users', icon: <Users size={14} strokeWidth={1.85} /> },
   ];
   return <nav className="mobile-bottom-nav">
     <div className="mobile-bottom-nav-inner">

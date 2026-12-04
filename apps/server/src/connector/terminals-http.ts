@@ -6,7 +6,8 @@ import { registerFileRequestOwnership } from './file-authority.js';
 import { readJsonBody } from '../utils/http-body.js';
 import { permitsTerminal, terminalSize, terminalUuid, TerminalSessions, type TerminalSpawner, type TerminalTarget } from './terminals.js';
 
-export function registerConnectorTerminals(app: Hono, tokens: ConnectorMachineAuthority, targets: TerminalTarget[] = [], spawn?: TerminalSpawner) {
+export function registerConnectorTerminals(app: Hono, tokens: ConnectorMachineAuthority, targets: TerminalTarget[] | (() => TerminalTarget[]) = [], spawn?: TerminalSpawner) {
+  const currentTargets = typeof targets === 'function' ? targets : () => targets;
   const base = '/api/connector/v1/terminals';
   const requests = registerFileRequestOwnership(app, base, undefined, 'connector-machine-services');
   const sessions = new TerminalSessions(spawn, owner => tokens.hasScope(owner, 'terminals:use'), Date.now, tokens.changes);
@@ -28,12 +29,12 @@ export function registerConnectorTerminals(app: Hono, tokens: ConnectorMachineAu
   };
   app.get(`${base}/targets`, async c => {
     const a = await actor(c);
-    return c.json({ targets: targets.filter(t => permitsTerminal(t, a)).map(({ id, label, kind }) => ({ id, label, kind })) });
+    return c.json({ targets: currentTargets().filter(t => permitsTerminal(t, a)).map(({ id, label, kind }) => ({ id, label, kind })) });
   });
   app.post(base, async c => {
     const v = await body(c, ['targetId', 'requestId', 'cols', 'rows']), a = await actor(c);
     if (!terminalUuid(v.requestId) || !terminalSize(v.cols, v.rows)) throw new HTTPException(400);
-    const target = targets.find(t => t.id === v.targetId && permitsTerminal(t, a));
+    const target = currentTargets().find(t => t.id === v.targetId && permitsTerminal(t, a));
     if (!target) throw new HTTPException(404);
     const result = await sessions.start(a.tokenId, target, v.requestId, Number(v.cols), Number(v.rows), () => requests.check(c.req.raw));
     if (c.req.raw.signal.aborted) { await sessions.stop(a.tokenId, result.id); throw new HTTPException(409); }

@@ -1310,6 +1310,23 @@ export const api = {
   systemMetrics: (kind: 'hub' | 'connector', key: string, signal: AbortSignal) => readJson<import('@agentopsdeck/shared').SystemMetrics>(`/api/hub/v1/system/metrics/${kind === 'hub' ? 'hub' : `connectors/${encodeURIComponent(key)}`}`, { signal }),
   websiteConnections: (signal: AbortSignal) => readJson<{ connections: HubConnection[] }>('/api/hub/v1/connections', { signal }),
   terminalTargets: (connection: string, signal: AbortSignal) => json<{ targets: { id: string; label: string; kind: 'local' | 'ssh' }[] }>(`/api/hub/v1/connections/${encodeURIComponent(connection)}/terminals/targets`, { signal }),
+  terminalAccessStatus: (connection: string, signal?: AbortSignal) => readJson<{
+    canManage: boolean;
+    isLocal: boolean;
+    enabled: boolean;
+    configuredByEnv: boolean;
+    hasLocalTarget: boolean;
+    canToggle: boolean;
+    reason?: string;
+  }>(`/api/hub/v1/connections/${encodeURIComponent(connection)}/terminals/access`, signal ? { signal } : {}),
+  setTerminalAccess: (connection: string, enabled: boolean) => json<{
+    canManage: boolean;
+    isLocal: boolean;
+    enabled: boolean;
+    configuredByEnv: boolean;
+    hasLocalTarget: boolean;
+    canToggle: boolean;
+  }>(`/api/hub/v1/connections/${encodeURIComponent(connection)}/terminals/access`, { method: 'POST', body: JSON.stringify({ enabled }) }),
   terminalStart: (connection: string, targetId: string, cols: number, rows: number, signal: AbortSignal) => json<{ id: string }>(`/api/hub/v1/connections/${encodeURIComponent(connection)}/terminals`, { method: 'POST', body: JSON.stringify({ targetId, requestId: crypto.randomUUID(), cols, rows }), signal }),
   terminalInput: (connection: string, id: string, sequence: number, data: string, signal: AbortSignal) => json<{ accepted: boolean }>(`/api/hub/v1/connections/${encodeURIComponent(connection)}/terminals/${encodeURIComponent(id)}/input`, { method: 'POST', body: JSON.stringify({ sequence, data }), signal }),
   terminalResize: (connection: string, id: string, cols: number, rows: number, signal: AbortSignal) => json<unknown>(`/api/hub/v1/connections/${encodeURIComponent(connection)}/terminals/${encodeURIComponent(id)}/resize`, { method: 'POST', body: JSON.stringify({ cols, rows }), signal }),

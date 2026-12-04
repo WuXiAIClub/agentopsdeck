@@ -10,10 +10,12 @@ import { guardedTrace } from '../diagnostics/guarded-trace.js';
 import { performanceDiagnostics } from '../diagnostics/performance.js';
 import { ConnectorClientError, type ConnectorClient } from '../hub/connector-client.js';
 import { terminalId, terminalSize, terminalUuid } from '../connector/terminals.js';
+import type { LocalTerminalAccessController } from '../connector/local-terminal-access.js';
 import { readJsonBody } from '../utils/http-body.js';
 
 export function registerHubTerminals(app: Hono, deps: HubConnectionProxyRouteDeps & {
-  audit: Pick<AuthRouteAuditStore, 'append'>; closeAccess?: () => Promise<void> }) {
+  audit: Pick<AuthRouteAuditStore, 'append'>; closeAccess?: () => Promise<void>;
+  localTerminalAccess?: { connectionId: string; controller: LocalTerminalAccessController } }) {
   validateHubConnectionProxyRouteDeps(deps);
   if (deps.mode === 'async' && typeof deps.audit?.append !== 'function')
     throw Error('Async Hub terminal audit ports are required before route registration');
@@ -77,6 +79,7 @@ export function registerHubTerminals(app: Hono, deps: HubConnectionProxyRouteDep
     const access = deps.access ? await deps.access.begin(original, id) : undefined;
     work.check();
     const owner = access ? access.principal.userId : legacy().principal(c).userId;
+    const isAdmin = access ? access.principal.admin === true : legacy().principal(c).admin === true;
     const record = access ? access.connection : legacy().hubStore.getConnection(id, owner);
     if (!record || record.status === 'disabled') throw new HTTPException(404);
     const version = access ? access.epoch : legacy().hubStore.connectionAuthority(id, owner);
@@ -108,9 +111,36 @@ export function registerHubTerminals(app: Hono, deps: HubConnectionProxyRouteDep
     catch (error) { await check(); throw error; }
     await check();
     if (c.req.raw.signal.aborted) throw new HubMemberRequestError(499);
-    return { owner, id, version, binding, valid, check, client };
+    return { owner, isAdmin, record, id, version, binding, valid, check, client };
   };
   type Authority = Awaited<ReturnType<typeof connection>>;
+  const accessControlStatus = (a: Authority) => {
+    const localMatch = a.record.kind === 'local'
+      && !!deps.localTerminalAccess
+      && deps.localTerminalAccess.connectionId === a.id;
+    if (!localMatch) {
+      return {
+        canManage: a.isAdmin,
+        isLocal: a.record.kind === 'local',
+        enabled: false,
+        configuredByEnv: false,
+        hasLocalTarget: false,
+        canToggle: false,
+        reason: a.record.kind === 'local'
+          ? 'Local Connector runtime control is unavailable on this Hub.'
+          : 'Remote Connector terminal permissions must be configured on the remote host.',
+      };
+    }
+    const current = deps.localTerminalAccess!.controller.status();
+    return {
+      canManage: a.isAdmin,
+      isLocal: true,
+      enabled: current.enabled,
+      configuredByEnv: current.configuredByEnv,
+      hasLocalTarget: current.hasLocalTarget,
+      canToggle: a.isAdmin,
+    };
+  };
   const checkLease = async (a: Authority, l: Lease, c: Context) => {
     if (l.owner !== a.owner || l.connection !== a.id || l.binding !== a.binding || l.version !== a.version) throw new HTTPException(404);
     if (!await l.valid()) { await remove(l, 'expired_or_revoked'); throw new HTTPException(403); }
@@ -139,6 +169,35 @@ export function registerHubTerminals(app: Hono, deps: HubConnectionProxyRouteDep
     if (c.req.raw.signal.aborted) throw new HubMemberRequestError(499);
     if (!result || !Array.isArray(result.targets) || result.targets.length > 16 || result.targets.some(t => !t || !terminalId(t.id) || typeof t.label !== 'string' || t.label.length > 80 || !['local', 'ssh'].includes(t.kind))) throw new HTTPException(502);
     return c.json({ targets: result.targets.map(({ id, label, kind }) => ({ id, label, kind })) });
+  }));
+  app.get(`${base}/access`, safe(async c => {
+    const a = await connection(c);
+    await a.check();
+    return c.json(accessControlStatus(a));
+  }));
+  app.post(`${base}/access`, safe(async c => {
+    const a = await connection(c);
+    if (!a.isAdmin) throw new HTTPException(403);
+    const v = await body(c, a, ['enabled']);
+    if (typeof v.enabled !== 'boolean') throw new HTTPException(400);
+    const localMatch = a.record.kind === 'local'
+      && !!deps.localTerminalAccess
+      && deps.localTerminalAccess.connectionId === a.id;
+    if (!localMatch) {
+      return c.json({ error: 'Local terminal toggle is only available for the co-located local Connector.' }, 400);
+    }
+    await a.check();
+    const next = deps.localTerminalAccess!.controller.setEnabled(v.enabled);
+    await audit(a.owner, v.enabled ? 'workspace_terminal_local_enabled' : 'workspace_terminal_local_disabled', a.id);
+    await a.check();
+    return c.json({
+      canManage: true,
+      isLocal: true,
+      enabled: next.enabled,
+      configuredByEnv: next.configuredByEnv,
+      hasLocalTarget: next.hasLocalTarget,
+      canToggle: true,
+    });
   }));
   app.post(base, safe(async c => {
     const a = await connection(c), v = await body(c, a, ['targetId', 'requestId', 'cols', 'rows']);
