@@ -44715,8 +44715,8 @@
     },
     {
       "path": "apps/server/src/system/self-update.ts",
-      "size": 33412,
-      "sha256": "f16766e1362317afab103722a39aa50921bebfa4775322b2438eac96c126bece",
+      "size": 34285,
+      "sha256": "0c62f91a5e5c51db296344ca38174b9990deabead621f171c6afa061dcb64ed5",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -45037,8 +45037,8 @@
     },
     {
       "path": "apps/server/src/web-bundle.ts",
-      "size": 4876,
-      "sha256": "d0b6718f8333c0284340591bfc76ba2d2680b04d91d1f674036c4a09c46c3540",
+      "size": 6203,
+      "sha256": "2590d9d7859d9fdf233a57999b9f0f0af23b94bee14e03be0d1c7b6f07fb3c54",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",

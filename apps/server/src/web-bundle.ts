@@ -1,38 +1,43 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync } from 'node:fs';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { basename, join, relative, resolve } from 'node:path';
 import { serveStatic } from '@hono/node-server/serve-static';
 import type { Hono } from 'hono';
 
 const IMMUTABLE_ASSET_PATH = /^\/assets\/([^/]+-[A-Za-z0-9_-]{8}\.(?:js|css))$/;
+const SIBLING_ROOTS_CACHE_TTL_MS = 30_000;
 
-function findSiblingReleaseAsset(directory: string, fileName: string, fallbackRoots?: readonly string[]): string | undefined {
-  const roots = fallbackRoots ? [...fallbackRoots] : (() => {
-    const activeDir = resolve(directory);
-    const releasesRoot = resolve(activeDir, '..', '..', '..', '..');
-    if (basename(releasesRoot) !== 'releases' || !existsSync(releasesRoot)) return [];
-    try {
-      return readdirSync(releasesRoot, { withFileTypes: true })
-        .filter(entry => entry.isDirectory())
-        .map(entry => {
-          const assetsDir = join(releasesRoot, entry.name, 'apps', 'web', 'dist', 'assets');
-          try {
-            const stat = statSync(assetsDir);
-            return stat.isDirectory() ? { assetsDir, mtimeMs: stat.mtimeMs } : undefined;
-          } catch {
-            return undefined;
-          }
-        })
-        .filter((item): item is { assetsDir: string; mtimeMs: number } => item !== undefined)
-        .sort((first, second) => second.mtimeMs - first.mtimeMs)
-        .map(item => item.assetsDir);
-    } catch {
-      return [];
-    }
-  })();
+async function resolveSiblingReleaseRoots(directory: string, fallbackRoots?: readonly string[]): Promise<string[]> {
+  if (fallbackRoots) return [...fallbackRoots];
+  const activeDir = resolve(directory);
+  const releasesRoot = resolve(activeDir, '..', '..', '..', '..');
+  if (basename(releasesRoot) !== 'releases') return [];
+  try {
+    const entries = await readdir(releasesRoot, { withFileTypes: true });
+    const dirs = entries.filter(entry => entry.isDirectory());
+    const candidates = await Promise.all(dirs.map(async entry => {
+      const assetsDir = join(releasesRoot, entry.name, 'apps', 'web', 'dist', 'assets');
+      try {
+        const info = await stat(assetsDir);
+        return info.isDirectory() ? { assetsDir, mtimeMs: info.mtimeMs } : undefined;
+      } catch {
+        return undefined;
+      }
+    }));
+    return candidates
+      .filter((item): item is { assetsDir: string; mtimeMs: number } => item !== undefined)
+      .sort((first, second) => second.mtimeMs - first.mtimeMs)
+      .map(item => item.assetsDir);
+  } catch {
+    return [];
+  }
+}
+
+async function findSiblingReleaseAsset(roots: readonly string[], fileName: string): Promise<string | undefined> {
   for (const assetsDir of roots) {
     const candidate = join(assetsDir, fileName);
     try {
-      if (statSync(candidate).isFile()) return candidate;
+      if ((await stat(candidate)).isFile()) return candidate;
     } catch {}
   }
   return undefined;
@@ -46,13 +51,28 @@ export function registerWebBundle(app: Hono, directory: string, options?: { fall
     const url = new URL(options?.publicBaseUrl ?? '');
     if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash) resourceOrigin = url.origin;
   } catch {}
-  const entryHtml = () => {
-    const html = readFileSync(index, 'utf8');
-    if (!resourceOrigin) return html;
-    const content = resourceOrigin.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    return html.replace(/<\/head\s*>/i, () => `<meta name="agentopsdeck-resource-origin" content="${content}"></head>`);
+  let cachedEntryHtml: { mtimeMs: number; size: number; html: string } | undefined;
+  const entryHtml = async () => {
+    const info = await stat(index);
+    if (cachedEntryHtml && cachedEntryHtml.mtimeMs === info.mtimeMs && cachedEntryHtml.size === info.size) {
+      return cachedEntryHtml.html;
+    }
+    const raw = await readFile(index, 'utf8');
+    const html = resourceOrigin
+      ? raw.replace(/<\/head\s*>/i, () => `<meta name="agentopsdeck-resource-origin" content="${resourceOrigin.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}"></head>`)
+      : raw;
+    cachedEntryHtml = { mtimeMs: info.mtimeMs, size: info.size, html };
+    return html;
   };
   const fallbackCache = new Map<string, string>();
+  let cachedRoots: { roots: string[]; expiresAt: number } | undefined;
+  const getSiblingRoots = async () => {
+    const now = Date.now();
+    if (cachedRoots && now < cachedRoots.expiresAt) return cachedRoots.roots;
+    const roots = await resolveSiblingReleaseRoots(directory, options?.fallbackAssetDirectories);
+    cachedRoots = { roots, expiresAt: now + SIBLING_ROOTS_CACHE_TTL_MS };
+    return roots;
+  };
   app.use('/*', async (c, next) => {
     await next();
     c.header('X-Content-Type-Options', 'nosniff');
@@ -67,21 +87,37 @@ export function registerWebBundle(app: Hono, directory: string, options?: { fall
       c.header('Cache-Control', 'public, max-age=31536000, immutable');
     }
   });
-  app.on(['GET', 'HEAD'], ['/', '/index.html'], c => c.html(entryHtml()));
+  app.on(['GET', 'HEAD'], ['/', '/index.html'], async c => c.html(await entryHtml()));
   app.use('/*', serveStatic({ root: relative(process.cwd(), directory) || '.' }));
-  app.on(['GET', 'HEAD'], '*', c => {
+  app.on(['GET', 'HEAD'], '*', async c => {
     const path = c.req.path;
     const match = IMMUTABLE_ASSET_PATH.exec(path);
     if (match) {
       const fileName = match[1]!;
       let resolved = fallbackCache.get(fileName);
-      if (!resolved || !existsSync(resolved)) {
-        resolved = findSiblingReleaseAsset(directory, fileName, options?.fallbackAssetDirectories);
-        if (resolved) fallbackCache.set(fileName, resolved);
-        else fallbackCache.delete(fileName);
-      }
+      let content: Buffer<ArrayBuffer> | undefined;
       if (resolved) {
-        const content = readFileSync(resolved);
+        try {
+          content = await readFile(resolved) as Buffer<ArrayBuffer>;
+        } catch {
+          fallbackCache.delete(fileName);
+          resolved = undefined;
+        }
+      }
+      if (!resolved) {
+        const roots = await getSiblingRoots();
+        resolved = await findSiblingReleaseAsset(roots, fileName);
+        if (resolved) {
+          try {
+            content = await readFile(resolved) as Buffer<ArrayBuffer>;
+            fallbackCache.set(fileName, resolved);
+          } catch {
+            fallbackCache.delete(fileName);
+            content = undefined;
+          }
+        }
+      }
+      if (content) {
         const contentType = fileName.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8';
         return c.newResponse(c.req.method === 'HEAD' ? null : content, 200, {
           'Content-Type': contentType,
@@ -96,7 +132,7 @@ export function registerWebBundle(app: Hono, directory: string, options?: { fall
       c.header('Cache-Control', 'no-store');
       return c.notFound();
     }
-    return c.html(entryHtml());
+    return c.html(await entryHtml());
   });
   return true;
 }
