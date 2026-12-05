@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3687,
+    "totalFiles": 3689,
     "byKind": {
       "config": 61,
       "docs": 59,
       "asset": 8,
-      "test": 1779,
-      "runtime": 1766,
+      "test": 1780,
+      "runtime": 1767,
       "generated": 14
     },
     "byModule": {
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 27,
+      "server": 28,
       "antigravity": 17,
       "execution": 471,
       "api-auth": 392,
@@ -52,18 +52,18 @@
       "final-docs": 3,
       "docs": 2,
       "integration": 1,
-      "shared": 5,
+      "shared": 6,
       "scripts": 14,
       "web-css-fixture": 1,
       "external": 2
     },
     "byDepth": {
-      "semantic": 3633,
+      "semantic": 3635,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3652,
+      "no-finding": 3654,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -852,8 +852,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/com/agentopsdeck/MainActivity.java",
-      "size": 58318,
-      "sha256": "5b6493fe33f52e8ad2f3699bc0c3d0dee07486f91efdcfa2a42908897ccd50ed",
+      "size": 60188,
+      "sha256": "f11e0a64c31c9055abe5cce1b63e35b319a24d167727b09f1b1ac4ec613433a5",
       "module": "native",
       "kind": "runtime",
       "depth": "semantic",
@@ -2106,8 +2106,8 @@
     },
     {
       "path": "apps/ios/Sources/WebViewController.swift",
-      "size": 27930,
-      "sha256": "e804c714a0b25978e8c05b59f456121711ac9b53992157021bfa37579a0cc372",
+      "size": 29180,
+      "sha256": "19d9990e4521f00f39c162a7d3d8b364112d582fc52e7017e4f8544ee94e484b",
       "module": "native",
       "kind": "runtime",
       "depth": "semantic",
@@ -7714,8 +7714,8 @@
     },
     {
       "path": "apps/server/src/codex/app-server.ts",
-      "sha256": "aac6c33055395046c0c8bdcbf0d9b473df645fc5d7ca362ac08022af2ed38147",
-      "size": 443422,
+      "sha256": "8807a0c8dd91793b0041b84b94e41402d0fa039e38526be251fb1fff604c9c6c",
+      "size": 443573,
       "module": "codex",
       "kind": "runtime",
       "depth": "semantic",
@@ -8733,8 +8733,8 @@
     },
     {
       "path": "apps/server/src/codex/indexed-tool-output.ts",
-      "size": 3777,
-      "sha256": "01f6f3b2f7ee9fdda431adeaa71de8f37d6d69ee6aaf26722497f93582b18feb",
+      "size": 3995,
+      "sha256": "b17d035991e0bb9083ee5aaa85e2826355c832e60ced4cf2096539ff0264fc4c",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -10094,8 +10094,8 @@
     },
     {
       "path": "apps/server/src/codex/rollout-reader.ts",
-      "size": 45309,
-      "sha256": "726fc4ba9010016cbf010c9f8d83c7aadb9605469addbff9ddc4ba2afb24bb94",
+      "size": 45418,
+      "sha256": "b20209f4e4ab86f87c8e8b470ed653febc9ea781cc589f6f8cf38711adf0e899",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -17566,8 +17566,8 @@
     },
     {
       "path": "apps/server/src/connector/connector-sdk-history-domain.ts",
-      "size": 8313,
-      "sha256": "47b123b2c547e6436935d153bb414c96a40ca2c1b5088090cdb9ffd8fba63140",
+      "size": 8334,
+      "sha256": "cb2e5953177702532e6dd97f99a3461f02b2c2001a023b123db815adae0cd78c",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -23280,8 +23280,8 @@
     },
     {
       "path": "apps/server/src/copilot/transcript-store.ts",
-      "size": 19845,
-      "sha256": "b63928371bda2c4e73ec410129919d9954c6758859a025c892262ac906400a1d",
+      "size": 20222,
+      "sha256": "faf219c3602899d33002699cbe4bbdc51a02da60ea10ff79012f44ec918ab3f4",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -37295,6 +37295,20 @@
       "findings": []
     },
     {
+      "path": "apps/server/src/messages/token-estimation.test.ts",
+      "size": 4632,
+      "sha256": "ab70b001432d7f91c4d258c39b7026642d7d82c655534dc3e73eb2a95d9a7d4d",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/server/src/messages/tool-summary.test.ts",
       "size": 1716,
       "sha256": "310b9eccbc10342364a0ab7dcc1791edf297350903c38a9238774303dd30a8fa",
@@ -37314,8 +37328,8 @@
     },
     {
       "path": "apps/server/src/messages/tool-summary.ts",
-      "size": 897,
-      "sha256": "e8c4ee4ea64499977f1cab7d3904ac40f1afba0d54d542af03e60b4df04daef3",
+      "size": 1119,
+      "sha256": "f9532dd9f58b85529153f520cf66f3cd81b37610986087e58993e5fe4462d0b7",
       "module": "storage",
       "kind": "runtime",
       "depth": "semantic",
@@ -38160,8 +38174,8 @@
     },
     {
       "path": "apps/server/src/projection/deck-store.ts",
-      "size": 99441,
-      "sha256": "cc755a592fc4f7425d767e2bfe4002968eb70d8382afdf1ed8cb7a49f1cbf610",
+      "size": 99554,
+      "sha256": "913b04d98f154220e87138f71756c0145f10426933d334b05f6f6d693a1166be",
       "module": "storage",
       "kind": "runtime",
       "depth": "semantic",
@@ -38194,8 +38208,8 @@
     },
     {
       "path": "apps/server/src/projection/fast-path-bus.ts",
-      "size": 6593,
-      "sha256": "53174445f01673d32ab7ffd840271a62d31cf3c894f1db6e92a8369420ee38d4",
+      "size": 6693,
+      "sha256": "4d7d7a6d93208ca5690ae5f99359eed7b1186f9865e3930d759cfae2fb3c4ae3",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -48421,8 +48435,8 @@
     },
     {
       "path": "apps/web/src/components/messages.tsx",
-      "size": 72203,
-      "sha256": "6478b82e734892ca1b49dabe4e3888f2d4eea7e7a1a9ccb366551d4a781c063b",
+      "size": 78343,
+      "sha256": "bdf2f04316bc554efd337ada423f510b14f036402b2183917e9e54cac97acb20",
       "lineCount": 1281,
       "module": "web-ui",
       "kind": "runtime",
@@ -53986,8 +54000,8 @@
     },
     {
       "path": "apps/web/src/lib/session-utils.ts",
-      "size": 12977,
-      "sha256": "277f3e65a97b5706129e10b4a9570e010cfedd37e156769a88fd821abbc69272",
+      "size": 13050,
+      "sha256": "b672e7a681591cc636931fe5cbaaa21fae36ee32db6e0966efcc7b91eff5ffe6",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -54309,8 +54323,8 @@
     },
     {
       "path": "apps/web/src/lib/sse-fast-path.ts",
-      "size": 6962,
-      "sha256": "d3557226e4f18dd55f9efa7da62e4bbea40d08e9f452cba99cb9def900f03ec1",
+      "size": 7057,
+      "sha256": "abad1cf4def0df070df72e9545eac717e59497ec212d7708c57f33ff2e100d12",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -54801,8 +54815,8 @@
     },
     {
       "path": "apps/web/src/lib/use-chat-auto-scroll.ts",
-      "size": 13017,
-      "sha256": "afa382b8796601429533594f23889a621cdb1dba8838255add3355bd289c15e0",
+      "size": 14101,
+      "sha256": "c0dee2ea8628966775d6d2aeffbc2b685bca5382ed1d1fd03b6190d4a382c05c",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -56204,8 +56218,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "4363573621c1f46e9ba3d61befafd38d593eedbb74fb9d63d5a50b35bd9d7e19",
-      "size": 407585,
+      "sha256": "8b499099b4a6a8f7701b268f0982028c4fcb3bbf110da9a525424f17c47cb1a3",
+      "size": 409183,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
@@ -56224,8 +56238,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "5b88ae7846dcf78cd7d881baf4adfdd2353d3c42c8eb9418bf4ba90667f29119",
-      "size": 597483,
+      "sha256": "b335ee767ba945d5697e0879fd308796f573602e9d1caccfff32cf958d664245",
+      "size": 607081,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"
@@ -63172,8 +63186,8 @@
     },
     {
       "path": "packages/shared/src/index.ts",
-      "size": 20296,
-      "sha256": "0c452201f1db1fa3cf78416332678b664adfbdf22f8777ec158744c44737c407",
+      "size": 20365,
+      "sha256": "9b00f11225ee913fa894b69bfd22903a6818aa5d4a0fd4f19270f3e6c7f8c8b7",
       "module": "governance",
       "kind": "runtime",
       "depth": "structural",
@@ -63514,8 +63528,8 @@
     },
     {
       "path": "packages/shared/src/sse-fast-path.ts",
-      "size": 3508,
-      "sha256": "1c5886118d45e607bcc5ea0eca4439b3156047374a2b28f9f0b5d6af9053c3ac",
+      "size": 3576,
+      "sha256": "2c86e976511a555dbf9af12910889bc181dab72a4c13c5c4a38e3f9a51412160",
       "module": "shared",
       "kind": "runtime",
       "depth": "semantic",
@@ -63554,6 +63568,20 @@
         "notes": "未读取共享源文件完整内容及其调用契约；本轮范围收敛，不声称输入/授权/协议安全。",
         "findings": []
       }
+    },
+    {
+      "path": "packages/shared/src/token-estimation.ts",
+      "size": 4313,
+      "sha256": "a4ffc1a77d2ff4c88b0130ebad0883d19014cb283f5f1a07fdafdca5210c29fc",
+      "module": "shared",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
     },
     {
       "path": "packages/shared/src/website-actions.ts",

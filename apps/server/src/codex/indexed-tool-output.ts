@@ -1,7 +1,7 @@
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import type { ChatMessage } from '@agentopsdeck/shared';
+import { estimateTextTokens, type ChatMessage } from '@agentopsdeck/shared';
 import { compactToolHistoryContent } from './tool-history-content.js';
 import { maxRolloutFileBytes, maxRolloutRecordBytes } from './rollout-limits.js';
 
@@ -11,7 +11,7 @@ const binding = Symbol('codex-tool-record');
 export type ToolRecordReference = {
   offset: number; bytes: number; digest: string; dev: number; ino: number; callId: string;
 };
-export type IndexedToolOutput = { reference: ToolRecordReference; preview: string; lines: number };
+export type IndexedToolOutput = { reference: ToolRecordReference; preview: string; lines: number; contextTokens?: number };
 type BoundMessage = ChatMessage & { [binding]?: { file: string; reference: ToolRecordReference; prefix: string } };
 
 export function rolloutToolOutputText(rawOutput: unknown): string {
@@ -27,6 +27,9 @@ export function bindToolRecord(message: ChatMessage, file: string, output: Index
   (message as BoundMessage)[binding] = { file, reference: output.reference, prefix };
   message.toolDetailAvailable = true;
   message.toolLineCount = prefix.split('\n').length - 1 + output.lines;
+  if (typeof output.contextTokens === 'number' && output.contextTokens > 0) {
+    message.toolContextTokens = output.contextTokens + estimateTextTokens(prefix, 'codex');
+  }
   return message;
 }
 

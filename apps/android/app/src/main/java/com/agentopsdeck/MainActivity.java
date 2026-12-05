@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
 import android.net.ConnectivityManager;
@@ -13,6 +14,7 @@ import android.net.NetworkCapabilities;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
@@ -31,6 +33,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.webkit.WebViewCompat;
@@ -73,6 +76,7 @@ public class MainActivity extends Activity {
     private CacheStore cacheStore;
     private SharedPreferences preferences;
     private TextView title;
+    private ProgressBar loadingProgress;
     private String origin;
     private volatile String lanOrigin;
     private ValueCallback<Uri[]> fileCallback;
@@ -120,7 +124,14 @@ public class MainActivity extends Activity {
         nativeSpeech = new NativeVoiceRecorder(this, SPEECH_PERMISSION);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.WHITE);
+        boolean nightMode = isNightMode();
+        int surfaceBg = nightMode ? Color.rgb(11, 17, 32) : Color.WHITE;
+        int toolbarBg = nightMode ? Color.rgb(15, 23, 42) : Color.rgb(29, 78, 216);
+        root.setBackgroundColor(surfaceBg);
+        if (getWindow() != null) {
+            getWindow().setStatusBarColor(toolbarBg);
+            getWindow().setNavigationBarColor(surfaceBg);
+        }
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             if (android.os.Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
@@ -134,13 +145,15 @@ public class MainActivity extends Activity {
         });
         LinearLayout toolbar = new LinearLayout(this);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
-        toolbar.setPadding(dp(12), 0, dp(4), 0);
-        toolbar.setBackgroundColor(Color.rgb(29, 78, 216));
+        toolbar.setPadding(dp(14), 0, dp(4), 0);
+        toolbar.setBackgroundColor(toolbarBg);
         title = new TextView(this);
         title.setTextColor(Color.WHITE);
-        title.setTextSize(13);
+        title.setTextSize(14);
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
         title.setOnClickListener(view -> showConnectionChoices());
-        toolbar.addView(title, new LinearLayout.LayoutParams(0, dp(42), 1));
+        toolbar.addView(title, new LinearLayout.LayoutParams(0, dp(48), 1));
         title.setGravity(Gravity.CENTER_VERTICAL);
         Button menu = new Button(this);
         menu.setText("\u22ee");
@@ -149,8 +162,13 @@ public class MainActivity extends Activity {
         menu.setBackgroundColor(Color.TRANSPARENT);
         menu.setContentDescription("Client settings");
         menu.setOnClickListener(this::showMenu);
-        toolbar.addView(menu, new LinearLayout.LayoutParams(dp(48), dp(42)));
+        toolbar.addView(menu, new LinearLayout.LayoutParams(dp(48), dp(48)));
         root.addView(toolbar);
+        loadingProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        loadingProgress.setMax(100);
+        loadingProgress.setProgress(0);
+        loadingProgress.setVisibility(View.GONE);
+        root.addView(loadingProgress, new LinearLayout.LayoutParams(-1, dp(2)));
         setContentView(root);
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
         connectivity = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
@@ -358,9 +376,14 @@ public class MainActivity extends Activity {
             webView.destroy();
         }
         webView = new WebView(this);
+        webView.setBackgroundColor(isNightMode() ? Color.rgb(11, 17, 32) : Color.WHITE);
+        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
+        settings.setUseWideViewPort(true);
+        settings.setLoadWithOverviewMode(true);
+        settings.setDisplayZoomControls(false);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
@@ -569,6 +592,15 @@ public class MainActivity extends Activity {
             }
         });
         webView.setWebChromeClient(new WebChromeClient() {
+            @Override public void onProgressChanged(WebView view, int newProgress) {
+                if (view != currentWebView || view != webView || generation != webGeneration || loadingProgress == null) return;
+                if (newProgress >= 100) {
+                    loadingProgress.setVisibility(View.GONE);
+                } else {
+                    loadingProgress.setVisibility(View.VISIBLE);
+                    loadingProgress.setProgress(newProgress);
+                }
+            }
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (view != currentWebView || view != webView || generation != webGeneration) {
                     if (callback != null) callback.onReceiveValue(null);
@@ -969,6 +1001,11 @@ public class MainActivity extends Activity {
         downloadWorker.shutdownNow();
         utilityWorker.shutdownNow();
         super.onDestroy();
+    }
+
+    private boolean isNightMode() {
+        int mode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        return mode == Configuration.UI_MODE_NIGHT_YES;
     }
 
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
