@@ -17759,3 +17759,564 @@ html[data-color-mode="dark"] .mobile-bottom-nav {
 html[data-color-mode="dark"] .mobile-bottom-nav::before {
   background: linear-gradient(180deg, rgba(11, 17, 32, 0), rgba(11, 17, 32, 0.92));
 }
+
+/* ── Session Orchestration (Phase 4) ─────────────────────────────────────── */
+.orch-toolbar-btn.is-running {
+  color: #2563eb;
+  border-color: rgba(37, 99, 235, 0.45);
+  background: rgba(37, 99, 235, 0.1);
+}
+
+.orch-role-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border: 1px solid transparent;
+}
+
+.orch-role-badge.is-compact {
+  margin-left: 6px;
+  padding: 1px 6px;
+  font-size: 10.5px;
+}
+
+.orch-role-badge-label {
+  font-style: normal;
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+.orch-role-moderator {
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+  border-color: rgba(245, 158, 11, 0.34);
+}
+
+.orch-role-worker {
+  background: rgba(37, 99, 235, 0.12);
+  color: #1d4ed8;
+  border-color: rgba(37, 99, 235, 0.3);
+}
+
+.orch-role-reviewer {
+  background: rgba(16, 185, 129, 0.12);
+  color: #047857;
+  border-color: rgba(16, 185, 129, 0.3);
+}
+
+.orch-role-observer {
+  background: rgba(100, 116, 139, 0.12);
+  color: #475569;
+  border-color: rgba(100, 116, 139, 0.28);
+}
+
+.orch-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(15, 23, 42, 0.36);
+  backdrop-filter: blur(6px);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.orch-drawer {
+  width: min(560px, 94vw);
+  height: 100%;
+  background: rgba(255, 255, 255, 0.96);
+  border-left: 1px solid rgba(15, 23, 42, 0.1);
+  box-shadow: -12px 0 36px rgba(15, 23, 42, 0.18);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: #0f172a;
+}
+
+.orch-drawer-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px 12px;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.orch-drawer-title-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.orch-drawer-title-group h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.orch-drawer-title-group p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.orch-drawer-header-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.orch-group-bar {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 12px 18px;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.orch-group-picker {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+  color: #475569;
+}
+
+.orch-group-picker select,
+.orch-card input[type="text"],
+.orch-card input[type="number"],
+.orch-card select,
+.orch-card textarea,
+.orch-member-actions select {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid rgba(15, 23, 42, 0.16);
+  border-radius: 8px;
+  padding: 7px 9px;
+  font-size: 12.5px;
+  background: #fff;
+  color: inherit;
+}
+
+.orch-control-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 18px;
+  background: rgba(248, 250, 252, 0.9);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.orch-control-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.orch-state-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: rgba(100, 116, 139, 0.14);
+  color: #334155;
+}
+
+.orch-state-pill i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.orch-state-running {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+}
+
+.orch-state-paused {
+  background: rgba(245, 158, 11, 0.16);
+  color: #b45309;
+}
+
+.orch-state-stopped {
+  background: rgba(239, 68, 68, 0.14);
+  color: #b91c1c;
+}
+
+.orch-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 18px 0;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.orch-tab {
+  border: none;
+  background: transparent;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #64748b;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+
+.orch-tab.is-active {
+  color: #2563eb;
+  border-bottom-color: #2563eb;
+}
+
+.orch-drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 18px 24px;
+}
+
+.orch-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.orch-card {
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: rgba(248, 250, 252, 0.72);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.orch-card h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.orch-form-grid,
+.orch-form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.orch-form-grid label,
+.orch-form-row label,
+.orch-field-full {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+  color: #475569;
+}
+
+.orch-checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.orch-form-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.orch-btn,
+.orch-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  background: #fff;
+  color: #0f172a;
+  padding: 6px 10px;
+}
+
+.orch-icon-btn {
+  padding: 6px;
+}
+
+.orch-btn:disabled,
+.orch-icon-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.orch-btn-primary {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #fff;
+}
+
+.orch-btn-danger {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #fff;
+}
+
+.orch-btn-danger-ghost {
+  color: #dc2626;
+  border-color: rgba(220, 38, 38, 0.3);
+}
+
+.orch-btn-ghost {
+  background: transparent;
+}
+
+.orch-banner {
+  margin: 10px 18px 0;
+  padding: 8px 11px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.orch-banner-info {
+  background: rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+}
+
+.orch-banner-error {
+  background: rgba(239, 68, 68, 0.12);
+  color: #b91c1c;
+}
+
+.orch-member-list,
+.orch-task-list,
+.orch-event-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.orch-member-row,
+.orch-task-row,
+.orch-event-row {
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.orch-member-row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.orch-member-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.orch-member-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.orch-member-head strong {
+  font-size: 12.5px;
+}
+
+.orch-member-sub,
+.orch-member-guidance,
+.orch-task-route,
+.orch-event-summary {
+  font-size: 12px;
+  color: #475569;
+}
+
+.orch-member-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.orch-member-actions select {
+  width: auto;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.orch-task-head,
+.orch-event-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.orch-task-status {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(100, 116, 139, 0.14);
+  color: #334155;
+}
+
+.orch-task-status-completed {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+}
+
+.orch-task-status-failed,
+.orch-task-status-cancelled {
+  background: rgba(239, 68, 68, 0.14);
+  color: #b91c1c;
+}
+
+.orch-task-status-dispatched,
+.orch-task-status-running {
+  background: rgba(37, 99, 235, 0.14);
+  color: #1d4ed8;
+}
+
+.orch-task-route {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.orch-task-summary {
+  font-size: 12px;
+  background: rgba(248, 250, 252, 0.9);
+  padding: 6px 8px;
+  border-radius: 6px;
+  white-space: pre-wrap;
+}
+
+.orch-task-error {
+  font-size: 12px;
+  color: #b91c1c;
+}
+
+.orch-task-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.orch-event-kind {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: #2563eb;
+}
+
+.orch-empty,
+.orch-empty-state {
+  padding: 24px 16px;
+  text-align: center;
+  color: #64748b;
+  font-size: 12.5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+html[data-color-mode="dark"] .orch-drawer {
+  background: rgba(15, 23, 42, 0.96);
+  border-left-color: rgba(148, 163, 184, 0.18);
+  color: #e2e8f0;
+}
+
+html[data-color-mode="dark"] .orch-drawer-header,
+html[data-color-mode="dark"] .orch-group-bar,
+html[data-color-mode="dark"] .orch-control-strip,
+html[data-color-mode="dark"] .orch-tabs {
+  border-color: rgba(148, 163, 184, 0.16);
+}
+
+html[data-color-mode="dark"] .orch-control-strip,
+html[data-color-mode="dark"] .orch-card {
+  background: rgba(30, 41, 59, 0.64);
+  border-color: rgba(148, 163, 184, 0.18);
+}
+
+html[data-color-mode="dark"] .orch-member-row,
+html[data-color-mode="dark"] .orch-task-row,
+html[data-color-mode="dark"] .orch-event-row,
+html[data-color-mode="dark"] .orch-group-picker select,
+html[data-color-mode="dark"] .orch-card input[type="text"],
+html[data-color-mode="dark"] .orch-card input[type="number"],
+html[data-color-mode="dark"] .orch-card select,
+html[data-color-mode="dark"] .orch-card textarea,
+html[data-color-mode="dark"] .orch-member-actions select,
+html[data-color-mode="dark"] .orch-btn,
+html[data-color-mode="dark"] .orch-icon-btn {
+  background: rgba(15, 23, 42, 0.85);
+  border-color: rgba(148, 163, 184, 0.24);
+  color: #e2e8f0;
+}
+
+html[data-color-mode="dark"] .orch-btn-primary {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #fff;
+}
+
+html[data-color-mode="dark"] .orch-btn-danger {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #fff;
+}
+
+html[data-color-mode="dark"] .orch-task-summary {
+  background: rgba(30, 41, 59, 0.72);
+}
+
+html[data-color-mode="dark"] .orch-drawer-title-group p,
+html[data-color-mode="dark"] .orch-group-picker,
+html[data-color-mode="dark"] .orch-form-grid label,
+html[data-color-mode="dark"] .orch-form-row label,
+html[data-color-mode="dark"] .orch-field-full,
+html[data-color-mode="dark"] .orch-member-sub,
+html[data-color-mode="dark"] .orch-member-guidance,
+html[data-color-mode="dark"] .orch-task-route,
+html[data-color-mode="dark"] .orch-event-summary {
+  color: #94a3b8;
+}
+
+html[data-color-mode="dark"] .orch-role-moderator {
+  color: #fbbf24;
+}
+
+html[data-color-mode="dark"] .orch-role-worker {
+  color: #60a5fa;
+}
+
+html[data-color-mode="dark"] .orch-role-reviewer {
+  color: #34d399;
+}
+
+html[data-color-mode="dark"] .orch-role-observer {
+  color: #cbd5e1;
+}
