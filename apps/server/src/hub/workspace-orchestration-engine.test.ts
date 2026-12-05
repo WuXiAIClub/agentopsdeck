@@ -317,3 +317,77 @@ test('engine processes agent dispatch/report directives with loop, role, and pau
 
   db.close();
 });
+
+test('harvestGroupDirectives automatically ingests aod-dispatch and aod-report blocks once per message', async () => {
+  const db = new DatabaseSync(':memory:');
+  const store = new WorkspaceOrchestrationStore(db);
+
+  const sentCalls: Array<{ connectionId: string; path: string; body: unknown }> = [];
+  const messagesBySession = new Map<string, Array<{ id: string; role: string; text: string }>>();
+
+  const connectorClient = (connectionId: string) => ({
+    async jsonResponse<T>(path: string, init?: RequestInit) {
+      if (init?.method === 'GET') {
+        const match = /^\/sessions\/([^/]+)\/messages/.exec(path);
+        const remoteKey = match?.[1] ? decodeURIComponent(match[1]) : '';
+        return { status: 200, body: { messages: messagesBySession.get(`${connectionId}:${remoteKey}`) ?? [] } as T };
+      }
+      const parsed = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+      sentCalls.push({ connectionId, path, body: parsed });
+      return { status: 200, body: { messageId: `msg-${sentCalls.length}` } as T };
+    },
+  });
+
+  const engine = new WorkspaceOrchestrationEngine(store, {
+    connectorClient: connectorClient as unknown as NonNullable<NonNullable<ConstructorParameters<typeof WorkspaceOrchestrationEngine>[1]>['connectorClient']>,
+  });
+
+  const modSession = encodeHubSessionId('conn-1', 'codex:mod');
+  const workerSession = encodeHubSessionId('conn-2', 'codex:worker');
+  const group = store.createGroup('alice', {
+    name: 'Auto Harvest Group',
+    members: [
+      { sessionId: modSession, role: 'moderator', displayLabel: 'Mod' },
+      { sessionId: workerSession, role: 'worker', displayLabel: 'Worker' },
+    ],
+  });
+  await engine.transitionGroupState('alice', group.id, 'start');
+
+  messagesBySession.set('conn-1:codex:mod', [
+    {
+      id: 'mod-msg-1',
+      role: 'assistant',
+      text: '```aod-dispatch\n{"to": "Worker", "title": "Inspect health", "prompt": "Check service"}\n```',
+    },
+  ]);
+
+  const firstHarvest = await engine.harvestGroupDirectives('alice', group.id);
+  assert.equal(firstHarvest.dispatchedTaskIds.length, 1);
+  assert.equal(firstHarvest.reportedTaskIds.length, 0);
+  assert.equal(sentCalls.length, 1);
+
+  const secondHarvest = await engine.harvestGroupDirectives('alice', group.id);
+  assert.equal(secondHarvest.processed, 0);
+  assert.equal(sentCalls.length, 1);
+
+  const dispatchedTaskId = firstHarvest.dispatchedTaskIds[0];
+  assert.ok(dispatchedTaskId);
+  messagesBySession.set('conn-2:codex:worker', [
+    {
+      id: 'worker-msg-1',
+      role: 'assistant',
+      text: `\`\`\`aod-report\n{"taskId": "${dispatchedTaskId}", "status": "completed", "summary": "All green"}\n\`\`\``,
+    },
+  ]);
+
+  const reportHarvest = await engine.harvestGroupDirectives('alice', group.id);
+  assert.deepEqual(reportHarvest.reportedTaskIds, [dispatchedTaskId]);
+  assert.equal(store.getTask('alice', group.id, dispatchedTaskId).status, 'completed');
+  assert.equal(sentCalls.length, 2);
+
+  const repeatReportHarvest = await engine.harvestGroupDirectives('alice', group.id);
+  assert.equal(repeatReportHarvest.processed, 0);
+  assert.equal(sentCalls.length, 2);
+
+  db.close();
+});

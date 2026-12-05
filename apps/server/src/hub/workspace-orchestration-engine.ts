@@ -133,6 +133,8 @@ export function buildReportPrompt(
 
 export class WorkspaceOrchestrationEngine {
   private readonly listeners = new Map<string, Set<(notification: OrchestrationLiveNotification) => void>>();
+  private readonly harvestedMessages = new Map<string, Set<string>>();
+  private readonly harvestInFlight = new Map<string, Promise<OrchestrationDirectiveProcessingResult>>();
 
   constructor(
     private readonly store: OrchestrationStoreLike,
@@ -232,6 +234,127 @@ export class WorkspaceOrchestrationEngine {
     const body = result.body;
     const messageId = body?.messageId ?? body?.message?.id ?? body?.id;
     return { ...(typeof messageId === 'string' && messageId ? { messageId } : {}) };
+  }
+
+  private async fetchRecentAssistantMessages(
+    userId: string,
+    hubSessionId: string,
+    limit: number,
+    request?: Request,
+    signal?: AbortSignal,
+  ): Promise<Array<{ key: string; text: string }>> {
+    const decoded = decodeHubSessionId(hubSessionId);
+    if (!decoded) return [];
+    const client = await this.resolveClient(userId, decoded.connectionId, request);
+    const result = await client.jsonResponse<{
+      messages?: Array<{ id?: string; role?: string; text?: string; timestamp?: string | number }>;
+    }>(
+      `/sessions/${encodeURIComponent(decoded.remoteSessionKey)}/messages?limit=${encodeURIComponent(String(limit))}`,
+      {
+        method: 'GET',
+        ...(signal ? { signal } : {}),
+      },
+    );
+    const rawMessages = Array.isArray(result.body?.messages) ? result.body.messages : [];
+    const output: Array<{ key: string; text: string }> = [];
+    for (let index = 0; index < rawMessages.length; index += 1) {
+      const entry = rawMessages[index];
+      if (!entry || entry.role !== 'assistant' || typeof entry.text !== 'string' || !entry.text.trim()) {
+        continue;
+      }
+      const key = typeof entry.id === 'string' && entry.id.trim().length > 0
+        ? entry.id.trim()
+        : `${entry.timestamp ?? 'ts'}:${entry.text.length}:${entry.text.slice(0, 64)}`;
+      output.push({ key, text: entry.text });
+    }
+    return output;
+  }
+
+  private markHarvestedMessage(groupKey: string, sessionId: string, messageKey: string): boolean {
+    let seen = this.harvestedMessages.get(groupKey);
+    if (!seen) {
+      seen = new Set<string>();
+      this.harvestedMessages.set(groupKey, seen);
+    }
+    const compositeKey = `${sessionId}::${messageKey}`;
+    if (seen.has(compositeKey)) return false;
+    seen.add(compositeKey);
+    if (seen.size > 4000) {
+      const oldest = seen.values().next().value;
+      if (typeof oldest === 'string') seen.delete(oldest);
+    }
+    return true;
+  }
+
+  async harvestGroupDirectives(
+    userId: string,
+    groupId: string,
+    options?: { request?: Request; signal?: AbortSignal; limitPerSession?: number },
+  ): Promise<OrchestrationDirectiveProcessingResult> {
+    const empty: OrchestrationDirectiveProcessingResult = {
+      processed: 0,
+      dispatchedTaskIds: [],
+      reportedTaskIds: [],
+      skippedReasons: [],
+    };
+    if (!this.hasTransport()) return empty;
+    const group = this.store.getGroup(userId, groupId);
+    if (group.state !== 'running') return empty;
+
+    const groupKey = `${userId}:${groupId}`;
+    const existingFlight = this.harvestInFlight.get(groupKey);
+    if (existingFlight) return existingFlight;
+
+    const run = (async (): Promise<OrchestrationDirectiveProcessingResult> => {
+      const limit = options?.limitPerSession ?? 12;
+      const dispatchedTaskIds: string[] = [];
+      const reportedTaskIds: string[] = [];
+      const skippedReasons: string[] = [];
+
+      for (const member of group.members) {
+        if (!member.enabled || member.role === 'observer') continue;
+        let messages: Array<{ key: string; text: string }>;
+        try {
+          messages = await this.fetchRecentAssistantMessages(
+            userId,
+            member.sessionId,
+            limit,
+            options?.request,
+            options?.signal,
+          );
+        } catch {
+          continue;
+        }
+        for (const msg of messages) {
+          if (!msg.text.includes('aod-dispatch') && !msg.text.includes('aod-report') && !msg.text.includes('[[aod:')) {
+            continue;
+          }
+          if (!this.markHarvestedMessage(groupKey, member.sessionId, msg.key)) {
+            continue;
+          }
+          const res = await this.processAgentMessage(userId, groupId, member.sessionId, msg.text, options);
+          dispatchedTaskIds.push(...res.dispatchedTaskIds);
+          reportedTaskIds.push(...res.reportedTaskIds);
+          skippedReasons.push(...res.skippedReasons);
+        }
+      }
+
+      return {
+        processed: dispatchedTaskIds.length + reportedTaskIds.length,
+        dispatchedTaskIds,
+        reportedTaskIds,
+        skippedReasons,
+      };
+    })();
+
+    this.harvestInFlight.set(groupKey, run);
+    try {
+      return await run;
+    } finally {
+      if (this.harvestInFlight.get(groupKey) === run) {
+        this.harvestInFlight.delete(groupKey);
+      }
+    }
   }
 
   private async interruptSessionBestEffort(

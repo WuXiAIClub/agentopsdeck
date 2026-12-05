@@ -211,8 +211,19 @@ export function registerHubOrchestrationRoutes(
     return c.json({ group });
   });
 
-  app.get(`${base}/:groupId/tasks`, c => {
+  app.get(`${base}/:groupId/tasks`, async c => {
     const user = scope(c).user;
+    const groupId = c.req.param('groupId');
+    if (c.req.query('harvest') !== 'false') {
+      try {
+        await engine.harvestGroupDirectives(user, groupId, {
+          request: c.req.raw,
+          signal: c.req.raw.signal,
+        });
+      } catch {
+        /* Best-effort directive harvesting must not break task listing. */
+      }
+    }
     const rawStatus = c.req.query('status');
     let status: OrchestrationTaskStatus | undefined;
     if (rawStatus !== undefined && rawStatus !== '') {
@@ -222,7 +233,7 @@ export function registerHubOrchestrationRoutes(
     const rawLimit = c.req.query('limit');
     const parsedLimit = rawLimit ? Number.parseInt(rawLimit, 10) : undefined;
     const limit = parsedLimit !== undefined && Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : undefined;
-    const tasks = store.listTasks(user, c.req.param('groupId'), {
+    const tasks = store.listTasks(user, groupId, {
       ...(status ? { status } : {}),
       ...(limit ? { limit } : {}),
     });
