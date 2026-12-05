@@ -118,3 +118,13 @@ test('targeted selection validates exact source paths and preserves the default 
   }
   assert.throws(() => selectTests(sources, null), /exact discovered/);
 });
+
+test('resolveRetryFlakyCount validates bounded retry counts and defaults to zero', () => {
+  assert.equal(runner.resolveRetryFlakyCount({}), 0);
+  assert.equal(runner.resolveRetryFlakyCount({ AOD_TEST_RETRY_FLAKY: '' }), 0);
+  assert.equal(runner.resolveRetryFlakyCount({ AOD_TEST_RETRY_FLAKY: '1' }), 1);
+  assert.equal(runner.resolveRetryFlakyCount({ AOD_TEST_RETRY_FLAKY: '2' }), 2);
+  assert.throws(() => runner.resolveRetryFlakyCount({ AOD_TEST_RETRY_FLAKY: '-1' }), /Invalid AOD_TEST_RETRY_FLAKY/);
+  assert.throws(() => runner.resolveRetryFlakyCount({ AOD_TEST_RETRY_FLAKY: '3' }), /Invalid AOD_TEST_RETRY_FLAKY/);
+  assert.throws(() => runner.resolveRetryFlakyCount({ AOD_TEST_RETRY_FLAKY: 'yes' }), /Invalid AOD_TEST_RETRY_FLAKY/);
+});

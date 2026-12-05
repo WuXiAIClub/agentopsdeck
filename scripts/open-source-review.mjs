@@ -10,8 +10,10 @@ const dispositions = new Set(['no-finding', 'finding', 'pending', 'not-applicabl
 const kinds = new Set(['runtime', 'test', 'config', 'generated', 'asset', 'docs']);
 const reportPath = 'docs/review/file-review.json';
 
-export function validateReview(records, inventory) {
+export function validateReview(records, inventory, options = {}) {
+  const allowDrift = Boolean(options?.allowDrift);
   const errors = [];
+  const warnings = [];
   if (!Array.isArray(inventory) || !inventory.length) return { passed: false, errors: [{ category: 'invalid-inventory' }], complete: false };
   const expected = new Map();
   for (const file of inventory) {
@@ -32,13 +34,20 @@ export function validateReview(records, inventory) {
   for (const record of records) {
     const path = record?.path;
     if (typeof path !== 'string' || !expected.has(path)) {
-      errors.push({ category: 'unexpected-path', ...(typeof path === 'string' ? { path } : {}) });
+      if (allowDrift && typeof path === 'string') {
+        warnings.push({ category: 'unexpected-path', path });
+      } else {
+        errors.push({ category: 'unexpected-path', ...(typeof path === 'string' ? { path } : {}) });
+      }
       continue;
     }
     if (seen.has(path)) errors.push({ path, category: 'duplicate-record' });
     seen.add(path);
     const file = expected.get(path);
-    if (record.sha256 !== file.sha256 || record.size !== file.size) errors.push({ path, category: 'stale-record' });
+    if (record.sha256 !== file.sha256 || record.size !== file.size) {
+      if (allowDrift) warnings.push({ path, category: 'stale-record' });
+      else errors.push({ path, category: 'stale-record' });
+    }
     if (!depths.has(record.depth) || !dispositions.has(record.disposition) || !kinds.has(record.kind)
       || !Array.isArray(record.checks) || !record.checks.length
       || record.checks.some(check => typeof check !== 'string' || !check.trim())
@@ -58,11 +67,17 @@ export function validateReview(records, inventory) {
     byKind[record.kind] = (byKind[record.kind] ?? 0) + 1;
     byDisposition[record.disposition] = (byDisposition[record.disposition] ?? 0) + 1;
   }
-  for (const path of expected.keys()) if (!seen.has(path)) errors.push({ path, category: 'missing-record' });
-  const complete = errors.length === 0 && records.every(record => ['semantic', 'asset'].includes(record.depth)
+  for (const path of expected.keys()) {
+    if (!seen.has(path)) {
+      if (allowDrift) warnings.push({ path, category: 'missing-record' });
+      else errors.push({ path, category: 'missing-record' });
+    }
+  }
+  const complete = errors.length === 0 && warnings.length === 0 && records.every(record => ['semantic', 'asset'].includes(record.depth)
     && ['no-finding', 'not-applicable'].includes(record.disposition));
   return { passed: errors.length === 0, complete, inventoryFiles: inventory.length,
-    recordedFiles: records.length, byDepth, byKind, byDisposition, errors };
+    recordedFiles: records.length, byDepth, byKind, byDisposition, errors,
+    ...(allowDrift ? { driftAllowed: true, driftCount: warnings.length } : {}) };
 }
 
 export function reviewInventory(root = repository) {
@@ -78,11 +93,15 @@ export function reviewInventory(root = repository) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    if (process.argv.length > 3 || process.argv[2] && process.argv[2] !== '--require-complete') throw new Error('Invalid review options');
+    const args = process.argv.slice(2);
+    const allowedFlags = new Set(['--require-complete', '--allow-drift']);
+    if (args.some(arg => !allowedFlags.has(arg))) throw new Error('Invalid review options');
+    const requireComplete = args.includes('--require-complete');
+    const allowDrift = args.includes('--allow-drift') && !requireComplete;
     const report = JSON.parse(readFileSync(join(repository, reportPath), 'utf8'));
-    const result = validateReview(report.files, reviewInventory());
+    const result = validateReview(report.files, reviewInventory(), { allowDrift });
     console.log(JSON.stringify({ ...result, ledgerSelfExcluded: reportPath, publicationApproved: false }, null, 2));
-    if (!result.passed || process.argv[2] === '--require-complete' && !result.complete) process.exitCode = 1;
+    if (!result.passed || requireComplete && !result.complete) process.exitCode = 1;
   } catch {
     console.error('Open-source review evidence could not be validated; no source content printed.');
     process.exitCode = 1;

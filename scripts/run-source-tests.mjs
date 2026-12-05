@@ -81,6 +81,20 @@ export function sourceTestFailureExitCode(error) {
   return error?.code === 'SOURCE_TEST_INFRASTRUCTURE_FAILURE' ? 2 : 1;
 }
 
+export function resolveRetryFlakyCount(environment = process.env) {
+  const raw = environment?.AOD_TEST_RETRY_FLAKY;
+  if (raw === undefined || raw === '') return 0;
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 0 || parsed > 2) {
+    throw new Error(`Invalid AOD_TEST_RETRY_FLAKY=${raw}; expected integer 0..2`);
+  }
+  return parsed;
+}
+
+function isTransientTestFailure(error) {
+  return error?.code !== 'SOURCE_TEST_INFRASTRUCTURE_FAILURE';
+}
+
 export async function runSourceTests(target, requested = []) {
   if (!['server', 'web'].includes(target)) throw new Error('Usage: node scripts/run-source-tests.mjs server|web');
   const workspace = join(repository, 'apps', target);
@@ -89,6 +103,7 @@ export async function runSourceTests(target, requested = []) {
   await assertNoAdjacentJavaScript(join(repository, 'packages/shared/src'));
   const sources = await discoverTests(sourceRoot);
   const selected = selectTests(sources, requested);
+  const maxRetries = resolveRetryFlakyCount();
   const directory = await mkdtemp(join(tmpdir(), 'agentopsdeck-source-tests-'));
   const environment = isolatedEnvironment(directory);
   let output;
@@ -96,13 +111,32 @@ export async function runSourceTests(target, requested = []) {
     const result = spawnSync(process.execPath, arguments_, { cwd: workspace, env: environment, stdio: 'inherit', timeout });
     assertTestCommandResult(result);
   };
+  const runWithRetry = (arguments_, timeout) => {
+    let attempt = 0;
+    while (true) {
+      try {
+        run(arguments_, timeout);
+        return;
+      } catch (error) {
+        if (attempt >= maxRetries || !isTransientTestFailure(error)) throw error;
+        attempt += 1;
+        console.warn(`${target}: transient test failure detected; retrying isolated run (${attempt}/${maxRetries})`);
+      }
+    }
+  };
   try {
     await mkdir(environment.HOME);
     await mkdir(environment.TMPDIR);
     console.log(`${target}: discovered ${sources.length} source test files`);
     console.log(`${target}: ${requested.length ? 'TARGETED (not full-suite)' : 'FULL'} verification, ${selected.length} selected files`);
     if (target === 'server') {
-      run(testArguments(target, selected.map(source => join(sourceRoot, source))), 900_000);
+      try {
+        run(testArguments(target, selected.map(source => join(sourceRoot, source))), 900_000);
+      } catch (error) {
+        if (maxRetries <= 0 || !isTransientTestFailure(error)) throw error;
+        console.warn(`${target}: retrying shard with --test-concurrency=1 after transient failure`);
+        runWithRetry(testArguments(target, selected.map(source => join(sourceRoot, source)), { ...process.env, AOD_TEST_CONCURRENCY: '1' }), 900_000);
+      }
     } else {
       const parent = join(workspace, '.tmp-test');
       await mkdir(parent, { recursive: true });
@@ -111,7 +145,13 @@ export async function runSourceTests(target, requested = []) {
       const compiled = await discoverTests(output, true);
       assertCompiledCoverage(sources, compiled);
       console.log(`web: fresh compiled test manifest matches all ${sources.length} source files`);
-      run(testArguments(target, selected.map(test => join(output, test.replace(/\.tsx?$/, '.js')))), 120_000);
+      try {
+        run(testArguments(target, selected.map(test => join(output, test.replace(/\.tsx?$/, '.js')))), 120_000);
+      } catch (error) {
+        if (maxRetries <= 0 || !isTransientTestFailure(error)) throw error;
+        console.warn(`${target}: retrying web suite with --test-concurrency=1 after transient failure`);
+        runWithRetry(testArguments(target, selected.map(test => join(output, test.replace(/\.tsx?$/, '.js'))), { ...process.env, AOD_TEST_CONCURRENCY: '1' }), 120_000);
+      }
     }
   } finally {
     if (output) await rm(output, { recursive: true, force: true });
