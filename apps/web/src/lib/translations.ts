@@ -3610,6 +3610,8 @@ export const chinese = {
   "e.g. Fix CI lint failure": "例如：修复 CI lint 失败",
   "e.g. Multi-repo release squad": "例如：多仓发布协同组",
   "e.g. TypeScript / API / CI": "例如：TypeScript / API / CI",
+  "Hide orchestration topology lines": "隐藏编排拓扑连线",
+  "Show orchestration topology lines": "显示编排拓扑连线",
 } as const;
 
 export type TranslationKey = keyof typeof chinese;

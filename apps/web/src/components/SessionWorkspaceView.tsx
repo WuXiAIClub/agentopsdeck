@@ -3,7 +3,7 @@ import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo,
 import { createPortal } from 'react-dom';
 import { flushSync } from 'react-dom';
 import type { BoardSummary, OrchestrationEvent, OrchestrationGroup, OrchestrationGroupSummary, OrchestrationTask, SessionSummary } from '@agentopsdeck/shared';
-import { ArrowUpRight, Bot, Link2, Lock, LockOpen, Columns2, Rows2, Grid2X2, PanelsTopLeft, PictureInPicture2, PanelBottom, GripHorizontal, ChevronDown, ChevronUp, X, StickyNote, Maximize2, Minimize2, Expand, Monitor, Network, Sun, Moon } from 'lucide-react';
+import { ArrowUpRight, Bot, Link2, Lock, LockOpen, Columns2, Rows2, Grid2X2, PanelsTopLeft, PictureInPicture2, PanelBottom, GripHorizontal, ChevronDown, ChevronUp, X, StickyNote, Maximize2, Minimize2, Expand, Monitor, Network, Share2, Sun, Moon } from 'lucide-react';
 import { OrchestrationRoleBadge, WorkspaceOrchestrationDrawer } from './WorkspaceOrchestrationDrawer';
 import { PaneToolbarScope } from './PaneToolbar';
 import { RunningPaneBorder } from './RunningPaneBorder';
@@ -15,6 +15,7 @@ import { CardConnectionsButton } from './CardConnectionsButton';
 import { fileEditorsReady } from '../lib/file-editor-guard';
 const WorkspaceFiles = lazy(() => import('./WorkspaceFiles'));
 const WorkspaceBindingLines = lazy(() => import('./WorkspaceBindingLines'));
+const WorkspaceOrchestrationOverlay = lazy(() => import('./WorkspaceOrchestrationOverlay'));
 const AntigravityQuotaFlowOverlay = lazy(() => import('./AntigravityQuotaFlowOverlay'));
 import { focusedPaneRect } from '../lib/pane-focus-geometry';
 import { setDockFrame, expandPaneIntoFreeSpace, projectWorkspace, resizePaneEdge, findWorkspaceDrop, paneMinimum, dockFitsWorkspace, type PaneResizeEdge } from '../lib/workspace-layout';
@@ -274,6 +275,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
   }, [layoutNotice]);
   const [maximizedId, setMaximizedId] = useState<string>();
   const [orchestrationOpen, setOrchestrationOpen] = useState(false);
+  const [orchestrationOverlayVisible, setOrchestrationOverlayVisible] = useState(true);
   const [orchestrationGroups, setOrchestrationGroups] = useState<OrchestrationGroupSummary[]>([]);
   const [selectedOrchestrationGroupId, setSelectedOrchestrationGroupId] = useState<string | null>(null);
   const [activeOrchestrationGroup, setActiveOrchestrationGroup] = useState<OrchestrationGroup | null>(null);
@@ -1358,6 +1360,19 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
       >
         <Network size={14} />
       </button>
+      {activeOrchestrationGroup && activeOrchestrationGroup.members.filter(member => member.enabled).length >= 2 ? (
+        <button
+          type="button"
+          data-testid="workspace-orchestration-overlay-toggle"
+          aria-pressed={orchestrationOverlayVisible}
+          aria-label={t(orchestrationOverlayVisible ? 'Hide orchestration topology lines' : 'Show orchestration topology lines')}
+          title={t(orchestrationOverlayVisible ? 'Hide orchestration topology lines' : 'Show orchestration topology lines')}
+          className={orchestrationOverlayVisible ? 'orch-toolbar-btn is-running' : 'orch-toolbar-btn'}
+          onClick={() => setOrchestrationOverlayVisible(value => !value)}
+        >
+          <Share2 size={14} />
+        </button>
+      ) : null}
       <button type="button" disabled={!scope} aria-pressed={uiMode === 'os-desktop'} aria-label={t(uiMode === 'os-desktop' ? 'Switch to classic tiling view' : 'Switch to OS desktop mode')} title={t(uiMode === 'os-desktop' ? 'Switch to classic tiling view' : 'Switch to OS desktop mode')} onClick={() => toggleUiMode()}><Monitor size={14} /></button>
       <Suspense fallback={null}><MultiScreenToolbar activeTarget={active ? { paneId: active.id, kind: active.session ? 'session' : (current.panes.find(p => p.id === active.id)?.kind ?? 'workspace'), title: active.title, sessionKey: active.session?.sessionKey, resourceId: current.panes.find(p => p.id === active.id && !isSessionPane(p)) && 'resourceId' in (current.panes.find(p => p.id === active.id) as object) ? (current.panes.find(p => p.id === active.id) as { resourceId?: string }).resourceId : undefined } : undefined} onSelectSessionKey={key => { const sess = available.get(key); if (sess) openSession(sess); }} /></Suspense>
       <Suspense fallback={null}><SavedLayouts workspace={{ ...current, active: active?.id ?? null }} collapsedKeys={collapsedKeys} onRestore={restore} onApplyTemplate={applyWorkspaceTemplate} quickSwitchHost={quickSwitchHost} uiMode={uiMode} onSelectOsDesktop={() => toggleUiMode('os-desktop')} /></Suspense>
@@ -1615,6 +1630,16 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
       ) : (<>
       {!visible.length && emptyState}
       {scope && <Suspense fallback={null}><WorkspaceBindingLines key={scope} surface={surface} panes={current.panes.filter(pane => visible.some(item => item.id === pane.id))} scope={scope} /></Suspense>}
+      {scope && activeOrchestrationGroup ? (
+        <Suspense fallback={null}>
+          <WorkspaceOrchestrationOverlay
+            surface={surface}
+            group={activeOrchestrationGroup}
+            tasks={orchestrationTasks}
+            visible={orchestrationOverlayVisible}
+          />
+        </Suspense>
+      ) : null}
       {scope && <Suspense fallback={null}><AntigravityQuotaFlowOverlay surface={surface} /></Suspense>}
       {maximized ? <button type="button" className="pane-maximize-scrim" aria-label={t('Restore pane')} onClick={() => setMaximizedId(undefined)} /> : null}
       {[...geometry.empty].map(([id, rect]) => <div key={id} className="session-workspace-vacancy" style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}><span>{t('Drop a session here')}</span></div>)}
