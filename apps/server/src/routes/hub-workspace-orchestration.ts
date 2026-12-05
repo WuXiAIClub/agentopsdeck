@@ -290,6 +290,34 @@ export function registerHubOrchestrationRoutes(
     return c.json({ events });
   });
 
+  app.post(`${base}/:groupId/roles/inject`, async c => {
+    const user = scope(c).user;
+    const body = await readBody(c, user) as { sessionIds?: unknown };
+    const sessionIds = Array.isArray(body?.sessionIds)
+      ? body.sessionIds.filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0)
+      : undefined;
+    const result = await engine.injectRoleContext(user, c.req.param('groupId'), sessionIds, {
+      request: c.req.raw,
+      signal: c.req.raw.signal,
+    });
+    return c.json(result);
+  });
+
+  app.post(`${base}/:groupId/directives/ingest`, async c => {
+    const user = scope(c).user;
+    const body = await readBody(c, user) as { fromSessionId?: unknown; messageText?: unknown };
+    const fromSessionId = typeof body?.fromSessionId === 'string' ? body.fromSessionId.trim() : '';
+    const messageText = typeof body?.messageText === 'string' ? body.messageText : '';
+    if (!fromSessionId || !messageText || messageText.length > 64_000) {
+      return c.json({ error: 'invalid_orchestration_directive_payload' }, 400);
+    }
+    const result = await engine.processAgentMessage(user, c.req.param('groupId'), fromSessionId, messageText, {
+      request: c.req.raw,
+      signal: c.req.raw.signal,
+    });
+    return c.json(result);
+  });
+
   let closing: Promise<void> | undefined;
   const drainAccess = deps.access
     ? createIndependentDrain([() => deps.access!.close()], 'hub-route-drain', deps.diagnostics)

@@ -11597,6 +11597,39 @@
         "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
       }
     },
+    "/api/hub/v1/workspace/orchestrations/{groupId}/directives/ingest": {
+      "post": {
+        "operationId": "route_dee4ce28e48708a1",
+        "summary": "POST /api/hub/v1/workspace/orchestrations/:groupId/directives/ingest",
+        "tags": [
+          "Hub"
+        ],
+        "description": "Source route inventory, not a complete request/response or authorization contract. Read x-aod-sources and the bilingual API guide before calling. Role-specific and internal registrations can share this path.",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Implementation-defined status, payload and streaming behavior; inspect the linked source and route tests."
+          }
+        },
+        "x-aod-sources": [
+          {
+            "file": "apps/server/src/routes/hub-workspace-orchestration.ts",
+            "line": 306
+          }
+        ],
+        "x-aod-raw-path": "/api/hub/v1/workspace/orchestrations/:groupId/directives/ingest",
+        "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
+      }
+    },
     "/api/hub/v1/workspace/orchestrations/{groupId}/events": {
       "get": {
         "operationId": "route_d81cac653b8cc1a1",
@@ -11701,6 +11734,39 @@
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/workspace/orchestrations/:groupId/members/:sessionId",
+        "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
+      }
+    },
+    "/api/hub/v1/workspace/orchestrations/{groupId}/roles/inject": {
+      "post": {
+        "operationId": "route_124f0508384bf4f3",
+        "summary": "POST /api/hub/v1/workspace/orchestrations/:groupId/roles/inject",
+        "tags": [
+          "Hub"
+        ],
+        "description": "Source route inventory, not a complete request/response or authorization contract. Read x-aod-sources and the bilingual API guide before calling. Role-specific and internal registrations can share this path.",
+        "parameters": [
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Implementation-defined status, payload and streaming behavior; inspect the linked source and route tests."
+          }
+        },
+        "x-aod-sources": [
+          {
+            "file": "apps/server/src/routes/hub-workspace-orchestration.ts",
+            "line": 293
+          }
+        ],
+        "x-aod-raw-path": "/api/hub/v1/workspace/orchestrations/:groupId/roles/inject",
         "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
       }
     },
@@ -14085,7 +14151,7 @@
       }
     }
   },
-  "x-aod-static-registrations": 524,
+  "x-aod-static-registrations": 526,
   "x-aod-unresolved-registrations": [
     {
       "method": "patch",
