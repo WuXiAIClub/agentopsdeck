@@ -47137,8 +47137,8 @@
     },
     {
       "path": "apps/web/src/components/SessionTokenUsage.tsx",
-      "size": 21149,
-      "sha256": "c64fa0f9ca36ddba1df8285345cf935a59de24621fdb2fae7bf1e1da58516b4f",
+      "size": 21831,
+      "sha256": "8fa72deb7a717a0ca3dcca6501747f0c46d650b9934087a369441d210ad70a09",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -48691,8 +48691,8 @@
     },
     {
       "path": "apps/web/src/components/session-token-usage.css",
-      "size": 11071,
-      "sha256": "fa08beae5e342b160ef7e6b2a15edf4e800457f12458e29e0a9265857eb893ab",
+      "size": 23384,
+      "sha256": "7d6940d43d1167dd8c73ebebbedb484b598d7ddfae6e476b3bb56c4fdaa51dfd",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",

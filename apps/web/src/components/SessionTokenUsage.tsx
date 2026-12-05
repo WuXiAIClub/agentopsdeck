@@ -106,20 +106,24 @@ function UsagePanel({ sessionKey, close }: { sessionKey: string; close: () => vo
         {usageGranularities.map((value, index) => <option key={value} value={value} disabled={!allowsUsageGranularity(days, value)}>{t(granularityLabels[index] ?? '5 minutes')}</option>)}
       </select></label></div>
       <div className="session-skills-body session-usage-body" aria-busy={!data && !error}>
-        <fieldset className="session-usage-snapshot"><legend>{t('Immutable local snapshot')}</legend>
-          <p>{t('One explicit creation, no automatic retry. Keep the request ID to query the original result after reopening.')}</p>
-          <label>{t('Snapshot request ID')}<input name="sessiontokenusage-input-3" value={snapshotId} readOnly={snapshotState !== 'idle'} onChange={event => setSnapshotId(event.target.value)} maxLength={36} /></label>
-          <button type="button" disabled={!data || !!snapshotId || snapshotState === 'busy'} onClick={() => { void snapshotAction(true); }}>{t('Create snapshot')}</button>
-          <button type="button" disabled={!snapshotId || snapshotState === 'busy'} onClick={() => { void snapshotAction(false); }}>{t('Query original snapshot')}</button>
-          {snapshotState === 'unknown' ? <p role="status">{t('Snapshot outcome unknown or unavailable. Query this request; no new creation was sent.')}</p> : null}
-          {snapshotState === 'busy' ? <p role="status">{t('Loading…')}</p> : null}
-          {snapshot ? <p role="status">{t('Snapshot saved locally (partial coverage)')} · {snapshot.data.observations.length} · {new Date(snapshot.createdAt).toLocaleString()}</p> : null}
-        </fieldset>
-        {data ? <p className="session-usage-export-note">{t('Export includes all models in this period, up to 4096 observations. Partial coverage; not a provider bill. No history is deleted.')}</p> : null}
-        {exportState !== 'idle' ? <p role="status">{t(exportState === 'busy' ? 'Preparing token export…' : exportState === 'ready' ? 'Token export download requested.' : exportState === 'limit' ? 'Too many observations. Choose a shorter period to export; nothing was truncated.' : 'Export unavailable. Check Connector support or retry explicitly.')}</p> : null}
-        {error ? <p role="status">{t('Token usage unavailable. Retry explicitly; no automatic polling.')}</p> : !data ? <p role="status">{t('Loading…')}</p> : <>
+        {exportState !== 'idle' ? <p className="session-usage-banner" role="status">{t(exportState === 'busy' ? 'Preparing token export…' : exportState === 'ready' ? 'Token export download requested.' : exportState === 'limit' ? 'Too many observations. Choose a shorter period to export; nothing was truncated.' : 'Export unavailable. Check Connector support or retry explicitly.')}</p> : null}
+        {error ? <p className="session-usage-banner session-usage-banner-error" role="status">{t('Token usage unavailable. Retry explicitly; no automatic polling.')}</p> : !data ? <p className="session-usage-banner" role="status">{t('Loading…')}</p> : <>
           <UsageContent key={`${data.from}:${data.bucketMs}`} data={data} />
         </>}
+        <fieldset className="session-usage-snapshot"><legend>{t('Immutable local snapshot')}</legend>
+          <p className="session-usage-snapshot-desc">{t('One explicit creation, no automatic retry. Keep the request ID to query the original result after reopening.')}</p>
+          <div className="session-usage-snapshot-row">
+            <label><span>{t('Snapshot request ID')}</span><input name="sessiontokenusage-input-3" value={snapshotId} readOnly={snapshotState !== 'idle'} onChange={event => setSnapshotId(event.target.value)} maxLength={36} /></label>
+            <div className="session-usage-snapshot-actions">
+              <button type="button" className="session-usage-btn-primary" disabled={!data || !!snapshotId || snapshotState === 'busy'} onClick={() => { void snapshotAction(true); }}>{t('Create snapshot')}</button>
+              <button type="button" className="session-usage-btn-secondary" disabled={!snapshotId || snapshotState === 'busy'} onClick={() => { void snapshotAction(false); }}>{t('Query original snapshot')}</button>
+            </div>
+          </div>
+          {snapshotState === 'unknown' ? <p className="session-usage-snapshot-status is-warning" role="status">{t('Snapshot outcome unknown or unavailable. Query this request; no new creation was sent.')}</p> : null}
+          {snapshotState === 'busy' ? <p className="session-usage-snapshot-status" role="status">{t('Loading…')}</p> : null}
+          {snapshot ? <p className="session-usage-snapshot-status is-success" role="status">{t('Snapshot saved locally (partial coverage)')} · {snapshot.data.observations.length} · {new Date(snapshot.createdAt).toLocaleString()}</p> : null}
+        </fieldset>
+        {data ? <p className="session-usage-export-note">{t('Export includes all models in this period, up to 4096 observations. Partial coverage; not a provider bill. No history is deleted.')}</p> : null}
       </div></section>
   </dialog>, document.body);
 }
@@ -137,12 +141,10 @@ function UsageContent({ data }: { data: NativeTokenUsage }) {
     <section className="session-usage-overview" aria-label={t('Overview')}><h3>{t('Overview')}<span>{t('Observed in selected period')}</span></h3>
       <div className="session-usage-metrics">
         {usageFields.map(field => <div className="session-usage-metric" data-metric={field} key={field}><span>{t(fieldLabels[field])}</span><strong>{number(totals[field])}</strong></div>)}
-        <div className="session-usage-metric"><span>{t('Cache hit rate')}</span><strong>{percent(usageCacheRate(data.inputAccounting, totals))}</strong></div>
-        <div className="session-usage-metric"><span>{t('Native observations')}</span><strong>{number(totals.samples)}</strong></div>
+        <div className="session-usage-metric" data-metric="cacheHitRate"><span>{t('Cache hit rate')}</span><strong>{percent(usageCacheRate(data.inputAccounting, totals))}</strong></div>
+        <div className="session-usage-metric" data-metric="samples"><span>{t('Native observations')}</span><strong>{number(totals.samples)}</strong></div>
       </div>
     </section>
-    {data.runtime === 'codex' ? <CumulativeCoverage data={data} /> : null}
-    <Suspense fallback={null}><UsageCredits data={data} models={models} /></Suspense>
     {!data.buckets.length ? <div className="session-usage-empty" role="status"><ChartNoAxesColumn size={28} aria-hidden="true" /><p>{t('No native observations in this period. This does not mean zero usage.')}</p></div> : <>
       <section className="session-usage-trend"><div className="session-usage-section-heading"><h3>{t('Usage trend')}</h3><select name="sessiontokenusage-select-4" aria-label={t('Trend model')} value={model} onChange={event => setModel(event.target.value)}>
         <option value="all">{t('All models')}</option>{models.map(row => <option key={row.model ?? ''} value={`model:${row.model ?? ''}`}>{row.model ?? t('Unknown model')}</option>)}
@@ -153,6 +155,10 @@ function UsageContent({ data }: { data: NativeTokenUsage }) {
         </table></div>{models.length > visibleModels ? <button className="session-usage-more" type="button" onClick={() => setVisibleModels(value => value + 30)}>{t('Show more')}</button> : null}
       </section>
     </>}
+    <div className="session-usage-secondary-grid">
+      <Suspense fallback={null}><UsageCredits data={data} models={models} /></Suspense>
+      {data.runtime === 'codex' ? <CumulativeCoverage data={data} /> : null}
+    </div>
     <details className="session-usage-coverage"><summary>{t('Partial coverage · not a billing total')}</summary><p>{t('Native counters only. Missing history and subagents are not included; this is not a billing total.')}</p>
       <p>{data.runtime} · {t(data.inputAccounting === 'includes-cache' ? 'Input includes cache reads; do not add cache again.' : data.inputAccounting === 'excludes-cache' ? 'Cache tokens are separate from input tokens.' : 'Input/cache accounting follows the native provider.')}</p>
       <p>{t('Missing values and unsafe totals are shown as —. Gaps are not zero usage.')}</p>
