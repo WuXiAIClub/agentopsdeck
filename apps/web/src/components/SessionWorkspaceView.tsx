@@ -615,12 +615,37 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
     // surface has no padding/border; retain fractional CSS pixels here too.
     const { width, height } = element.getBoundingClientRect();
     setSize(previous => previous.width === width && previous.height === height ? previous : { width, height });
+    let frame = 0;
+    let settleTimer: ReturnType<typeof setTimeout> | undefined;
+    let pendingWidth = width;
+    let pendingHeight = height;
+    const commitSize = () => {
+      frame = 0;
+      const nextWidth = Math.round(pendingWidth);
+      const nextHeight = Math.round(pendingHeight);
+      setSize(previous => (Math.round(previous.width) === nextWidth && Math.round(previous.height) === nextHeight
+        ? previous
+        : { width: pendingWidth, height: pendingHeight }));
+    };
     const observer = new ResizeObserver(([entry]) => {
       if (!entry) return;
-      const { width, height } = entry.contentRect;
-      setSize(previous => previous.width === width && previous.height === height ? previous : { width, height });
+      pendingWidth = entry.contentRect.width;
+      pendingHeight = entry.contentRect.height;
+      if (!element.dataset.resizing) element.dataset.resizing = 'true';
+      if (settleTimer !== undefined) clearTimeout(settleTimer);
+      settleTimer = setTimeout(() => {
+        settleTimer = undefined;
+        delete element.dataset.resizing;
+      }, 160);
+      if (!frame) frame = requestAnimationFrame(commitSize);
     });
-    observer.observe(element); return () => observer.disconnect();
+    observer.observe(element);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      if (settleTimer !== undefined) clearTimeout(settleTimer);
+      delete element.dataset.resizing;
+      observer.disconnect();
+    };
   }, [toolsHost, uiMode]);
   const dockIds = dockPaneIds(current.dock);
   const geometry = useMemo(() => projectWorkspace(current, size.width, size.height), [current, size.width, size.height]);

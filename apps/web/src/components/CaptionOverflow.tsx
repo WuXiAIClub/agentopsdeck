@@ -16,6 +16,7 @@ export function CaptionOverflow({ children }: { children: ReactNode }) {
     const title = caption?.querySelector<HTMLElement>('.session-pane-drag-title');
     if (!root || !content || !caption || !title) return;
     let frame = 0;
+    let resizeTimer: ReturnType<typeof setTimeout> | undefined;
     let openLayout: number[][] = [];
     let sizes: { element: HTMLElement; width: number }[] = [];
     const items = (parent: Element): HTMLElement[] => [...parent.children].flatMap(child =>
@@ -132,7 +133,14 @@ export function CaptionOverflow({ children }: { children: ReactNode }) {
       setCollapsed(prev => (prev === overflow ? prev : overflow));
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(measure); };
-    const observer = new ResizeObserver(schedule);
+    const scheduleResize = () => {
+      if (resizeTimer !== undefined) clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        resizeTimer = undefined;
+        schedule();
+      }, 80);
+    };
+    const observer = new ResizeObserver(scheduleResize);
     // Status text and safety controls can change without changing pane width.
     for (const child of [caption, content, ...[...caption.children].filter(c => c !== title)]) observer.observe(child);
     // Portals and conditional actions can arrive after the caption mounts.
@@ -152,7 +160,7 @@ export function CaptionOverflow({ children }: { children: ReactNode }) {
     const events: [EventTarget, string, EventListener, boolean?][] = [
       [title, 'input', schedule], [title, 'captionchange', schedule],
       [content, 'toggle', schedule], [content, 'beforetoggle', beforeToggle as EventListener],
-      [window, 'resize', () => { if (content.matches(':popover-open')) content.hidePopover(); schedule(); }],
+      [window, 'resize', () => { if (content.matches(':popover-open')) content.hidePopover(); scheduleResize(); }],
       [window, 'scroll', schedule, true],
     ];
     for (const [target, name, handler, capture] of events) target.addEventListener(name, handler, capture);
@@ -162,6 +170,7 @@ export function CaptionOverflow({ children }: { children: ReactNode }) {
       for (const property of ['width', 'margin-inline-end']) title.style.removeProperty(property);
       for (const [target, name, handler, capture] of events) target.removeEventListener(name, handler, capture);
       cancelAnimationFrame(frame);
+      if (resizeTimer !== undefined) clearTimeout(resizeTimer);
     };
   }, []);
   useLayoutEffect(() => {

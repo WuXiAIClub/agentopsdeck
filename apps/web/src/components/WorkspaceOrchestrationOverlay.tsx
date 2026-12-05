@@ -147,6 +147,7 @@ function WorkspaceOrchestrationOverlayImpl({
       return;
     }
     let frame = 0;
+    let settleTimer: ReturnType<typeof setTimeout> | undefined;
 
     const measure = () => {
       frame = 0;
@@ -209,9 +210,16 @@ function WorkspaceOrchestrationOverlayImpl({
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(measure);
     };
+    const scheduleDebounced = () => {
+      if (settleTimer !== undefined) clearTimeout(settleTimer);
+      settleTimer = setTimeout(() => {
+        settleTimer = undefined;
+        schedule();
+      }, 90);
+    };
 
-    const resize = new ResizeObserver(schedule);
-    const mutation = new MutationObserver(schedule);
+    const resize = new ResizeObserver(scheduleDebounced);
+    const mutation = new MutationObserver(scheduleDebounced);
     resize.observe(host);
     mutation.observe(host, { attributes: true, subtree: true, attributeFilter: ['style', 'data-has-maximized'] });
     host.addEventListener('scroll', schedule, { passive: true });
@@ -219,6 +227,7 @@ function WorkspaceOrchestrationOverlayImpl({
 
     return () => {
       cancelAnimationFrame(frame);
+      if (settleTimer !== undefined) clearTimeout(settleTimer);
       resize.disconnect();
       mutation.disconnect();
       host.removeEventListener('scroll', schedule);

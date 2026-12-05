@@ -35,6 +35,7 @@ export function observeDesktopHistoryLayout(root: HTMLElement | null) {
   const waiting = new Set<HTMLElement>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let timerDue = Infinity;
+  let widthSettleTimer: ReturnType<typeof setTimeout> | undefined;
   let disposed = false;
   let width: number | undefined;
   let selected = false;
@@ -103,6 +104,14 @@ export function observeDesktopHistoryLayout(root: HTMLElement | null) {
     for (const [row, state] of rows) invalidate(row, state);
     flush();
   };
+  const scheduleWidthInvalidation = () => {
+    if (disposed) return;
+    if (widthSettleTimer !== undefined) clearTimeout(widthSettleTimer);
+    widthSettleTimer = setTimeout(() => {
+      widthSettleTimer = undefined;
+      invalidateAll();
+    }, 180);
+  };
   const resize = new ResizeObserver(entries => {
     if (disposed) return;
     // Process container width first so old per-row deliveries cannot become
@@ -114,10 +123,11 @@ export function observeDesktopHistoryLayout(root: HTMLElement | null) {
         width = nextWidth;
       } else if (Math.abs(width - nextWidth) >= 1.5) {
         width = nextWidth;
-        invalidateAll();
+        scheduleWidthInvalidation();
         return;
       }
     }
+    if (widthSettleTimer !== undefined) return;
     for (const entry of entries) {
       const row = entry.target as HTMLElement, state = rows.get(row);
       if (!state || state.cold || !width) continue;
@@ -192,7 +202,7 @@ export function observeDesktopHistoryLayout(root: HTMLElement | null) {
     const nextWidth = root.clientWidth;
     if (width !== undefined && nextWidth > 0 && Math.abs(width - nextWidth) >= 1.5) {
       width = nextWidth;
-      invalidateAll();
+      scheduleWidthInvalidation();
       return;
     }
     const affectsTypography = records.some(record => {
@@ -236,6 +246,7 @@ export function observeDesktopHistoryLayout(root: HTMLElement | null) {
   return () => {
     disposed = true;
     if (timer !== undefined) clearTimeout(timer);
+    if (widthSettleTimer !== undefined) clearTimeout(widthSettleTimer);
     resize.disconnect(); intersection.disconnect(); mutations.disconnect(); ancestors.disconnect();
     document.removeEventListener('selectionchange', selection);
     root.removeEventListener('focusin', focus); root.removeEventListener('focusout', focus);

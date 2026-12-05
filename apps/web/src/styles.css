@@ -3715,6 +3715,7 @@ article:has(> .message-delivery[data-delivery="submitting"]) { background: #304b
 #workspace-layout-tools .workspace-remote-host > summary:hover, #workspace-layout-tools .workspace-remote-host[open] > summary { background: #e2e8f0; color: #334155; }
 #workspace-layout-tools .workspace-remote-host > div { left: calc(100% + 12px); right: auto; top: 0; bottom: auto; }
 .session-workspace-surface { position: relative; flex: 1; min-height: 0; min-width: 0; isolation: isolate; }
+.session-workspace-surface[data-resizing=true] .session-workspace-pane { transition: none !important; will-change: left, top, width, height; }
 .workspace-binding-lines { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; overflow: hidden; color: var(--accent, #60a5fa); }
 .workspace-binding-lines path { fill: none; stroke: currentColor; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .workspace-binding-lines { --binding-cyan: #22b8ce; --binding-blue: #6699f5; --binding-violet: #a38be8; }
