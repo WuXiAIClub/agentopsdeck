@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { OrchestrationError, WorkspaceOrchestrationStore } from './workspace-orchestration.js';
+import {
+  AsyncWorkspaceOrchestrationStore,
+  OrchestrationError,
+  WorkspaceOrchestrationStore,
+} from './workspace-orchestration.js';
 
 function createStore() {
   const db = new DatabaseSync(':memory:');
@@ -141,4 +148,37 @@ test('WorkspaceOrchestrationStore enforces hop limits, concurrency limits, obser
   assert.ok(events.some(event => event.kind === 'guard_blocked'));
   assert.ok(events.some(event => event.kind === 'report_delivered'));
   assert.ok(events.some(event => event.kind === 'state_changed'));
+});
+
+test('AsyncWorkspaceOrchestrationStore persists groups, tasks, and events atomically without SQLite', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'aod-orch-store-'));
+  const snapshotFile = join(dir, 'hub-orchestration.json');
+  let clock = 1_700_000_000_000;
+  const storeA = new AsyncWorkspaceOrchestrationStore(snapshotFile, () => (clock += 10));
+  const group = storeA.createGroup('user-a', {
+    name: 'Async Squad',
+    members: [
+      { sessionId: 'c1:mod', role: 'moderator' },
+      { sessionId: 'c2:w1', role: 'worker' },
+    ],
+  });
+  const task = storeA.createTask('user-a', group.id, {
+    fromSessionId: 'c1:mod',
+    toSessionId: 'c2:w1',
+    title: 'Cross-connector build',
+    prompt: 'Run build and report',
+  });
+  storeA.updateTask('user-a', group.id, task.id, { status: 'completed', resultSummary: 'Build ok' });
+  await storeA.flush();
+
+  const storeB = new AsyncWorkspaceOrchestrationStore(snapshotFile, () => (clock += 10));
+  const reloadedGroup = storeB.getGroup('user-a', group.id);
+  assert.equal(reloadedGroup.name, 'Async Squad');
+  assert.equal(reloadedGroup.members.length, 2);
+  const reloadedTasks = storeB.listTasks('user-a', group.id);
+  assert.equal(reloadedTasks.length, 1);
+  assert.equal(reloadedTasks[0]?.status, 'completed');
+  assert.equal(reloadedTasks[0]?.resultSummary, 'Build ok');
+  assert.ok(storeB.listEvents('user-a', group.id).length >= 2);
+  await storeB.flush();
 });

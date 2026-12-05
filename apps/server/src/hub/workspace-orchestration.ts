@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { HTTPException } from 'hono/http-exception';
 import {
@@ -38,6 +41,31 @@ export class OrchestrationError extends HTTPException {
 }
 
 export type OrchestrationStateAction = 'start' | 'pause' | 'resume' | 'stop';
+
+export interface OrchestrationStoreLike {
+  listGroups(userId: string, options?: { layoutId?: string }): OrchestrationGroupSummary[];
+  listGroupsForSession(userId: string, sessionId: string): OrchestrationGroup[];
+  getGroup(userId: string, groupId: string): OrchestrationGroup;
+  createGroup(userId: string, input: OrchestrationGroupInput): OrchestrationGroup;
+  updateGroup(userId: string, groupId: string, patch: OrchestrationGroupPatch): OrchestrationGroup;
+  setGroupState(
+    userId: string,
+    groupId: string,
+    action: OrchestrationStateAction,
+  ): { group: OrchestrationGroup; cancelledTaskIds: string[] };
+  deleteGroup(userId: string, groupId: string): boolean;
+  upsertMember(userId: string, groupId: string, input: OrchestrationMemberInput): OrchestrationGroup;
+  removeMember(userId: string, groupId: string, sessionId: string): OrchestrationGroup;
+  listTasks(userId: string, groupId: string, options?: { status?: OrchestrationTaskStatus; limit?: number }): OrchestrationTask[];
+  getTask(userId: string, groupId: string, taskId: string): OrchestrationTask;
+  createTask(userId: string, groupId: string, input: OrchestrationTaskInput): OrchestrationTask;
+  updateTask(userId: string, groupId: string, taskId: string, update: OrchestrationTaskUpdate): OrchestrationTask;
+  markTaskReported(userId: string, groupId: string, taskId: string, summary?: string): OrchestrationTask;
+  listEvents(userId: string, groupId: string, limit?: number): OrchestrationEvent[];
+  hasActiveTasks(groupId: string): boolean;
+  isActiveStatus(status: OrchestrationTaskStatus): boolean;
+  flush?(): Promise<void>;
+}
 
 type GroupRow = {
   id: string;
@@ -180,7 +208,7 @@ function rowToEvent(row: EventRow): OrchestrationEvent {
 
 /** Hub-owned persistence for cross-connector session role & orchestration groups,
  * tasks, and event feeds. Scoped per Hub userId. */
-export class WorkspaceOrchestrationStore {
+export class WorkspaceOrchestrationStore implements OrchestrationStoreLike {
   constructor(private readonly db: DatabaseSync, private readonly now = Date.now) {
     db.exec(`
       CREATE TABLE IF NOT EXISTS hub_orchestration_groups (
@@ -721,6 +749,574 @@ export class WorkspaceOrchestrationStore {
       'SELECT * FROM hub_orchestration_events WHERE group_id = ? AND user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?',
     ).all(groupId, userId, bounded) as EventRow[];
     return rows.map(rowToEvent);
+  }
+
+  hasActiveTasks(groupId: string): boolean {
+    return this.activeTaskCount(groupId) > 0;
+  }
+
+  isActiveStatus(status: OrchestrationTaskStatus): boolean {
+    return ACTIVE_TASK_STATUSES.has(status);
+  }
+}
+
+type PersistedOrchestrationSnapshot = {
+  version: 1;
+  groups: Array<{ userId: string; group: OrchestrationGroup }>;
+  tasks: Array<{ userId: string; task: OrchestrationTask }>;
+  events: Array<{ userId: string; event: OrchestrationEvent }>;
+};
+
+/** Main-thread safe orchestration store backed by in-memory maps and optional
+ * asynchronous atomic JSON persistence (zero synchronous SQLite on the async Hub path). */
+export class AsyncWorkspaceOrchestrationStore implements OrchestrationStoreLike {
+  private readonly groups = new Map<string, { userId: string; group: OrchestrationGroup }>();
+  private readonly tasks = new Map<string, { userId: string; task: OrchestrationTask }>();
+  private readonly events = new Map<string, { userId: string; event: OrchestrationEvent }[]>();
+  private persistQueue: Promise<void> = Promise.resolve();
+  private persistScheduled = false;
+  private persistPending = false;
+  private closed = false;
+
+  constructor(
+    private readonly snapshotFile?: string,
+    private readonly now = Date.now,
+  ) {
+    if (snapshotFile && existsSync(snapshotFile)) {
+      try {
+        const raw = readFileSync(snapshotFile, 'utf8');
+        const parsed = JSON.parse(raw) as Partial<PersistedOrchestrationSnapshot>;
+        if (parsed && parsed.version === 1) {
+          if (Array.isArray(parsed.groups)) {
+            for (const entry of parsed.groups) {
+              if (entry && typeof entry.userId === 'string' && entry.group && typeof entry.group.id === 'string') {
+                this.groups.set(entry.group.id, {
+                  userId: entry.userId,
+                  group: {
+                    ...entry.group,
+                    policy: normalizeOrchestrationPolicy(entry.group.policy),
+                    members: Array.isArray(entry.group.members) ? entry.group.members : [],
+                  },
+                });
+              }
+            }
+          }
+          if (Array.isArray(parsed.tasks)) {
+            for (const entry of parsed.tasks) {
+              if (entry && typeof entry.userId === 'string' && entry.task && typeof entry.task.id === 'string') {
+                this.tasks.set(entry.task.id, { userId: entry.userId, task: entry.task });
+              }
+            }
+          }
+          if (Array.isArray(parsed.events)) {
+            for (const entry of parsed.events) {
+              if (entry && typeof entry.userId === 'string' && entry.event && typeof entry.event.groupId === 'string') {
+                const list = this.events.get(entry.event.groupId) ?? [];
+                list.push({ userId: entry.userId, event: entry.event });
+                this.events.set(entry.event.groupId, list);
+              }
+            }
+          }
+        }
+      } catch {
+        // Ignore corrupt/unreadable snapshot on startup; next mutation rewrites cleanly.
+      }
+    }
+  }
+
+  private schedulePersist(): void {
+    if (!this.snapshotFile || this.closed) return;
+    this.persistPending = true;
+    if (this.persistScheduled) return;
+    this.persistScheduled = true;
+    const file = this.snapshotFile;
+    this.persistQueue = this.persistQueue.then(async () => {
+      while (this.persistPending) {
+        this.persistPending = false;
+        const payload: PersistedOrchestrationSnapshot = {
+          version: 1,
+          groups: [...this.groups.values()],
+          tasks: [...this.tasks.values()],
+          events: [...this.events.values()].flat(),
+        };
+        const serialized = JSON.stringify(payload);
+        const tempFile = `${file}.${process.pid}.${randomUUID()}.tmp`;
+        try {
+          await mkdir(dirname(file), { recursive: true });
+          await writeFile(tempFile, serialized, 'utf8');
+          await rename(tempFile, file);
+        } catch {
+          // Best-effort persistence: never crash in-memory state when snapshot path is unwritable.
+        }
+      }
+      this.persistScheduled = false;
+    });
+  }
+
+  async flush(): Promise<void> {
+    this.closed = true;
+    await this.persistQueue;
+  }
+
+  private activeTaskCount(groupId: string): number {
+    let count = 0;
+    for (const entry of this.tasks.values()) {
+      if (entry.task.groupId === groupId && ACTIVE_TASK_STATUSES.has(entry.task.status)) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  private requireGroup(userId: string, groupId: string): OrchestrationGroup {
+    if (!validOrchestrationId(groupId)) throw new OrchestrationError(404, 'orchestration_not_found');
+    const record = this.groups.get(groupId);
+    if (!record || record.userId !== userId) throw new OrchestrationError(404, 'orchestration_not_found');
+    return { ...record.group, policy: { ...record.group.policy }, members: record.group.members.map(m => ({ ...m })) };
+  }
+
+  private appendEvent(
+    userId: string,
+    groupId: string,
+    kind: OrchestrationEventKind,
+    summary: string,
+    meta?: { taskId?: string; fromSessionId?: string; toSessionId?: string },
+  ): OrchestrationEvent {
+    const event: OrchestrationEvent = {
+      id: randomUUID(),
+      groupId,
+      ...(meta?.taskId ? { taskId: meta.taskId } : {}),
+      kind,
+      ...(meta?.fromSessionId ? { fromSessionId: meta.fromSessionId } : {}),
+      ...(meta?.toSessionId ? { toSessionId: meta.toSessionId } : {}),
+      summary: summary.slice(0, ORCHESTRATION_LIMITS.maxSummaryLength),
+      createdAt: this.now(),
+    };
+    const list = this.events.get(groupId) ?? [];
+    list.push({ userId, event });
+    if (list.length > ORCHESTRATION_LIMITS.maxEventsPerGroup) {
+      list.splice(0, list.length - ORCHESTRATION_LIMITS.maxEventsPerGroup);
+    }
+    this.events.set(groupId, list);
+    this.schedulePersist();
+    return event;
+  }
+
+  listGroups(userId: string, options?: { layoutId?: string }): OrchestrationGroupSummary[] {
+    const matching: OrchestrationGroup[] = [];
+    for (const record of this.groups.values()) {
+      if (record.userId !== userId) continue;
+      if (options?.layoutId && record.group.layoutId !== options.layoutId) continue;
+      matching.push(record.group);
+    }
+    matching.sort((a, b) => (b.updatedAt - a.updatedAt) || (b.createdAt - a.createdAt));
+    return matching.map(group => summarizeOrchestrationGroup(group, this.activeTaskCount(group.id)));
+  }
+
+  listGroupsForSession(userId: string, sessionId: string): OrchestrationGroup[] {
+    const matching: OrchestrationGroup[] = [];
+    for (const record of this.groups.values()) {
+      if (record.userId !== userId) continue;
+      if (record.group.members.some(member => member.sessionId === sessionId)) {
+        matching.push(this.requireGroup(userId, record.group.id));
+      }
+    }
+    matching.sort((a, b) => b.updatedAt - a.updatedAt);
+    return matching;
+  }
+
+  getGroup(userId: string, groupId: string): OrchestrationGroup {
+    return this.requireGroup(userId, groupId);
+  }
+
+  createGroup(userId: string, input: OrchestrationGroupInput): OrchestrationGroup {
+    if (!validOrchestrationGroupInput(input)) {
+      throw new OrchestrationError(400, 'invalid_orchestration_group');
+    }
+    let userGroupCount = 0;
+    for (const record of this.groups.values()) {
+      if (record.userId === userId) userGroupCount += 1;
+    }
+    if (userGroupCount >= ORCHESTRATION_LIMITS.maxGroupsPerUser) {
+      throw new OrchestrationError(429, 'orchestration_group_limit');
+    }
+    const now = this.now();
+    const id = randomUUID();
+    const policy = normalizeOrchestrationPolicy(input.policy);
+    const members = (input.members ?? []).map(member => normalizeMemberInput(member, now));
+    const layoutId = cleanOptional(input.layoutId);
+    const description = cleanOptional(input.description);
+    const name = input.name.trim();
+    const group: OrchestrationGroup = {
+      id,
+      name,
+      ...(layoutId ? { layoutId } : {}),
+      ...(description ? { description } : {}),
+      state: 'idle',
+      policy,
+      members,
+      revision: 1,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.groups.set(id, { userId, group });
+    this.appendEvent(userId, id, 'group_created', `Created orchestration group "${name}"`);
+    return this.requireGroup(userId, id);
+  }
+
+  updateGroup(userId: string, groupId: string, patch: OrchestrationGroupPatch): OrchestrationGroup {
+    if (!validOrchestrationGroupPatch(patch)) {
+      throw new OrchestrationError(400, 'invalid_orchestration_patch');
+    }
+    const existing = this.requireGroup(userId, groupId);
+    if (patch.revision !== undefined && patch.revision !== existing.revision) {
+      throw new OrchestrationError(409, 'orchestration_revision_conflict');
+    }
+    const now = this.now();
+    const nextName = patch.name !== undefined ? patch.name.trim() : existing.name;
+    const nextLayoutId = patch.layoutId === null
+      ? undefined
+      : patch.layoutId !== undefined
+        ? cleanOptional(patch.layoutId)
+        : existing.layoutId;
+    const nextDescription = patch.description === null
+      ? undefined
+      : patch.description !== undefined
+        ? cleanOptional(patch.description)
+        : existing.description;
+    const nextPolicy = patch.policy ? normalizeOrchestrationPolicy(patch.policy, existing.policy) : existing.policy;
+    const nextState = patch.state ?? existing.state;
+    const updated: OrchestrationGroup = {
+      ...existing,
+      name: nextName,
+      ...(nextLayoutId ? { layoutId: nextLayoutId } : {}),
+      ...(nextDescription ? { description: nextDescription } : {}),
+      state: nextState,
+      policy: nextPolicy,
+      revision: existing.revision + 1,
+      updatedAt: now,
+    };
+    if (!nextLayoutId) delete updated.layoutId;
+    if (!nextDescription) delete updated.description;
+    this.groups.set(groupId, { userId, group: updated });
+    if (nextState !== existing.state) {
+      this.appendEvent(userId, groupId, 'state_changed', `State changed: ${existing.state} -> ${nextState}`);
+    } else {
+      this.appendEvent(userId, groupId, 'group_updated', `Updated orchestration group "${nextName}"`);
+    }
+    return this.requireGroup(userId, groupId);
+  }
+
+  setGroupState(
+    userId: string,
+    groupId: string,
+    action: OrchestrationStateAction,
+  ): { group: OrchestrationGroup; cancelledTaskIds: string[] } {
+    const existing = this.requireGroup(userId, groupId);
+    const targetState: OrchestrationRunState =
+      action === 'start' || action === 'resume'
+        ? 'running'
+        : action === 'pause'
+          ? 'paused'
+          : 'stopped';
+    const now = this.now();
+    const cancelledTaskIds: string[] = [];
+    if (action === 'stop') {
+      for (const entry of this.tasks.values()) {
+        if (entry.userId === userId && entry.task.groupId === groupId && ACTIVE_TASK_STATUSES.has(entry.task.status)) {
+          cancelledTaskIds.push(entry.task.id);
+          entry.task = {
+            ...entry.task,
+            status: 'cancelled',
+            errorMessage: entry.task.errorMessage ?? 'Orchestration stopped',
+            updatedAt: now,
+            completedAt: now,
+          };
+        }
+      }
+    }
+    this.groups.set(groupId, {
+      userId,
+      group: {
+        ...existing,
+        state: targetState,
+        revision: existing.revision + 1,
+        updatedAt: now,
+      },
+    });
+    this.appendEvent(
+      userId,
+      groupId,
+      'state_changed',
+      cancelledTaskIds.length > 0
+        ? `Action ${action}: ${existing.state} -> ${targetState} (cancelled ${cancelledTaskIds.length} active tasks)`
+        : `Action ${action}: ${existing.state} -> ${targetState}`,
+    );
+    return { group: this.requireGroup(userId, groupId), cancelledTaskIds };
+  }
+
+  deleteGroup(userId: string, groupId: string): boolean {
+    if (!validOrchestrationId(groupId)) return false;
+    const record = this.groups.get(groupId);
+    if (!record || record.userId !== userId) return false;
+    this.groups.delete(groupId);
+    this.events.delete(groupId);
+    for (const [taskId, entry] of this.tasks.entries()) {
+      if (entry.userId === userId && entry.task.groupId === groupId) {
+        this.tasks.delete(taskId);
+      }
+    }
+    this.schedulePersist();
+    return true;
+  }
+
+  upsertMember(userId: string, groupId: string, input: OrchestrationMemberInput): OrchestrationGroup {
+    if (!validOrchestrationMemberInput(input)) {
+      throw new OrchestrationError(400, 'invalid_orchestration_member');
+    }
+    const group = this.requireGroup(userId, groupId);
+    const now = this.now();
+    const sessionId = input.sessionId.trim();
+    const index = group.members.findIndex(member => member.sessionId === sessionId);
+    const nextMembers = [...group.members];
+    if (index >= 0) {
+      nextMembers[index] = normalizeMemberInput(input, now, group.members[index]);
+    } else {
+      if (nextMembers.length >= ORCHESTRATION_LIMITS.maxMembersPerGroup) {
+        throw new OrchestrationError(429, 'orchestration_member_limit');
+      }
+      nextMembers.push(normalizeMemberInput(input, now));
+    }
+    this.groups.set(groupId, {
+      userId,
+      group: { ...group, members: nextMembers, revision: group.revision + 1, updatedAt: now },
+    });
+    this.appendEvent(
+      userId,
+      groupId,
+      'member_upserted',
+      `Member ${sessionId} assigned role ${input.role}`,
+      { toSessionId: sessionId },
+    );
+    return this.requireGroup(userId, groupId);
+  }
+
+  removeMember(userId: string, groupId: string, sessionId: string): OrchestrationGroup {
+    const group = this.requireGroup(userId, groupId);
+    const trimmed = sessionId.trim();
+    const nextMembers = group.members.filter(member => member.sessionId !== trimmed);
+    if (nextMembers.length === group.members.length) {
+      throw new OrchestrationError(404, 'orchestration_member_not_found');
+    }
+    const now = this.now();
+    this.groups.set(groupId, {
+      userId,
+      group: { ...group, members: nextMembers, revision: group.revision + 1, updatedAt: now },
+    });
+    this.appendEvent(
+      userId,
+      groupId,
+      'member_removed',
+      `Member ${trimmed} removed`,
+      { toSessionId: trimmed },
+    );
+    return this.requireGroup(userId, groupId);
+  }
+
+  listTasks(userId: string, groupId: string, options?: { status?: OrchestrationTaskStatus; limit?: number }): OrchestrationTask[] {
+    this.requireGroup(userId, groupId);
+    const limit = Math.max(1, Math.min(ORCHESTRATION_LIMITS.maxTasksPerGroup, options?.limit ?? 100));
+    const matching: OrchestrationTask[] = [];
+    for (const entry of this.tasks.values()) {
+      if (entry.userId !== userId || entry.task.groupId !== groupId) continue;
+      if (options?.status && entry.task.status !== options.status) continue;
+      matching.push({ ...entry.task });
+    }
+    matching.sort((a, b) => b.createdAt - a.createdAt);
+    return matching.slice(0, limit);
+  }
+
+  getTask(userId: string, groupId: string, taskId: string): OrchestrationTask {
+    this.requireGroup(userId, groupId);
+    if (!validOrchestrationId(taskId)) throw new OrchestrationError(404, 'orchestration_task_not_found');
+    const entry = this.tasks.get(taskId);
+    if (!entry || entry.userId !== userId || entry.task.groupId !== groupId) {
+      throw new OrchestrationError(404, 'orchestration_task_not_found');
+    }
+    return { ...entry.task };
+  }
+
+  createTask(userId: string, groupId: string, input: OrchestrationTaskInput): OrchestrationTask {
+    if (!validOrchestrationTaskInput(input)) {
+      throw new OrchestrationError(400, 'invalid_orchestration_task');
+    }
+    const group = this.requireGroup(userId, groupId);
+    if (group.state === 'paused' || group.state === 'stopped') {
+      this.appendEvent(
+        userId,
+        groupId,
+        'guard_blocked',
+        `Dispatch blocked because group state is ${group.state}`,
+        { fromSessionId: input.fromSessionId, toSessionId: input.toSessionId },
+      );
+      throw new OrchestrationError(409, `orchestration_${group.state}`);
+    }
+    const fromMember = group.members.find(member => member.sessionId === input.fromSessionId && member.enabled);
+    const toMember = group.members.find(member => member.sessionId === input.toSessionId && member.enabled);
+    if (!fromMember || !toMember) {
+      throw new OrchestrationError(400, 'orchestration_member_not_active');
+    }
+    if (toMember.role === 'observer') {
+      this.appendEvent(
+        userId,
+        groupId,
+        'guard_blocked',
+        `Cannot dispatch task to observer ${toMember.sessionId}`,
+        { fromSessionId: input.fromSessionId, toSessionId: input.toSessionId },
+      );
+      throw new OrchestrationError(409, 'orchestration_observer_readonly');
+    }
+    let hop = 1;
+    if (input.parentTaskId) {
+      const parent = this.getTask(userId, groupId, input.parentTaskId);
+      hop = parent.hop + 1;
+    }
+    if (hop > group.policy.maxHops) {
+      this.appendEvent(
+        userId,
+        groupId,
+        'guard_blocked',
+        `Dispatch blocked: hop ${hop} exceeds maxHops ${group.policy.maxHops}`,
+        { fromSessionId: input.fromSessionId, toSessionId: input.toSessionId },
+      );
+      throw new OrchestrationError(409, 'orchestration_max_hops_exceeded');
+    }
+    const activeCount = this.activeTaskCount(groupId);
+    if (activeCount >= group.policy.maxConcurrentDispatches) {
+      this.appendEvent(
+        userId,
+        groupId,
+        'guard_blocked',
+        `Dispatch blocked: active tasks ${activeCount} reached concurrency limit ${group.policy.maxConcurrentDispatches}`,
+        { fromSessionId: input.fromSessionId, toSessionId: input.toSessionId },
+      );
+      throw new OrchestrationError(429, 'orchestration_concurrency_limit');
+    }
+    let groupTaskCount = 0;
+    for (const entry of this.tasks.values()) {
+      if (entry.task.groupId === groupId) groupTaskCount += 1;
+    }
+    if (groupTaskCount >= ORCHESTRATION_LIMITS.maxTasksPerGroup) {
+      throw new OrchestrationError(429, 'orchestration_task_limit');
+    }
+    const now = this.now();
+    const id = randomUUID();
+    const title = input.title.trim();
+    const prompt = input.prompt.trim();
+    const priority = input.priority ?? 'normal';
+    const task: OrchestrationTask = {
+      id,
+      groupId,
+      ...(input.parentTaskId ? { parentTaskId: input.parentTaskId } : {}),
+      fromSessionId: input.fromSessionId.trim(),
+      toSessionId: input.toSessionId.trim(),
+      title,
+      prompt,
+      status: 'pending',
+      hop,
+      priority,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.tasks.set(id, { userId, task });
+    this.appendEvent(userId, groupId, 'task_created', `Task created: "${title}"`, {
+      taskId: id,
+      fromSessionId: task.fromSessionId,
+      toSessionId: task.toSessionId,
+    });
+    return { ...task };
+  }
+
+  updateTask(userId: string, groupId: string, taskId: string, update: OrchestrationTaskUpdate): OrchestrationTask {
+    if (!validOrchestrationTaskUpdate(update)) {
+      throw new OrchestrationError(400, 'invalid_orchestration_task_update');
+    }
+    const existing = this.getTask(userId, groupId, taskId);
+    const nextStatus = update.status ?? existing.status;
+    if (TERMINAL_TASK_STATUSES.has(existing.status) && nextStatus !== existing.status) {
+      throw new OrchestrationError(409, 'orchestration_task_terminal');
+    }
+    const now = this.now();
+    const nextResultSummary = update.resultSummary !== undefined ? cleanOptional(update.resultSummary) : existing.resultSummary;
+    const nextErrorMessage = update.errorMessage !== undefined ? cleanOptional(update.errorMessage) : existing.errorMessage;
+    const nextDispatchedMessageId = update.dispatchedMessageId !== undefined
+      ? update.dispatchedMessageId.trim()
+      : existing.dispatchedMessageId;
+    const nextCompletedAt = TERMINAL_TASK_STATUSES.has(nextStatus)
+      ? (existing.completedAt ?? now)
+      : existing.completedAt;
+    const updated: OrchestrationTask = {
+      ...existing,
+      status: nextStatus,
+      ...(nextResultSummary !== undefined ? { resultSummary: nextResultSummary } : {}),
+      ...(nextErrorMessage !== undefined ? { errorMessage: nextErrorMessage } : {}),
+      ...(nextDispatchedMessageId !== undefined ? { dispatchedMessageId: nextDispatchedMessageId } : {}),
+      updatedAt: now,
+      ...(nextCompletedAt !== undefined ? { completedAt: nextCompletedAt } : {}),
+    };
+    if (nextResultSummary === undefined) delete updated.resultSummary;
+    if (nextErrorMessage === undefined) delete updated.errorMessage;
+    if (nextDispatchedMessageId === undefined) delete updated.dispatchedMessageId;
+    this.tasks.set(taskId, { userId, task: updated });
+    if (nextStatus !== existing.status) {
+      const kindMap: Record<OrchestrationTaskStatus, OrchestrationEventKind> = {
+        pending: 'task_created',
+        dispatched: 'task_dispatched',
+        running: 'task_running',
+        completed: 'task_completed',
+        failed: 'task_failed',
+        cancelled: 'task_cancelled',
+      };
+      this.appendEvent(
+        userId,
+        groupId,
+        kindMap[nextStatus],
+        `Task "${existing.title}" -> ${nextStatus}`,
+        { taskId, fromSessionId: existing.fromSessionId, toSessionId: existing.toSessionId },
+      );
+    } else {
+      this.schedulePersist();
+    }
+    return { ...updated };
+  }
+
+  markTaskReported(userId: string, groupId: string, taskId: string, summary?: string): OrchestrationTask {
+    const existing = this.getTask(userId, groupId, taskId);
+    const now = this.now();
+    const updated: OrchestrationTask = {
+      ...existing,
+      reportedAt: now,
+      updatedAt: now,
+    };
+    this.tasks.set(taskId, { userId, task: updated });
+    this.appendEvent(
+      userId,
+      groupId,
+      'report_delivered',
+      summary ?? `Reported task "${existing.title}" back to ${existing.fromSessionId}`,
+      { taskId, fromSessionId: existing.toSessionId, toSessionId: existing.fromSessionId },
+    );
+    return { ...updated };
+  }
+
+  listEvents(userId: string, groupId: string, limit = 100): OrchestrationEvent[] {
+    this.requireGroup(userId, groupId);
+    const bounded = Math.max(1, Math.min(ORCHESTRATION_LIMITS.maxEventsPerGroup, limit));
+    const list = (this.events.get(groupId) ?? [])
+      .filter(entry => entry.userId === userId)
+      .map(entry => ({ ...entry.event }));
+    list.reverse();
+    return list.slice(0, bounded);
   }
 
   hasActiveTasks(groupId: string): boolean {

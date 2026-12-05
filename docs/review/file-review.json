@@ -34683,8 +34683,8 @@
     },
     {
       "path": "apps/server/src/hub/workspace-orchestration.test.ts",
-      "size": 5171,
-      "sha256": "722d724ad817b08dd8c366b8126605230e1f1bd605d318261fa0fad2ad91b6d9",
+      "size": 6754,
+      "sha256": "3507bbefd28e92fd91cb4d812d15f028e1bb757ae7c4543450edbae4f106a63f",
       "module": "server",
       "kind": "test",
       "depth": "semantic",
@@ -34697,8 +34697,8 @@
     },
     {
       "path": "apps/server/src/hub/workspace-orchestration.ts",
-      "size": 28015,
-      "sha256": "30784ccd64119874171cb1a8ae1906aa58e9e999c6de33b8520ee73a5e54c5a7",
+      "size": 52280,
+      "sha256": "ae083c0f6b26d99aba9e6e75cfa33f6149c80946a193dfd862468a7f343cf30b",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -41904,8 +41904,8 @@
     },
     {
       "path": "apps/server/src/routes/hub-workspace-orchestration.ts",
-      "size": 10503,
-      "sha256": "e58a3231ae9645feecb015be8d98228b779b776f1830015791f9f1ecda8b07a0",
+      "size": 10196,
+      "sha256": "632a52c737fa3977ab4ca3e1c1749cc36263470755032112a5e3757a7fc93c9c",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -60452,7 +60452,7 @@
     {
       "path": "docs/api/openapi.json",
       "size": 561654,
-      "sha256": "f6403082f32a1be552d7cf6aa71336feeafb3faa3d18cee8b325d35e8a069722",
+      "sha256": "b39522d0e6a5fa8d2201697b62f5ac6a67089645d165bb11a4c4f4a3c9612cf9",
       "module": "release-boundary",
       "kind": "config",
       "depth": "structural",

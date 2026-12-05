@@ -1,4 +1,3 @@
-import { DatabaseSync } from 'node:sqlite';
 import type { Context, Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import {
@@ -15,8 +14,9 @@ import { HubMemberRequestError } from '../hub/async-member-request.js';
 import { createIndependentDrain } from '../lifecycle/independent-drain.js';
 import { performanceDiagnostics, type PerformanceDiagnostics, type PerformanceTrace } from '../diagnostics/performance.js';
 import {
+  AsyncWorkspaceOrchestrationStore,
   OrchestrationError,
-  WorkspaceOrchestrationStore,
+  type OrchestrationStoreLike,
   type OrchestrationStateAction,
 } from '../hub/workspace-orchestration.js';
 import { readJsonBody } from '../utils/http-body.js';
@@ -28,34 +28,25 @@ import {
 
 const VALID_STATE_ACTIONS = new Set<OrchestrationStateAction>(['start', 'pause', 'resume', 'stop']);
 
-function resolveOrchestrationDbFile(hubDatabaseFile?: string): string {
-  if (!hubDatabaseFile || hubDatabaseFile === ':memory:') return ':memory:';
+function resolveOrchestrationSnapshotFile(hubDatabaseFile?: string): string | undefined {
+  if (!hubDatabaseFile || hubDatabaseFile === ':memory:') return undefined;
   return hubDatabaseFile.endsWith('.sqlite')
-    ? `${hubDatabaseFile.slice(0, -'.sqlite'.length)}-orchestration.sqlite`
-    : `${hubDatabaseFile}-orchestration.sqlite`;
+    ? `${hubDatabaseFile.slice(0, -'.sqlite'.length)}-orchestration.json`
+    : `${hubDatabaseFile}-orchestration.json`;
 }
 
 export function registerHubOrchestrationRoutes(
   app: Hono,
   deps: WorkspaceToolRouteDependencies<ReturnType<HubAdministrativeServices['createWorkspaceRemoteAccess']>> & {
-    store?: WorkspaceOrchestrationStore;
+    store?: OrchestrationStoreLike;
     hubDatabaseFile?: string;
     diagnostics?: PerformanceDiagnostics;
   },
 ) {
   validateWorkspaceToolDependencies(deps);
   const legacy = () => legacyWorkspaceToolDependencies(deps);
-  let ownedDb: DatabaseSync | undefined;
-  let store: WorkspaceOrchestrationStore;
-  if (deps.store) {
-    store = deps.store;
-  } else {
-    ownedDb = new DatabaseSync(resolveOrchestrationDbFile(deps.hubDatabaseFile));
-    if (deps.hubDatabaseFile && deps.hubDatabaseFile !== ':memory:') {
-      try { ownedDb.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;'); } catch { /* ignore */ }
-    }
-    store = new WorkspaceOrchestrationStore(ownedDb);
-  }
+  const store: OrchestrationStoreLike = deps.store
+    ?? new AsyncWorkspaceOrchestrationStore(resolveOrchestrationSnapshotFile(deps.hubDatabaseFile));
 
   const base = '/api/hub/v1/workspace/orchestrations';
   const scopes = new WeakMap<Context, { user: string; check: () => void | Promise<void> }>();
@@ -257,7 +248,7 @@ export function registerHubOrchestrationRoutes(
     close: () => (closing ??= (async () => {
       closed = true;
       while (work.size) await Promise.allSettled([...work]);
-      try { ownedDb?.close(); } catch { /* ignore */ }
+      try { await store.flush?.(); } catch { /* ignore */ }
       await drainAccess?.();
     })()),
   };
