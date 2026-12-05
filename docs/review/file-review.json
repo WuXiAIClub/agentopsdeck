@@ -37296,8 +37296,8 @@
     },
     {
       "path": "apps/server/src/messages/token-estimation.test.ts",
-      "size": 4706,
-      "sha256": "3eb8ff51e2ab74a8318a2335c7be38a710708d4f723b8790bb0fdebab1476ea2",
+      "size": 4632,
+      "sha256": "ab70b001432d7f91c4d258c39b7026642d7d82c655534dc3e73eb2a95d9a7d4d",
       "module": "server",
       "kind": "test",
       "depth": "semantic",
@@ -38174,8 +38174,8 @@
     },
     {
       "path": "apps/server/src/projection/deck-store.ts",
-      "size": 99525,
-      "sha256": "b613c2f65d709b00d3a85847182eecd2cea17f924f767748988cc1250b083cb9",
+      "size": 99554,
+      "sha256": "913b04d98f154220e87138f71756c0145f10426933d334b05f6f6d693a1166be",
       "module": "storage",
       "kind": "runtime",
       "depth": "semantic",

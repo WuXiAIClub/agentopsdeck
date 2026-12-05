@@ -1175,7 +1175,7 @@ export class DeckStore {
       let hasUnpinnedLocalState = false;
       for (const message of list) {
         latest = Math.max(latest, message.updatedAt ?? message.createdAt ?? 0);
-        estimatedTokens += estimateTextTokens(message.text);
+        estimatedTokens += message.toolContextTokens ?? estimateTextTokens(message.text);
         if (!hasUnpinnedLocalState && (
           message.id.startsWith('local-status:')
           || message.status === 'queued'
