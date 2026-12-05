@@ -847,6 +847,10 @@ function startLiveRefresh(refresh: (calibration?: boolean) => Promise<unknown>, 
   const controller = createLiveRefresh({ refresh, fallbackMs, eventDelayMs, alignSafety, pollWhileConnected, pursuitWhileConnected, ...(safetyMs ? { safetyMs } : {}),
     ...(minIntervalMs ? { minIntervalMs } : {}),
     isVisible: () => document.visibilityState !== 'hidden' && surfaceVisible(),
+    // Keep open panes/sessions silently synced on incoming SSE events even while the
+    // browser tab is backgrounded, so switching back shows up-to-date messages immediately.
+    isBackgroundSyncEligible: () => surfaceVisible() && (typeof navigator === 'undefined' || navigator.onLine !== false),
+    backgroundMinIntervalMs: 4_000,
     isConnected: () => deckStreamConnection === 'connected' });
   let visible = surfaceVisible();
   // A geometry/notes update is not a history invalidation. Wake only a surface

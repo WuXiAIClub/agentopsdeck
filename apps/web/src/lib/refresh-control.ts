@@ -28,9 +28,13 @@ export function createFreshRead<T>() {
 export function createLiveRefresh(options: {
   refresh: (calibration?: boolean) => Promise<unknown>;
   isVisible: () => boolean;
+  /** Optional check for whether event-driven silent refreshes may run while the browser tab is backgrounded. */
+  isBackgroundSyncEligible?: () => boolean;
   isConnected: () => boolean;
   fallbackMs: number | ((unchanged: number) => number);
   eventDelayMs: number;
+  /** Minimum spacing between event-driven silent background refreshes when the tab is hidden (default 4000ms). */
+  backgroundMinIntervalMs?: number;
   safetyMs?: number | (() => number);
   alignSafety?: boolean;
   pollWhileConnected?: boolean;
@@ -57,6 +61,8 @@ export function createLiveRefresh(options: {
   let priorityQueued = false;
   let connected = options.isConnected();
   let completionWaiters: Array<{ resolve(): void; reject(error: unknown): void }> = [];
+  const canEventSyncInBackground = () => !options.isVisible() && Boolean(options.isBackgroundSyncEligible?.());
+  const backgroundSpacingMs = () => Math.max(1_000, options.backgroundMinIntervalMs ?? 4_000);
   const boostDelay = () => {
     const elapsed = boostedAt === undefined ? Infinity : Date.now() - boostedAt;
     return elapsed < 10_000 ? 1_000 : elapsed < 30_000 ? 2_000 : elapsed < 60_000 ? 5_000 : undefined;
@@ -90,11 +96,16 @@ export function createLiveRefresh(options: {
     }
   };
   const run = async (calibration = false) => {
-    if (stopped || !options.isVisible()) return;
+    const visible = options.isVisible();
+    const backgroundSync = !visible && Boolean(options.isBackgroundSyncEligible?.());
+    if (stopped || (!visible && !backgroundSync)) return;
     if (inFlight) { pending = true; return; }
-    const remaining = Math.max(retryAt, urgent
+    const minSpacing = backgroundSync
+      ? Math.max(options.minIntervalMs?.() ?? 0, backgroundSpacingMs())
+      : (options.minIntervalMs?.() ?? 0);
+    const remaining = Math.max(retryAt, urgent && visible
       ? completionWaiters.length ? -Infinity : lastPriorityStartedAt + 250
-      : lastStartedAt + (options.minIntervalMs?.() ?? 0)) - Date.now();
+      : lastStartedAt + minSpacing) - Date.now();
     if (remaining > 0) {
       clearTimeout(timer);
       clearTimeout(eventTimer);
@@ -141,16 +152,26 @@ export function createLiveRefresh(options: {
   };
   const request = () => {
     unchanged = 0;
-    if (stopped || !options.isVisible()) return;
+    const visible = options.isVisible();
+    const backgroundSync = !visible && Boolean(options.isBackgroundSyncEligible?.());
+    if (stopped || (!visible && !backgroundSync)) return;
     if (inFlight) { pending = true; return; }
-    eventTimer ??= setTimeout(() => { eventTimer = undefined; void run(); }, Math.max(options.eventDelayMs,
-      retryAt - Date.now(), lastStartedAt + (options.minIntervalMs?.() ?? 0) - Date.now()));
+    const minSpacing = backgroundSync
+      ? Math.max(options.minIntervalMs?.() ?? 0, backgroundSpacingMs())
+      : (options.minIntervalMs?.() ?? 0);
+    const eventDelay = backgroundSync ? Math.max(options.eventDelayMs, 1_200) : options.eventDelayMs;
+    eventTimer ??= setTimeout(() => { eventTimer = undefined; void run(); }, Math.max(eventDelay,
+      retryAt - Date.now(), lastStartedAt + minSpacing - Date.now()));
   };
   // User intent/resume is not a stream of ordinary invalidations. Revalidate
   // immediately, with a small duplicate-focus/event budget and no new polling
   // mode. A pre-resume in-flight read cannot satisfy the trailing fresh read.
   const prioritize = () => {
-    if (stopped || !options.isVisible()) return;
+    if (stopped) return;
+    if (!options.isVisible()) {
+      if (canEventSyncInBackground()) request();
+      return;
+    }
     unchanged = 0;
     urgent = true;
     // Focus, visibility and catch-up notifications often arrive together.
@@ -168,7 +189,15 @@ export function createLiveRefresh(options: {
     // Completion is a one-shot priority invalidation, not a new polling mode.
     // Bypass ordinary debounce/minimum spacing, never server failure backoff.
     complete(): Promise<void> {
-      if (stopped || !options.isVisible()) return Promise.resolve();
+      if (stopped) return Promise.resolve();
+      if (!options.isVisible()) {
+        if (canEventSyncInBackground()) {
+          const result = new Promise<void>((resolve, reject) => completionWaiters.push({ resolve, reject }));
+          request();
+          return result;
+        }
+        return Promise.resolve();
+      }
       urgent = true;
       const result = new Promise<void>((resolve, reject) => completionWaiters.push({ resolve, reject }));
       void run();
@@ -190,6 +219,12 @@ export function createLiveRefresh(options: {
         if (retryAt > serverRetryAt) {
           retryAt = serverRetryAt;
           if (retryAt <= Date.now()) failures = 0;
+        }
+        // If a silent background sync already completed very recently while the SSE
+        // stream stayed healthy, skip the redundant immediate foreground reload.
+        if (options.isBackgroundSyncEligible?.() && options.isConnected() && failures === 0 && !pending && !inFlight && Date.now() - lastStartedAt < backgroundSpacingMs()) {
+          arm();
+          return;
         }
         prioritize();
       } else {
