@@ -638,8 +638,20 @@ export function registerHubRoutes(app: Hono, deps: {
     ? { mode: 'async', access: deps.administrative.createWorkspaceRemoteAccess() }
     : { principal, audit: deps.hubStore.identities.audit });
   const orchestrations = registerHubOrchestrationRoutes(app, deps.administrative
-    ? { mode: 'async', access: deps.administrative.createWorkspaceRemoteAccess(), hubDatabaseFile: deps.config.hub.databaseFile }
-    : { principal, audit: deps.hubStore.identities.audit, store: deps.hubStore.orchestrations });
+    ? {
+      mode: 'async',
+      access: deps.administrative.createWorkspaceRemoteAccess(),
+      hubDatabaseFile: deps.config.hub.databaseFile,
+      ...(deps.asyncConnectorClient ? { asyncConnectorClient: deps.asyncConnectorClient } : {}),
+      connectorClient: deps.connectorClient,
+    }
+    : {
+      principal,
+      audit: deps.hubStore.identities.audit,
+      store: deps.hubStore.orchestrations,
+      ...(deps.asyncConnectorClient ? { asyncConnectorClient: deps.asyncConnectorClient } : {}),
+      connectorClient: deps.connectorClient,
+    });
   const weixinTransport = deps.weixinTransport ?? new HttpWeixinTransport();
   const weixinBackground = deps.administrative?.createWeixinBackgroundAccess();
   const weixin = weixinBackground ? new WeixinService({ mode: 'async', background: weixinBackground, transport: weixinTransport,

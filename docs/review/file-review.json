@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3695,
+    "totalFiles": 3697,
     "byKind": {
       "config": 61,
       "docs": 59,
       "asset": 8,
-      "test": 1783,
-      "runtime": 1770,
+      "test": 1784,
+      "runtime": 1771,
       "generated": 14
     },
     "byModule": {
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 32,
+      "server": 34,
       "antigravity": 17,
       "execution": 471,
       "api-auth": 392,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3641,
+      "semantic": 3643,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3660,
+      "no-finding": 3662,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -34682,6 +34682,34 @@
       "findings": []
     },
     {
+      "path": "apps/server/src/hub/workspace-orchestration-engine.test.ts",
+      "size": 9864,
+      "sha256": "f7b561e11c4c7064ba0a948c2c089df15a583982f0683ad830b1614a371d0568",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/hub/workspace-orchestration-engine.ts",
+      "size": 15101,
+      "sha256": "3335b0a36d6dbeba05bc8882f24cece0f6bc483c97d19a5460270ed7848e0e74",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/server/src/hub/workspace-orchestration.test.ts",
       "size": 6754,
       "sha256": "3507bbefd28e92fd91cb4d812d15f028e1bb757ae7c4543450edbae4f106a63f",
@@ -39301,8 +39329,8 @@
     },
     {
       "path": "apps/server/src/routes/hub-async.ts",
-      "size": 27190,
-      "sha256": "15fe0e0b9ab8b27b080a83768c8cce6e2d8e4e73843d2bda76fbea1b62009f7b",
+      "size": 27228,
+      "sha256": "b46f251c9328138fd94af51d460f9f40141441794e41bceb9eafdcd078838dbe",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -41890,8 +41918,8 @@
     },
     {
       "path": "apps/server/src/routes/hub-workspace-orchestration.test.ts",
-      "size": 5183,
-      "sha256": "fd75aed4ef675a12ddbf68306bfcd76548aebd7417421d05842aba72ec341f8c",
+      "size": 9340,
+      "sha256": "d374bb285c3020a2cf2596d9a0f93761661f62df6ca470d499e7176b71cee9ec",
       "module": "server",
       "kind": "test",
       "depth": "semantic",
@@ -41904,8 +41932,8 @@
     },
     {
       "path": "apps/server/src/routes/hub-workspace-orchestration.ts",
-      "size": 10196,
-      "sha256": "632a52c737fa3977ab4ca3e1c1749cc36263470755032112a5e3757a7fc93c9c",
+      "size": 12581,
+      "sha256": "9e6b42c0044f887b01a21719a03e819c3ac8ae7061212e5bc20623384984ac97",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -42183,8 +42211,8 @@
     },
     {
       "path": "apps/server/src/routes/hub.ts",
-      "size": 97032,
-      "sha256": "e494e2545be5b40f6c8558cac292f7e08d70243b55291d7037340a1915b5315d",
+      "size": 97362,
+      "sha256": "87957b993a51b4a3789bb1006d1114518fb8482ffeb80f4454679c63c866c199",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -60451,8 +60479,8 @@
     },
     {
       "path": "docs/api/openapi.json",
-      "size": 561654,
-      "sha256": "b39522d0e6a5fa8d2201697b62f5ac6a67089645d165bb11a4c4f4a3c9612cf9",
+      "size": 564740,
+      "sha256": "c098789fcaa3358e99aadf7a29085496db9652632379f12d69226d8b3657b7fc",
       "module": "release-boundary",
       "kind": "config",
       "depth": "structural",
