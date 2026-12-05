@@ -355,6 +355,8 @@ export function registerHubRoutes(app: Hono, deps: {
       || c.req.method === 'DELETE' && /^\/api\/hub\/v1\/workspace\/orchestrations\/[^/]+\/members\/[^/]+$/.test(path)
       || ['GET', 'HEAD', 'POST'].includes(c.req.method) && /^\/api\/hub\/v1\/workspace\/orchestrations\/[^/]+\/tasks$/.test(path)
       || c.req.method === 'PATCH' && /^\/api\/hub\/v1\/workspace\/orchestrations\/[^/]+\/tasks\/[^/]+$/.test(path)
+      || c.req.method === 'POST' && /^\/api\/hub\/v1\/workspace\/orchestrations\/[^/]+\/tasks\/[^/]+\/(?:dispatch|report)$/.test(path)
+      || c.req.method === 'POST' && /^\/api\/hub\/v1\/workspace\/orchestrations\/[^/]+\/(?:roles\/inject|directives\/ingest)$/.test(path)
       || ['GET', 'HEAD'].includes(c.req.method) && /^\/api\/hub\/v1\/workspace\/orchestrations\/[^/]+\/events$/.test(path))) return next();
     if (deps.administrative && (
       ['GET', 'HEAD'].includes(c.req.method) && (path === `${base}/quick-chat` || /^\/api\/hub\/v1\/quick-chat\/requests\/[^/]+$/.test(path))
