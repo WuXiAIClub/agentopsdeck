@@ -2545,6 +2545,11 @@ h1 {
 .message-selection-surface {
   overflow-anchor: none;
   scrollbar-gutter: stable;
+  overscroll-behavior-y: contain;
+  contain: layout style;
+}
+.message-selection-surface * {
+  overflow-anchor: none;
 }
 .message-selection-surface,
 .message-selection-surface .markdown-body,
