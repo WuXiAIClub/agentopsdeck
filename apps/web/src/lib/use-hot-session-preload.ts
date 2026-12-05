@@ -1,10 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { SessionSummary } from '@agentopsdeck/shared';
 import { api, recoveryEpoch, recoveryScope } from '../api';
 import { readCachedMessages, writeCachedMessages } from './session-cache';
 import { isSessionVisible } from './visible-sessions';
 import { automaticHistoryReadSchedule } from './history-read-scheduler';
 import { requestGovernor } from './request-governor';
+import { computeAdaptiveSessionCacheProfile } from './adaptive-session-cache';
 import { configureHotSessionScopeResolver, rankHotSessionsForPreload } from './hot-sessions';
 
 configureHotSessionScopeResolver(() => recoveryScope() || 'default');
@@ -19,17 +20,44 @@ export function useHotSessionPreload(opts: {
 }) {
   const preloadedRef = useRef(new Map<string, number>());
   const inflightRef = useRef(new Set<string>());
-  const limit = opts.limit ?? (opts.mobile ? 1 : 3);
+  const [adaptiveRevision, setAdaptiveRevision] = useState(0);
+  useEffect(() => {
+    if (opts.mobile || typeof window === 'undefined') return;
+    const bump = () => setAdaptiveRevision(rev => rev + 1);
+    const unsubGov = requestGovernor.subscribe(bump);
+    let resizeTimer: number | undefined;
+    const onResize = () => {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(bump, 250);
+    };
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => {
+      unsubGov();
+      window.clearTimeout(resizeTimer);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [opts.mobile]);
+  const explicitLimit = opts.limit;
   const msgLimit = opts.initialMessageLimit ?? (opts.mobile ? 50 : 200);
   const openSig = opts.openSessionKeys?.join('\n') ?? '';
-  const topSig = opts.sessions.slice(0, 24).map(s => `${s.sessionKey}:${s.status}:${s.hasActiveRun ? 1 : 0}:${s.lastActiveAt ?? 0}:${s.pinned ? 1 : 0}`).join('|');
+  const topSig = opts.sessions.slice(0, 48).map(s => `${s.sessionKey}:${s.status}:${s.hasActiveRun ? 1 : 0}:${s.lastActiveAt ?? 0}:${s.pinned ? 1 : 0}`).join('|');
 
   useEffect(() => {
     if (opts.mobile && opts.activeSessionKey) return;
     const gov = requestGovernor.snapshot();
     if (!opts.sessions.length || (typeof document !== 'undefined' && document.hidden) || (typeof navigator !== 'undefined' && navigator.onLine === false) || !gov.allowBackgroundPreload) return;
     const now = Date.now(), scope = recoveryScope(), epoch = recoveryEpoch();
-    const effectiveLimit = opts.mobile ? 1 : (gov.regime === 'boosted' ? limit + 1 : Math.min(limit, Math.max(1, gov.effectiveConcurrency)));
+    const adaptive = computeAdaptiveSessionCacheProfile({
+      governor: gov,
+      openPaneCount: opts.openSessionKeys?.length,
+      mobile: opts.mobile,
+    });
+    const effectiveLimit = opts.mobile
+      ? 1
+      : explicitLimit !== undefined
+        ? (gov.regime === 'boosted' ? explicitLimit + 1 : Math.min(explicitLimit, Math.max(1, gov.effectiveConcurrency)))
+        : adaptive.maxHotPreload;
+    if (effectiveLimit <= 0) return;
     const minResampleIntervalMs = Math.round(4_000 * gov.intervalMultiplier);
     const candidates = rankHotSessionsForPreload(opts.sessions, {
       activeSessionKey: opts.activeSessionKey,
@@ -71,5 +99,5 @@ export function useHotSessionPreload(opts: {
       }
     }, delayMs);
     return () => { window.clearTimeout(timer); controllers.forEach(c => c.abort()); };
-  }, [topSig, opts.activeSessionKey, openSig, opts.mobile, limit, msgLimit]);
+  }, [topSig, opts.activeSessionKey, openSig, opts.mobile, explicitLimit, msgLimit, adaptiveRevision]);
 }

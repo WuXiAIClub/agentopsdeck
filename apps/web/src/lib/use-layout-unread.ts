@@ -7,6 +7,7 @@ import { isSessionVisible } from './visible-sessions';
 import { writeCachedMessages } from './session-cache';
 import { automaticHistoryReadSchedule } from './history-read-scheduler';
 import { requestGovernor } from './request-governor';
+import { computeAdaptiveSessionCacheProfile } from './adaptive-session-cache';
 import { selectUnreadSessionsToPreload } from './hot-sessions';
 export { selectUnreadSessionsToPreload };
 
@@ -41,8 +42,8 @@ export function useLayoutUnread(scope: string | undefined, workspaces: SessionWo
           setUnavailable(false);
           setPartial(partialUnreadCoverage(sessions, result, overflow));
           const gov = requestGovernor.snapshot();
-          const maxPreload = gov.regime === 'boosted' ? 4 : Math.min(3, Math.max(1, gov.effectiveConcurrency));
-          if (gov.allowBackgroundPreload) for (const candidate of selectUnreadSessionsToPreload(result, preloadedThrough.current, isSessionVisible, maxPreload)) {
+          const maxPreload = computeAdaptiveSessionCacheProfile({ governor: gov }).maxUnreadPreload;
+          if (gov.allowBackgroundPreload && maxPreload > 0) for (const candidate of selectUnreadSessionsToPreload(result, preloadedThrough.current, isSessionVisible, maxPreload)) {
             preloadedThrough.current.set(candidate.sessionKey, candidate.throughSequence);
             void api.sessionMessages(candidate.sessionKey, 200, undefined, undefined, false, automaticHistoryReadSchedule(() => 4)).then(page => {
               if (current() && page.historyStatus !== 'cached') {

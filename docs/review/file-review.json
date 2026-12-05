@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3683,
+    "totalFiles": 3685,
     "byKind": {
       "config": 61,
       "docs": 59,
       "asset": 8,
-      "test": 1778,
-      "runtime": 1763,
+      "test": 1779,
+      "runtime": 1764,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 409,
-      "web": 34,
+      "web": 36,
       "web-state": 383,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3629,
+      "semantic": 3631,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3648,
+      "no-finding": 3650,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -45393,8 +45393,8 @@
     },
     {
       "path": "apps/web/src/api.ts",
-      "size": 118695,
-      "sha256": "4b7bb79b5c2e6d274872d6231c62a832669625bebedf7474f671534ca8074ab9",
+      "size": 119013,
+      "sha256": "38dd64e589142e98125eac6a6d10a9d3e04e17fdfeb5b838c22e16a0eec369c1",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -48841,6 +48841,34 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/lib/adaptive-session-cache.test.ts",
+      "size": 6773,
+      "sha256": "bbc0d5033f885594715ba55c6451c4f7aacb76c348f7266029c5058e9e84a722",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/adaptive-session-cache.ts",
+      "size": 7883,
+      "sha256": "3c67e6c412a2496bcd6f57caa0733c0c172860c225e6be597822a409e780a258",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/lib/antigravity-quota-fx.ts",
       "size": 6121,
       "sha256": "dbdaac0c7bfc07044e5d32c42bbf04ac06ec6b97df324e146b2061e34c1699dd",
@@ -49123,8 +49151,8 @@
     },
     {
       "path": "apps/web/src/lib/cache-storage-budget.ts",
-      "size": 2090,
-      "sha256": "c7bb10f0c14fa2bf94dc3286f2def77123415478ecf9fd1cbc4634991a1d16f8",
+      "size": 2451,
+      "sha256": "5796d4de159ab4a09584f98a57431ad2ca3f314c4ff26e5169edd77b2867dfde",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -50581,8 +50609,8 @@
     },
     {
       "path": "apps/web/src/lib/history-read-scheduler.ts",
-      "size": 4920,
-      "sha256": "1b78151bdd4cd122f2d0576867ee576ef9024956bb8c96f57e2a6803d3cf1694",
+      "size": 4966,
+      "sha256": "654dd3f3d92a32594833b6099f1373757ea9115981b8282dc5840f1a3322eb75",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -51839,8 +51867,8 @@
     },
     {
       "path": "apps/web/src/lib/navigation-history.ts",
-      "size": 1454,
-      "sha256": "dd3b2e5f4da97e174960b3d2dbd430ab68b73010a729260fef5cb59f9360b8fd",
+      "size": 1890,
+      "sha256": "d6373774c662f0c5bc852972d38d5e259f694a0014c70edcfbf77a1d23ac4975",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -52932,8 +52960,8 @@
     },
     {
       "path": "apps/web/src/lib/session-cache.test.ts",
-      "size": 5227,
-      "sha256": "b951a4f7fe7537e0a179f407156cf705868df13192540757a4f4599ebc418154",
+      "size": 5712,
+      "sha256": "6055b1cd21709e9f66dc6fe316b9b44fd6341b279cdc82502444618190df672a",
       "module": "main-integration",
       "kind": "test",
       "depth": "semantic",
@@ -52952,8 +52980,8 @@
     },
     {
       "path": "apps/web/src/lib/session-cache.ts",
-      "size": 11651,
-      "sha256": "0699f5a28eeb0362ca459bc2b6332f53d41296242f949c25aad8cdfdfe44c8f7",
+      "size": 13358,
+      "sha256": "103b2a9bdfa8749857665e688e7d79df47273696b9078872b6be8bbdf425d9a7",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -54835,8 +54863,8 @@
     },
     {
       "path": "apps/web/src/lib/use-hot-session-preload.ts",
-      "size": 4381,
-      "sha256": "b6667c829f19bb5941774c940bc45cceeab4c3dd34c1586b7a7e89f2e20b99b4",
+      "size": 5433,
+      "sha256": "5fe62e44eac3dfb39eed4c9abb46681ad6a5d6d2782dea67d33aded90ad149a1",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -54889,8 +54917,8 @@
     },
     {
       "path": "apps/web/src/lib/use-layout-unread.ts",
-      "size": 6976,
-      "sha256": "8ec7903bfcbea6cf8fd50b54a886734db58b874da277b0d89569774288181bb4",
+      "size": 7062,
+      "sha256": "dc93aecaa88d9ab7fc1eb80744affe41ad112365d4623fcb887dc8fd7ea4ab06",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -56148,8 +56176,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "05286d6b828787bfe6ccb9de54c3df69dfbd6c428d1f31c750f307330955e080",
-      "size": 406843,
+      "sha256": "399cde5295ea2d12ac5a3de4a39552dd1f698c0b74c5b2a739ac6e88241b498a",
+      "size": 407135,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",

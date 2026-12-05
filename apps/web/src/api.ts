@@ -48,6 +48,7 @@ import { isSourceMediaUrl, isSourcePreview, sourceFailure } from './lib/source-p
 import { sourcePreviewCache } from './lib/source-preview-cache.js';
 import { sessionPreviewCache, previewKey } from './lib/session-preview-cache.js';
 import { createNavigationHistory } from './lib/navigation-history.js';
+import { computeAdaptiveSessionCacheProfile } from './lib/adaptive-session-cache.js';
 import { createSessionReadVersions } from './lib/session-read-versions.js';
 import { createWorkspaceSyncTransport } from './lib/workspace-sync-transport.js';
 import { workspaceSyncPreference, setWorkspaceSyncScope, markWorkspaceSyncUnavailable, subscribeWorkspaceSyncPreference } from './lib/workspace-sync-preference.js';
@@ -176,7 +177,14 @@ const historyCalibrationTransport = createWorkspaceSyncTransport({
 });
 export const historyCalibrationMetrics = historyCalibrationTransport.metrics;
 type MessagePage = { messages: ChatMessage[]; totalCount?: number; hiddenCount?: number; updatedAt: number; revision?: string; sourceCursor?: string; historyStatus?: import('@agentopsdeck/shared').SessionHistoryStatus; limits?: { maxMessageChars: number }; access?: SharedSessionAccessHints };
-const navigationHistory = createNavigationHistory<MessagePage>();
+const navigationHistory = createNavigationHistory<MessagePage>(Date.now, () => {
+  const profile = computeAdaptiveSessionCacheProfile();
+  return {
+    maxBytes: profile.navigationHistoryMaxBytes,
+    capacity: profile.navigationHistoryCapacity,
+    ttlMs: profile.navigationHistoryTtlMs,
+  };
+});
 const sessionReadVersions = createSessionReadVersions();
 const conditionalBaseVersions = createSessionReadVersions();
 const historyVersion = (path: string) => sessionReadVersions.capture(path.split('/messages?')[0]!);
