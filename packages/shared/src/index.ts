@@ -265,6 +265,7 @@ export type ChatMessage = {
   toolPreview?: string;
   toolDetailAvailable?: boolean;
   toolLineCount?: number;
+  toolContextTokens?: number;
   toolCallId?: string;
   toolName?: string;
   toolPhase?: 'call' | 'result' | 'history';
@@ -530,3 +531,4 @@ export * from './system-metrics.js';
 export * from './automation-policy.js';
 export * from './automation-configuration.js';
 export type { CodexSubagentObservation, CodexSubagentStep } from './codex-subagent.js';
+export * from './token-estimation.js';

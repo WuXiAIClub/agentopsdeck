@@ -16,6 +16,7 @@ import { parseGatewayReply } from '../openclaw/gateway-reply.js';
 import { gatewayEventRunState, gatewayRunId } from '../openclaw/gateway-observation.js';
 import type { CodexExecutions } from '../codex/executions.js';
 import { projectRuntime } from '../codex/run-state.js';
+import { estimateTextTokens as estimateModelTextTokens } from '@agentopsdeck/shared';
 import type {
   ActivityEntry,
   ChatMessage,
@@ -1174,7 +1175,7 @@ export class DeckStore {
       let hasUnpinnedLocalState = false;
       for (const message of list) {
         latest = Math.max(latest, message.updatedAt ?? message.createdAt ?? 0);
-        estimatedTokens += estimateTextTokens(message.text);
+        estimatedTokens += message.toolContextTokens ?? estimateTextTokens(message.text);
         if (!hasUnpinnedLocalState && (
           message.id.startsWith('local-status:')
           || message.status === 'queued'
@@ -1630,12 +1631,11 @@ function mediaMetadataKey(message: ChatMessage) {
 }
 
 function estimateMessagesTokens(messages: ChatMessage[]) {
-  return messages.reduce((sum, message) => sum + estimateTextTokens(message.text), 0);
+  return messages.reduce((sum, message) => sum + (message.toolContextTokens ?? estimateTextTokens(message.text)), 0);
 }
 
 function estimateTextTokens(text: string | undefined) {
-  if (!text) return 0;
-  return Math.max(1, Math.ceil(text.length / 4));
+  return estimateModelTextTokens(text);
 }
 
 function sameSessionSummary(left: SessionSummary | undefined, right: SessionSummary) {

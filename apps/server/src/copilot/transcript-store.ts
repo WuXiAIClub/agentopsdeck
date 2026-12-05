@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { observedSavepoint } from '../storage/observed-savepoint.js';
 import { ReadTimings } from '../storage/read-timings.js';
 import { createHash } from 'node:crypto';
-import { MAX_MESSAGE_CHARS, type ChatMessage } from '@agentopsdeck/shared';
+import { estimateTextTokens, MAX_MESSAGE_CHARS, type ChatMessage } from '@agentopsdeck/shared';
 import type { SdkExecution, SdkExecutionRef } from '../connector/sdk-execution-journal.js';
 import { copilotMessageId, validateCopilotProjection, type CopilotProjectedMessage } from './message-projection.js';
 import { validateCopilotStream, type CopilotTextStream } from './stream-projection.js';
@@ -97,14 +97,20 @@ export class CopilotTranscriptStore {
           text: row.text, createdAt: row.createdAt,
           ...(row.truncated ? { contentTruncated: true } : {}),
           ...(row.parentToolCallId ? { parentToolUseId: copilotMessageId(ref.key, row.agentId ? { agentId: row.agentId } : {}, 'tool-call', row.parentToolCallId) } : {}) };
-        if (row.role === 'tool') Object.assign(base, {
-          toolCallId: copilotMessageId(ref.key, row, 'tool-call', row.toolCallId!), toolPhase: row.toolPhase,
-          ...(row.toolName ? { toolName: row.toolName } : {}), toolPreview: row.text,
-          toolDetailAvailable: !!detail, ...(row.toolError ? { status: 'failed' } : {}),
-          ...(row.toolPhase === 'result' && row.toolError === false ? { status: 'sent' as const,
-            ...(row.sourceFiles?.length ? { sourceFiles: row.sourceFiles } : {}) } : {}),
-          ...(row.codexSubagent ? { codexSubagent: row.codexSubagent } : {}),
-        });
+        if (row.role === 'tool') {
+          const estimatorModel = ref.key.startsWith('antigravity:') ? 'gemini' : 'codex';
+          const fullToolText = detail?.text ?? row.text;
+          const toolContextTokens = fullToolText ? estimateTextTokens(fullToolText, estimatorModel) : 0;
+          Object.assign(base, {
+            toolCallId: copilotMessageId(ref.key, row, 'tool-call', row.toolCallId!), toolPhase: row.toolPhase,
+            ...(row.toolName ? { toolName: row.toolName } : {}), toolPreview: row.text,
+            toolDetailAvailable: !!detail, ...(row.toolError ? { status: 'failed' } : {}),
+            ...(toolContextTokens > 0 ? { toolContextTokens } : {}),
+            ...(row.toolPhase === 'result' && row.toolError === false ? { status: 'sent' as const,
+              ...(row.sourceFiles?.length ? { sourceFiles: row.sourceFiles } : {}) } : {}),
+            ...(row.codexSubagent ? { codexSubagent: row.codexSubagent } : {}),
+          });
+        }
         let messages = [base];
         if (rootUser) {
           // submittedText is captured from the server's dispatch call, not IPC.

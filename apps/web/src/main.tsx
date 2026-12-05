@@ -2981,6 +2981,8 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
   useLayoutEffect(() => {
     const textarea = inputRef.current;
     if (!textarea) return;
+    const container = scrollContainerRef.current;
+    const prevTextareaHeight = textarea.getBoundingClientRect().height;
     const computed = window.getComputedStyle(textarea);
     const parsedMin = Number.parseFloat(computed.minHeight);
     const parsedMax = Number.parseFloat(computed.maxHeight);
@@ -2991,9 +2993,22 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
     const minH = Number.isFinite(parsedMin) && parsedMin > 0 ? Math.round(parsedMin) : fallbackMin;
     const maxH = Math.max(minH, Number.isFinite(parsedMax) && parsedMax > 0 ? Math.round(parsedMax) : fallbackMax);
     const minHeightPx = `${minH}px`;
+    const syncScrollAfterComposerResize = () => {
+      if (!container || container.clientHeight <= 0) return;
+      const nextTextareaHeight = textarea.getBoundingClientRect().height;
+      const delta = nextTextareaHeight - prevTextareaHeight;
+      if (Math.abs(delta) < 0.5) return;
+      if (autoScrollEnabled && stickToBottomRef.current && !hasTextSelectionInside(container)) {
+        const targetTop = Math.max(0, container.scrollHeight - container.clientHeight);
+        if (Math.abs(targetTop - container.scrollTop) > 1) {
+          container.scrollTop = targetTop;
+        }
+      }
+    };
     if (!text && pendingMedia.length === 0) {
       if (textarea.style.height !== minHeightPx) textarea.style.height = minHeightPx;
       if (textarea.style.overflowY !== 'hidden') textarea.style.overflowY = 'hidden';
+      syncScrollAfterComposerResize();
       return;
     }
     if (!text.includes('\n') && textarea.style.height === minHeightPx && textarea.scrollHeight <= minH + 1) {
@@ -3013,6 +3028,7 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
     }
     const nextOverflow = measured > maxH + 1 ? 'auto' : 'hidden';
     if (textarea.style.overflowY !== nextOverflow) textarea.style.overflowY = nextOverflow;
+    syncScrollAfterComposerResize();
   }, [text, pendingMedia.length, session.sessionKey]);
 
   async function deleteSession() {
@@ -4167,11 +4183,26 @@ function SessionDetail({ syncError, olderHistoryError, maxMessageChars, session,
     scrollContainerRef.current?.querySelector(`[data-message-search-id="${cssEscape(activeSearchMessageId)}"]`)?.scrollIntoView({ block: 'center', behavior: 'instant' });
   }, [activeSearchMessageId]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const textarea = inputRef.current;
     if (!textarea) return;
+    const container = scrollContainerRef.current;
+    const prevTextareaHeight = textarea.getBoundingClientRect().height;
+    const syncMobileScrollAfterResize = () => {
+      if (!container || container.clientHeight <= 0) return;
+      const nextTextareaHeight = textarea.getBoundingClientRect().height;
+      const delta = nextTextareaHeight - prevTextareaHeight;
+      if (Math.abs(delta) < 0.5) return;
+      if (autoScrollEnabled && stickToBottomRef.current && !hasTextSelectionInside(container)) {
+        const targetTop = Math.max(0, container.scrollHeight - container.clientHeight);
+        if (Math.abs(targetTop - container.scrollTop) > 1) {
+          container.scrollTop = targetTop;
+        }
+      }
+    };
     if (!text) {
       if (textarea.style.height !== '34px') textarea.style.height = '34px';
+      syncMobileScrollAfterResize();
       return;
     }
     const prevHeight = textarea.style.height;
@@ -4179,6 +4210,7 @@ function SessionDetail({ syncError, olderHistoryError, maxMessageChars, session,
     const nextHeight = `${Math.max(34, Math.min(textarea.scrollHeight, 112))}px`;
     textarea.style.height = prevHeight;
     if (prevHeight !== nextHeight) textarea.style.height = nextHeight;
+    syncMobileScrollAfterResize();
   }, [text, pendingMedia.length]);
 
   const viewportMetricsRef = useRef<{ layoutHeight: number; keyboardOffset: number }>({ layoutHeight: 0, keyboardOffset: 0 });

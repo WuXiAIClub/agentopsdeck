@@ -27,6 +27,7 @@ export type FastMessagePatch =
       toolPreview?: string;
       toolDetailAvailable?: boolean;
       toolLineCount?: number;
+      toolContextTokens?: number;
       contentTruncated?: boolean;
       failureReason?: string;
     }
@@ -50,6 +51,7 @@ export type FastMessagePatch =
       toolPreview?: string;
       toolDetailAvailable?: boolean;
       toolLineCount?: number;
+      toolContextTokens?: number;
       contentTruncated?: boolean;
       failureReason?: string;
     }

@@ -70,6 +70,12 @@ export function useChatAutoScroll({ containerRef, followingRef, enabled, selecti
   const selectingRef = useRef(false);
   const downwardIntentRef = useRef(false);
   const touchingRef = useRef(false);
+  const scrollAnchorSuppressUntilRef = useRef(0);
+
+  const suppressAutoFollowFor = useCallback((durationMs = 260) => {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    scrollAnchorSuppressUntilRef.current = Math.max(scrollAnchorSuppressUntilRef.current, now + durationMs);
+  }, []);
 
   useLayoutEffect(() => {
     current.current = { enabled, selectionActive, onMessagesBelowChange };
@@ -221,8 +227,20 @@ export function useChatAutoScroll({ containerRef, followingRef, enabled, selecti
       scrollToBottom();
     };
     const selectionChange = () => { if (!selectingRef.current && !current.current.selectionActive()) scrollToBottom(); };
+    const suppressFollowEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ durationMs?: number }>).detail;
+      suppressAutoFollowFor(typeof detail?.durationMs === 'number' ? detail.durationMs : 260);
+    };
     const observer = new ResizeObserver(() => {
       const state = current.current;
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (now < scrollAnchorSuppressUntilRef.current) {
+        previousPositionRef.current = position(container);
+        if (container.clientHeight > 0) {
+          state.onMessagesBelowChange(bottomGap(container) > BOTTOM_ZONE_PX);
+        }
+        return;
+      }
       const syncTop = computeResizeFollowScrollTop({
         scrollTop: container.scrollTop,
         scrollHeight: container.scrollHeight,
@@ -234,7 +252,7 @@ export function useChatAutoScroll({ containerRef, followingRef, enabled, selecti
       });
       if (syncTop !== null) {
         downwardIntentRef.current = false;
-        container.scrollTop = container.scrollHeight;
+        container.scrollTop = syncTop;
         previousPositionRef.current = position(container);
         state.onMessagesBelowChange(bottomGap(container) > BOTTOM_ZONE_PX);
         return;
@@ -253,6 +271,7 @@ export function useChatAutoScroll({ containerRef, followingRef, enabled, selecti
     container.addEventListener('touchcancel', touchEnd, { passive: true });
     container.addEventListener('keydown', keyDown);
     container.addEventListener('pointerdown', pointerDown);
+    container.addEventListener('agentopsdeck:preserve-scroll-anchor', suppressFollowEvent);
     // Pointer release is not guaranteed to happen inside the transcript.
     document.addEventListener('pointerup', releaseSelection);
     document.addEventListener('pointercancel', releaseSelection);
@@ -275,6 +294,7 @@ export function useChatAutoScroll({ containerRef, followingRef, enabled, selecti
       container.removeEventListener('touchcancel', touchEnd);
       container.removeEventListener('keydown', keyDown);
       container.removeEventListener('pointerdown', pointerDown);
+      container.removeEventListener('agentopsdeck:preserve-scroll-anchor', suppressFollowEvent);
       document.removeEventListener('pointerup', releaseSelection);
       document.removeEventListener('pointercancel', releaseSelection);
       document.removeEventListener('touchend', touchEnd);
