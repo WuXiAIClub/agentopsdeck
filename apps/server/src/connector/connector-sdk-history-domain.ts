@@ -43,7 +43,7 @@ export function validConnectorSdkHistoryOutput(k: ConnectorSdkHistoryKind, v: un
   if (k === 'sdkHistoryDeliver') return true;
   const message = (m: unknown) => fields(m, ['id', 'sessionKey', 'role', 'text', 'createdAt'],
     ['sessionRef', 'turnId', 'parentToolUseId', 'contentTruncated', 'phase', 'toolPreview', 'toolDetailAvailable', 'toolLineCount',
-      'toolCallId', 'toolName', 'toolPhase', 'sourceFiles', 'media', 'status', 'queueVersion', 'queueDisposition', 'queueObservation',
+      'toolContextTokens', 'toolCallId', 'toolName', 'toolPhase', 'sourceFiles', 'media', 'status', 'queueVersion', 'queueDisposition', 'queueObservation',
       'localAdmission', 'updatedAt', 'failureReason', 'codexSubagent', 'inputTokens', 'outputTokens', 'totalTokens']) && text(m.id, 4096) && m.sessionKey === v.key
     && ['user', 'assistant', 'system', 'tool', 'unknown'].includes(String(m.role)) && typeof m.text === 'string' && count(m.createdAt);
   const body = v.body;

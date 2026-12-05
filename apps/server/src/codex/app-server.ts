@@ -47,7 +47,7 @@ import { performanceDiagnostics, type PerformanceTrace } from '../diagnostics/pe
 import { guardedTrace } from '../diagnostics/guarded-trace.js';
 import { CodexAutomationCompletions } from './automation-completions.js';
 import { CodexSubagentLiveTracker } from './subagent-live-tracker.js';
-import { AGENTOPSDECK_PRODUCT_NAME, AGENTOPSDECK_VERSION, readGoalControl, type GoalControl, type GoalControlSnapshot } from '@agentopsdeck/shared';
+import { AGENTOPSDECK_PRODUCT_NAME, AGENTOPSDECK_VERSION, estimateTextTokens, readGoalControl, type GoalControl, type GoalControlSnapshot } from '@agentopsdeck/shared';
 import { CodexBoardTools, codexBoardToolSpecs } from './board-tools.js';
 import { completedFileChanges } from './file-change-evidence.js';
 import { appendTurnContext } from './turn-context.js';
@@ -6735,6 +6735,7 @@ function appendBoundedTail(current: string, delta: string, maxChars: number) {
 }
 
 function toolMessage(params: { sessionKey: string; turnId?: string | undefined; itemId: string; phase: 'call' | 'result'; text: string; toolName: string; codexSubagent?: ChatMessage['codexSubagent']; sourceFiles?: ChatMessage['sourceFiles']; createdAt: number; updatedAt?: number; status: NonNullable<ChatMessage['status']>; failureReason?: string }): ChatMessage {
+  const toolContextTokens = estimateTextTokens(params.text, 'codex');
   return {
     id: codexScopedId(params.sessionKey, `codex-tool-${params.itemId}-${params.phase}`),
     sessionKey: params.sessionKey,
@@ -6744,6 +6745,7 @@ function toolMessage(params: { sessionKey: string; turnId?: string | undefined; 
     toolPreview: params.text.slice(0, 1_000),
     toolDetailAvailable: params.text.length > 1_000,
     toolLineCount: params.text.split(/\r?\n/).length,
+    ...(toolContextTokens > 0 ? { toolContextTokens } : {}),
     toolCallId: params.itemId,
     toolName: params.toolName,
     toolPhase: params.phase,

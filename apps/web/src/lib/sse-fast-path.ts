@@ -38,6 +38,7 @@ function buildMessageFromPatch(existing: ChatMessage | undefined, patch: Extract
   if (patch.toolPreview !== undefined) base.toolPreview = patch.toolPreview;
   if (patch.toolDetailAvailable !== undefined) base.toolDetailAvailable = patch.toolDetailAvailable;
   if (patch.toolLineCount !== undefined) base.toolLineCount = patch.toolLineCount;
+  if (patch.toolContextTokens !== undefined) base.toolContextTokens = patch.toolContextTokens;
   if (patch.contentTruncated !== undefined) base.contentTruncated = patch.contentTruncated;
   if (patch.failureReason !== undefined) base.failureReason = patch.failureReason;
   return base;
