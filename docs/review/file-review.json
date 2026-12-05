@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3700,
+    "totalFiles": 3701,
     "byKind": {
       "config": 61,
       "docs": 59,
       "asset": 8,
       "test": 1785,
-      "runtime": 1773,
+      "runtime": 1774,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 409,
-      "web": 39,
+      "web": 40,
       "web-state": 383,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3646,
+      "semantic": 3647,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3665,
+      "no-finding": 3666,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -47156,8 +47156,8 @@
     },
     {
       "path": "apps/web/src/components/SessionWorkspaceView.tsx",
-      "size": 137682,
-      "sha256": "12231a776b381fbeec1eb5e463d889d218762ff1785c117b1895cc48318940fe",
+      "size": 138985,
+      "sha256": "c37cf31a19f2a06715c89efb48fe3d8cd5001cd53b4d1edeb2faa6e2f3ded96e",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -47975,6 +47975,20 @@
       "path": "apps/web/src/components/WorkspaceOrchestrationDrawer.tsx",
       "size": 35444,
       "sha256": "63ff57a2bfd4a3a9e3fa297b6847255b31e1982541e7ca134f132af90b43db86",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/components/WorkspaceOrchestrationOverlay.tsx",
+      "size": 10524,
+      "sha256": "9a656c23566349b67edd5001a5d59053d37c15e7f830460782628414ea3832af",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -54772,8 +54786,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 319172,
-      "sha256": "2533ea580500d27ccf568b21dad18acc5ed8ae6bff1536427d363ed3431fbc4d",
+      "size": 319306,
+      "sha256": "05f115d3162375a95617102c7c1c1e4bf11a093014574d051254767d1e3f2e58",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -56336,8 +56350,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "be01a21c518e389ef9c0dfa8c5e5c9337a9e385f898a55b56cd2f636c4a0c541",
-      "size": 622849,
+      "sha256": "74aba451bd65f919bbf13591a15b3f1251ba78c497b289862b973b6623d98cd8",
+      "size": 624298,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"

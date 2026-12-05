@@ -18320,3 +18320,87 @@ html[data-color-mode="dark"] .orch-role-reviewer {
 html[data-color-mode="dark"] .orch-role-observer {
   color: #cbd5e1;
 }
+
+/* Workspace orchestration topology overlay */
+.workspace-orch-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 26;
+}
+
+.orch-edge-glow {
+  stroke-width: 7px;
+  stroke-linecap: round;
+  opacity: 0.45;
+}
+
+.orch-edge-line {
+  stroke-width: 2.25px;
+  stroke-linecap: round;
+  opacity: 0.88;
+}
+
+.orch-edge-topology .orch-edge-line {
+  stroke-width: 1.5px;
+  stroke-dasharray: 5 5;
+  opacity: 0.52;
+}
+
+.orch-edge-flow {
+  stroke-width: 3px;
+  stroke-linecap: round;
+  stroke-dasharray: 10 18;
+  animation: orchEdgeFlow 1.4s linear infinite;
+}
+
+.orch-edge-target {
+  filter: drop-shadow(0 0 4px rgba(99, 102, 241, 0.5));
+}
+
+.orch-edge-chip rect {
+  fill: rgba(255, 255, 255, 0.92);
+  stroke: rgba(99, 102, 241, 0.35);
+  stroke-width: 1px;
+}
+
+.orch-edge-chip text {
+  font-size: 11px;
+  font-weight: 600;
+  fill: #1e293b;
+}
+
+.orch-edge-report .orch-edge-chip rect {
+  stroke: rgba(16, 185, 129, 0.45);
+}
+
+.orch-edge-failed .orch-edge-chip rect {
+  stroke: rgba(239, 68, 68, 0.48);
+}
+
+html[data-color-mode="dark"] .orch-edge-chip rect {
+  fill: rgba(15, 23, 42, 0.9);
+  stroke: rgba(129, 140, 248, 0.45);
+}
+
+html[data-color-mode="dark"] .orch-edge-chip text {
+  fill: #e2e8f0;
+}
+
+@keyframes orchEdgeFlow {
+  from {
+    stroke-dashoffset: 28;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orch-edge-flow {
+    animation: none;
+  }
+}
