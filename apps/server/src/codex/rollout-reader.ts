@@ -3,6 +3,7 @@ import { open, type FileHandle } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { compactToolHistoryContent } from './tool-history-content.js';
 import { rolloutToolOutputText, type IndexedToolOutput } from './indexed-tool-output.js';
+import { estimateTextTokens } from '@agentopsdeck/shared';
 import { TOOL_HISTORY_PREVIEW_CHARS } from '../messages/tool-summary.js';
 import { RolloutProjection, RolloutProjectionBuilder } from './rollout-projection.js';
 import { maxRolloutFileBytes, maxRolloutRecordBytes } from './rollout-limits.js';
@@ -98,7 +99,7 @@ function project(line: string, index?: { raw: Buffer; offset: number; stat: Snap
     if (index && text && text.length > TOOL_HISTORY_PREVIEW_CHARS * 2) {
       let lines = 1;
       for (let at = text.indexOf('\n'); at !== -1; at = text.indexOf('\n', at + 1)) lines++;
-      const detail: IndexedToolOutput = { preview: text.slice(0, TOOL_HISTORY_PREVIEW_CHARS), lines, reference: {
+      const detail: IndexedToolOutput = { preview: text.slice(0, TOOL_HISTORY_PREVIEW_CHARS), lines, contextTokens: estimateTextTokens(text, 'codex'), reference: {
         offset: index.offset, bytes: index.raw.length, digest: createHash('sha256').update(index.raw).digest('hex'),
         dev: index.stat.dev, ino: index.stat.ino, callId: payload.call_id,
       } };

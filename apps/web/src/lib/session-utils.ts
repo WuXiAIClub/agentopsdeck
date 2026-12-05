@@ -1,4 +1,4 @@
-import type { AgentSummary, ChatMessage, SendDeliveryMode, SessionSummary, SessionsState } from '@agentopsdeck/shared';
+import { estimateTextTokens as estimateModelTextTokens, type AgentSummary, type ChatMessage, type SendDeliveryMode, type SessionSummary, type SessionsState } from '@agentopsdeck/shared';
 import { readableText } from '../components/messages';
 import { sessionMessageCount } from './session-message-count';
 export { hasMatchingRealMessage, mergeMessages } from './optimistic-messages';
@@ -271,12 +271,11 @@ export function estimateSessionListTokens(session: SessionSummary) {
 }
 
 export function estimateMessagesTokens(messages: ChatMessage[]) {
-  return messages.reduce((sum, message) => sum + estimateTextTokens(readableText(message.text)), 0);
+  return messages.reduce((sum, message) => sum + (message.toolContextTokens ?? estimateTextTokens(readableText(message.text))), 0);
 }
 
-export function estimateTextTokens(text: string) {
-  if (!text || text === '(empty)') return 0;
-  return Math.max(1, Math.ceil(text.length / 4));
+export function estimateTextTokens(text: string, model?: string | null) {
+  return estimateModelTextTokens(text, model);
 }
 
 const numberFormatter = new Intl.NumberFormat('en-US');

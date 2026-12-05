@@ -38,6 +38,7 @@ export function buildFastMessagePatch(previous: ChatMessage | undefined, next: C
     ...(next.toolPreview !== undefined ? { toolPreview: next.toolPreview } : {}),
     ...(next.toolDetailAvailable !== undefined ? { toolDetailAvailable: next.toolDetailAvailable } : {}),
     ...(next.toolLineCount !== undefined ? { toolLineCount: next.toolLineCount } : {}),
+    ...(next.toolContextTokens !== undefined ? { toolContextTokens: next.toolContextTokens } : {}),
     ...(next.contentTruncated !== undefined ? { contentTruncated: next.contentTruncated } : {}),
     ...(next.failureReason !== undefined ? { failureReason: next.failureReason } : {}),
   };
