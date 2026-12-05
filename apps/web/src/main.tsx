@@ -407,6 +407,8 @@ const LazySessionSkills = lazy(() => import('./components/SessionSkills').then(m
 const SessionSkills = (props: React.ComponentProps<typeof LazySessionSkills>) => <Suspense fallback={null}><LazySessionSkills {...props} /></Suspense>;
 const LazySessionTokenUsage = lazy(() => import('./components/SessionTokenUsage').then(module => ({ default: module.SessionTokenUsage })));
 const SessionTokenUsage = (props: React.ComponentProps<typeof LazySessionTokenUsage>) => <Suspense fallback={null}><LazySessionTokenUsage {...props} /></Suspense>;
+const LazySessionContextTokenPill = lazy(() => import('./components/SessionContextTokenPill'));
+const SessionContextTokenPill = (props: React.ComponentProps<typeof LazySessionContextTokenPill>) => <Suspense fallback={null}><LazySessionContextTokenPill {...props} /></Suspense>;
 const LazySessionInteractions = lazy(() => import('./components/SessionInteractions').then(module => ({ default: module.SessionInteractions })));
 const SessionInteractions = (props: React.ComponentProps<typeof LazySessionInteractions>) => <Suspense fallback={null}><LazySessionInteractions {...props} /></Suspense>;
 const LazySessionVolumeWatermarkBanner = lazy(() => import('./components/SessionVolumeWatermarkBanner').then(module => ({ default: module.SessionVolumeWatermarkBanner })));
@@ -3261,9 +3263,14 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
     </div>
     </section>
     <SessionInputMap messages={desktopVisibleMessages} scrollContainerRef={scrollContainerRef} onJumpToMessage={jumpToInputMessage} />
-    <div data-chat-activity className="flex min-h-10 shrink-0 items-center justify-center px-3 py-1"><RunProgressNotice session={displaySession} messages={messages} syncError={syncError} refreshing={Boolean(messagesRefreshing)} onRechecked={onSent} /></div>
+    <div data-chat-activity className="session-activity-dock">
+      <div className="session-activity-status-slot">
+        <RunProgressNotice session={displaySession} messages={messages} syncError={syncError} refreshing={Boolean(messagesRefreshing)} onRechecked={onSent} />
+      </div>
+      <SessionContextTokenPill session={displaySession} messages={renderedMessages} loading={messagesLoading} />
+    </div>
     {hasMessagesBelow ? <button type="button" className="newer-messages-pill" onClick={() => scrollToBottom('auto', true)} aria-label={tr("Jump to latest messages")}>{tr('New messages below')} ↓</button> : null}
-  </div></ToolDetailCacheContext.Provider>, [desktopDetailCache, finalReply, inputMapJumpId, jumpToInputMessage, COMPOSER_MAX_MESSAGE_CHARS, tr, activeSearchMessageId, autoScrollEnabled, conversationMessages.length, desktopRenderItems, desktopVisibleMessages, hasMessagesBelow, historyLoading, loadOlderMessagesNow, messages, olderHistoryAvailable, olderHistoryTotal, serverHiddenCount, syncError, messagesLoading, messagesRefreshing, onLoadMoreHistory, onSent, renderedScrollKey, searchMatchIds, displaySession, queueActive, queueDraft, setQueueDraft, desktopQueueControls, handleDesktopMediaLoad]);
+  </div></ToolDetailCacheContext.Provider>, [desktopDetailCache, finalReply, inputMapJumpId, jumpToInputMessage, COMPOSER_MAX_MESSAGE_CHARS, tr, activeSearchMessageId, autoScrollEnabled, conversationMessages.length, desktopRenderItems, desktopVisibleMessages, hasMessagesBelow, historyLoading, loadOlderMessagesNow, messages, renderedMessages, olderHistoryAvailable, olderHistoryTotal, serverHiddenCount, syncError, messagesLoading, messagesRefreshing, onLoadMoreHistory, onSent, renderedScrollKey, searchMatchIds, displaySession, queueActive, queueDraft, setQueueDraft, desktopQueueControls, handleDesktopMediaLoad]);
 
   return <section data-font-area="chat" className="desktop-session-frame flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-[1.4rem] border border-white/70 bg-white/64 md:rounded-[1.6rem] xl:rounded-[2rem]">
     <PaneStatusControls>

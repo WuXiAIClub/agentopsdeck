@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3685,
+    "totalFiles": 3687,
     "byKind": {
       "config": 61,
       "docs": 59,
       "asset": 8,
       "test": 1779,
-      "runtime": 1764,
+      "runtime": 1766,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 409,
-      "web": 36,
+      "web": 38,
       "web-state": 383,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3631,
+      "semantic": 3633,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3650,
+      "no-finding": 3652,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -46631,6 +46631,34 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/components/SessionContextTokenPill.css",
+      "size": 6279,
+      "sha256": "b4ea61997b423e984f1a54011a973d9dbc6358fb754ab435a0e624083d9794f5",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/components/SessionContextTokenPill.tsx",
+      "size": 9317,
+      "sha256": "1dea189e57c2901d6f6e35a7ecec621bb840798669a453b2b38e0817232f4c23",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/components/SessionFilePanel.tsx",
       "size": 12319,
       "sha256": "79f47f3a69479e6584cdf3824199018b2bbbc1bede5bdc0b5b5ba3150d749ebf",
@@ -56176,8 +56204,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "399cde5295ea2d12ac5a3de4a39552dd1f698c0b74c5b2a739ac6e88241b498a",
-      "size": 407135,
+      "sha256": "4363573621c1f46e9ba3d61befafd38d593eedbb74fb9d63d5a50b35bd9d7e19",
+      "size": 407585,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
