@@ -63,6 +63,7 @@ import { WorkspaceNativeDrawio } from './workspace-native-drawio.js';
 import { WorkspaceBoardCapabilities } from './workspace-board-capabilities.js';
 import { HubBoardBindings } from './workspace-board-bindings.js';
 import { DelegationStore } from './workspace-delegation-store.js';
+import { WorkspaceOrchestrationStore } from './workspace-orchestration.js';
 import { TaskSessionWorkflow } from './task-session-workflow.js';
 import { isNodeId } from '../connector/node-identity.js';
 import type { SessionRef } from '@agentopsdeck/shared';
@@ -242,6 +243,7 @@ export class HubStore {
   readonly boardCapabilities: WorkspaceBoardCapabilities;
   readonly boardBindings: HubBoardBindings;
   readonly delegations: DelegationStore;
+  readonly orchestrations: WorkspaceOrchestrationStore;
   readonly taskSessions: TaskSessionWorkflow;
   readonly usageManifests: UsageManifests;
   readonly sessionGuidance: SessionGuidanceStore;
@@ -297,6 +299,7 @@ export class HubStore {
     this.sessionGuidance = new SessionGuidanceStore(this.db);
     this.quickChat = new QuickChatStore(this.db, Date.now, createHash('sha256').update(this.key).update('quick-chat-results-v1').digest());
     this.delegations = new DelegationStore(this.db);
+    this.orchestrations = new WorkspaceOrchestrationStore(this.db);
     this.usageManifests = new UsageManifests(this.db, (owner, m) => {
       const connection = this.getConnection(m.connectionId, owner);
       return m.owner === owner && !!connection?.nodeId && connection.status !== 'disabled' && connection.nodeId === m.nodeId

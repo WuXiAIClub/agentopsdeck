@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3689,
+    "totalFiles": 3695,
     "byKind": {
       "config": 61,
       "docs": 59,
       "asset": 8,
-      "test": 1780,
-      "runtime": 1767,
+      "test": 1783,
+      "runtime": 1770,
       "generated": 14
     },
     "byModule": {
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 28,
+      "server": 32,
       "antigravity": 17,
       "execution": 471,
       "api-auth": 392,
@@ -52,18 +52,18 @@
       "final-docs": 3,
       "docs": 2,
       "integration": 1,
-      "shared": 6,
+      "shared": 8,
       "scripts": 14,
       "web-css-fixture": 1,
       "external": 2
     },
     "byDepth": {
-      "semantic": 3635,
+      "semantic": 3641,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3654,
+      "no-finding": 3660,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -23642,8 +23642,8 @@
     },
     {
       "path": "apps/server/src/diagnostics/performance.ts",
-      "size": 22201,
-      "sha256": "b86e7375eba29af73b4ace98f1ed43831d5efd87eb1cac0702dfff89d14a2060",
+      "size": 22232,
+      "sha256": "e5c847642bf6672ce858135fca2717add015741f2d89435b787f6549b7cefe3b",
       "module": "storage",
       "kind": "runtime",
       "depth": "semantic",
@@ -28383,8 +28383,8 @@
     },
     {
       "path": "apps/server/src/hub/hub-store.ts",
-      "size": 84285,
-      "sha256": "dc27a4849efd9deac57cafaf28bc197429239c82f3e7bd8be3101a00ed4829f5",
+      "size": 84485,
+      "sha256": "ac16c49c322e04184e71f5ad02681de297f612421ad9a708fddb4e541f868264",
       "module": "hub",
       "kind": "runtime",
       "depth": "semantic",
@@ -34682,6 +34682,34 @@
       "findings": []
     },
     {
+      "path": "apps/server/src/hub/workspace-orchestration.test.ts",
+      "size": 6754,
+      "sha256": "3507bbefd28e92fd91cb4d812d15f028e1bb757ae7c4543450edbae4f106a63f",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/hub/workspace-orchestration.ts",
+      "size": 52280,
+      "sha256": "ae083c0f6b26d99aba9e6e75cfa33f6149c80946a193dfd862468a7f343cf30b",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/server/src/hub/workspace-preference-read.test.ts",
       "size": 9746,
       "sha256": "ce411140fc5a03b6d85c23b07cd2b76de4d6b18b5b7b2efeaa7b761010e90e9f",
@@ -39273,8 +39301,8 @@
     },
     {
       "path": "apps/server/src/routes/hub-async.ts",
-      "size": 26842,
-      "sha256": "b4134b301d96ada1354cb4c8a503d7e6808889418390e7f066dab2644b61d1c6",
+      "size": 27190,
+      "sha256": "15fe0e0b9ab8b27b080a83768c8cce6e2d8e4e73843d2bda76fbea1b62009f7b",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -41861,6 +41889,34 @@
       "findings": []
     },
     {
+      "path": "apps/server/src/routes/hub-workspace-orchestration.test.ts",
+      "size": 5183,
+      "sha256": "fd75aed4ef675a12ddbf68306bfcd76548aebd7417421d05842aba72ec341f8c",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/routes/hub-workspace-orchestration.ts",
+      "size": 10196,
+      "sha256": "632a52c737fa3977ab4ca3e1c1749cc36263470755032112a5e3757a7fc93c9c",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/server/src/routes/hub-workspace-owner-http.test.ts",
       "size": 6899,
       "sha256": "4e816687ff215f033314503cf2088f33cd935a099c23efd319f86fc0e454160e",
@@ -42127,8 +42183,8 @@
     },
     {
       "path": "apps/server/src/routes/hub.ts",
-      "size": 95625,
-      "sha256": "3acaf0da2c0ea90b7639bfcf4c80d97fbb469457f8fe0e1b2efc37190bc59fa7",
+      "size": 97032,
+      "sha256": "e494e2545be5b40f6c8558cac292f7e08d70243b55291d7037340a1915b5315d",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -60395,8 +60451,8 @@
     },
     {
       "path": "docs/api/openapi.json",
-      "size": 546215,
-      "sha256": "7b44cafe120cfd75914a5976e50d3b000543c0a79e40c72300f04a981967471f",
+      "size": 561654,
+      "sha256": "b39522d0e6a5fa8d2201697b62f5ac6a67089645d165bb11a4c4f4a3c9612cf9",
       "module": "release-boundary",
       "kind": "config",
       "depth": "structural",
@@ -63186,8 +63242,8 @@
     },
     {
       "path": "packages/shared/src/index.ts",
-      "size": 20365,
-      "sha256": "9b00f11225ee913fa894b69bfd22903a6818aa5d4a0fd4f19270f3e6c7f8c8b7",
+      "size": 20411,
+      "sha256": "ab2f6a3df8144bd1c7ff8e4c301cd6f73ca4afd0d62c3f98bd6c7b5aa5dc6837",
       "module": "governance",
       "kind": "runtime",
       "depth": "structural",
@@ -63729,6 +63785,34 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Opaque XML capped at 1 MiB; DOCTYPE/non-XML processing instructions/controls refused; envelope check is not a full XML parser or rendering sanitizer. Editor URL requires HTTPS and no query/hash/userinfo; default generation not a caller authority proof. Full application authority, browser/native sinks and regression contracts are not closed; structural only.",
+      "findings": []
+    },
+    {
+      "path": "packages/shared/src/workspace-orchestration.test.ts",
+      "size": 4082,
+      "sha256": "f45170c80577dba4ce051e13ba4fb1230582fb22172a0eae9dfdd8e91c7db279",
+      "module": "shared",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "packages/shared/src/workspace-orchestration.ts",
+      "size": 15006,
+      "sha256": "48e3887257ba48521e7833794b8f225a059be7cac09dedf2e8154099e7b63fdb",
+      "module": "shared",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {

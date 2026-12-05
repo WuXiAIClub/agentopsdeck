@@ -56,6 +56,7 @@ import { registerAsyncHubDelegations } from './hub-async-workspace-delegations.j
 import { registerAsyncHubUsageManifests } from './hub-async-usage-manifests.js';
 import { registerHubTaskSessions } from './hub-task-sessions.js';
 import { registerHubRemoteRoutes } from './hub-workspace-remote.js';
+import { registerHubOrchestrationRoutes } from './hub-workspace-orchestration.js';
 import { registerHubResearchRoutes } from './hub-workspace-research.js';
 import { registerHubBrowser } from './hub-workspace-browser.js';
 import { registerHubQuickChat } from './hub-quick-chat.js';
@@ -244,6 +245,12 @@ export async function registerAsyncHubRoutes(outer: Hono, deps: AsyncHubRouteDep
 
     const remote = services.createWorkspaceRemoteAccess();
     build(remote, () => remote.close(), access => registerHubRemoteRoutes(app, { mode: 'async', access }));
+    const orchestration = services.createWorkspaceRemoteAccess();
+    build(orchestration, () => orchestration.close(), access => registerHubOrchestrationRoutes(app, {
+      mode: 'async',
+      access,
+      hubDatabaseFile: deps.config.hub.databaseFile,
+    }));
     const modelCatalog = { discoverModels: true,
       ...(deps.config.codex.modelProvider === 'litellm' ? { defaultModel: deps.config.codex.defaultModel } : {}) };
     const research = services.createWorkspaceResearchAccess();
