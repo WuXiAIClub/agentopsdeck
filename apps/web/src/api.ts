@@ -40,6 +40,16 @@ import type {
   ConnectorUpdateStatus,
   GatewayModelSetStatus,
   MediaLibraryListResponse,
+  OrchestrationEvent,
+  OrchestrationGroup,
+  OrchestrationGroupInput,
+  OrchestrationGroupPatch,
+  OrchestrationGroupSummary,
+  OrchestrationMemberInput,
+  OrchestrationTask,
+  OrchestrationTaskInput,
+  OrchestrationTaskStatus,
+  OrchestrationTaskUpdate,
 } from '@agentopsdeck/shared';
 import { createFreshRead, createInFlightCoalescer } from './lib/refresh-control.js';
 import { resolveApiBaseUrl } from './lib/api-base.js';
@@ -1469,6 +1479,105 @@ export const api = {
     }>(`/api/hub/v1/docker-sandboxes/${encodeURIComponent(sandboxId)}${remove ? '?remove=1' : ''}`, {
       method: 'DELETE',
     }),
+  listOrchestrationGroups: (params?: { layoutId?: string; sessionId?: string }, signal?: AbortSignal) => {
+    const query = new URLSearchParams();
+    if (params?.layoutId) query.set('layoutId', params.layoutId);
+    if (params?.sessionId) query.set('sessionId', params.sessionId);
+    const qs = query.toString();
+    return readJson<{ groups: OrchestrationGroupSummary[] }>(
+      `/api/hub/v1/workspace/orchestrations${qs ? `?${qs}` : ''}`,
+      signal ? { signal } : undefined,
+    );
+  },
+  createOrchestrationGroup: (payload: OrchestrationGroupInput) =>
+    json<{ group: OrchestrationGroup }>('/api/hub/v1/workspace/orchestrations', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getOrchestrationGroup: (groupId: string, signal?: AbortSignal) =>
+    readJson<{ group: OrchestrationGroup }>(
+      `/api/hub/v1/workspace/orchestrations/${encodeURIComponent(groupId)}`,
+      signal ? { signal } : undefined,
+    ),
+  updateOrchestrationGroup: (groupId: string, patch: OrchestrationGroupPatch) =>
+    json<{ group: OrchestrationGroup }>(
+      `/api/hub/v1/workspace/orchestrations/${encodeURIComponent(groupId)}`,
+      { method: 'PATCH', body: JSON.stringify(patch) },
+    ),
+  deleteOrchestrationGroup: (groupId: string) =>
+    json<{ ok: boolean }>(
+      `/api/hub/v1/workspace/orchestrations/${encodeURIComponent(groupId)}`,
+      { method: 'DELETE' },
+    ),
+  transitionOrchestrationState: (groupId: string, action: 'start' | 'pause' | 'resume' | 'stop') =>
+    json<{
+      group: OrchestrationGroup;
+      interruptedSessions?: string[];
+      drainedTaskIds?: string[];
+    }>(`/api/hub/v1/workspace/orchestrations/${encodeURIComponent(groupId)}/state`, {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+      timeoutMs: LONG_TIMEOUT_MS,
+    }),
+  upsertOrchestrationMember: (groupId: string, member: OrchestrationMemberInput) =>
+    json<{ group: OrchestrationGroup }>(
+      `/api/hub/v1/workspace/orchestrations/${encodeURIComponent(groupId)}/members`,
+      { method: 'PUT', body: JSON.stringify(member) },
+    ),
+  removeOrchestrationMember: (groupId: string, sessionId: string) =>
+    json<{ group: OrchestrationGroup }>(
+      `/api/hub/v1/workspace/orchestrations/${encodeURIComponent(groupId)}/members/${encodeURIComponent(sessionId)}`,
+      { method: 'DELETE' },
+    ),
+  listOrchestrationTasks: (groupId: string, params?: { status?: OrchestrationTaskStatus; limit?: number }, signal?: AbortSignal) => {
+    const query = new URLSearchParams();
+    if (params?.status) query.set('status', params.status);
+    if (params?.limit) query.set('limit', String(params.limit));
+    const qs = query.toString();
+    return readJson<{ tasks: OrchestrationTask[] }>(
+      `/api/hub/v1/workspace/orchestrations/${encodeURIComponent(groupId)}/tasks${qs ? `?${qs}` : ''}`,
+      signal ? { signal } : undefined,
+    );
+  },
+  createOrchestrationTask: (groupId: string, payload: OrchestrationTaskInput & { autoDispatch?: boolean }) =>
+    json<{ task: OrchestrationTask; dispatched: boolean; blockedReason?: string }>(
+      `/api/hub/v1/workspace/orchestrations/${encodeURIComponent(groupId)}/tasks`,
+      { method: 'POST', body: JSON.stringify(payload), timeoutMs: LONG_TIMEOUT_MS },
+    ),
+  updateOrchestrationTask: (groupId: string, taskId: string, patch: OrchestrationTaskUpdate) =>
+    json<{ task: OrchestrationTask }>(
+      `/api/hub/v1/workspace/orchestrations/${encodeURIComponent(groupId)}/tasks/${encodeURIComponent(taskId)}`,
+      { method: 'PATCH', body: JSON.stringify(patch) },
+    ),
+  dispatchOrchestrationTask: (groupId: string, taskId: string) =>
+    json<{ task: OrchestrationTask; dispatched: boolean; blockedReason?: string }>(
+      `/api/hub/v1/workspace/orchestrations/${encodeURIComponent(groupId)}/tasks/${encodeURIComponent(taskId)}/dispatch`,
+      { method: 'POST', timeoutMs: LONG_TIMEOUT_MS },
+    ),
+  reportOrchestrationTask: (
+    groupId: string,
+    taskId: string,
+    payload: { status: 'completed' | 'failed'; summary: string; errorMessage?: string },
+  ) =>
+    json<{ task: OrchestrationTask; reportDelivered: boolean; bufferedForBatch: boolean }>(
+      `/api/hub/v1/workspace/orchestrations/${encodeURIComponent(groupId)}/tasks/${encodeURIComponent(taskId)}/report`,
+      { method: 'POST', body: JSON.stringify(payload), timeoutMs: LONG_TIMEOUT_MS },
+    ),
+  listOrchestrationEvents: (groupId: string, limit = 100, signal?: AbortSignal) =>
+    readJson<{ events: OrchestrationEvent[] }>(
+      `/api/hub/v1/workspace/orchestrations/${encodeURIComponent(groupId)}/events?limit=${encodeURIComponent(String(limit))}`,
+      signal ? { signal } : undefined,
+    ),
+  injectOrchestrationRoles: (groupId: string, sessionIds?: string[]) =>
+    json<{ injected: string[]; failed: Array<{ sessionId: string; error: string }> }>(
+      `/api/hub/v1/workspace/orchestrations/${encodeURIComponent(groupId)}/roles/inject`,
+      { method: 'POST', body: JSON.stringify(sessionIds ? { sessionIds } : {}), timeoutMs: LONG_TIMEOUT_MS },
+    ),
+  ingestOrchestrationDirectives: (groupId: string, payload: { fromSessionId: string; messageText: string }) =>
+    json<{ parsedCount: number; dispatchedTaskIds: string[]; reportedTaskIds: string[]; errors: string[] }>(
+      `/api/hub/v1/workspace/orchestrations/${encodeURIComponent(groupId)}/directives/ingest`,
+      { method: 'POST', body: JSON.stringify(payload), timeoutMs: LONG_TIMEOUT_MS },
+    ),
 };
 export const sessionInteractionReads = createInteractionReads((key, signal) => api.sessionInteractions(key, signal), 4, Date.now,
   (key, signal) => api.sessionInteractionCapability(key, signal));

@@ -2,8 +2,9 @@ import type { RemoteTarget } from '@agentopsdeck/shared';
 import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type Ref, type PointerEvent, type KeyboardEvent, type DragEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { flushSync } from 'react-dom';
-import type { BoardSummary, SessionSummary } from '@agentopsdeck/shared';
-import { ArrowUpRight, Bot, Link2, Lock, LockOpen, Columns2, Rows2, Grid2X2, PanelsTopLeft, PictureInPicture2, PanelBottom, GripHorizontal, ChevronDown, ChevronUp, X, StickyNote, Maximize2, Minimize2, Expand, Monitor, Sun, Moon } from 'lucide-react';
+import type { BoardSummary, OrchestrationEvent, OrchestrationGroup, OrchestrationGroupSummary, OrchestrationTask, SessionSummary } from '@agentopsdeck/shared';
+import { ArrowUpRight, Bot, Link2, Lock, LockOpen, Columns2, Rows2, Grid2X2, PanelsTopLeft, PictureInPicture2, PanelBottom, GripHorizontal, ChevronDown, ChevronUp, X, StickyNote, Maximize2, Minimize2, Expand, Monitor, Network, Sun, Moon } from 'lucide-react';
+import { OrchestrationRoleBadge, WorkspaceOrchestrationDrawer } from './WorkspaceOrchestrationDrawer';
 import { PaneToolbarScope } from './PaneToolbar';
 import { RunningPaneBorder } from './RunningPaneBorder';
 import WorkspaceFileCardScope from './WorkspaceFileCardScope';
@@ -272,6 +273,59 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
     return () => clearTimeout(timer);
   }, [layoutNotice]);
   const [maximizedId, setMaximizedId] = useState<string>();
+  const [orchestrationOpen, setOrchestrationOpen] = useState(false);
+  const [orchestrationGroups, setOrchestrationGroups] = useState<OrchestrationGroupSummary[]>([]);
+  const [selectedOrchestrationGroupId, setSelectedOrchestrationGroupId] = useState<string | null>(null);
+  const [activeOrchestrationGroup, setActiveOrchestrationGroup] = useState<OrchestrationGroup | null>(null);
+  const [orchestrationTasks, setOrchestrationTasks] = useState<OrchestrationTask[]>([]);
+  const [orchestrationEvents, setOrchestrationEvents] = useState<OrchestrationEvent[]>([]);
+
+  const refreshOrchestration = useCallback(async () => {
+    if (!scope) return;
+    try {
+      const list = await api.listOrchestrationGroups();
+      setOrchestrationGroups(list.groups);
+      const targetId = selectedOrchestrationGroupId && list.groups.some(group => group.id === selectedOrchestrationGroupId)
+        ? selectedOrchestrationGroupId
+        : (list.groups.find(group => group.state === 'running')?.id ?? list.groups[0]?.id ?? null);
+      if (targetId !== selectedOrchestrationGroupId) setSelectedOrchestrationGroupId(targetId);
+      if (!targetId) {
+        setActiveOrchestrationGroup(null);
+        setOrchestrationTasks([]);
+        setOrchestrationEvents([]);
+        return;
+      }
+      const [detail, taskList, eventList] = await Promise.all([
+        api.getOrchestrationGroup(targetId),
+        api.listOrchestrationTasks(targetId, { limit: 100 }),
+        api.listOrchestrationEvents(targetId, 100),
+      ]);
+      setActiveOrchestrationGroup(detail.group);
+      setOrchestrationTasks(taskList.tasks);
+      setOrchestrationEvents(eventList.events);
+    } catch {
+      // Orchestration API may be unavailable in legacy/non-hub mode.
+    }
+  }, [scope, selectedOrchestrationGroupId]);
+
+  useEffect(() => {
+    void refreshOrchestration();
+  }, [refreshOrchestration]);
+
+  useEffect(() => {
+    if (!orchestrationOpen && activeOrchestrationGroup?.state !== 'running') return;
+    const interval = window.setInterval(() => { void refreshOrchestration(); }, orchestrationOpen ? 4_000 : 12_000);
+    return () => window.clearInterval(interval);
+  }, [orchestrationOpen, activeOrchestrationGroup?.state, refreshOrchestration]);
+
+  const orchestrationMemberBySession = useMemo(() => {
+    const map = new Map<string, OrchestrationGroup['members'][number]>();
+    if (!activeOrchestrationGroup) return map;
+    for (const member of activeOrchestrationGroup.members) {
+      if (member.enabled) map.set(member.sessionId, member);
+    }
+    return map;
+  }, [activeOrchestrationGroup]);
   type Placement = { id: string; sessionKey: string; rect: PaneRect; free?: boolean; drop?: DockDrop | undefined; floating?: FloatingPane | undefined; blocked: boolean };
   const [placement, setPlacement] = useState<Placement | null>(null);
   const [alignmentGuides, setAlignmentGuides] = useState<AlignmentGuide[]>([]);
@@ -1293,6 +1347,17 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
         catch { setLayoutNotice(t('Layout could not be saved in this browser.')); }
       }}>{locked ? <Lock size={14} /> : <LockOpen size={14} />}</button>
       <button type="button" data-testid="workspace-theme-toggle" aria-pressed={colorMode === 'dark'} aria-label={t(colorMode === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode')} title={t(colorMode === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode')} onClick={() => setColorMode(toggleWorkspaceColorMode(colorMode))}>{colorMode === 'dark' ? <Sun size={14} /> : <Moon size={14} />}</button>
+      <button
+        type="button"
+        data-testid="workspace-orchestration-toggle"
+        aria-pressed={orchestrationOpen}
+        aria-label={t('Session orchestration')}
+        title={activeOrchestrationGroup ? `${t('Session orchestration')} · ${activeOrchestrationGroup.name} (${activeOrchestrationGroup.state})` : t('Session orchestration')}
+        className={activeOrchestrationGroup?.state === 'running' ? 'orch-toolbar-btn is-running' : 'orch-toolbar-btn'}
+        onClick={() => setOrchestrationOpen(value => !value)}
+      >
+        <Network size={14} />
+      </button>
       <button type="button" disabled={!scope} aria-pressed={uiMode === 'os-desktop'} aria-label={t(uiMode === 'os-desktop' ? 'Switch to classic tiling view' : 'Switch to OS desktop mode')} title={t(uiMode === 'os-desktop' ? 'Switch to classic tiling view' : 'Switch to OS desktop mode')} onClick={() => toggleUiMode()}><Monitor size={14} /></button>
       <Suspense fallback={null}><MultiScreenToolbar activeTarget={active ? { paneId: active.id, kind: active.session ? 'session' : (current.panes.find(p => p.id === active.id)?.kind ?? 'workspace'), title: active.title, sessionKey: active.session?.sessionKey, resourceId: current.panes.find(p => p.id === active.id && !isSessionPane(p)) && 'resourceId' in (current.panes.find(p => p.id === active.id) as object) ? (current.panes.find(p => p.id === active.id) as { resourceId?: string }).resourceId : undefined } : undefined} onSelectSessionKey={key => { const sess = available.get(key); if (sess) openSession(sess); }} /></Suspense>
       <Suspense fallback={null}><SavedLayouts workspace={{ ...current, active: active?.id ?? null }} collapsedKeys={collapsedKeys} onRestore={restore} onApplyTemplate={applyWorkspaceTemplate} quickSwitchHost={quickSwitchHost} uiMode={uiMode} onSelectOsDesktop={() => toggleUiMode('os-desktop')} /></Suspense>
@@ -1633,7 +1698,10 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
             {pane.session ? <span className="session-pane-drag-title" onPointerDown={rect ? event => {
               if (!(event.target instanceof Element) || !event.target.closest('h2')) return;
               beginPlacement(event, pane.id, pane.sessionKey, rect);
-            } : undefined} {...placementHandlers}>{titleSlot}</span> : <span className="session-pane-drag-title" onPointerDown={rect ? event => {
+            } : undefined} {...placementHandlers}>{titleSlot}{(() => {
+              const orchMember = orchestrationMemberBySession.get(pane.session.sessionKey);
+              return orchMember ? <OrchestrationRoleBadge role={orchMember.role} {...(orchMember.displayLabel ? { label: orchMember.displayLabel } : {})} compact /> : null;
+            })()}</span> : <span className="session-pane-drag-title" onPointerDown={rect ? event => {
               if (event.target instanceof Element && event.target.closest('input, button')) return;
               beginPlacement(event, pane.id, pane.sessionKey, rect);
             } : undefined} {...placementHandlers}>{pane.drawing ? titleSlot : <>{pane.subagents ? <CardKindIcon kind="subagents" /> : null}<span className="resource-caption-fallback">{pane.title}</span>{titleSlot}</>}</span>}
@@ -1683,5 +1751,17 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
       </div> : null}
       </>)}
     </div>
+    <WorkspaceOrchestrationDrawer
+      open={orchestrationOpen}
+      onClose={() => setOrchestrationOpen(false)}
+      sessions={sessions}
+      groups={orchestrationGroups}
+      activeGroup={activeOrchestrationGroup}
+      selectedGroupId={selectedOrchestrationGroupId}
+      onSelectGroupId={setSelectedOrchestrationGroupId}
+      onRefresh={refreshOrchestration}
+      tasks={orchestrationTasks}
+      events={orchestrationEvents}
+    />
   </div></WorkspaceFileLinksProvider>;
 }
