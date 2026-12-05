@@ -7,7 +7,7 @@ import { Copy, X, Check, ImageOff, Terminal, Cpu, FileCode2, Image as ImageIcon,
 import { MessageFocusIcon } from './ui/message-focus-icon';
 import type { Components } from 'react-markdown';
 const LazyMessageRichMarkdown = lazy(() => import('./MessageRichMarkdown'));
-import type { ChatMessage } from '@agentopsdeck/shared';
+import { estimateTextTokens as estimateSharedTextTokens, estimateToolContextTokens, formatTokenDelta, type ChatMessage } from '@agentopsdeck/shared';
 import { formatTokenValue } from '../lib/session-utils';
 import { formatMessageTimestamp } from '../lib/message-time';
 import { Badge } from './ui/badge';
@@ -1102,7 +1102,22 @@ function toGroupedToolTimelineEntry(group: { key: string; call?: ChatMessage; re
   const resultText = group.result ? displayMessageText(readableText(group.result.toolPreview ?? group.result.text)) : '';
   const preview = [callText, resultText].filter(Boolean).join('\n\n');
   if (isToolOutputPlaceholder(preview)) return null;
+  const callDeltaText = group.call ? callText : '';
   const resultDeltaText = group.result ? toolResultTextForTokenEstimate(resultText) : '';
+  const serverToolTokens =
+    (typeof group.call?.toolContextTokens === 'number' && group.call.toolContextTokens > 0 ? group.call.toolContextTokens : 0)
+    + (typeof group.result?.toolContextTokens === 'number' && group.result.toolContextTokens > 0 ? group.result.toolContextTokens : 0);
+  const modelHint = message.sessionKey.startsWith('antigravity:') ? 'gemini' : message.sessionKey.startsWith('codex:') ? 'codex' : undefined;
+  const estimatedDelta = serverToolTokens > 0
+    ? serverToolTokens
+    : (resultDeltaText || callDeltaText)
+      ? estimateToolContextTokens({
+          toolName: group.call?.toolName ?? group.result?.toolName,
+          callText: callDeltaText || undefined,
+          resultText: resultDeltaText || undefined,
+          model: modelHint,
+        })
+      : 0;
   const rawLabel = group.call?.toolName ?? toolEntryLabel(message, preview);
   const splitName = splitToolNameAndTarget(rawLabel);
   const label = splitName.name;
@@ -1122,7 +1137,7 @@ function toGroupedToolTimelineEntry(group: { key: string; call?: ChatMessage; re
     label,
     hint,
     variant,
-    tokenLabel: resultDeltaText ? formatTokenDelta(estimateTextTokens(resultDeltaText)) : undefined,
+    tokenLabel: formatTokenDelta(estimatedDelta),
     preview,
     executingSince: executing ? group.call!.createdAt : undefined,
     detailAvailable: Boolean(group.result?.toolDetailAvailable ?? group.call?.toolDetailAvailable),
@@ -1173,6 +1188,10 @@ function toToolTimelineEntry(message: ChatMessage, index: number, messages: Chat
   const variant = toolOutputVariant(preview, label, hint);
   const nextMessage = messages[index + 1];
   const elapsedMs = nextMessage ? Math.max(0, nextMessage.createdAt - message.createdAt) : undefined;
+  const modelHint = message.sessionKey.startsWith('antigravity:') ? 'gemini' : message.sessionKey.startsWith('codex:') ? 'codex' : undefined;
+  const estimatedDelta = typeof message.toolContextTokens === 'number' && message.toolContextTokens > 0
+    ? message.toolContextTokens
+    : estimateSharedTextTokens(resultText, modelHint);
   return {
     id: message.id,
     stableKey: JSON.stringify([message.sessionKey, 'tool-message', message.toolCallId ?? message.id]),
@@ -1180,7 +1199,7 @@ function toToolTimelineEntry(message: ChatMessage, index: number, messages: Chat
     label,
     hint,
     variant,
-    tokenLabel: formatTokenDelta(estimateTextTokens(resultText)),
+    tokenLabel: formatTokenDelta(estimatedDelta),
     preview,
     executingSince: undefined,
     detailAvailable: Boolean(message.toolDetailAvailable),
@@ -1214,20 +1233,6 @@ function stripToolInputBlocks(text: string) {
     .replace(/(?:^|\n)tool input:\s*\n[\s\S]*?(?=\n(?:status:|error:|output:|\[\s*tool[_\s-]*output\s*\])|$)/gi, '\n');
 }
 
-function estimateTextTokens(text: string) {
-  const trimmed = text.trim();
-  if (!trimmed) return 0;
-  return Math.max(1, Math.ceil(trimmed.length / 4));
-}
-
-function formatTokenDelta(tokens: number) {
-  if (tokens <= 0) return undefined;
-  if (tokens >= 1_000) {
-    const value = tokens / 1_000;
-    return `+${value >= 10 ? Math.round(value) : value.toFixed(1).replace(/\.0$/, '')}k tok`;
-  }
-  return `+${tokens} tok`;
-}
 
 function toolOutputVariant(text: string, label: string, hint: string | undefined): ToolOutputVariant {
   const namedVariant = toolVariantFromLabel(label);

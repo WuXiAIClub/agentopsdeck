@@ -1,4 +1,4 @@
-import type { ChatMessage } from '@agentopsdeck/shared';
+import { estimateTextTokens, type ChatMessage } from '@agentopsdeck/shared';
 
 export const TOOL_HISTORY_PREVIEW_CHARS = 1_000;
 
@@ -8,9 +8,11 @@ export const TOOL_HISTORY_PREVIEW_CHARS = 1_000;
 export function summarizeToolMessage(message: ChatMessage): ChatMessage {
   if (message.role !== 'tool') return message;
   const preview = (message.toolPreview ?? message.text).slice(0, TOOL_HISTORY_PREVIEW_CHARS);
+  const toolContextTokens = message.toolContextTokens ?? (message.text ? estimateTextTokens(message.text) : undefined);
   return { ...message, text: preview, toolPreview: preview,
     toolDetailAvailable: message.toolDetailAvailable === true || message.text !== preview,
-    toolLineCount: message.toolLineCount ?? countLines(message.text) };
+    toolLineCount: message.toolLineCount ?? countLines(message.text),
+    ...(toolContextTokens && toolContextTokens > 0 ? { toolContextTokens } : {}) };
 }
 
 function countLines(text: string): number {
