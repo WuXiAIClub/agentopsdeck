@@ -56364,8 +56364,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "74aba451bd65f919bbf13591a15b3f1251ba78c497b289862b973b6623d98cd8",
-      "size": 624298,
+      "sha256": "80fbb5d73d2dba58393dd27e0da9fc9a6646790faca49035c253f5529f5b78b7",
+      "size": 624678,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"
