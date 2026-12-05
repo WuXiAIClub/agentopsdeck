@@ -99,6 +99,17 @@ export type ParsedToolDetail =
     }
   | StructuredToolDetail;
 
+export type ToolHoverPreviewData = {
+  status?: { label: string; tone: ToolStatusTone } | undefined;
+  exitCode?: number | undefined;
+  durationLabel?: string | undefined;
+  command?: string | undefined;
+  params?: ToolParamItem[] | undefined;
+  outputSummary?: string | undefined;
+  error?: string | undefined;
+  summary: string;
+};
+
 const STRUCTURED_TOOL_RE = /(?:^|\n)\s*\[tool\s+[^\]\n]+\]|(?:^|\n)\s*tool input:\s*(?:\n|$)|(?:^|\n)\s*status:\s*\S+(?:\n|$)|(?:^|\n)\s*output:\s*(?:\n|$)/i;
 
 export function parseToolDetail(rawText: string): ParsedToolDetail {
@@ -714,4 +725,120 @@ function formatDurationMs(ms: number): string {
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+function truncateHoverText(value: string, maxLen: number): string {
+  const clean = value.replace(/\r\n/g, '\n').replace(/[ \t]+/g, ' ').trim();
+  if (clean.length <= maxLen) return clean;
+  return `${clean.slice(0, Math.max(1, maxLen - 1)).trimEnd()}…`;
+}
+
+function compactMultiline(value: string, maxLines: number, maxLen: number): string {
+  const lines = value
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(0, maxLines);
+  return truncateHoverText(lines.join('\n'), maxLen);
+}
+
+function stripToolBoilerplateLines(raw: string): string {
+  const lines = raw.replace(/\r\n/g, '\n').split('\n');
+  const kept: string[] = [];
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (/^\[tool\s+[^\]\n]+\]$/i.test(trimmed)) continue;
+    if (/^tool input:\s*$/i.test(trimmed)) continue;
+    if (/^(?:status|output|error):\s*$/i.test(trimmed)) continue;
+    if (/^```[a-z0-9_-]*$/i.test(trimmed)) continue;
+    if (trimmed === '{' || trimmed === '}' || trimmed === '[' || trimmed === ']') continue;
+    kept.push(trimmed);
+  }
+  return kept.join('\n');
+}
+
+function summarizeToolOutput(output: ToolOutputBlock): string | undefined {
+  switch (output.kind) {
+    case 'terminal':
+      return compactMultiline(output.output, 2, 160) || undefined;
+    case 'fileChanges': {
+      const shown = output.changes.slice(0, 3).map((item) => `${item.kind === 'add' ? '+' : item.kind === 'delete' ? '-' : '~'} ${item.path}`);
+      if (output.changes.length > 3) shown.push(`+${output.changes.length - 3} more`);
+      return shown.join('\n') || undefined;
+    }
+    case 'diff': {
+      const interesting = output.lines.filter((line) => line.kind === 'header' || line.kind === 'add' || line.kind === 'remove');
+      const sample = (interesting.length ? interesting : output.lines).slice(0, 2).map((line) => line.text.trim());
+      return truncateHoverText(sample.join('\n'), 160) || undefined;
+    }
+    case 'agentStatus': {
+      const first = output.agents[0];
+      if (!first) return output.timedOut ? 'Timed out' : undefined;
+      return truncateHoverText(first.summary ? `${first.state}: ${first.summary}` : `${first.agentId}: ${first.state}`, 160);
+    }
+    case 'params': {
+      const pairs = output.items.slice(0, 3).map((item) => `${item.key}: ${truncateHoverText(item.value, 64)}`);
+      return pairs.join(' · ') || undefined;
+    }
+    case 'json':
+      return compactMultiline(output.code, 2, 160) || undefined;
+    case 'text':
+      return compactMultiline(output.text, 2, 160) || undefined;
+  }
+}
+
+export function buildToolHoverPreviewData(entry: { label: string; hint?: string | undefined; preview: string }): ToolHoverPreviewData {
+  const parsed = parseToolDetail(entry.preview);
+  if (parsed.kind === 'structured') {
+    let command: string | undefined;
+    let params: ToolParamItem[] | undefined;
+
+    if (parsed.input) {
+      if (parsed.input.kind === 'command') {
+        command = compactMultiline(parsed.input.command, 2, 180) || undefined;
+        if (parsed.input.meta.length > 0) {
+          params = parsed.input.meta.slice(0, 2).map((item) => ({
+            ...item,
+            value: truncateHoverText(item.value, 68),
+          }));
+        }
+      } else if (parsed.input.kind === 'params') {
+        params = parsed.input.items.slice(0, 3).map((item) => ({
+          ...item,
+          value: truncateHoverText(item.value, 76),
+        }));
+      } else if (parsed.input.kind === 'json') {
+        const cleaned = stripToolBoilerplateLines(parsed.input.code);
+        if (cleaned) command = compactMultiline(cleaned, 2, 160);
+      } else if (parsed.input.kind === 'text') {
+        command = compactMultiline(parsed.input.text, 2, 160) || undefined;
+      }
+    }
+
+    const error = parsed.error ? compactMultiline(parsed.error, 2, 160) : undefined;
+    const outputSummary = parsed.output ? summarizeToolOutput(parsed.output) : undefined;
+
+    const summaryParts: string[] = [];
+    if (command) summaryParts.push(command);
+    else if (params?.length) summaryParts.push(params.map((item) => `${item.key}: ${item.value}`).join(' · '));
+    if (error) summaryParts.push(error);
+    else if (outputSummary && (!command || outputSummary !== command)) summaryParts.push(outputSummary);
+
+    const summary = summaryParts.join('\n') || entry.hint || '';
+    return {
+      status: parsed.status ? { label: parsed.status.label, tone: parsed.status.tone } : undefined,
+      exitCode: parsed.exitCode,
+      durationLabel: parsed.durationLabel,
+      command,
+      params,
+      outputSummary,
+      error,
+      summary,
+    };
+  }
+
+  const cleanedPlain = stripToolBoilerplateLines(entry.preview);
+  const summary = compactMultiline(cleanedPlain || entry.preview, 3, 200) || entry.hint || '';
+  return { summary };
 }

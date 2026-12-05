@@ -22,7 +22,7 @@ import { LongTextReference } from './LongTextReference';
 import { MessageDelivery, QueueMessageBody } from './MessageDelivery';
 import { RenderRecoveryBoundary } from './RenderRecoveryBoundary';
 import { compactToolEntryCount, groupedToolElapsedMs, isToolExecuting, splitToolNameAndTarget, toolVariantFromLabel, type ToolOutputVariant } from '../lib/tool-timeline';
-import { parseToolDetail } from '../lib/tool-detail-format';
+import { buildToolHoverPreviewData, parseToolDetail, type ToolHoverPreviewData } from '../lib/tool-detail-format';
 import { ToolDetailBody, translateToolStatusLabel } from './ToolDetailBody';
 import { createMessageItemProjector } from '../lib/incremental-message-items';
 import { createIdleToolDetailCache } from '../lib/idle-tool-detail-cache';
@@ -410,14 +410,52 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
               {!isCompactOlderEntry && entry.tokenLabel ? <strong>{entry.tokenLabel}</strong> : null}
             </button>
             {hoverPreview ? (
-              <div className={cn('desktop-tool-hover-popover', `desktop-tool-hover-popover--${entry.variant}`)} role="tooltip">
+              <div
+                className={cn(
+                  'desktop-tool-hover-popover',
+                  `desktop-tool-hover-popover--${entry.variant}`,
+                  entries.length > 3 && index >= entries.length - 2 && 'desktop-tool-hover-popover--align-end',
+                )}
+                role="tooltip"
+              >
                 <div className="desktop-tool-hover-head">
+                  <span className="desktop-tool-hover-icon" aria-hidden="true">{renderToolVariantIcon(entry.variant)}</span>
                   <span className="desktop-tool-hover-step">#{index + 1}</span>
                   <span className="desktop-tool-hover-name">{entry.label}</span>
-                  {entry.elapsedLabel ? <span className="desktop-tool-hover-meta">{entry.elapsedLabel}</span> : null}
+                  {hoverPreview.status ? (
+                    <span className={cn('desktop-tool-hover-status', `is-${hoverPreview.status.tone}`)}>
+                      <span className="desktop-tool-hover-status-dot" aria-hidden="true" />
+                      {translateToolStatusLabel(hoverPreview.status.label, tr)}
+                    </span>
+                  ) : null}
+                  {hoverPreview.exitCode !== undefined && hoverPreview.exitCode !== 0 ? (
+                    <span className="desktop-tool-hover-meta is-error">#{hoverPreview.exitCode}</span>
+                  ) : null}
+                  {(hoverPreview.durationLabel ?? entry.elapsedLabel) ? (
+                    <span className="desktop-tool-hover-meta">{hoverPreview.durationLabel ?? entry.elapsedLabel}</span>
+                  ) : null}
                   {entry.tokenLabel ? <strong className="desktop-tool-hover-token">{entry.tokenLabel}</strong> : null}
                 </div>
-                {hoverPreview.summary ? <div className="desktop-tool-hover-body">{hoverPreview.summary}</div> : null}
+                {hoverPreview.command ? (
+                  <pre className="desktop-tool-hover-cmd"><code>{hoverPreview.command}</code></pre>
+                ) : null}
+                {hoverPreview.params && hoverPreview.params.length > 0 ? (
+                  <div className="desktop-tool-hover-params">
+                    {hoverPreview.params.map((item) => (
+                      <div className="desktop-tool-hover-param" key={item.key}>
+                        <span className="desktop-tool-hover-param-key">{item.key}</span>
+                        <span className={cn('desktop-tool-hover-param-val', item.mono && 'is-mono')}>{item.value}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+                {hoverPreview.error ? (
+                  <div className="desktop-tool-hover-output is-error">{hoverPreview.error}</div>
+                ) : hoverPreview.outputSummary ? (
+                  <div className="desktop-tool-hover-output">{hoverPreview.outputSummary}</div>
+                ) : !hoverPreview.command && !hoverPreview.params?.length && hoverPreview.summary ? (
+                  <div className="desktop-tool-hover-body">{hoverPreview.summary}</div>
+                ) : null}
               </div>
             ) : null}
             {index < entries.length - 1 ? <span className={cn('desktop-tool-link', `desktop-tool-link--${entry.variant}`, entry.elapsedLabel && 'desktop-tool-link--timed')} aria-label={entry.elapsedLabel ? tr('Next tool after {elapsed}', { elapsed: entry.elapsedLabel }) : undefined} title={entry.elapsedLabel ? tr('Next tool after {elapsed}', { elapsed: entry.elapsedLabel }) : undefined}>
@@ -429,16 +467,8 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
   </div>;
 }
 
-export function buildToolHoverPreview(entry: { label: string; hint?: string | undefined; preview: string }): { summary: string } {
-  const normalized = entry.preview
-    .replace(/\r\n/g, '\n')
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .slice(0, 3)
-    .join('\n');
-  const summary = normalized.length > 220 ? `${normalized.slice(0, 219).trimEnd()}…` : normalized;
-  return { summary: summary || entry.hint || '' };
+export function buildToolHoverPreview(entry: { label: string; hint?: string | undefined; preview: string }): ToolHoverPreviewData {
+  return buildToolHoverPreviewData(entry);
 }
 
 export const MobileToolStrip = React.memo(function MobileToolStrip({ messages, compact = false }: { messages: ChatMessage[]; compact?: boolean }) {
