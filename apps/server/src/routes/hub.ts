@@ -57,6 +57,7 @@ import { registerHubResearchRoutes } from './hub-workspace-research.js';
 import { registerHubQuickChat } from './hub-quick-chat.js';
 import { QuickChatService } from '../hub/quick-chat-service.js';
 import { registerHubRemoteRoutes } from './hub-workspace-remote.js';
+import { registerHubOrchestrationRoutes } from './hub-workspace-orchestration.js';
 import { registerHubWeixin } from './hub-weixin.js';
 import { WeixinService } from '../hub/weixin-service.js';
 import { HttpWeixinTransport, type WeixinTransport } from '../hub/weixin-transport.js';
@@ -347,6 +348,15 @@ export function registerHubRoutes(app: Hono, deps: {
       || ['GET', 'HEAD'].includes(c.req.method) && /^\/api\/hub\/v1\/workspace\/remote\/devices\/[^/]+\/receive$/.test(path)
       || c.req.method === 'POST' && /^\/api\/hub\/v1\/workspace\/remote\/devices\/[^/]+\/(?:commands|ack)$/.test(path))) return next();
     if (deps.administrative && (
+      ['GET', 'HEAD', 'POST'].includes(c.req.method) && path === `${base}/workspace/orchestrations`
+      || ['GET', 'HEAD', 'PATCH', 'DELETE'].includes(c.req.method) && /^\/api\/hub\/v1\/workspace\/orchestrations\/[^/]+$/.test(path)
+      || c.req.method === 'POST' && /^\/api\/hub\/v1\/workspace\/orchestrations\/[^/]+\/state$/.test(path)
+      || c.req.method === 'PUT' && /^\/api\/hub\/v1\/workspace\/orchestrations\/[^/]+\/members$/.test(path)
+      || c.req.method === 'DELETE' && /^\/api\/hub\/v1\/workspace\/orchestrations\/[^/]+\/members\/[^/]+$/.test(path)
+      || ['GET', 'HEAD', 'POST'].includes(c.req.method) && /^\/api\/hub\/v1\/workspace\/orchestrations\/[^/]+\/tasks$/.test(path)
+      || c.req.method === 'PATCH' && /^\/api\/hub\/v1\/workspace\/orchestrations\/[^/]+\/tasks\/[^/]+$/.test(path)
+      || ['GET', 'HEAD'].includes(c.req.method) && /^\/api\/hub\/v1\/workspace\/orchestrations\/[^/]+\/events$/.test(path))) return next();
+    if (deps.administrative && (
       ['GET', 'HEAD'].includes(c.req.method) && (path === `${base}/quick-chat` || /^\/api\/hub\/v1\/quick-chat\/requests\/[^/]+$/.test(path))
       || c.req.method === 'PUT' && /^\/api\/hub\/v1\/quick-chat\/profiles\/[^/]+$/.test(path)
       || c.req.method === 'POST' && (path === `${base}/quick-chat/requests` || /^\/api\/hub\/v1\/quick-chat\/requests\/[^/]+\/cancel$/.test(path))
@@ -627,6 +637,9 @@ export function registerHubRoutes(app: Hono, deps: {
   const remote = registerHubRemoteRoutes(app, deps.administrative
     ? { mode: 'async', access: deps.administrative.createWorkspaceRemoteAccess() }
     : { principal, audit: deps.hubStore.identities.audit });
+  const orchestrations = registerHubOrchestrationRoutes(app, deps.administrative
+    ? { mode: 'async', access: deps.administrative.createWorkspaceRemoteAccess(), hubDatabaseFile: deps.config.hub.databaseFile }
+    : { principal, audit: deps.hubStore.identities.audit, store: deps.hubStore.orchestrations });
   const weixinTransport = deps.weixinTransport ?? new HttpWeixinTransport();
   const weixinBackground = deps.administrative?.createWeixinBackgroundAccess();
   const weixin = weixinBackground ? new WeixinService({ mode: 'async', background: weixinBackground, transport: weixinTransport,
@@ -1185,7 +1198,7 @@ export function registerHubRoutes(app: Hono, deps: {
     closeSystemRoutes,
     () => quickChat.close(), () => sessionGuidance.close(), () => usageManifests.close(),
     () => weixinRoutes.close(), () => browser.close(), () => boardBindings.close(), () => delegations.close(),
-    () => taskSessions.close(), () => websiteActions.close(), () => terminals.close(), () => remote.close(),
+    () => taskSessions.close(), () => websiteActions.close(), () => terminals.close(), () => remote.close(), () => orchestrations.close(),
     () => research.close(), () => websiteAccess.close(), () => brokers.drain(), () => historyMedia.close(), () => sessionAuxiliary.close(), closeConnectionProxies,
     closeContent,
     closeWorkspace,

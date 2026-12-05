@@ -22,6 +22,7 @@ export * from './native-token-export.js';
 export * from './native-token-snapshot.js';
 export * from './workspace-drawing.js';
 export * from './workspace-remote.js';
+export * from './workspace-orchestration.js';
 export { readSessionSettingsResult, type SessionSettingsResult } from './session-settings.js';
 export { BOARD_MAX_TASKS, BOARD_MAX_CHARS, BOARD_MAX_BODY_BYTES, BOARD_STATUSES, BOARD_PRIORITIES, copyBoardTask, validBoardDueDate, validBoardId, validBoardUuid, validBoardContent, validBoardWrite, summarizeBoard, type BoardSummary, type BoardStatus, type BoardPriority, type BoardTask, type BoardContent, type BoardDocument, type BoardWrite } from './workspace-board.js';
 export { AGENTOPSDECK_VERSION, AGENTOPSDECK_PRODUCT_NAME, CONNECTOR_PROTOCOL, CONNECTOR_PROTOCOL_HEADER, negotiateConnectorProtocol, acceptsConnectorProtocolHeader, type ProtocolRange } from './protocol.js';
