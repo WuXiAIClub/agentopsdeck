@@ -48561,8 +48561,8 @@
     },
     {
       "path": "apps/web/src/components/messages.tsx",
-      "size": 80300,
-      "sha256": "4fc16da59f5f4008e95cf168974200052981c00dc142afd68b87a50980a0de32",
+      "size": 81821,
+      "sha256": "00fec7898dfe2f56ff277e3b6978bd9499cf071bd7fce247ce60e6188adecbcf",
       "lineCount": 1281,
       "module": "web-ui",
       "kind": "runtime",
@@ -56392,8 +56392,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "80fbb5d73d2dba58393dd27e0da9fc9a6646790faca49035c253f5529f5b78b7",
-      "size": 624678,
+      "sha256": "a8fe8d3c8af9419c5c029d5b2caa696c558162ddc1b308d34ef2ac003a94b324",
+      "size": 625576,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"
