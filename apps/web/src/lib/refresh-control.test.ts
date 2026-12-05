@@ -775,3 +775,33 @@ test('foreground wake clears client-side transient failure backoff while preserv
   visible = true; c.wake(); await settle();
   assert.equal(calls, 2, 'foreground wake bypasses client transient error backoff immediately');
 });
+
+test('background-sync-eligible hidden tab silently syncs on SSE events with throttling and skips redundant wake reload', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 0 });
+  let visible = true, calls = 0;
+  const c = createLiveRefresh({
+    refresh: async () => { calls++; },
+    isVisible: () => visible,
+    isBackgroundSyncEligible: () => true,
+    backgroundMinIntervalMs: 4_000,
+    isConnected: () => true,
+    fallbackMs: 60_000,
+    eventDelayMs: 500,
+  });
+  t.after(() => c.stop());
+  c.start(); await settle(); assert.equal(calls, 1);
+
+  visible = false;
+  c.wake();
+  t.mock.timers.tick(65_000); await settle();
+  assert.equal(calls, 1, 'no idle background polling without events');
+
+  c.request();
+  t.mock.timers.tick(1_200); await settle();
+  assert.equal(calls, 2, 'silent background sync runs on SSE event');
+
+  t.mock.timers.tick(1_000);
+  visible = true;
+  c.wake(); await settle();
+  assert.equal(calls, 2, 'returning immediately after fresh background sync avoids redundant fetch');
+});
