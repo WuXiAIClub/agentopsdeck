@@ -517,7 +517,7 @@ function MobileToolStripContent({ messages, compact = false }: { messages: ChatM
         {[entries.length - 3, entries.length - 2, entries.length - 1].map((idx) => renderToolPill(entries[idx]!, idx))}
       </> : entries.map((entry, index) => renderToolPill(entry, index))}
     </div>
-    {openEntry ? renderMobileStripDetail(`${detailId}-${openEntry.id}`, openEntry.preview, openEntry.variant) : null}
+    {openEntry ? renderMobileStripDetail(`${detailId}-${openEntry.id}`, openEntry.preview, openEntry.variant, openEntry.label, openEntry.elapsedLabel, () => setOpenKey(null), tr('Close')) : null}
   </div>;
 }
 
@@ -1110,16 +1110,37 @@ function renderToolVariantIcon(variant: ToolOutputVariant) {
   }
 }
 
-function renderMobileStripDetail(id: string, text: string, variant: ToolOutputVariant) {
+function renderMobileStripDetail(
+  id: string,
+  text: string,
+  variant: ToolOutputVariant,
+  label?: string,
+  elapsedLabel?: string,
+  onClose?: () => void,
+  closeLabel = 'Close',
+) {
   const parsed = parseToolDetail(text);
+  const header = label ? (
+    <div className="mobile-tool-strip-detail-head">
+      <strong className="truncate">{label}</strong>
+      {elapsedLabel ? <span className="mobile-tool-strip-detail-elapsed">{elapsedLabel}</span> : null}
+      {onClose ? <button type="button" className="mobile-tool-strip-detail-close" onClick={onClose} aria-label={closeLabel}>×</button> : null}
+    </div>
+  ) : null;
   if (parsed.kind === 'structured') {
     return (
       <div id={id} className={cn('mobile-tool-strip-detail is-structured', `desktop-tool-detail--${variant}`)}>
+        {header}
         <ToolDetailBody parsed={parsed} compact />
       </div>
     );
   }
-  return <pre id={id} className="mobile-tool-strip-detail">{text}</pre>;
+  return (
+    <div id={id} className={cn('mobile-tool-strip-detail', `desktop-tool-detail--${variant}`)}>
+      {header}
+      <pre className="mobile-tool-strip-detail-pre">{text}</pre>
+    </div>
+  );
 }
 
 function buildToolTimelineEntries(messages: ChatMessage[]): ToolTimelineEntry[] {

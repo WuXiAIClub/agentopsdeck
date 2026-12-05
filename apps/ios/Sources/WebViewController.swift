@@ -21,6 +21,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private let progress = UIProgressView(progressViewStyle: .bar)
     private let statusLabel = UILabel()
     private let retryButton = UIButton(type: .system)
+    private let statusSpinner = UIActivityIndicatorView(style: .medium)
     private let statusStack = UIStackView()
     private lazy var backButton = UIBarButtonItem(
         image: UIImage(systemName: "chevron.left"), style: .plain, target: self, action: #selector(goBack))
@@ -29,6 +30,11 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         super.viewDidLoad()
         title = "AgentOpsDeck"
         view.backgroundColor = .systemBackground
+        let navAppearance = UINavigationBarAppearance()
+        navAppearance.configureWithDefaultBackground()
+        navigationItem.standardAppearance = navAppearance
+        navigationItem.scrollEdgeAppearance = navAppearance
+        navigationItem.compactAppearance = navAppearance
         navigationItem.leftBarButtonItem = backButton
         navigationItem.rightBarButtonItem = UIBarButtonItem(
             image: UIImage(systemName: "ellipsis.circle"), menu: UIMenu(children: [
@@ -53,15 +59,24 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             ]))
         backButton.isEnabled = false
         progress.translatesAutoresizingMaskIntoConstraints = false
+        progress.trackTintColor = .clear
         progress.isHidden = true
         view.addSubview(progress)
+        statusSpinner.hidesWhenStopped = true
         statusLabel.numberOfLines = 0
         statusLabel.textAlignment = .center
+        statusLabel.font = .preferredFont(forTextStyle: .subheadline)
         statusLabel.textColor = .secondaryLabel
-        retryButton.setTitle("重试", for: .normal)
+        var retryConfig = UIButton.Configuration.filled()
+        retryConfig.title = "重试"
+        retryConfig.cornerStyle = .capsule
+        retryConfig.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 22, bottom: 10, trailing: 22)
+        retryButton.configuration = retryConfig
         retryButton.addTarget(self, action: #selector(retry), for: .touchUpInside)
         statusStack.axis = .vertical
+        statusStack.alignment = .center
         statusStack.spacing = 16
+        statusStack.addArrangedSubview(statusSpinner)
         statusStack.addArrangedSubview(statusLabel)
         statusStack.addArrangedSubview(retryButton)
         statusStack.translatesAutoresizingMaskIntoConstraints = false
@@ -177,6 +192,11 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         let browser = WKWebView(frame: .zero, configuration: configuration)
         browser.navigationDelegate = self
         browser.uiDelegate = self
+        browser.isOpaque = false
+        browser.backgroundColor = .clear
+        browser.scrollView.backgroundColor = .clear
+        browser.scrollView.keyboardDismissMode = .interactive
+        browser.scrollView.bounces = false
         browser.allowsBackForwardNavigationGestures = true
         browser.translatesAutoresizingMaskIntoConstraints = false
         view.insertSubview(browser, at: 0)
@@ -215,6 +235,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     private func loadHome() {
         guard let endpoint else { return }
+        statusSpinner.stopAnimating()
         statusStack.isHidden = true
         webView?.isHidden = false
         progress.progress = 0
@@ -228,6 +249,11 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private func showStatus(_ message: String, retry: Bool) {
         statusLabel.text = message
         retryButton.isHidden = !retry
+        if retry {
+            statusSpinner.stopAnimating()
+        } else {
+            statusSpinner.startAnimating()
+        }
         statusStack.isHidden = false
         webView?.isHidden = true
         progress.isHidden = true
