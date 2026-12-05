@@ -1,0 +1,243 @@
+.session-activity-dock {
+  position: relative;
+  display: flex;
+  min-height: 2.5rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.75rem;
+}
+
+.session-activity-status-slot {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+.session-context-token-pill {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.42rem;
+  height: 28px;
+  padding: 0 0.62rem;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  background: rgba(255, 255, 255, 0.88);
+  color: #334155;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: border-color 180ms ease, box-shadow 220ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease;
+  user-select: none;
+  overflow: visible;
+}
+
+.session-context-token-pill.is-warm {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(255, 251, 235, 0.92);
+  color: #92400e;
+}
+
+.session-context-token-pill.is-hot {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(254, 242, 242, 0.92);
+  color: #991b1b;
+}
+
+.session-context-token-pill[data-token-sip="true"] {
+  transform: scale(1.035);
+  border-color: rgba(14, 165, 233, 0.58);
+  box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.16), 0 4px 14px rgba(14, 165, 233, 0.18);
+}
+
+.session-context-token-pill__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #0284c7;
+  flex-shrink: 0;
+}
+
+.session-context-token-pill.is-warm .session-context-token-pill__icon {
+  color: #d97706;
+}
+
+.session-context-token-pill.is-hot .session-context-token-pill__icon {
+  color: #dc2626;
+}
+
+.session-context-token-pill__value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.session-context-token-pill__bar {
+  position: relative;
+  width: 34px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.28);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.session-context-token-pill__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #38bdf8, #2563eb);
+  transition: width 360ms cubic-bezier(0.22, 1, 0.36, 1), background-color 220ms ease;
+}
+
+.session-context-token-pill.is-warm .session-context-token-pill__fill {
+  background: linear-gradient(90deg, #fbbf24, #d97706);
+}
+
+.session-context-token-pill.is-hot .session-context-token-pill__fill {
+  background: linear-gradient(90deg, #f87171, #dc2626);
+}
+
+.session-context-token-pill__delta {
+  position: absolute;
+  right: 0.45rem;
+  top: -0.95rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.64rem;
+  font-weight: 800;
+  color: #0284c7;
+  pointer-events: none;
+  white-space: nowrap;
+  animation: session-token-delta-rise 950ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.session-context-token-pill__delta.is-tool {
+  color: #6366f1;
+}
+
+.session-token-fx-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 4;
+}
+
+.session-token-spark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: radial-gradient(circle, #38bdf8 0%, #2563eb 72%, transparent 100%);
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.85);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: session-token-spark-fly 680ms cubic-bezier(0.22, 0.82, 0.32, 1) forwards;
+}
+
+.session-token-spark.is-tool {
+  background: radial-gradient(circle, #a78bfa 0%, #6366f1 72%, transparent 100%);
+  box-shadow: 0 0 8px rgba(129, 140, 248, 0.85);
+}
+
+@keyframes session-token-spark-fly {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--tok-sx), var(--tok-sy), 0) scale(0.5);
+  }
+  18% {
+    opacity: 0.96;
+    transform: translate3d(
+      calc(var(--tok-sx) + (var(--tok-mx) - var(--tok-sx)) * 0.45),
+      calc(var(--tok-sy) + (var(--tok-my) - var(--tok-sy)) * 0.45),
+      0
+    ) scale(1.1);
+  }
+  55% {
+    opacity: 0.9;
+    transform: translate3d(var(--tok-mx), var(--tok-my), 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--tok-ex), var(--tok-ey), 0) scale(0.35);
+  }
+}
+
+@keyframes session-token-delta-rise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.92);
+  }
+  20% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(0.96);
+  }
+}
+
+:is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) .session-context-token-pill {
+  border-color: rgba(148, 163, 184, 0.24);
+  background: rgba(15, 23, 42, 0.84);
+  color: #e2e8f0;
+  box-shadow: 0 4px 14px rgba(2, 6, 23, 0.45);
+}
+
+:is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) .session-context-token-pill.is-warm {
+  border-color: rgba(251, 191, 36, 0.4);
+  background: rgba(69, 26, 3, 0.65);
+  color: #fde68a;
+}
+
+:is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) .session-context-token-pill.is-hot {
+  border-color: rgba(248, 113, 113, 0.45);
+  background: rgba(69, 10, 10, 0.68);
+  color: #fecaca;
+}
+
+:is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) .session-context-token-pill__icon {
+  color: #38bdf8;
+}
+
+:is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) .session-context-token-pill__bar {
+  background: rgba(148, 163, 184, 0.22);
+}
+
+:is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) .session-context-token-pill__delta {
+  color: #38bdf8;
+}
+
+:is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) .session-context-token-pill__delta.is-tool {
+  color: #a5b4fc;
+}
+
+@media (max-width: 767px) {
+  .session-context-token-pill,
+  .session-token-fx-layer {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .session-token-spark,
+  .session-context-token-pill__delta {
+    display: none;
+  }
+  .session-context-token-pill,
+  .session-context-token-pill__fill {
+    transition: none;
+  }
+}
