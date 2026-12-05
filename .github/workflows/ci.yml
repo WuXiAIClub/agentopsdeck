@@ -29,7 +29,7 @@ jobs:
       - run: pnpm check:security
       - run: pnpm check:i18n
       - run: pnpm check:api
-      - run: pnpm check:review -- --allow-drift
+      - run: pnpm check:review --allow-drift
       - run: pnpm --workspace-concurrency=1 -r build
       - run: pnpm --workspace-concurrency=1 -r typecheck
       - run: node scripts/run-script-tests.mjs

@@ -93,7 +93,7 @@ export function reviewInventory(root = repository) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const args = process.argv.slice(2);
+    const args = process.argv.slice(2).filter(arg => arg !== "--");
     const allowedFlags = new Set(['--require-complete', '--allow-drift']);
     if (args.some(arg => !allowedFlags.has(arg))) throw new Error('Invalid review options');
     const requireComplete = args.includes('--require-complete');

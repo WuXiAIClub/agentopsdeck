@@ -163,8 +163,8 @@
     },
     {
       "path": ".github/workflows/ci.yml",
-      "size": 2175,
-      "sha256": "a72f7610be88d55b093044b09ed225de41d20c1e49fa425f19c898723ce2c67b",
+      "size": 2172,
+      "sha256": "0e0a6d78b4c60fbe34ca866e11773c6fd41b86b278a6fec97ccc984830c7b78a",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -239,8 +239,8 @@
     },
     {
       "path": ".gitlab-ci.yml",
-      "size": 645,
-      "sha256": "5fd4959b9f3abdaa2944265b8daf8299e737cddbe7e77a892042da15e81b774d",
+      "size": 642,
+      "sha256": "638aa37556b8e75cfac4c543437201fa424d7ab5955cb6bba52dd84ce246a6d5",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -66972,8 +66972,8 @@
     },
     {
       "path": "scripts/open-source-review.mjs",
-      "size": 5802,
-      "sha256": "b8ab829e412759ff535cb943caeeacbd4aee6161a2922aa67d68ae30eda50893",
+      "size": 5830,
+      "sha256": "c278db447179b671520d1d61fe47f4490415cdd84490febe9e649da53a14f608",
       "module": "main",
       "kind": "config",
       "depth": "semantic",

@@ -11,7 +11,7 @@ source-tests:
     - pnpm check:security
     - pnpm check:i18n
     - pnpm check:api
-    - pnpm check:review -- --allow-drift
+    - pnpm check:review --allow-drift
     - pnpm --workspace-concurrency=1 -r build
     - pnpm --workspace-concurrency=1 -r typecheck
     - node scripts/run-script-tests.mjs
