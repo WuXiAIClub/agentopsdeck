@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3697,
+    "totalFiles": 3699,
     "byKind": {
       "config": 61,
       "docs": 59,
       "asset": 8,
-      "test": 1784,
-      "runtime": 1771,
+      "test": 1785,
+      "runtime": 1772,
       "generated": 14
     },
     "byModule": {
@@ -52,18 +52,18 @@
       "final-docs": 3,
       "docs": 2,
       "integration": 1,
-      "shared": 8,
+      "shared": 10,
       "scripts": 14,
       "web-css-fixture": 1,
       "external": 2
     },
     "byDepth": {
-      "semantic": 3643,
+      "semantic": 3645,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3662,
+      "no-finding": 3664,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -34683,8 +34683,8 @@
     },
     {
       "path": "apps/server/src/hub/workspace-orchestration-engine.test.ts",
-      "size": 9864,
-      "sha256": "f7b561e11c4c7064ba0a948c2c089df15a583982f0683ad830b1614a371d0568",
+      "size": 12788,
+      "sha256": "86ab5c42bf423991bcceff81f985f58c8282014505ee8158f37a77ea502f7544",
       "module": "server",
       "kind": "test",
       "depth": "semantic",
@@ -34697,8 +34697,8 @@
     },
     {
       "path": "apps/server/src/hub/workspace-orchestration-engine.ts",
-      "size": 15101,
-      "sha256": "3335b0a36d6dbeba05bc8882f24cece0f6bc483c97d19a5460270ed7848e0e74",
+      "size": 21656,
+      "sha256": "3f8171df923f24530091d92299f452e5e2bab13c94ed39dfdf38bfd58f9efb42",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -41932,8 +41932,8 @@
     },
     {
       "path": "apps/server/src/routes/hub-workspace-orchestration.ts",
-      "size": 12581,
-      "sha256": "9e6b42c0044f887b01a21719a03e819c3ac8ae7061212e5bc20623384984ac97",
+      "size": 13869,
+      "sha256": "6f80d309bd25d98032467deee56dba09658b09f4a56b79ebfd6f527c3c7030ff",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -60479,8 +60479,8 @@
     },
     {
       "path": "docs/api/openapi.json",
-      "size": 564740,
-      "sha256": "c098789fcaa3358e99aadf7a29085496db9652632379f12d69226d8b3657b7fc",
+      "size": 567425,
+      "sha256": "82e08993b30d4f030c624790f949cb77a35c9c79e652a40edcea523cdfb3e7aa",
       "module": "release-boundary",
       "kind": "config",
       "depth": "structural",
@@ -63270,8 +63270,8 @@
     },
     {
       "path": "packages/shared/src/index.ts",
-      "size": 20411,
-      "sha256": "ab2f6a3df8144bd1c7ff8e4c301cd6f73ca4afd0d62c3f98bd6c7b5aa5dc6837",
+      "size": 20456,
+      "sha256": "fda484c857e1220fcf837279e61b1ecd10e87b53ebc1bcbda83347aabb051550",
       "module": "governance",
       "kind": "runtime",
       "depth": "structural",
@@ -63439,6 +63439,34 @@
         "notes": "未读取共享源文件完整内容及其调用契约；本轮范围收敛，不声称输入/授权/协议安全。",
         "findings": []
       }
+    },
+    {
+      "path": "packages/shared/src/orchestration-protocol.test.ts",
+      "size": 2799,
+      "sha256": "4e773b7f0f46107a8c988070bf8b5d2e6a3aaf10b79ba2111931cabfd362df5e",
+      "module": "shared",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "packages/shared/src/orchestration-protocol.ts",
+      "size": 10229,
+      "sha256": "a69921aff6a5ba2b26db08e10b99240aa11ac969acb152cb676fbc813de952c0",
+      "module": "shared",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
     },
     {
       "path": "packages/shared/src/protocol.ts",

@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import type {
-  OrchestrationGroup,
-  OrchestrationMember,
-  OrchestrationTask,
-  OrchestrationTaskInput,
+import {
+  buildRoleContextPreamble,
+  parseOrchestrationDirectives,
+  resolveOrchestrationTargetMember,
+  type OrchestrationGroup,
+  type OrchestrationMember,
+  type OrchestrationTask,
+  type OrchestrationTaskInput,
 } from '@agentopsdeck/shared';
 import type { AsyncConnectorClientResolver } from './async-connector-client.js';
 import type { ConnectorClient, ConnectorClientResolver } from './connector-client.js';
@@ -52,6 +55,13 @@ export type OrchestrationStateTransitionResult = {
   dispatchedTaskIds: string[];
 };
 
+export type OrchestrationDirectiveProcessingResult = {
+  processed: number;
+  dispatchedTaskIds: string[];
+  reportedTaskIds: string[];
+  skippedReasons: string[];
+};
+
 type ConnectorSessionClient = Pick<ConnectorClient, 'jsonResponse'>;
 
 function memberLabel(group: OrchestrationGroup, sessionId: string): string {
@@ -83,7 +93,10 @@ export function buildDispatchPrompt(
   lines.push('', 'Task Instructions:', task.prompt);
   lines.push(
     '',
-    'When finished, report your outcome concisely including key findings, files changed, or blockers so the coordinator can continue.',
+    'When finished, emit a structured report block so the coordinator receives your outcome automatically:',
+    '```aod-report',
+    `{"taskId": "${task.id}", "status": "completed", "summary": "<concise outcome, files changed, or blockers>"}`,
+    '```',
   );
   return lines.join('\n');
 }
@@ -431,5 +444,165 @@ export class WorkspaceOrchestrationEngine {
     }
 
     return { group, cancelledTaskIds, interruptedSessionIds, dispatchedTaskIds };
+  }
+
+  getRoleContextPreamble(userId: string, groupId: string, sessionId: string): string | undefined {
+    const group = this.store.getGroup(userId, groupId);
+    const member = group.members.find(entry => entry.sessionId === sessionId && entry.enabled);
+    if (!member) return undefined;
+    return buildRoleContextPreamble(group, member);
+  }
+
+  async injectRoleContext(
+    userId: string,
+    groupId: string,
+    sessionIds?: string[],
+    options?: { request?: Request; signal?: AbortSignal },
+  ): Promise<{ injectedSessionIds: string[]; failedSessionIds: string[] }> {
+    const group = this.store.getGroup(userId, groupId);
+    const targets = group.members.filter(member =>
+      member.enabled && (!sessionIds || sessionIds.includes(member.sessionId)),
+    );
+    const injectedSessionIds: string[] = [];
+    const failedSessionIds: string[] = [];
+    for (const member of targets) {
+      const preamble = buildRoleContextPreamble(group, member);
+      const key = `aod-orch-role-${group.id}-${group.revision}-${randomUUID().slice(0, 8)}`;
+      try {
+        await this.sendMessageToSession(
+          userId,
+          member.sessionId,
+          preamble,
+          key,
+          options?.request,
+          options?.signal,
+        );
+        injectedSessionIds.push(member.sessionId);
+      } catch {
+        failedSessionIds.push(member.sessionId);
+      }
+    }
+    return { injectedSessionIds, failedSessionIds };
+  }
+
+  /**
+   * Inspects an agent message for universal `aod-dispatch` / `aod-report` directives
+   * and executes them under the group's hop, concurrency, loop, and state guardrails.
+   */
+  async processAgentMessage(
+    userId: string,
+    groupId: string,
+    fromSessionId: string,
+    messageText: string,
+    options?: { request?: Request; signal?: AbortSignal },
+  ): Promise<OrchestrationDirectiveProcessingResult> {
+    const directives = parseOrchestrationDirectives(messageText);
+    if (directives.length === 0) {
+      return { processed: 0, dispatchedTaskIds: [], reportedTaskIds: [], skippedReasons: [] };
+    }
+    const group = this.store.getGroup(userId, groupId);
+    const sender = group.members.find(entry => entry.sessionId === fromSessionId && entry.enabled);
+    if (!sender) {
+      return { processed: 0, dispatchedTaskIds: [], reportedTaskIds: [], skippedReasons: ['sender_not_member'] };
+    }
+    if (group.state === 'paused' || group.state === 'stopped') {
+      return { processed: 0, dispatchedTaskIds: [], reportedTaskIds: [], skippedReasons: ['group_not_active'] };
+    }
+
+    const dispatchedTaskIds: string[] = [];
+    const reportedTaskIds: string[] = [];
+    const skippedReasons: string[] = [];
+    const existingTasks = this.store.listTasks(userId, groupId, { limit: 200 });
+
+    for (const directive of directives) {
+      if (directive.kind === 'dispatch') {
+        if (sender.role === 'observer') {
+          skippedReasons.push('observer_cannot_dispatch');
+          continue;
+        }
+        if (sender.role === 'worker' && group.policy.maxHops <= 1) {
+          skippedReasons.push('worker_subdispatch_disallowed_by_hop_limit');
+          continue;
+        }
+        const target = resolveOrchestrationTargetMember(group, directive.target);
+        if (!target) {
+          skippedReasons.push(`unknown_target:${directive.target}`);
+          continue;
+        }
+        if (target.sessionId === fromSessionId) {
+          skippedReasons.push('self_dispatch_loop');
+          continue;
+        }
+        // Loop guard: reject duplicate active dispatch with identical (from, to, title).
+        const duplicateActive = existingTasks.some(entry =>
+          this.store.isActiveStatus(entry.status)
+          && entry.fromSessionId === fromSessionId
+          && entry.toSessionId === target.sessionId
+          && entry.title.trim().toLowerCase() === directive.title.trim().toLowerCase(),
+        );
+        if (duplicateActive) {
+          skippedReasons.push(`duplicate_active_dispatch:${directive.title}`);
+          continue;
+        }
+        try {
+          const created = await this.createAndMaybeDispatchTask(
+            userId,
+            groupId,
+            {
+              fromSessionId,
+              toSessionId: target.sessionId,
+              title: directive.title,
+              prompt: directive.prompt,
+              ...(directive.priority ? { priority: directive.priority } : {}),
+              ...(directive.parentTaskId ? { parentTaskId: directive.parentTaskId } : {}),
+            },
+            options,
+          );
+          existingTasks.unshift(created.task);
+          dispatchedTaskIds.push(created.task.id);
+        } catch (error) {
+          const code = error instanceof OrchestrationError ? error.code : 'dispatch_rejected';
+          skippedReasons.push(code);
+        }
+      } else {
+        // Report directive: match explicit taskId or fall back to latest active task assigned to this session.
+        let targetTaskId = directive.taskId;
+        if (!targetTaskId) {
+          const activeAssigned = existingTasks.find(entry =>
+            entry.toSessionId === fromSessionId
+            && (entry.status === 'dispatched' || entry.status === 'running' || entry.status === 'pending'),
+          );
+          targetTaskId = activeAssigned?.id;
+        }
+        if (!targetTaskId) {
+          skippedReasons.push('no_matching_active_task');
+          continue;
+        }
+        try {
+          const res = await this.reportTask(
+            userId,
+            groupId,
+            targetTaskId,
+            {
+              status: directive.status,
+              summary: directive.summary,
+              ...(directive.errorMessage ? { errorMessage: directive.errorMessage } : {}),
+            },
+            options,
+          );
+          reportedTaskIds.push(...res.reportedTaskIds);
+        } catch (error) {
+          const code = error instanceof OrchestrationError ? error.code : 'report_rejected';
+          skippedReasons.push(code);
+        }
+      }
+    }
+
+    return {
+      processed: dispatchedTaskIds.length + reportedTaskIds.length,
+      dispatchedTaskIds,
+      reportedTaskIds,
+      skippedReasons,
+    };
   }
 }

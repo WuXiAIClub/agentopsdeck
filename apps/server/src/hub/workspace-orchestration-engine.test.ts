@@ -246,3 +246,74 @@ test('engine marks task failed when connector dispatch fails', async () => {
 
   db.close();
 });
+
+test('engine processes agent dispatch/report directives with loop, role, and pause guardrails', async () => {
+  const db = new DatabaseSync(':memory:');
+  const store = new WorkspaceOrchestrationStore(db);
+  const { calls, connectorClient } = createFakeTransport();
+  const engine = new WorkspaceOrchestrationEngine(store, { connectorClient });
+
+  const modSession = encodeHubSessionId('conn-1', 'codex:mod');
+  const workerSession = encodeHubSessionId('conn-2', 'antigravity:fe');
+  const observerSession = encodeHubSessionId('conn-3', 'claude:obs');
+
+  const group = store.createGroup('alice', {
+    name: 'Protocol Team',
+    members: [
+      { sessionId: modSession, role: 'moderator', displayLabel: 'Mod' },
+      { sessionId: workerSession, role: 'worker', displayLabel: 'Frontend', specialty: 'ui' },
+      { sessionId: observerSession, role: 'observer', displayLabel: 'Watcher' },
+    ],
+  });
+  await engine.transitionGroupState('alice', group.id, 'start');
+
+  // Role context injection sends preamble to all enabled members.
+  const injected = await engine.injectRoleContext('alice', group.id);
+  assert.equal(injected.injectedSessionIds.length, 3);
+  assert.equal(calls.length, 3);
+
+  // Moderator emits dispatch directive by displayLabel + duplicate loop attempt.
+  const modText = [
+    '```aod-dispatch',
+    '{"to": "Frontend", "title": "Fix layout", "prompt": "Align sidebar"}',
+    '```',
+    '```aod-dispatch',
+    '{"to": "Frontend", "title": "Fix layout", "prompt": "Duplicate should be blocked"}',
+    '```',
+  ].join('\n');
+  const dispatchRes = await engine.processAgentMessage('alice', group.id, modSession, modText);
+  assert.equal(dispatchRes.dispatchedTaskIds.length, 1);
+  assert.ok(dispatchRes.skippedReasons.some(r => r.startsWith('duplicate_active_dispatch:')));
+
+  // Observer attempting to dispatch is blocked.
+  const obsRes = await engine.processAgentMessage(
+    'alice',
+    group.id,
+    observerSession,
+    '[[aod:dispatch to="Frontend" title="Sneak" prompt="Nope"]]',
+  );
+  assert.equal(obsRes.dispatchedTaskIds.length, 0);
+  assert.ok(obsRes.skippedReasons.includes('observer_cannot_dispatch'));
+
+  // Worker reports back without explicit taskId (auto-matched to active assigned task).
+  const workerReport = await engine.processAgentMessage(
+    'alice',
+    group.id,
+    workerSession,
+    '```aod-report\n{"status": "completed", "summary": "Sidebar aligned"}\n```',
+  );
+  assert.deepEqual(workerReport.reportedTaskIds, dispatchRes.dispatchedTaskIds);
+
+  // When paused, directives are ignored cleanly.
+  await engine.transitionGroupState('alice', group.id, 'pause');
+  const pausedRes = await engine.processAgentMessage(
+    'alice',
+    group.id,
+    modSession,
+    '[[aod:dispatch to="Frontend" title="Paused task" prompt="Should skip"]]',
+  );
+  assert.equal(pausedRes.processed, 0);
+  assert.ok(pausedRes.skippedReasons.includes('group_not_active'));
+
+  db.close();
+});
