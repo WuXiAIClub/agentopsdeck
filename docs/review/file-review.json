@@ -63456,8 +63456,8 @@
     },
     {
       "path": "packages/shared/src/orchestration-protocol.ts",
-      "size": 7663,
-      "sha256": "74fa84632439b3cf04baea7710cfb687303cc1a7adfae1db942fb7be3c882e84",
+      "size": 10229,
+      "sha256": "a69921aff6a5ba2b26db08e10b99240aa11ac969acb152cb676fbc813de952c0",
       "module": "shared",
       "kind": "runtime",
       "depth": "semantic",

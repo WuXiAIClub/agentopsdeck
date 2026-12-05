@@ -75,31 +75,90 @@ function parseReportObject(raw: Record<string, unknown>): ParsedReportDirective 
   };
 }
 
+function isAttrKeyChar(code: number): boolean {
+  return (
+    (code >= 48 && code <= 57) || // 0-9
+    (code >= 65 && code <= 90) || // A-Z
+    (code >= 97 && code <= 122) || // a-z
+    code === 95 || // _
+    code === 45 // -
+  );
+}
+
+function isWhitespaceCode(code: number): boolean {
+  return code === 32 || code === 9 || code === 10 || code === 13;
+}
+
 function parseInlineAttributes(attrText: string): Record<string, string> {
   const result: Record<string, string> = {};
-  const regex = /([a-zA-Z0-9_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s\]]+))/g;
-  let match: RegExpExecArray | null;
-  while ((match = regex.exec(attrText)) !== null) {
-    const key = match[1]!;
-    const value = match[2] ?? match[3] ?? match[4] ?? '';
-    result[key] = value;
+  const len = attrText.length;
+  let cursor = 0;
+  while (cursor < len) {
+    while (cursor < len && isWhitespaceCode(attrText.charCodeAt(cursor))) cursor += 1;
+    const keyStart = cursor;
+    while (cursor < len && isAttrKeyChar(attrText.charCodeAt(cursor))) cursor += 1;
+    if (cursor === keyStart) {
+      cursor += 1;
+      continue;
+    }
+    const key = attrText.slice(keyStart, cursor);
+    while (cursor < len && isWhitespaceCode(attrText.charCodeAt(cursor))) cursor += 1;
+    if (cursor >= len || attrText.charCodeAt(cursor) !== 61) continue; // '='
+    cursor += 1;
+    while (cursor < len && isWhitespaceCode(attrText.charCodeAt(cursor))) cursor += 1;
+    if (cursor >= len) break;
+    const quote = attrText.charCodeAt(cursor);
+    if (quote === 34 || quote === 39) {
+      const closeIdx = attrText.indexOf(String.fromCharCode(quote), cursor + 1);
+      if (closeIdx === -1) break;
+      result[key] = attrText.slice(cursor + 1, closeIdx);
+      cursor = closeIdx + 1;
+    } else {
+      const valStart = cursor;
+      while (cursor < len && !isWhitespaceCode(attrText.charCodeAt(cursor)) && attrText.charCodeAt(cursor) !== 93) {
+        cursor += 1;
+      }
+      result[key] = attrText.slice(valStart, cursor);
+    }
   }
   return result;
 }
 
 /**
  * Parses universal AgentOpsDeck orchestration directives from any agent's text output
- * (Codex, Antigravity, Claude Code, Copilot, etc.).
+ * (Codex, Antigravity, Claude Code, Copilot, etc.) using linear-time scanning.
  */
 export function parseOrchestrationDirectives(text: string): ParsedOrchestrationDirective[] {
   if (!text || typeof text !== 'string') return [];
   const directives: ParsedOrchestrationDirective[] = [];
+  const lower = text.toLowerCase();
 
-  const fenceRegex = /```(aod-dispatch|aod-report)\s*\n([\s\S]*?)```/gi;
-  let fenceMatch: RegExpExecArray | null;
-  while ((fenceMatch = fenceRegex.exec(text)) !== null && directives.length < MAX_DIRECTIVES_PER_MESSAGE) {
-    const tag = fenceMatch[1]!.toLowerCase();
-    const body = fenceMatch[2]!.trim();
+  let fencePos = 0;
+  while (fencePos < text.length && directives.length < MAX_DIRECTIVES_PER_MESSAGE) {
+    const openIdx = lower.indexOf('```aod-', fencePos);
+    if (openIdx === -1) break;
+    let tag: 'aod-dispatch' | 'aod-report' | undefined;
+    let afterTag = openIdx + 3;
+    if (lower.startsWith('```aod-dispatch', openIdx)) {
+      tag = 'aod-dispatch';
+      afterTag = openIdx + 15;
+    } else if (lower.startsWith('```aod-report', openIdx)) {
+      tag = 'aod-report';
+      afterTag = openIdx + 13;
+    } else {
+      fencePos = openIdx + 7;
+      continue;
+    }
+    const nlIdx = text.indexOf('\n', afterTag);
+    if (nlIdx === -1) break;
+    if (text.slice(afterTag, nlIdx).trim().length > 0) {
+      fencePos = nlIdx + 1;
+      continue;
+    }
+    const closeIdx = text.indexOf('```', nlIdx + 1);
+    if (closeIdx === -1) break;
+    fencePos = closeIdx + 3;
+    const body = text.slice(nlIdx + 1, closeIdx).trim();
     if (!body) continue;
     try {
       const parsed = JSON.parse(body) as unknown;
@@ -116,11 +175,30 @@ export function parseOrchestrationDirectives(text: string): ParsedOrchestrationD
     }
   }
 
-  const inlineRegex = /\[\[aod:(dispatch|report)\s+([^\]]+)\]\]/gi;
-  let inlineMatch: RegExpExecArray | null;
-  while ((inlineMatch = inlineRegex.exec(text)) !== null && directives.length < MAX_DIRECTIVES_PER_MESSAGE) {
-    const kind = inlineMatch[1]!.toLowerCase();
-    const attrs = parseInlineAttributes(inlineMatch[2]!);
+  let inlinePos = 0;
+  while (inlinePos < text.length && directives.length < MAX_DIRECTIVES_PER_MESSAGE) {
+    const openIdx = lower.indexOf('[[aod:', inlinePos);
+    if (openIdx === -1) break;
+    let kind: 'dispatch' | 'report' | undefined;
+    let afterKind = openIdx + 6;
+    if (lower.startsWith('[[aod:dispatch', openIdx)) {
+      kind = 'dispatch';
+      afterKind = openIdx + 14;
+    } else if (lower.startsWith('[[aod:report', openIdx)) {
+      kind = 'report';
+      afterKind = openIdx + 12;
+    } else {
+      inlinePos = openIdx + 6;
+      continue;
+    }
+    if (afterKind >= text.length || !isWhitespaceCode(text.charCodeAt(afterKind))) {
+      inlinePos = afterKind;
+      continue;
+    }
+    const closeIdx = text.indexOf(']]', afterKind);
+    if (closeIdx === -1) break;
+    inlinePos = closeIdx + 2;
+    const attrs = parseInlineAttributes(text.slice(afterKind, closeIdx));
     const directive = kind === 'dispatch' ? parseDispatchObject(attrs) : parseReportObject(attrs);
     if (directive) directives.push(directive);
   }
