@@ -17,12 +17,12 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3701,
+    "totalFiles": 3704,
     "byKind": {
       "config": 61,
-      "docs": 59,
+      "docs": 61,
       "asset": 8,
-      "test": 1785,
+      "test": 1786,
       "runtime": 1774,
       "generated": 14
     },
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 34,
+      "server": 35,
       "antigravity": 17,
       "execution": 471,
       "api-auth": 392,
@@ -50,7 +50,7 @@
       "web-style-entry-completion": 5,
       "web-notebook-integration": 1,
       "final-docs": 3,
-      "docs": 2,
+      "docs": 4,
       "integration": 1,
       "shared": 10,
       "scripts": 14,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3647,
+      "semantic": 3650,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3666,
+      "no-finding": 3669,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -394,8 +394,8 @@
     },
     {
       "path": "README.md",
-      "size": 7632,
-      "sha256": "c7fb2eec207bb082ebb1eb2af8ef1437304d476f4b710faf1df56b1597e9f07a",
+      "size": 7806,
+      "sha256": "d8b940ae22446e245d25cb0a46b976370737c0efc0651034be9ca92c2a5f7741",
       "module": "main",
       "kind": "docs",
       "depth": "semantic",
@@ -441,8 +441,8 @@
     },
     {
       "path": "README.zh-CN.md",
-      "size": 6949,
-      "sha256": "35850aa64aafeb158c2abc6512323e24fa82c1072b142ad344a519730b77728e",
+      "size": 7146,
+      "sha256": "743eb0623e7e9fb612c4837d21ab33f643cffe365977680b5eb9a59e30c19881",
       "module": "main",
       "kind": "docs",
       "depth": "semantic",
@@ -34682,6 +34682,20 @@
       "findings": []
     },
     {
+      "path": "apps/server/src/hub/workspace-orchestration-e2e.test.ts",
+      "size": 9123,
+      "sha256": "2f73447c70e46ddf3f7aa321bb0b2e07a38b04ca7b52f4cd224c50035691bb3c",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/server/src/hub/workspace-orchestration-engine.test.ts",
       "size": 12788,
       "sha256": "86ab5c42bf423991bcceff81f985f58c8282014505ee8158f37a77ea502f7544",
@@ -60413,8 +60427,8 @@
     },
     {
       "path": "docs/README.md",
-      "size": 3585,
-      "sha256": "f8a9b060aead22b2d5b252ab32b69fec199bc766559572b6c6adede5b31bbaf9",
+      "size": 3682,
+      "sha256": "7dc16c7b0dc4a4a1b3c596018ce8f6c22ed2bfaa807a5929899a2f95d769993a",
       "module": "release-boundary",
       "kind": "docs",
       "depth": "structural",
@@ -60428,8 +60442,8 @@
     },
     {
       "path": "docs/README.zh-CN.md",
-      "size": 3464,
-      "sha256": "f4add5db4467f0886d6cbd05102c1a0b4bf0abbe0d929682bf64cc9c1b48bdde",
+      "size": 3566,
+      "sha256": "c57e17b88e052eec45b1b310177025aa60519fc39d241f2a73480836ce8812e9",
       "module": "release-boundary",
       "kind": "docs",
       "depth": "structural",
@@ -61219,6 +61233,34 @@
         "notes": "文档或生成库存未完整读取及对照代码/双语/发行契约；不能推断 API、法律、运行或公开发布验收。",
         "findings": []
       }
+    },
+    {
+      "path": "docs/orchestration.md",
+      "size": 8174,
+      "sha256": "312cae4e5361aa9a3228d596eac1fb39b8a7d886f636210bf1b18eb6797a4229",
+      "module": "docs",
+      "kind": "docs",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "docs/orchestration.zh-CN.md",
+      "size": 8102,
+      "sha256": "437ecad9a33e463009d70d63fcbaf7a08b8d7354afa19527906e91fe9f7b3aa5",
+      "module": "docs",
+      "kind": "docs",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
     },
     {
       "path": "docs/release-1.0.0.md",
