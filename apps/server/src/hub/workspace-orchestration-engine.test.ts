@@ -329,7 +329,7 @@ test('harvestGroupDirectives automatically ingests aod-dispatch and aod-report b
     async jsonResponse<T>(path: string, init?: RequestInit) {
       if (init?.method === 'GET') {
         const match = /^\/sessions\/([^/]+)\/messages/.exec(path);
-        const remoteKey = match ? decodeURIComponent(match[1]) : '';
+        const remoteKey = match?.[1] ? decodeURIComponent(match[1]) : '';
         return { status: 200, body: { messages: messagesBySession.get(`${connectionId}:${remoteKey}`) ?? [] } as T };
       }
       const parsed = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
@@ -339,7 +339,7 @@ test('harvestGroupDirectives automatically ingests aod-dispatch and aod-report b
   });
 
   const engine = new WorkspaceOrchestrationEngine(store, {
-    connectorClient: connectorClient as unknown as NonNullable<Parameters<typeof WorkspaceOrchestrationEngine>[1]>['connectorClient'],
+    connectorClient: connectorClient as unknown as NonNullable<ConstructorParameters<typeof WorkspaceOrchestrationEngine>[1]>['connectorClient'],
   });
 
   const modSession = encodeHubSessionId('conn-1', 'codex:mod');
@@ -371,6 +371,7 @@ test('harvestGroupDirectives automatically ingests aod-dispatch and aod-report b
   assert.equal(sentCalls.length, 1);
 
   const dispatchedTaskId = firstHarvest.dispatchedTaskIds[0];
+  assert.ok(dispatchedTaskId);
   messagesBySession.set('conn-2:codex:worker', [
     {
       id: 'worker-msg-1',
