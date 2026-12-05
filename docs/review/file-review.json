@@ -852,8 +852,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/com/agentopsdeck/MainActivity.java",
-      "size": 58318,
-      "sha256": "5b6493fe33f52e8ad2f3699bc0c3d0dee07486f91efdcfa2a42908897ccd50ed",
+      "size": 60188,
+      "sha256": "f11e0a64c31c9055abe5cce1b63e35b319a24d167727b09f1b1ac4ec613433a5",
       "module": "native",
       "kind": "runtime",
       "depth": "semantic",
@@ -2106,8 +2106,8 @@
     },
     {
       "path": "apps/ios/Sources/WebViewController.swift",
-      "size": 27930,
-      "sha256": "e804c714a0b25978e8c05b59f456121711ac9b53992157021bfa37579a0cc372",
+      "size": 29180,
+      "sha256": "19d9990e4521f00f39c162a7d3d8b364112d582fc52e7017e4f8544ee94e484b",
       "module": "native",
       "kind": "runtime",
       "depth": "semantic",
@@ -48393,8 +48393,8 @@
     },
     {
       "path": "apps/web/src/components/messages.tsx",
-      "size": 72203,
-      "sha256": "6478b82e734892ca1b49dabe4e3888f2d4eea7e7a1a9ccb366551d4a781c063b",
+      "size": 72929,
+      "sha256": "c76f944ef7c1768d5b22db06a7a531ab55e514d3698eb601c84b70902875fb19",
       "lineCount": 1281,
       "module": "web-ui",
       "kind": "runtime",
@@ -56176,7 +56176,7 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "399cde5295ea2d12ac5a3de4a39552dd1f698c0b74c5b2a739ac6e88241b498a",
+      "sha256": "4c4dc0d0d6501ff9126886a81758463720f9ed9b2a29a8a6ed301c2d15d47fec",
       "size": 407135,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
@@ -56196,8 +56196,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "5b88ae7846dcf78cd7d881baf4adfdd2353d3c42c8eb9418bf4ba90667f29119",
-      "size": 597483,
+      "sha256": "d594bd27c236fabb3734dd48e4caa30468714933c973486995247a6e7e610d5d",
+      "size": 603450,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"

@@ -4523,7 +4523,7 @@ function SessionDetail({ syncError, olderHistoryError, maxMessageChars, session,
       {syncIssueLabel && !isTransientMobileSyncIssue ? <HistorySyncIssue label={syncIssueLabel} detail={syncError ?? session.runtime?.reason} onRetry={onSent} /> : null}
       {olderHistoryError && onLoadMoreHistory ? <HistorySyncIssue label="Older messages unavailable" detail={olderHistoryError} onRetry={async () => { await onLoadMoreHistory(); }} /> : null}
       <div className="mobile-session-heading flex flex-wrap items-center gap-1">
-        <Button variant="secondary" size="icon" className="h-6 w-6 shrink-0 rounded-lg" onClick={onBack} aria-label={tr("Back to sessions")}><ArrowLeft size={14} /></Button>
+        <Button variant="secondary" size="icon" className="h-8 w-8 shrink-0 rounded-xl" onClick={onBack} aria-label={tr("Back to sessions")}><ArrowLeft size={15} /></Button>
         <div data-session-card={session.sessionKey} className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1"><SessionColorMark sessionKey={session.sessionKey} /><SessionTitleEditor session={session} hideTrigger titleClassName="truncate text-[0.76rem] font-extrabold tracking-[-0.02em] text-slate-950" onRenamed={onRenamed} /></div>
         </div>
@@ -4562,12 +4562,12 @@ function SessionDetail({ syncError, olderHistoryError, maxMessageChars, session,
         {session.source === 'codex' ? <SessionSharing key={`${recoveryScope()}:${session.sessionKey}`} sessionKey={session.sessionKey} placement="toolbar" /> : null}
         <Button type="button" variant="secondary" size="sm" className="h-7 shrink-0 rounded-xl px-2 text-[0.64rem] font-black" onClick={() => renameSessionDialog(session, onRenamed)} aria-label={tr("Rename chat")}><Pencil size={12} /></Button>
         </div>
-        <Button type="button" variant="secondary" size="icon" className={cn("mobile-tools-drawer-toggle h-6 w-6 shrink-0 rounded-lg", mobileToolsExpanded && "bg-slate-900 text-white hover:bg-slate-800")} aria-pressed={mobileToolsExpanded} aria-label={tr(mobileToolsExpanded ? "Collapse session tools" : "Expand session tools")} title={tr(mobileToolsExpanded ? "Collapse session tools" : "Expand session tools")} onClick={() => setMobileToolsExpanded((value) => !value)}><MoreHorizontal size={14} /></Button>
+        <Button type="button" variant="secondary" size="icon" className={cn("mobile-tools-drawer-toggle h-8 w-8 shrink-0 rounded-xl", mobileToolsExpanded && "bg-slate-900 text-white hover:bg-slate-800")} aria-pressed={mobileToolsExpanded} aria-label={tr(mobileToolsExpanded ? "Collapse session tools" : "Expand session tools")} title={tr(mobileToolsExpanded ? "Collapse session tools" : "Expand session tools")} onClick={() => setMobileToolsExpanded((value) => !value)}><MoreHorizontal size={15} /></Button>
         <CaptionPanel label={tr('Session model')} icon={<Bot size={14} />}>{(_close, open) => <>
           <p className="text-xs text-slate-500">{shortAgent(session.agentId ?? 'agent')} · {readableEnvLabel((session as SessionSummary & { envConnectionLabel?: string }).envConnectionLabel) ?? tr('local')}</p>
           <SessionModelOverrideControl session={session} onUpdated={onRenamed} active={open} />
         </>}</CaptionPanel>
-        {showMobileStopButton ? <Button type="button" variant="secondary" size="icon" className="h-6 w-6 shrink-0 rounded-lg border-red-200 bg-red-50 text-red-700 hover:bg-red-100" disabled={!canStopMobileSession} onClick={() => void stopRun()} title={tr(session.runtime?.stopRequested ? 'Stop requested…' : 'Stop current run')} aria-label={tr("Stop current run")}><Square size={12} /></Button> : null}
+        {showMobileStopButton ? <Button type="button" variant="secondary" size="icon" className="h-8 w-8 shrink-0 rounded-xl border-red-200 bg-red-50 text-red-700 hover:bg-red-100" disabled={!canStopMobileSession} onClick={() => void stopRun()} title={tr(session.runtime?.stopRequested ? 'Stop requested…' : 'Stop current run')} aria-label={tr("Stop current run")}><Square size={13} /></Button> : null}
       </div>
       {mobileToolsExpanded && ['claude-code', 'ghcp', 'antigravity'].includes(session.source ?? '') ? <div className="mt-1 overflow-x-auto">
         <DesktopHeaderStatusStrip session={displaySession} messages={renderedMessages} deliveryMode={deliveryMode} />
