@@ -23,6 +23,7 @@ records unresolved risks and incomplete semantic coverage despite clean dependen
 - Hub / Connector / all-in-one server roles, a responsive React PWA, and English / Simplified Chinese UI.
 - Session history, messages and tool timelines, queues, workspace boards, notes, files and permissions.
 - Existing execution-identity recovery, history synchronization and unknown-outcome protections.
+- Cross-connector, cross-agent [session orchestration](docs/orchestration.md) (Moderator / Worker / Reviewer / Observer roles, directive protocol, and live canvas topology).
 - Opt-in native agent adapters; no provider accounts, credentials, histories or local workspaces are included.
 
 Core packages, protocol headers, cookies and Connector tokens use the independent
