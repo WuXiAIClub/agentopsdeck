@@ -19,6 +19,12 @@ import type { ChatMessage, SessionsState } from '@agentopsdeck/shared';
 import { apiBaseUrl, recoveryScope, invalidateNavigationHistory } from '../api';
 import { fitMessageCache } from './message-cache-budget';
 import { enforceCacheStorageBudget } from './cache-storage-budget';
+import {
+  clearProtectedOpenSessionKeys,
+  computeAdaptiveSessionCacheProfile,
+  getProtectedOpenSessionKeys,
+  setProtectedOpenSessionKeys,
+} from './adaptive-session-cache';
 import { clearSourcePreviewsForNodes, sourcePreviewCache } from './source-preview-cache';
 import { sessionPreviewCache } from './session-preview-cache';
 import { clearOptimisticMessages } from './optimistic-messages';
@@ -29,10 +35,7 @@ const CACHE_ROOT = 'agentopsdeck.cache';
 
 // Count and byte bounds are independent: tool-heavy conversations can exceed
 // the byte budget well before the normal 200-row initial page is full.
-const MAX_CACHED_SESSIONS = 40;
 const MAX_MESSAGES_PER_SESSION = 200;
-const MAX_TOTAL_CACHE_BYTES = 4 * 1024 * 1024; // ~4MB soft budget across keys
-const MAX_ENTRY_BYTES = 1.5 * 1024 * 1024; // skip persisting any single oversized entry
 
 const SESSIONS_KIND = 'sessions';
 const MESSAGES_KIND = 'messages';
@@ -136,30 +139,62 @@ function allCacheKeys(store: Storage): string[] {
   return keys;
 }
 
-function enforceBounds(store: Storage): void {
+function protectedStorageKeys(): ReadonlySet<string> | undefined {
+  const openKeys = getProtectedOpenSessionKeys();
+  if (openKeys.size === 0 || !recoveryScope()) return undefined;
+  const keys = new Set<string>();
+  for (const sessionKey of openKeys) keys.add(messagesKey(sessionKey));
+  return keys;
+}
+
+function enforceBounds(store: Storage, budget?: { maxSessions: number; maxBytes: number }): void {
   try {
-    enforceCacheStorageBudget(store, { rootPrefix: `${CACHE_ROOT}.`,
-      maxSessions: MAX_CACHED_SESSIONS, maxBytes: MAX_TOTAL_CACHE_BYTES });
+    const profile = budget ?? (() => {
+      const adaptive = computeAdaptiveSessionCacheProfile();
+      return { maxSessions: adaptive.maxCachedSessions, maxBytes: adaptive.maxTotalCacheBytes };
+    })();
+    enforceCacheStorageBudget(store, {
+      rootPrefix: `${CACHE_ROOT}.`,
+      maxSessions: profile.maxSessions,
+      maxBytes: profile.maxBytes,
+      protectedKeys: protectedStorageKeys(),
+    });
   } catch { /* preserve best-effort behavior if the active scope becomes unavailable */ }
 }
 
-function writeEntry(store: Storage, key: string, payload: unknown): void {
+function writeEntry(
+  store: Storage,
+  key: string,
+  payload: unknown,
+  limits?: { maxEntryBytes: number; maxSessions: number; maxBytes: number },
+): void {
   let serialized: string;
   try {
     serialized = JSON.stringify(payload);
   } catch {
     return;
   }
-  if (byteLength(serialized) > MAX_ENTRY_BYTES) return; // never persist oversized blobs
+  const profile = limits ?? (() => {
+    const adaptive = computeAdaptiveSessionCacheProfile();
+    return {
+      maxEntryBytes: adaptive.maxEntryBytes,
+      maxSessions: adaptive.maxCachedSessions,
+      maxBytes: adaptive.maxTotalCacheBytes,
+    };
+  })();
+  if (byteLength(serialized) > profile.maxEntryBytes) return; // never persist oversized blobs
   try {
     store.setItem(key, serialized);
   } catch {
     // Likely quota — evict and retry once.
-    enforceBounds(store);
+    enforceBounds(store, {
+      maxSessions: Math.min(profile.maxSessions, 40),
+      maxBytes: Math.min(profile.maxBytes, 3 * 1024 * 1024),
+    });
     try { store.setItem(key, serialized); } catch { /* give up silently */ }
     return;
   }
-  enforceBounds(store);
+  enforceBounds(store, { maxSessions: profile.maxSessions, maxBytes: profile.maxBytes });
 }
 
 // ---------------------------------------------------------------------------
@@ -180,7 +215,16 @@ export function writeCachedSessionsState(state: SessionsState | undefined): void
   const store = storage();
   if (!store || !state || !Array.isArray(state.groups)) return;
   const entry: SessionsCacheEntry = { v: CACHE_VERSION, state, cachedAt: Date.now() };
-  writeEntry(store, sessionsKey(), entry);
+  const profile = computeAdaptiveSessionCacheProfile();
+  writeEntry(store, sessionsKey(), entry, {
+    maxEntryBytes: 1.5 * 1024 * 1024,
+    maxSessions: profile.maxCachedSessions,
+    maxBytes: profile.maxTotalCacheBytes,
+  });
+}
+
+export function syncProtectedOpenSessions(sessionKeys: Iterable<string>): void {
+  setProtectedOpenSessionKeys(sessionKeys);
 }
 
 export type CachedMessages = {
@@ -220,8 +264,15 @@ export function writeCachedMessages(
     updatedAt: meta?.updatedAt ?? Date.now(),
     cachedAt: Date.now(),
   };
-  const bounded = fitMessageCache(entry, MAX_MESSAGES_PER_SESSION, MAX_ENTRY_BYTES);
-  if (bounded) writeEntry(store, messagesKey(sessionKey), bounded);
+  const profile = computeAdaptiveSessionCacheProfile();
+  const bounded = fitMessageCache(entry, MAX_MESSAGES_PER_SESSION, profile.maxEntryBytes);
+  if (bounded) {
+    writeEntry(store, messagesKey(sessionKey), bounded, {
+      maxEntryBytes: profile.maxEntryBytes,
+      maxSessions: profile.maxCachedSessions,
+      maxBytes: profile.maxTotalCacheBytes,
+    });
+  }
   else { try { store.removeItem(messagesKey(sessionKey)); } catch { /* no stale fallback */ } }
 }
 
@@ -296,6 +347,7 @@ export { registerCacheCleaner };
 
 export function clearAllCachedData(): void {
   runCacheCleaners();
+  clearProtectedOpenSessionKeys();
   invalidateNavigationHistory();
   clearOptimisticMessages();
   sourcePreviewCache.clear();

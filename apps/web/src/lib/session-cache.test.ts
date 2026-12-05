@@ -22,9 +22,20 @@ function cacheProbe(body: string) {
     };
     const context = vm.createContext({ window: { localStorage: store, location: { host: 'fixture.test' } } });
     const clear = () => {}, cache = { clear };
+    let protectedKeys = new Set();
     const exports = {
       '../api': { apiBaseUrl: () => '', recoveryScope: () => scope, invalidateNavigationHistory: clear },
       './message-cache-budget': { fitMessageCache: entry => entry },
+      './adaptive-session-cache': {
+        clearProtectedOpenSessionKeys: () => { protectedKeys = new Set(); },
+        getProtectedOpenSessionKeys: () => protectedKeys,
+        setProtectedOpenSessionKeys: keys => { protectedKeys = new Set(keys); },
+        computeAdaptiveSessionCacheProfile: () => ({
+          maxCachedSessions: 40,
+          maxTotalCacheBytes: 4 * 1024 * 1024,
+          maxEntryBytes: 1.5 * 1024 * 1024,
+        }),
+      },
       './source-preview-cache': { clearSourcePreviewsForNodes: clear, sourcePreviewCache: cache },
       './session-preview-cache': { sessionPreviewCache: cache },
       './optimistic-messages': { clearOptimisticMessages: clear },

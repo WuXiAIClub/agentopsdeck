@@ -435,7 +435,7 @@ import { applyMessageAdmission } from './lib/message-admission';
 import { useAdmissionHistory } from './lib/use-admission-history';
 import { AdmissionHistoryNotice } from './components/AdmissionHistoryNotice';
 import { useQueueObservation } from './lib/use-queue-observation';
-import { appendOptimisticMessageToCache, clearCachedMessages, clearCachedNodeData, readCachedMessages, readCachedSessionsState, removeOptimisticMessageFromCache, writeCachedMessages, writeCachedSessionsState } from './lib/session-cache';
+import { appendOptimisticMessageToCache, clearCachedMessages, clearCachedNodeData, readCachedMessages, readCachedSessionsState, removeOptimisticMessageFromCache, syncProtectedOpenSessions, writeCachedMessages, writeCachedSessionsState } from './lib/session-cache';
 import { recordSessionAccess } from './lib/hot-sessions';
 import { useHotSessionPreload } from './lib/use-hot-session-preload';
 import { readOptimisticMessages, writeOptimisticMessages } from './lib/optimistic-messages';
@@ -1139,7 +1139,14 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
   const [selectedKey, setSelectedKeyState] = useState<string | undefined>(() => readHashRoute().sessionKey);
   const selectedKeyRef = useRef(selectedKey);
   const openPaneKeys = useRef<string[]>([]);
-  const rememberOpenPanes = useCallback((keys: string[]) => { openPaneKeys.current = keys; }, []);
+  const [openPaneList, setOpenPaneList] = useState<string[]>([]);
+  const rememberOpenPanes = useCallback((keys: string[]) => {
+    const prev = openPaneKeys.current;
+    if (prev.length === keys.length && prev.every((item, index) => item === keys[index])) return;
+    openPaneKeys.current = keys;
+    syncProtectedOpenSessions(keys);
+    setOpenPaneList(keys);
+  }, []);
   const setSelectedKey = useCallback((key: string | undefined) => { selectedKeyRef.current = key; setSelectedKeyState(key); }, []);
   const [refreshToken, setRefreshToken] = useState(0);
   const [dismissedPanes, setDismissedPanes] = useState<ReadonlySet<string>>(() => new Set());
@@ -1223,7 +1230,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
     return allSessions.find((session) => session.sessionKey === selectedKey) ?? selectedSessionSnapshotsRef.current[selectedKey];
   }, [allSessions, selectedKey]);
   const now = useTicker(60_000);
-  useHotSessionPreload({ sessions: allSessions, activeSessionKey: selectedKey, openSessionKeys: openPaneKeys.current, mobile: false, initialMessageLimit: MESSAGE_DESKTOP_INITIAL_LOAD_LIMIT });
+  useHotSessionPreload({ sessions: allSessions, activeSessionKey: selectedKey, openSessionKeys: openPaneList, mobile: false, initialMessageLimit: MESSAGE_DESKTOP_INITIAL_LOAD_LIMIT });
 
   function setTab(nextTab: Tab) {
     if (nextTab === 'settings') {

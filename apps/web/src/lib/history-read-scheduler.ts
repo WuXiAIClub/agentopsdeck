@@ -1,4 +1,4 @@
-import { requestGovernor } from './request-governor.js';
+import { computeAdaptiveSessionCacheProfile } from './adaptive-session-cache.js';
 
 export type ScheduledHistoryRead<T> = { promise: Promise<T>; expedite(): void };
 export type HistoryReadSchedule = {
@@ -14,7 +14,7 @@ export function createHistoryReadScheduler(concurrency: number | (() => number) 
   const resolveConcurrency = (): number => {
     const raw = typeof concurrency === 'function' ? concurrency() : concurrency;
     if (!Number.isInteger(raw) || raw < 1) throw new Error('Invalid history read concurrency');
-    return Math.min(4, raw);
+    return Math.min(6, raw);
   };
   if (typeof concurrency !== 'function') resolveConcurrency();
   type Job = { priority(): number; start(): void; cancel(): void };
@@ -93,7 +93,7 @@ export function createHistoryReadScheduler(concurrency: number | (() => number) 
   };
 }
 
-export const desktopHistoryReads = createHistoryReadScheduler(() => requestGovernor.effectiveConcurrency());
+export const desktopHistoryReads = createHistoryReadScheduler(() => computeAdaptiveSessionCacheProfile().historyReadConcurrency);
 
 // A prepared-history read can have several HTTP attempts. Waiting between 202s
 // is outside the queue; a foreground join promotes this and subsequent attempts.
