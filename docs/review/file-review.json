@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3704,
+    "totalFiles": 3706,
     "byKind": {
       "config": 61,
       "docs": 61,
       "asset": 8,
-      "test": 1786,
-      "runtime": 1774,
+      "test": 1787,
+      "runtime": 1775,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 409,
-      "web": 40,
+      "web": 42,
       "web-state": 383,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3650,
+      "semantic": 3652,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3669,
+      "no-finding": 3671,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -46758,8 +46758,8 @@
     },
     {
       "path": "apps/web/src/components/SessionContextTokenPill.tsx",
-      "size": 9317,
-      "sha256": "1dea189e57c2901d6f6e35a7ecec621bb840798669a453b2b38e0817232f4c23",
+      "size": 9963,
+      "sha256": "281ac963c4dc300ab331f738e51c1de7b2deb7932b668426f5b70d0990154008",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -54669,6 +54669,34 @@
         "relevant-callers-and-contracts-inspected-as-noted"
       ],
       "notes": "完整阅读JSON tuple(scope,card) sessionStorage、12小时TTL、字段白名单无PTY/input，consume先resume=false且在网络前；future/invalid拒绝，写失败禁resume。WorkspaceTerminal preflight/abort/late-created stop路径已追踪；完整4项回归。",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/token-growth-fx.test.ts",
+      "size": 2384,
+      "sha256": "a19434d96287118d626284f3cf792055b2e5366437e8c3e3085603989637f972",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/token-growth-fx.ts",
+      "size": 987,
+      "sha256": "cd4065f3e22946241175c9dab8bd9b5b6f6c217c930d294881c8062633195928",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
