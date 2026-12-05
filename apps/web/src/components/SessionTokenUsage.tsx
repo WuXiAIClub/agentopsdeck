@@ -113,7 +113,7 @@ function UsagePanel({ sessionKey, close }: { sessionKey: string; close: () => vo
         <fieldset className="session-usage-snapshot"><legend>{t('Immutable local snapshot')}</legend>
           <p className="session-usage-snapshot-desc">{t('One explicit creation, no automatic retry. Keep the request ID to query the original result after reopening.')}</p>
           <div className="session-usage-snapshot-row">
-            <label><span>{t('Snapshot request ID')}</span><input name="sessiontokenusage-input-3" value={snapshotId} readOnly={snapshotState !== 'idle'} onChange={event => setSnapshotId(event.target.value)} maxLength={36} placeholder="UUID" /></label>
+            <label><span>{t('Snapshot request ID')}</span><input name="sessiontokenusage-input-3" value={snapshotId} readOnly={snapshotState !== 'idle'} onChange={event => setSnapshotId(event.target.value)} maxLength={36} /></label>
             <div className="session-usage-snapshot-actions">
               <button type="button" className="session-usage-btn-primary" disabled={!data || !!snapshotId || snapshotState === 'busy'} onClick={() => { void snapshotAction(true); }}>{t('Create snapshot')}</button>
               <button type="button" className="session-usage-btn-secondary" disabled={!snapshotId || snapshotState === 'busy'} onClick={() => { void snapshotAction(false); }}>{t('Query original snapshot')}</button>

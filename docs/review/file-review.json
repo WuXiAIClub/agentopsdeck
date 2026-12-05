@@ -47137,8 +47137,8 @@
     },
     {
       "path": "apps/web/src/components/SessionTokenUsage.tsx",
-      "size": 21850,
-      "sha256": "1eaf372853329a2173bc9052b1b065a76f508ded880134c5ba7aefc477996322",
+      "size": 21831,
+      "sha256": "8fa72deb7a717a0ca3dcca6501747f0c46d650b9934087a369441d210ad70a09",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
