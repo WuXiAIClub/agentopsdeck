@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Hono } from 'hono';
 import { DatabaseSync } from 'node:sqlite';
+import { encodeHubSessionId } from '../hub/session-id.js';
 import { WorkspaceOrchestrationStore } from '../hub/workspace-orchestration.js';
 import { registerHubOrchestrationRoutes } from './hub-workspace-orchestration.js';
+import type { ConnectorClient, ConnectorClientResolver } from '../hub/connector-client.js';
 
 function createApp() {
   const app = new Hono();
@@ -111,6 +113,97 @@ test('hub orchestration routes CRUD groups, members, tasks, state, and events wi
       headers: { 'x-test-user': 'alice' },
     });
     assert.equal(delGroupRes.status, 200);
+  } finally {
+    await routes.close();
+    db.close();
+  }
+});
+
+test('hub orchestration routes dispatch and report tasks across connectors', async () => {
+  const app = new Hono();
+  const db = new DatabaseSync(':memory:');
+  const store = new WorkspaceOrchestrationStore(db);
+  const sent: Array<{ connectionId: string; path: string; body: Record<string, unknown> }> = [];
+  const connectorClient = ((connectionId: string) => ({
+    jsonResponse: async (path: string, init?: RequestInit) => {
+      sent.push({
+        connectionId,
+        path,
+        body: typeof init?.body === 'string' ? JSON.parse(init.body) as Record<string, unknown> : {},
+      });
+      return { status: 200, body: { messageId: `m-${sent.length}` } };
+    },
+  }) as unknown as ConnectorClient) as unknown as ConnectorClientResolver;
+  const routes = registerHubOrchestrationRoutes(app, {
+    principal: c => ({ userId: c.req.header('x-test-user') ?? 'alice', admin: true, method: 'key' as const }),
+    audit: { append: () => ({ id: 'a1', ts: Date.now(), event: 'api_authz' as const, outcome: 'success' as const }) },
+    store,
+    connectorClient,
+  });
+  try {
+    const modId = encodeHubSessionId('conn-mod', 'codex:lead');
+    const workerId = encodeHubSessionId('conn-worker', 'antigravity:fe');
+    const createRes = await app.request('http://local/api/hub/v1/workspace/orchestrations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-test-user': 'alice' },
+      body: JSON.stringify({
+        name: 'Route Engine Test',
+        policy: { dispatchMode: 'manual', reportMode: 'immediate' },
+        members: [
+          { sessionId: modId, role: 'moderator' },
+          { sessionId: workerId, role: 'worker' },
+        ],
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const { group } = await createRes.json() as { group: { id: string } };
+
+    await app.request(`http://local/api/hub/v1/workspace/orchestrations/${group.id}/state`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-test-user': 'alice' },
+      body: JSON.stringify({ action: 'start' }),
+    });
+
+    const taskRes = await app.request(`http://local/api/hub/v1/workspace/orchestrations/${group.id}/tasks`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-test-user': 'alice' },
+      body: JSON.stringify({
+        fromSessionId: modId,
+        toSessionId: workerId,
+        title: 'Manual task',
+        prompt: 'Verify manual dispatch endpoint',
+      }),
+    });
+    assert.equal(taskRes.status, 201);
+    const { task, delivered } = await taskRes.json() as { task: { id: string; status: string }; delivered: boolean };
+    assert.equal(delivered, false);
+    assert.equal(task.status, 'pending');
+
+    const dispatchRes = await app.request(
+      `http://local/api/hub/v1/workspace/orchestrations/${group.id}/tasks/${task.id}/dispatch`,
+      { method: 'POST', headers: { 'x-test-user': 'alice' } },
+    );
+    assert.equal(dispatchRes.status, 200);
+    const dispatchBody = await dispatchRes.json() as { delivered: boolean; task: { status: string } };
+    assert.equal(dispatchBody.delivered, true);
+    assert.equal(dispatchBody.task.status, 'dispatched');
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0]!.connectionId, 'conn-worker');
+
+    const reportRes = await app.request(
+      `http://local/api/hub/v1/workspace/orchestrations/${group.id}/tasks/${task.id}/report`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-test-user': 'alice' },
+        body: JSON.stringify({ status: 'completed', summary: 'All done' }),
+      },
+    );
+    assert.equal(reportRes.status, 200);
+    const reportBody = await reportRes.json() as { deliveredReport: boolean; reportedTaskIds: string[] };
+    assert.equal(reportBody.deliveredReport, true);
+    assert.deepEqual(reportBody.reportedTaskIds, [task.id]);
+    assert.equal(sent.length, 2);
+    assert.equal(sent[1]!.connectionId, 'conn-mod');
   } finally {
     await routes.close();
     db.close();

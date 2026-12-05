@@ -10,6 +10,8 @@ import {
   type OrchestrationTaskStatus,
 } from '@agentopsdeck/shared';
 import type { HubAdministrativeServices } from '../hub/administrative-route-services.js';
+import type { AsyncConnectorClientResolver } from '../hub/async-connector-client.js';
+import type { ConnectorClientResolver } from '../hub/connector-client.js';
 import { HubMemberRequestError } from '../hub/async-member-request.js';
 import { createIndependentDrain } from '../lifecycle/independent-drain.js';
 import { performanceDiagnostics, type PerformanceDiagnostics, type PerformanceTrace } from '../diagnostics/performance.js';
@@ -19,6 +21,7 @@ import {
   type OrchestrationStoreLike,
   type OrchestrationStateAction,
 } from '../hub/workspace-orchestration.js';
+import { WorkspaceOrchestrationEngine } from '../hub/workspace-orchestration-engine.js';
 import { readJsonBody } from '../utils/http-body.js';
 import {
   legacyWorkspaceToolDependencies,
@@ -39,14 +42,21 @@ export function registerHubOrchestrationRoutes(
   app: Hono,
   deps: WorkspaceToolRouteDependencies<ReturnType<HubAdministrativeServices['createWorkspaceRemoteAccess']>> & {
     store?: OrchestrationStoreLike;
+    engine?: WorkspaceOrchestrationEngine;
     hubDatabaseFile?: string;
     diagnostics?: PerformanceDiagnostics;
+    asyncConnectorClient?: AsyncConnectorClientResolver;
+    connectorClient?: ConnectorClientResolver;
   },
 ) {
   validateWorkspaceToolDependencies(deps);
   const legacy = () => legacyWorkspaceToolDependencies(deps);
   const store: OrchestrationStoreLike = deps.store
     ?? new AsyncWorkspaceOrchestrationStore(resolveOrchestrationSnapshotFile(deps.hubDatabaseFile));
+  const engine = deps.engine ?? new WorkspaceOrchestrationEngine(store, {
+    ...(deps.asyncConnectorClient ? { asyncConnectorClient: deps.asyncConnectorClient } : {}),
+    ...(deps.connectorClient ? { connectorClient: deps.connectorClient } : {}),
+  });
 
   const base = '/api/hub/v1/workspace/orchestrations';
   const scopes = new WeakMap<Context, { user: string; check: () => void | Promise<void> }>();
@@ -177,7 +187,10 @@ export function registerHubOrchestrationRoutes(
     if (!VALID_STATE_ACTIONS.has(action as OrchestrationStateAction)) {
       return c.json({ error: 'invalid_orchestration_action' }, 400);
     }
-    const result = store.setGroupState(user, c.req.param('groupId'), action as OrchestrationStateAction);
+    const result = await engine.transitionGroupState(user, c.req.param('groupId'), action as OrchestrationStateAction, {
+      request: c.req.raw,
+      signal: c.req.raw.signal,
+    });
     return c.json(result);
   });
 
@@ -186,6 +199,7 @@ export function registerHubOrchestrationRoutes(
     const body = await readBody(c, user);
     if (!validOrchestrationMemberInput(body)) return c.json({ error: 'invalid_orchestration_member' }, 400);
     const group = store.upsertMember(user, c.req.param('groupId'), body);
+    engine.emit(user, group.id, 'group.updated');
     return c.json({ group });
   });
 
@@ -193,6 +207,7 @@ export function registerHubOrchestrationRoutes(
     const user = scope(c).user;
     const sessionId = decodeURIComponent(c.req.param('sessionId'));
     const group = store.removeMember(user, c.req.param('groupId'), sessionId);
+    engine.emit(user, group.id, 'group.updated');
     return c.json({ group });
   });
 
@@ -216,10 +231,15 @@ export function registerHubOrchestrationRoutes(
 
   app.post(`${base}/:groupId/tasks`, async c => {
     const user = scope(c).user;
-    const body = await readBody(c, user);
+    const body = await readBody(c, user) as Record<string, unknown>;
+    const autoDispatch = body.autoDispatch === false ? false : true;
     if (!validOrchestrationTaskInput(body)) return c.json({ error: 'invalid_orchestration_task' }, 400);
-    const task = store.createTask(user, c.req.param('groupId'), body);
-    return c.json({ task }, 201);
+    const result = await engine.createAndMaybeDispatchTask(user, c.req.param('groupId'), body, {
+      autoDispatch,
+      request: c.req.raw,
+      signal: c.req.raw.signal,
+    });
+    return c.json(result, 201);
   });
 
   app.patch(`${base}/:groupId/tasks/:taskId`, async c => {
@@ -227,7 +247,38 @@ export function registerHubOrchestrationRoutes(
     const body = await readBody(c, user);
     if (!validOrchestrationTaskUpdate(body)) return c.json({ error: 'invalid_orchestration_task_update' }, 400);
     const task = store.updateTask(user, c.req.param('groupId'), c.req.param('taskId'), body);
+    engine.emit(user, c.req.param('groupId'), 'task.updated', task.id);
     return c.json({ task });
+  });
+
+  app.post(`${base}/:groupId/tasks/:taskId/dispatch`, async c => {
+    const user = scope(c).user;
+    const result = await engine.dispatchTask(user, c.req.param('groupId'), c.req.param('taskId'), {
+      request: c.req.raw,
+      signal: c.req.raw.signal,
+    });
+    return c.json(result);
+  });
+
+  app.post(`${base}/:groupId/tasks/:taskId/report`, async c => {
+    const user = scope(c).user;
+    const body = await readBody(c, user) as { status?: unknown; summary?: unknown; errorMessage?: unknown };
+    const status = body?.status === 'completed' || body?.status === 'failed' ? body.status : undefined;
+    const summary = typeof body?.summary === 'string' ? body.summary.trim() : '';
+    const errorMessage = typeof body?.errorMessage === 'string' && body.errorMessage.trim().length > 0
+      ? body.errorMessage.trim()
+      : undefined;
+    if (!status || !summary || summary.length > 4_000) {
+      return c.json({ error: 'invalid_orchestration_report' }, 400);
+    }
+    const result = await engine.reportTask(
+      user,
+      c.req.param('groupId'),
+      c.req.param('taskId'),
+      { status, summary, ...(errorMessage ? { errorMessage } : {}) },
+      { request: c.req.raw, signal: c.req.raw.signal },
+    );
+    return c.json(result);
   });
 
   app.get(`${base}/:groupId/events`, c => {
@@ -243,8 +294,9 @@ export function registerHubOrchestrationRoutes(
   const drainAccess = deps.access
     ? createIndependentDrain([() => deps.access!.close()], 'hub-route-drain', deps.diagnostics)
     : undefined;
-  return {
+    return {
     store,
+    engine,
     close: () => (closing ??= (async () => {
       closed = true;
       while (work.size) await Promise.allSettled([...work]);

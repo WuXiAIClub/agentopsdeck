@@ -250,6 +250,7 @@ export async function registerAsyncHubRoutes(outer: Hono, deps: AsyncHubRouteDep
       mode: 'async',
       access,
       hubDatabaseFile: deps.config.hub.databaseFile,
+      asyncConnectorClient: resolver,
     }));
     const modelCatalog = { discoverModels: true,
       ...(deps.config.codex.modelProvider === 'litellm' ? { defaultModel: deps.config.codex.defaultModel } : {}) };

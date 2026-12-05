@@ -1,0 +1,248 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { encodeHubSessionId } from './session-id.js';
+import { WorkspaceOrchestrationStore } from './workspace-orchestration.js';
+import {
+  WorkspaceOrchestrationEngine,
+  buildDispatchPrompt,
+  buildReportPrompt,
+} from './workspace-orchestration-engine.js';
+import type { ConnectorClient } from './connector-client.js';
+
+type RecordedCall = {
+  connectionId: string;
+  path: string;
+  method: string;
+  body: Record<string, unknown>;
+};
+
+function createFakeTransport(options?: { failConnectionIds?: Set<string> }) {
+  const calls: RecordedCall[] = [];
+  let seq = 0;
+  const connectorClient = ((connectionId: string) => {
+    const client = {
+      jsonResponse: async (path: string, init?: RequestInit) => {
+        const parsedBody = typeof init?.body === 'string' ? JSON.parse(init.body) as Record<string, unknown> : {};
+        calls.push({
+          connectionId,
+          path,
+          method: init?.method ?? 'GET',
+          body: parsedBody,
+        });
+        if (options?.failConnectionIds?.has(connectionId)) {
+          throw new Error(`upstream_unavailable:${connectionId}`);
+        }
+        seq += 1;
+        return { status: 200, body: { messageId: `msg-${seq}` } };
+      },
+    };
+    return client as unknown as ConnectorClient;
+  }) as unknown as import('./connector-client.js').ConnectorClientResolver;
+  return { calls, connectorClient };
+}
+
+test('engine auto-dispatches across connectors and reports immediately by default', async () => {
+  const db = new DatabaseSync(':memory:');
+  const store = new WorkspaceOrchestrationStore(db);
+  const { calls, connectorClient } = createFakeTransport();
+  const engine = new WorkspaceOrchestrationEngine(store, { connectorClient });
+
+  const modSession = encodeHubSessionId('conn-local', 'codex:mod-1');
+  const workerSession = encodeHubSessionId('conn-remote', 'antigravity:worker-1');
+
+  const group = store.createGroup('alice', {
+    name: 'Cross-Connector Team',
+    members: [
+      { sessionId: modSession, role: 'moderator', displayLabel: 'Lead Mod' },
+      { sessionId: workerSession, role: 'worker', displayLabel: 'AG Worker', specialty: 'backend', systemGuidance: 'Keep patches small' },
+    ],
+  });
+  await engine.transitionGroupState('alice', group.id, 'start');
+
+  const notifications: string[] = [];
+  const unsubscribe = engine.subscribe('alice', group.id, n => notifications.push(n.type));
+
+  const dispatched = await engine.createAndMaybeDispatchTask('alice', group.id, {
+    fromSessionId: modSession,
+    toSessionId: workerSession,
+    title: 'Implement auth endpoint',
+    prompt: 'Add POST /auth/refresh with unit test',
+  });
+  assert.equal(dispatched.delivered, true);
+  assert.equal(dispatched.task.status, 'dispatched');
+  assert.equal(dispatched.task.dispatchedMessageId, 'msg-1');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]!.connectionId, 'conn-remote');
+  assert.equal(calls[0]!.path, `/sessions/${encodeURIComponent('antigravity:worker-1')}/messages`);
+  assert.match(String(calls[0]!.body.message), /Implement auth endpoint/);
+  assert.match(String(calls[0]!.body.message), /Keep patches small/);
+
+  const report = await engine.reportTask('alice', group.id, dispatched.task.id, {
+    status: 'completed',
+    summary: 'Implemented refresh route and 4 tests pass',
+  });
+  assert.equal(report.deliveredReport, true);
+  assert.deepEqual(report.reportedTaskIds, [dispatched.task.id]);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1]!.connectionId, 'conn-local');
+  assert.equal(calls[1]!.path, `/sessions/${encodeURIComponent('codex:mod-1')}/messages`);
+  assert.match(String(calls[1]!.body.message), /Implemented refresh route/);
+  assert.ok(notifications.includes('task.dispatched'));
+  assert.ok(notifications.includes('report.delivered'));
+
+  unsubscribe();
+  db.close();
+});
+
+test('engine supports batch and hybrid report modes for parallel workers', async () => {
+  const db = new DatabaseSync(':memory:');
+  const store = new WorkspaceOrchestrationStore(db);
+  const { calls, connectorClient } = createFakeTransport();
+  const engine = new WorkspaceOrchestrationEngine(store, { connectorClient });
+
+  const modSession = encodeHubSessionId('conn-1', 'codex:mod');
+  const w1 = encodeHubSessionId('conn-2', 'claude:w1');
+  const w2 = encodeHubSessionId('conn-3', 'copilot:w2');
+
+  const group = store.createGroup('alice', {
+    name: 'Batch Team',
+    policy: { dispatchMode: 'auto', reportMode: 'batch' },
+    members: [
+      { sessionId: modSession, role: 'moderator' },
+      { sessionId: w1, role: 'worker' },
+      { sessionId: w2, role: 'worker' },
+    ],
+  });
+  await engine.transitionGroupState('alice', group.id, 'start');
+
+  const t1 = await engine.createAndMaybeDispatchTask('alice', group.id, {
+    fromSessionId: modSession,
+    toSessionId: w1,
+    title: 'Task A',
+    prompt: 'Do A',
+  });
+  const t2 = await engine.createAndMaybeDispatchTask('alice', group.id, {
+    fromSessionId: modSession,
+    toSessionId: w2,
+    title: 'Task B',
+    prompt: 'Do B',
+  });
+  assert.equal(calls.length, 2);
+
+  // First completion should NOT send report yet in batch mode.
+  const r1 = await engine.reportTask('alice', group.id, t1.task.id, { status: 'completed', summary: 'A done' });
+  assert.equal(r1.deliveredReport, false);
+  assert.equal(calls.length, 2);
+
+  // Second completion triggers aggregated batch report for both tasks.
+  const r2 = await engine.reportTask('alice', group.id, t2.task.id, { status: 'completed', summary: 'B done' });
+  assert.equal(r2.deliveredReport, true);
+  assert.equal(r2.reportedTaskIds.length, 2);
+  assert.equal(calls.length, 3);
+  assert.match(String(calls[2]!.body.message), /Aggregated Worker Report \(2 tasks\)/);
+  assert.match(String(calls[2]!.body.message), /A done/);
+  assert.match(String(calls[2]!.body.message), /B done/);
+
+  // Hybrid mode reports failures immediately even when sibling is still active.
+  store.updateGroup('alice', group.id, { policy: { reportMode: 'hybrid' } });
+  const t3 = await engine.createAndMaybeDispatchTask('alice', group.id, {
+    fromSessionId: modSession,
+    toSessionId: w1,
+    title: 'Task C',
+    prompt: 'Do C',
+  });
+  const t4 = await engine.createAndMaybeDispatchTask('alice', group.id, {
+    fromSessionId: modSession,
+    toSessionId: w2,
+    title: 'Task D',
+    prompt: 'Do D',
+  });
+  const r3 = await engine.reportTask('alice', group.id, t3.task.id, {
+    status: 'failed',
+    summary: 'C failed on lint',
+    errorMessage: 'ESLint error',
+  });
+  assert.equal(r3.deliveredReport, true);
+  assert.deepEqual(r3.reportedTaskIds, [t3.task.id]);
+  assert.equal(t4.task.status, 'dispatched');
+
+  db.close();
+});
+
+test('engine emergency stop interrupts active workers and resume drains pending tasks', async () => {
+  const db = new DatabaseSync(':memory:');
+  const store = new WorkspaceOrchestrationStore(db);
+  const { calls, connectorClient } = createFakeTransport();
+  const engine = new WorkspaceOrchestrationEngine(store, { connectorClient });
+
+  const modSession = encodeHubSessionId('conn-1', 'codex:mod');
+  const workerSession = encodeHubSessionId('conn-2', 'antigravity:w1');
+
+  const group = store.createGroup('alice', {
+    name: 'Stop/Resume Team',
+    members: [
+      { sessionId: modSession, role: 'moderator' },
+      { sessionId: workerSession, role: 'worker' },
+    ],
+  });
+
+  // Pending task created while idle stays pending until start.
+  const createdIdle = await engine.createAndMaybeDispatchTask('alice', group.id, {
+    fromSessionId: modSession,
+    toSessionId: workerSession,
+    title: 'Queued task',
+    prompt: 'Run when started',
+  });
+  assert.equal(createdIdle.delivered, false);
+  assert.equal(createdIdle.task.status, 'pending');
+
+  const started = await engine.transitionGroupState('alice', group.id, 'start');
+  assert.deepEqual(started.dispatchedTaskIds, [createdIdle.task.id]);
+  assert.equal(calls.length, 1);
+
+  // Emergency stop cancels active tasks and interrupts active worker sessions.
+  const stopped = await engine.transitionGroupState('alice', group.id, 'stop');
+  assert.deepEqual(stopped.cancelledTaskIds, [createdIdle.task.id]);
+  assert.deepEqual(stopped.interruptedSessionIds, [workerSession]);
+  assert.equal(calls[1]!.path, `/sessions/${encodeURIComponent('antigravity:w1')}/interrupt`);
+
+  // Prompts helpers sanity check
+  const dispatchPrompt = buildDispatchPrompt(group, createdIdle.task);
+  assert.match(dispatchPrompt, /Queued task/);
+  const reportPrompt = buildReportPrompt(group, [{ ...createdIdle.task, status: 'completed', resultSummary: 'ok' }]);
+  assert.match(reportPrompt, /Worker Report/);
+
+  db.close();
+});
+
+test('engine marks task failed when connector dispatch fails', async () => {
+  const db = new DatabaseSync(':memory:');
+  const store = new WorkspaceOrchestrationStore(db);
+  const { connectorClient } = createFakeTransport({ failConnectionIds: new Set(['conn-down']) });
+  const engine = new WorkspaceOrchestrationEngine(store, { connectorClient });
+
+  const modSession = encodeHubSessionId('conn-1', 'codex:mod');
+  const downWorker = encodeHubSessionId('conn-down', 'codex:w-down');
+
+  const group = store.createGroup('alice', {
+    name: 'Failure Handling',
+    members: [
+      { sessionId: modSession, role: 'moderator' },
+      { sessionId: downWorker, role: 'worker' },
+    ],
+  });
+  await engine.transitionGroupState('alice', group.id, 'start');
+
+  const res = await engine.createAndMaybeDispatchTask('alice', group.id, {
+    fromSessionId: modSession,
+    toSessionId: downWorker,
+    title: 'Fail task',
+    prompt: 'Should fail cleanly',
+  });
+  assert.equal(res.delivered, false);
+  assert.equal(res.task.status, 'failed');
+  assert.match(res.task.errorMessage ?? '', /upstream_unavailable:conn-down/);
+
+  db.close();
+});
