@@ -139,6 +139,8 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
   const chipRefs = useRef(new Map<string, HTMLButtonElement>());
   const previousOpenKey = useRef<string | null>(null);
   const pendingDetails = useRef(new Map<string, AbortController>());
+  const timelineRef = useRef<HTMLDivElement | null>(null);
+  const scrollAnchorRef = useRef<{ container: HTMLElement; chipKey: string; topBefore: number } | null>(null);
   const hoverTimerRef = useRef<number | null>(null);
   const sharedDetailCache = React.useContext(ToolDetailCacheContext);
   const localDetailCache = useMemo(() => createIdleToolDetailCache(), []);
@@ -179,6 +181,17 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
   useLayoutEffect(() => {
     const previous = previousOpenKey.current;
     previousOpenKey.current = openKey;
+    const anchor = scrollAnchorRef.current;
+    scrollAnchorRef.current = null;
+    if (anchor && anchor.container.isConnected) {
+      const chip = chipRefs.current.get(anchor.chipKey);
+      if (chip) {
+        const delta = chip.getBoundingClientRect().top - anchor.topBefore;
+        if (Math.abs(delta) > 0.5) {
+          anchor.container.scrollTop += delta;
+        }
+      }
+    }
     if (openKey !== null) detailRef.current?.focus({ preventScroll: true });
     else if (previous !== null) chipRefs.current.get(previous)?.focus({ preventScroll: true });
   }, [openKey]);
@@ -190,6 +203,7 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
   }, [copiedEntryId]);
 
   function closeDetail() {
+    captureScrollAnchor(openKey);
     retainClosedDetail();
     activeDetailId.current = null;
     for (const controller of pendingDetails.current.values()) controller.abort();
@@ -201,6 +215,19 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
 
   function retainClosedDetail() {
     if (openEntry && openDetail?.text !== undefined) detailCache.put(JSON.stringify([openEntry.sessionKey, openEntry.id]), openDetail.text);
+  }
+
+  function captureScrollAnchor(chipKey: string | null) {
+    if (!chipKey) return;
+    const container = timelineRef.current?.closest<HTMLElement>('.message-selection-surface');
+    const chip = chipRefs.current.get(chipKey);
+    if (!container || !chip) return;
+    container.dispatchEvent(new CustomEvent('agentopsdeck:preserve-scroll-anchor', { detail: { durationMs: 320 } }));
+    scrollAnchorRef.current = {
+      container,
+      chipKey,
+      topBefore: chip.getBoundingClientRect().top,
+    };
   }
 
   async function copyEntry(entry: (typeof entries)[number], text: string) {
@@ -219,6 +246,7 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
       closeDetail();
       return;
     }
+    captureScrollAnchor(entry.stableKey);
     retainClosedDetail();
     for (const controller of pendingDetails.current.values()) controller.abort();
     pendingDetails.current.clear();
@@ -352,7 +380,7 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
 
   if (!entries.length) return null;
 
-  return <div className={cn('desktop-tool-timeline desktop-tool-track', attached && 'desktop-attached-tools')} data-history-tool-layout={openKey === null && liveNow === undefined ? 'stable' : 'active'} role="list" aria-label={tr("Tool execution sequence")} aria-description={tr('{count} tools', { count: entries.length })}>
+  return <div ref={timelineRef} className={cn('desktop-tool-timeline desktop-tool-track', attached && 'desktop-attached-tools')} data-history-tool-layout={openKey === null && liveNow === undefined ? 'stable' : 'active'} role="list" aria-label={tr("Tool execution sequence")} aria-description={tr('{count} tools', { count: entries.length })}>
     {entries.map((entry, index) => {
       const isCompactOlderEntry = index < compactEntryCount;
       const isOpen = openKey === entry.stableKey;
@@ -422,7 +450,19 @@ function MobileToolStripContent({ messages, compact = false }: { messages: ChatM
   const { t: tr } = useI18n();
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [expandedAll, setExpandedAll] = useState(false);
+  const stripRef = useRef<HTMLDivElement | null>(null);
+  const mobileAnchorRef = useRef<{ container: HTMLElement; topBefore: number } | null>(null);
   const { entries, liveNow } = useToolTimelineEntries(messages);
+  useLayoutEffect(() => {
+    const anchor = mobileAnchorRef.current;
+    mobileAnchorRef.current = null;
+    const strip = stripRef.current;
+    if (!anchor || !strip || !anchor.container.isConnected) return;
+    const delta = strip.getBoundingClientRect().top - anchor.topBefore;
+    if (Math.abs(delta) > 0.5) {
+      anchor.container.scrollTop += delta;
+    }
+  }, [openKey, expandedAll]);
   useEffect(() => {
     if (entries.length <= 6 && expandedAll) setExpandedAll(false);
   }, [entries.length, expandedAll]);
@@ -430,13 +470,23 @@ function MobileToolStripContent({ messages, compact = false }: { messages: ChatM
   if (!entries.length) return null;
   const shouldTruncate = !expandedAll && entries.length > 6;
   const openIdx = openKey ? entries.findIndex((entry) => entry.stableKey === openKey) : -1;
+  const captureMobileAnchor = () => {
+    const strip = stripRef.current;
+    const container = strip?.closest<HTMLElement>('.message-selection-surface');
+    if (!strip || !container) return;
+    container.dispatchEvent(new CustomEvent('agentopsdeck:preserve-scroll-anchor', { detail: { durationMs: 320 } }));
+    mobileAnchorRef.current = { container, topBefore: strip.getBoundingClientRect().top };
+  };
   const renderToolPill = (entry: (typeof entries)[number], index: number) => {
     const isOpen = openKey === entry.stableKey;
     const abbreviated = true;
     return <button
       type="button"
       className={cn('mobile-tool-pill', `mobile-tool-pill--${entry.variant}`, abbreviated && 'mobile-tool-pill--abbreviated', isOpen && 'is-active')}
-      onClick={() => setOpenKey(isOpen ? null : entry.stableKey)}
+      onClick={() => {
+        captureMobileAnchor();
+        setOpenKey(isOpen ? null : entry.stableKey);
+      }}
       aria-expanded={isOpen}
       aria-controls={`${detailId}-${entry.id}`}
       aria-label={tr('{label} {phase} {index} / {total}', { label: entry.label, phase: entry.phaseLabel, index: index + 1, total: entries.length })}
@@ -449,7 +499,7 @@ function MobileToolStripContent({ messages, compact = false }: { messages: ChatM
     </button>;
   };
 
-  return <div className={cn('mobile-tool-strip', compact && 'mobile-tool-strip--compact')} data-history-tool-layout={openKey === null && liveNow === undefined ? 'stable' : 'active'} aria-label={tr('{count} tools', { count: entries.length })}>
+  return <div ref={stripRef} className={cn('mobile-tool-strip', compact && 'mobile-tool-strip--compact')} data-history-tool-layout={openKey === null && liveNow === undefined ? 'stable' : 'active'} aria-label={tr('{count} tools', { count: entries.length })}>
     <div className={cn("mobile-tool-strip-scroll", expandedAll && "is-expanded")} role="list" aria-label={tr("Tool execution sequence")}>
       {shouldTruncate ? <>
         {[0, 1, 2].map((idx) => renderToolPill(entries[idx]!, idx))}
@@ -457,7 +507,10 @@ function MobileToolStripContent({ messages, compact = false }: { messages: ChatM
         <button
           type="button"
           className="mobile-tool-pill-more"
-          onClick={() => setExpandedAll(true)}
+          onClick={() => {
+            captureMobileAnchor();
+            setExpandedAll(true);
+          }}
           aria-label={tr("Expand all tools")}
           title={tr("Expand all tools")}
         >…</button>

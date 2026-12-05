@@ -48407,8 +48407,8 @@
     },
     {
       "path": "apps/web/src/components/messages.tsx",
-      "size": 75379,
-      "sha256": "2a251b54106d671e10e0586080831b2b7ce6cfaae58dc825182946df468f777b",
+      "size": 77617,
+      "sha256": "f61ec479af45b9ec012e4516cd7ccab6925ef36b0e7fbc09f93522689da60909",
       "lineCount": 1281,
       "module": "web-ui",
       "kind": "runtime",
@@ -54787,8 +54787,8 @@
     },
     {
       "path": "apps/web/src/lib/use-chat-auto-scroll.ts",
-      "size": 13017,
-      "sha256": "afa382b8796601429533594f23889a621cdb1dba8838255add3355bd289c15e0",
+      "size": 14101,
+      "sha256": "c0dee2ea8628966775d6d2aeffbc2b685bca5382ed1d1fd03b6190d4a382c05c",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -56190,8 +56190,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "399cde5295ea2d12ac5a3de4a39552dd1f698c0b74c5b2a739ac6e88241b498a",
-      "size": 407135,
+      "sha256": "2886071d0d924b77c3c732598dae4079f6b944d60552f495b58d449208f12947",
+      "size": 408733,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
@@ -56210,8 +56210,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "69609aa6158e50c728b20bf9eb29f5c407faba887bec59f14b49381b4d17939e",
-      "size": 600997,
+      "sha256": "164cfb798303ffd7b7a8daffa5c663e1fddd03e8a61f2e2131dff070f4941d8e",
+      "size": 601114,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"
