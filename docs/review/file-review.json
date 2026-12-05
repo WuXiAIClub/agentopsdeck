@@ -52782,8 +52782,8 @@
     },
     {
       "path": "apps/web/src/lib/refresh-control.test.ts",
-      "size": 38975,
-      "sha256": "d95a174a5dc914fccf22d9262ffa9738261b3e0b77c96423c23e9e67e9ffa820",
+      "size": 40012,
+      "sha256": "0425e4045dce0cb5cc25897c7de9cd39efd802c58b101b81eaf4c1e5d271f0b9",
       "module": "web-state",
       "kind": "test",
       "depth": "semantic",
@@ -52800,8 +52800,8 @@
     },
     {
       "path": "apps/web/src/lib/refresh-control.ts",
-      "size": 16146,
-      "sha256": "d2a9c577c783c63f2c758a20b2a56263ba66370a932a265e519c4d4163e190d0",
+      "size": 18019,
+      "sha256": "c3fa557bdc68534ccb3ccdc4121cadf4bf1eeae62a4941ead55cbac59377f039",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -56344,8 +56344,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "8b499099b4a6a8f7701b268f0982028c4fcb3bbf110da9a525424f17c47cb1a3",
-      "size": 409183,
+      "sha256": "a23cd96baf6a01f7d3dd94cc7f868f0c0b4a1fc431a74d832e002322dca4fbf8",
+      "size": 409520,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
