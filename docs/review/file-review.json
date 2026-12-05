@@ -46484,8 +46484,8 @@
     },
     {
       "path": "apps/web/src/components/NotebooksPage.tsx",
-      "size": 23895,
-      "sha256": "9724783c99d81f48b395a2f72936df9efc2f86bd17445e45074c04573e448600",
+      "size": 37237,
+      "sha256": "7e014fdcc3906bb6655a09d325b372b18bba9a6e1056ce3bf5afb466c9c1b0b3",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -46978,8 +46978,8 @@
     },
     {
       "path": "apps/web/src/components/SessionNotebook.tsx",
-      "size": 48906,
-      "sha256": "13bcab375e0b783a93c5385832f498d6df8549041e9efed6b2fad7c799646b62",
+      "size": 49402,
+      "sha256": "cc2e9d8a8b66c9bd0aec9b7b58af96373868f0c685248d18a038539d792cce9e",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -54828,8 +54828,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 319422,
-      "sha256": "fafa47b50720929c452ae393ecbe3e6de1528798e27697030ded3051048472cd",
+      "size": 320606,
+      "sha256": "196fb71feaa923ed9cb9362053544f6e36b10a39fc3797e15938bb49dc68d6e9",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -56392,8 +56392,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "aa2823448d33249612cb4625bca6ff4580a26e9a489ec43bf9682a7405441684",
-      "size": 629122,
+      "sha256": "24811b5049675fff4bacc93d060459e347499f6bf1d99d237aa1b039f06a1ffb",
+      "size": 630842,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"
@@ -63368,8 +63368,8 @@
     },
     {
       "path": "packages/shared/src/index.ts",
-      "size": 20456,
-      "sha256": "fda484c857e1220fcf837279e61b1ecd10e87b53ebc1bcbda83347aabb051550",
+      "size": 20574,
+      "sha256": "addcde00cbdde0e81a5e15aa1f8b60c81f53ae699e2ad55ade150a283745feca",
       "module": "governance",
       "kind": "runtime",
       "depth": "structural",
@@ -63620,8 +63620,8 @@
     },
     {
       "path": "packages/shared/src/session-notebook.ts",
-      "size": 1791,
-      "sha256": "07da75143b151f827016a5f22a245af6ee342817452ccb4f2f8d2d2cd8e394d5",
+      "size": 3353,
+      "sha256": "b3c283bf603658be84d3db524fdf7002efbe4d7b3742d74851d3f05aa80ff320",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",

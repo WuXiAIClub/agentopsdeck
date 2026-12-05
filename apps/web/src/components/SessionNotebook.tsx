@@ -4,7 +4,7 @@ import { RenderRecoveryBoundary } from './RenderRecoveryBoundary';
 import NotebookArchiveToggle from './NotebookArchiveToggle';
 import { createPortal, flushSync } from 'react-dom';
 import { Check, GripHorizontal, Maximize2, Minimize2, Minus, Palette, Pencil, Plus, StickyNote, X } from 'lucide-react';
-import { DEFAULT_HUB_NOTEBOOK_LAYOUT, validHubNotebookLayout, type HubNotebookLayout, type SessionNotebookDocument } from '@agentopsdeck/shared';
+import { DEFAULT_HUB_NOTEBOOK_LAYOUT, normalizeNotebookFolder, normalizeNotebookTags, validHubNotebookLayout, type HubNotebookLayout, type SessionNotebookDocument } from '@agentopsdeck/shared';
 import { api, recoveryScope } from '../api';
 import { useI18n } from '../lib/i18n';
 import type { NotebookReadingTransfer } from '../lib/remote-draft';
@@ -23,7 +23,7 @@ const NotebookArchive = lazy(() => import('./NotebookArchive'));
 
 const GlobalNotebookContext = createContext<ReactNode>(null);
 type GlobalNotebookManagerActions = {
-  create: (options?: { hidden?: boolean; title?: string }) => Promise<string | undefined>;
+  create: (options?: { hidden?: boolean; title?: string; folder?: string; tags?: string[] }) => Promise<string | undefined>;
   creating: boolean;
   error: boolean;
   reload: () => void;
@@ -49,7 +49,18 @@ export function useNotebookCatalog() {
       const identity: unknown = JSON.parse(document.resourceId), layout: unknown = JSON.parse(document.text);
       if (!Array.isArray(identity) || identity[0] !== 'hub-notebook-layout' || typeof identity[2] !== 'string') return [];
       const valid = validHubNotebookLayout(layout) ? layout : DEFAULT_HUB_NOTEBOOK_LAYOUT;
-      return [{ id: identity[2], title: valid.title, hidden: valid.hidden, color: valid.color, opacity: valid.opacity, width: valid.width, height: valid.height, document }];
+      return [{
+        id: identity[2],
+        title: valid.title,
+        hidden: valid.hidden,
+        color: valid.color,
+        opacity: valid.opacity,
+        width: valid.width,
+        height: valid.height,
+        folder: normalizeNotebookFolder(valid.folder),
+        tags: normalizeNotebookTags(valid.tags),
+        document,
+      }];
     } catch { return []; }
   }), [items]);
 }
@@ -107,7 +118,7 @@ export function GlobalNotebookProvider({ children, paused = false }: { children:
     void load(); const online = () => { clearTimeout(timer); void load(); }; window.addEventListener('online', online);
     return () => { active = false; clearTimeout(timer); window.removeEventListener('online', online); };
   }, [scope, paused, reload]);
-  const create = useCallback(async (options?: { hidden?: boolean; title?: string }): Promise<string | undefined> => {
+  const create = useCallback(async (options?: { hidden?: boolean; title?: string; folder?: string; tags?: string[] }): Promise<string | undefined> => {
     if (creating || pausedRef.current) return undefined;
     setCreating(true);
     const id = pendingId.current ?? crypto.randomUUID(); pendingId.current = id;
@@ -115,6 +126,8 @@ export function GlobalNotebookProvider({ children, paused = false }: { children:
       // Retain the ID if the response is lost. A retry reconciles, never creates
       // a second note for an uncertain first creation.
       const existing = await api.hubNotebookById(id, true);
+      const folder = normalizeNotebookFolder(options?.folder);
+      const tags = normalizeNotebookTags(options?.tags);
       const saved = existing.revision ? existing : await api.saveHubNotebookById(id, {
         resourceId: existing.resourceId,
         revision: existing.revision,
@@ -124,6 +137,8 @@ export function GlobalNotebookProvider({ children, paused = false }: { children:
           hidden: options?.hidden ?? false,
           x: 80 + items.length % 8 * 24,
           y: 80 + items.length % 8 * 24,
+          ...(folder ? { folder } : {}),
+          ...(tags.length ? { tags } : {}),
         }),
       }, true);
       if (scope !== recoveryScope() || pausedRef.current) return undefined;
