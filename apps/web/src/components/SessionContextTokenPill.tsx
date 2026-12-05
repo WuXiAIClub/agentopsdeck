@@ -4,6 +4,7 @@ import { Gauge } from 'lucide-react';
 import { contextUsageDescription, contextUsageValues } from '../lib/context-usage';
 import { formatCompactNumber } from '../lib/session-utils';
 import { isPrefersReducedMotion } from '../lib/reduced-motion';
+import { isSessionActivelyRunning, shouldEmitTokenGrowthFx } from '../lib/token-growth-fx';
 import { useI18n } from '../lib/i18n';
 import './SessionContextTokenPill.css';
 
@@ -75,6 +76,8 @@ export const SessionContextTokenPill = memo(function SessionContextTokenPill({
   const prevSessionKeyRef = useRef<string | undefined>(undefined);
   const prevUsedRef = useRef<number>(0);
   const prevMessageCountRef = useRef<number>(0);
+  const prevActiveRef = useRef<boolean>(false);
+  const sessionActive = isSessionActivelyRunning(session);
 
   const context = useMemo(() => resolveContextDisplay(session, messages), [session, messages]);
   const [animatedUsed, setAnimatedUsed] = useState(context.used);
@@ -97,12 +100,13 @@ export const SessionContextTokenPill = memo(function SessionContextTokenPill({
       initializedRef.current = false;
       prevUsedRef.current = context.used;
       prevMessageCountRef.current = messages.length;
+      prevActiveRef.current = sessionActive;
       setAnimatedUsed(context.used);
       setSparks([]);
       setDeltaBadge(null);
       setSipping(false);
     }
-  }, [session.sessionKey, context.used, messages.length]);
+  }, [session.sessionKey, context.used, messages.length, sessionActive]);
 
   // Smooth count-up / count-down animation for displayed token count.
   useEffect(() => {
@@ -128,21 +132,34 @@ export const SessionContextTokenPill = memo(function SessionContextTokenPill({
   // Emit particle flight into the pill whenever context grows from live tool/message activity.
   useEffect(() => {
     if (!initializedRef.current) {
-      if (loading && messages.length === 0) return;
+      if (loading) return;
       initializedRef.current = true;
       prevUsedRef.current = context.used;
       prevMessageCountRef.current = messages.length;
+      prevActiveRef.current = sessionActive;
       return;
     }
 
     const delta = context.used - prevUsedRef.current;
     const lastMsg = messages[messages.length - 1];
     const countIncreased = messages.length > prevMessageCountRef.current;
+    const wasSessionActive = prevActiveRef.current;
     prevUsedRef.current = context.used;
     prevMessageCountRef.current = messages.length;
+    prevActiveRef.current = sessionActive;
 
-    if (delta <= 0 && !countIncreased) return;
-    if (isPrefersReducedMotion()) return;
+    if (!shouldEmitTokenGrowthFx({
+      initialized: initializedRef.current,
+      loading,
+      sessionActive,
+      wasSessionActive,
+      delta,
+      countIncreased,
+      reducedMotion: isPrefersReducedMotion(),
+      documentHidden: typeof document !== 'undefined' && document.visibilityState === 'hidden',
+    })) {
+      return;
+    }
 
     const kind: 'tool' | 'message' = lastMsg?.role === 'tool' ? 'tool' : 'message';
     const pill = pillRef.current;
@@ -182,7 +199,7 @@ export const SessionContextTokenPill = memo(function SessionContextTokenPill({
         timersRef.current.add(removeTimer);
       }
     }
-  }, [context.used, messages, loading]);
+  }, [context.used, messages, loading, sessionActive]);
 
   if (context.used <= 0 && !context.limit) return null;
 
