@@ -134,10 +134,12 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
   const [details, setDetails] = useState<Record<string, { text?: string; loading?: boolean; error?: string }>>({});
   const [copiedEntryId, setCopiedEntryId] = useState<string | null>(null);
   const [rawViewEntryId, setRawViewEntryId] = useState<string | null>(null);
+  const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const detailRef = useRef<HTMLDivElement | null>(null);
   const chipRefs = useRef(new Map<string, HTMLButtonElement>());
   const previousOpenKey = useRef<string | null>(null);
   const pendingDetails = useRef(new Map<string, AbortController>());
+  const hoverTimerRef = useRef<number | null>(null);
   const sharedDetailCache = React.useContext(ToolDetailCacheContext);
   const localDetailCache = useMemo(() => createIdleToolDetailCache(), []);
   const detailCache = sharedDetailCache ?? localDetailCache;
@@ -145,12 +147,32 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
   useEffect(() => () => {
     for (const controller of pendingDetails.current.values()) controller.abort();
     pendingDetails.current.clear();
+    if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
   }, []);
   const { entries, liveNow } = useToolTimelineEntries(messages);
   const openEntry = openKey === null ? undefined : entries.find((entry) => entry.stableKey === openKey);
   const openDetail = openEntry ? details[openEntry.id] : undefined;
   const compactEntryCount = compactToolEntryCount(entries.length);
   const openEntryText = openEntry ? (openDetail?.text ?? openEntry.preview) : '';
+  const hoveredEntry = hoveredKey && hoveredKey !== openKey
+    ? entries.find((entry) => entry.stableKey === hoveredKey)
+    : undefined;
+
+  function scheduleHover(stableKey: string) {
+    if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
+    hoverTimerRef.current = window.setTimeout(() => {
+      hoverTimerRef.current = null;
+      setHoveredKey(stableKey);
+    }, 180);
+  }
+
+  function clearHover(stableKey?: string) {
+    if (hoverTimerRef.current !== null) {
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+    setHoveredKey((current) => (!stableKey || current === stableKey ? null : current));
+  }
 
   // Focus the committed panel/chip synchronously. Deferred animation callbacks
   // from rapid close/reopen interactions must not steal focus from a newer action.
@@ -200,6 +222,7 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
     retainClosedDetail();
     for (const controller of pendingDetails.current.values()) controller.abort();
     pendingDetails.current.clear();
+    clearHover();
     activeDetailId.current = entry.id;
     const cached = detailCache.take(JSON.stringify([entry.sessionKey, entry.id]));
     setRawViewEntryId(null);
@@ -330,13 +353,12 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
   if (!entries.length) return null;
 
   return <div className={cn('desktop-tool-timeline desktop-tool-track', attached && 'desktop-attached-tools')} data-history-tool-layout={openKey === null && liveNow === undefined ? 'stable' : 'active'} role="list" aria-label={tr("Tool execution sequence")} aria-description={tr('{count} tools', { count: entries.length })}>
-      {entries.map((entry, index) => {
-        const isCompactOlderEntry = index < compactEntryCount;
-        const isOpen = openKey === entry.stableKey;
-        const detail = details[entry.id];
-        const entryText = detail?.text ?? entry.preview;
-        return <React.Fragment key={entry.id}>
-          <span className="desktop-tool-node" role="listitem">
+    {entries.map((entry, index) => {
+      const isCompactOlderEntry = index < compactEntryCount;
+      const isOpen = openKey === entry.stableKey;
+      const isHovered = hoveredEntry?.stableKey === entry.stableKey;
+      const hoverPreview = isHovered ? buildToolHoverPreview(entry) : null;
+      return <span className="desktop-tool-node" role="listitem" key={entry.id}>
             <button
               type="button"
               className={cn('desktop-tool-chip', `desktop-tool-chip--${entry.variant}`, isCompactOlderEntry && 'desktop-tool-chip--compact', isOpen && 'is-active')}
@@ -345,6 +367,10 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
                 else chipRefs.current.delete(entry.stableKey);
               }}
               onClick={() => void toggleEntry(index)}
+              onMouseEnter={() => scheduleHover(entry.stableKey)}
+              onMouseLeave={() => clearHover(entry.stableKey)}
+              onFocus={() => setHoveredKey(entry.stableKey)}
+              onBlur={() => clearHover(entry.stableKey)}
               aria-expanded={isOpen}
               aria-controls={`${detailId}-${entry.id}`}
               aria-label={tr('{label} {phase} {index} of {total}. Click to inspect.', { label: entry.label, phase: entry.phaseLabel, index: index + 1, total: entries.length })}
@@ -355,14 +381,36 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
               {!isCompactOlderEntry && entry.hint ? <em className="desktop-tool-agent-hint">{entry.hint}</em> : null}
               {!isCompactOlderEntry && entry.tokenLabel ? <strong>{entry.tokenLabel}</strong> : null}
             </button>
+            {hoverPreview ? (
+              <div className={cn('desktop-tool-hover-popover', `desktop-tool-hover-popover--${entry.variant}`)} role="tooltip">
+                <div className="desktop-tool-hover-head">
+                  <span className="desktop-tool-hover-step">#{index + 1}</span>
+                  <span className="desktop-tool-hover-name">{entry.label}</span>
+                  {entry.elapsedLabel ? <span className="desktop-tool-hover-meta">{entry.elapsedLabel}</span> : null}
+                  {entry.tokenLabel ? <strong className="desktop-tool-hover-token">{entry.tokenLabel}</strong> : null}
+                </div>
+                {hoverPreview.summary ? <div className="desktop-tool-hover-body">{hoverPreview.summary}</div> : null}
+              </div>
+            ) : null}
             {index < entries.length - 1 ? <span className={cn('desktop-tool-link', `desktop-tool-link--${entry.variant}`, entry.elapsedLabel && 'desktop-tool-link--timed')} aria-label={entry.elapsedLabel ? tr('Next tool after {elapsed}', { elapsed: entry.elapsedLabel }) : undefined} title={entry.elapsedLabel ? tr('Next tool after {elapsed}', { elapsed: entry.elapsedLabel }) : undefined}>
               {entry.elapsedLabel ? <span>{entry.elapsedLabel}</span> : null}
             </span> : null}
           </span>
-          {isOpen ? <div className="desktop-tool-detail-row" role="presentation">{renderToolDetail(entry, entryText, detail)}</div> : null}
-        </React.Fragment>;
-      })}
+    })}
+    {openEntry ? <div className="desktop-tool-detail-row" role="presentation">{renderToolDetail(openEntry, openEntryText, openDetail)}</div> : null}
   </div>;
+}
+
+export function buildToolHoverPreview(entry: { label: string; hint?: string | undefined; preview: string }): { summary: string } {
+  const normalized = entry.preview
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(0, 3)
+    .join('\n');
+  const summary = normalized.length > 220 ? `${normalized.slice(0, 219).trimEnd()}…` : normalized;
+  return { summary: summary || entry.hint || '' };
 }
 
 export const MobileToolStrip = React.memo(function MobileToolStrip({ messages, compact = false }: { messages: ChatMessage[]; compact?: boolean }) {
