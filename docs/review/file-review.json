@@ -48435,8 +48435,8 @@
     },
     {
       "path": "apps/web/src/components/messages.tsx",
-      "size": 78343,
-      "sha256": "bdf2f04316bc554efd337ada423f510b14f036402b2183917e9e54cac97acb20",
+      "size": 80300,
+      "sha256": "4fc16da59f5f4008e95cf168974200052981c00dc142afd68b87a50980a0de32",
       "lineCount": 1281,
       "module": "web-ui",
       "kind": "runtime",
@@ -54601,8 +54601,8 @@
     },
     {
       "path": "apps/web/src/lib/tool-detail-format.test.ts",
-      "size": 4679,
-      "sha256": "94233c9facd338e0e2a54c3af28c16cbf6dc079c35ec341a73a3e1544de72157",
+      "size": 6325,
+      "sha256": "84373a739abff72fff91dd907834a27391205653ea2f431edcc82bb0d9febbd6",
       "module": "web-state",
       "kind": "test",
       "depth": "semantic",
@@ -54620,8 +54620,8 @@
     },
     {
       "path": "apps/web/src/lib/tool-detail-format.ts",
-      "size": 25227,
-      "sha256": "3964cfe769ddcde803502a6a1b7af609acb7b646f2e96dc29458a7fefa9eedb3",
+      "size": 30416,
+      "sha256": "6705ffe1139eec97ed79c676d660952b9fab3cbaa10e59c45c03838d1fbb0384",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -56238,8 +56238,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "b335ee767ba945d5697e0879fd308796f573602e9d1caccfff32cf958d664245",
-      "size": 607081,
+      "sha256": "46c0b34c11c1b5aa6eb3140d10284bad23b05c0e3c0a70f9714fb12c283b70a1",
+      "size": 612284,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"

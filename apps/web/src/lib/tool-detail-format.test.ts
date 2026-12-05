@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseToolDetail, unwrapJsonPayload } from './tool-detail-format.js';
+import { buildToolHoverPreviewData, parseToolDetail, unwrapJsonPayload } from './tool-detail-format.js';
 
 test('preserves plain unstructured strings and empty strings verbatim', () => {
   assert.deepEqual(parseToolDetail(''), { kind: 'plain', text: '' });
@@ -130,4 +130,51 @@ test('unwrapJsonPayload recursively unwraps nested JSON strings', () => {
   const result = unwrapJsonPayload(nested);
   assert.equal(result.parsed, true);
   assert.deepEqual(result.value, { ok: true, detail: { count: 3 } });
+});
+
+test('buildToolHoverPreviewData strips markdown/tool boilerplate and extracts structured params and command', () => {
+  const writeStdinPreview = [
+    '[tool write_stdin]',
+    'Tool input:',
+    '```json',
+    '{',
+    '  "session_id": 62378,',
+    '  "yield_time_ms": 30000',
+    '}',
+    '```',
+    '',
+    '[tool write_stdin]',
+    'status: completed',
+    'output:',
+    'Chunk ID: 4780e5',
+    'Wall time: 9.3 seconds',
+    'Process exited with code 0',
+    'Original token count: 158',
+    'Output:',
+    'Verified .58 release imports cleanly',
+  ].join('\n');
+
+  const hover = buildToolHoverPreviewData({ label: 'write_stdin', preview: writeStdinPreview });
+  assert.equal(hover.status?.label, 'Completed');
+  assert.equal(hover.status?.tone, 'success');
+  assert.equal(hover.exitCode, 0);
+  assert.ok(hover.params && hover.params.length >= 1);
+  assert.equal(hover.summary.includes('[tool write_stdin]'), false);
+  assert.equal(hover.summary.includes('Tool input:'), false);
+  assert.equal(hover.summary.includes('```json'), false);
+  assert.ok(hover.outputSummary?.includes('Verified .58 release imports cleanly'));
+
+  const execPreview = [
+    '[tool exec_command]',
+    'Tool input:',
+    '```json',
+    '{',
+    '  "cmd": "npm --workspace @agentopsdeck/web run build",',
+    '  "workdir": "/home/keros/repos/agentopsdeck"',
+    '}',
+    '```',
+  ].join('\n');
+  const execHover = buildToolHoverPreviewData({ label: 'exec_command', preview: execPreview });
+  assert.equal(execHover.command, 'npm --workspace @agentopsdeck/web run build');
+  assert.equal(execHover.summary.includes('```json'), false);
 });
