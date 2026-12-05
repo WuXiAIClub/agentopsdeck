@@ -339,7 +339,7 @@ test('harvestGroupDirectives automatically ingests aod-dispatch and aod-report b
   });
 
   const engine = new WorkspaceOrchestrationEngine(store, {
-    connectorClient: connectorClient as unknown as NonNullable<ConstructorParameters<typeof WorkspaceOrchestrationEngine>[1]>['connectorClient'],
+    connectorClient: connectorClient as unknown as NonNullable<NonNullable<ConstructorParameters<typeof WorkspaceOrchestrationEngine>[1]>['connectorClient']>,
   });
 
   const modSession = encodeHubSessionId('conn-1', 'codex:mod');
