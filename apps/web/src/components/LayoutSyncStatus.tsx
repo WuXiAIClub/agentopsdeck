@@ -1,4 +1,5 @@
-import { useEffect, useRef, useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { Cloud, CloudOff } from 'lucide-react';
 import { api, recoveryScope } from '../api';
 import { LayoutSync } from '../lib/layout-sync';
@@ -69,8 +70,103 @@ export function useLayoutSync(
 export function LayoutSyncStatus({ sync }: { sync: LayoutSync }) {
   const { t } = useI18n();
   const phase = useSyncExternalStore(sync.subscribe, sync.snapshot);
+  const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState<{ left: number; top: number } | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+
   const label = t(phase === 'conflict' ? 'Layout changed on another device' : phase === 'offline' ? 'Layout saved locally · sync will retry' : phase === 'saved' ? 'Layout synced to your account' : 'Syncing layout…');
-  return <details className="layout-sync-status"><summary title={label} aria-label={label}>{phase === 'offline' || phase === 'conflict' ? <CloudOff size={14} /> : <Cloud size={14} />}</summary>
-    <div role="status"><small>{label}</small>{phase === 'conflict' ? <><button type="button" onClick={sync.useRemote}>{t('Use account layout')}</button><button type="button" onClick={sync.keepLocal}>{t('Use this device’s layout')}</button></> : phase === 'offline' ? <button type="button" onClick={sync.retry}>{t('Retry')}</button> : null}</div>
-  </details>;
+  const statusTitle = t(phase === 'conflict' ? 'Sync conflict' : phase === 'offline' ? 'Offline' : phase === 'saved' ? 'Synced' : 'Syncing');
+  const tone = phase === 'conflict' ? 'warning' : phase === 'offline' ? 'danger' : phase === 'saved' ? 'ok' : 'syncing';
+
+  const updatePosition = useCallback(() => {
+    const btn = triggerRef.current;
+    if (!btn || typeof window === 'undefined') return;
+    const rect = btn.getBoundingClientRect();
+    const panelWidth = 264;
+    const margin = 12;
+    const rightSpace = window.innerWidth - rect.right;
+    const left = rightSpace >= panelWidth + margin + 8
+      ? rect.right + 10
+      : Math.max(margin, Math.min(rect.left, window.innerWidth - panelWidth - margin));
+    const top = Math.max(margin, Math.min(rect.top, window.innerHeight - 170));
+    setAnchor({ left, top });
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    updatePosition();
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (triggerRef.current?.contains(target) || popoverRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('mousedown', onPointerDown, true);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown, true);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [open, updatePosition]);
+
+  return (
+    <div className="layout-sync-status" data-phase={phase}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className={`layout-sync-trigger${open ? ' is-open' : ''}`}
+        title={label}
+        aria-label={label}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        onClick={() => {
+          if (!open) updatePosition();
+          setOpen(prev => !prev);
+        }}
+      >
+        {phase === 'offline' || phase === 'conflict' ? <CloudOff size={15} /> : <Cloud size={15} />}
+      </button>
+      {open && anchor && typeof document !== 'undefined' ? createPortal(
+        <div
+          ref={popoverRef}
+          className="layout-sync-popover"
+          role="dialog"
+          aria-label={t('Layout sync')}
+          style={{ left: `${anchor.left}px`, top: `${anchor.top}px` }}
+        >
+          <div className="layout-sync-popover-head">
+            <span className={`layout-sync-dot is-${tone}`} aria-hidden="true" />
+            <strong className="layout-sync-popover-title">{t('Layout sync')}</strong>
+            <span className={`layout-sync-pill is-${tone}`}>{statusTitle}</span>
+          </div>
+          <p className="layout-sync-popover-desc" role="status">{label}</p>
+          {phase === 'conflict' ? (
+            <div className="layout-sync-popover-actions">
+              <button type="button" className="layout-sync-btn is-primary" onClick={() => { sync.useRemote(); setOpen(false); }}>
+                {t('Use account layout')}
+              </button>
+              <button type="button" className="layout-sync-btn" onClick={() => { sync.keepLocal(); setOpen(false); }}>
+                {t('Use this device’s layout')}
+              </button>
+            </div>
+          ) : phase === 'offline' ? (
+            <div className="layout-sync-popover-actions">
+              <button type="button" className="layout-sync-btn is-primary" onClick={() => { sync.retry(); setOpen(false); }}>
+                {t('Retry')}
+              </button>
+            </div>
+          ) : null}
+        </div>,
+        document.body,
+      ) : null}
+    </div>
+  );
 }
