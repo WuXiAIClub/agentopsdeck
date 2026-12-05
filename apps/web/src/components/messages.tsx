@@ -135,6 +135,7 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
   const [copiedEntryId, setCopiedEntryId] = useState<string | null>(null);
   const [rawViewEntryId, setRawViewEntryId] = useState<string | null>(null);
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
+  const [hoverAnchor, setHoverAnchor] = useState<{ left: number; top: number; placement: 'above' | 'below'; arrowLeft: number } | null>(null);
   const detailRef = useRef<HTMLDivElement | null>(null);
   const chipRefs = useRef(new Map<string, HTMLButtonElement>());
   const previousOpenKey = useRef<string | null>(null);
@@ -159,12 +160,35 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
   const hoveredEntry = hoveredKey && hoveredKey !== openKey
     ? entries.find((entry) => entry.stableKey === hoveredKey)
     : undefined;
+  const hoveredEntryIndex = hoveredEntry ? entries.findIndex((entry) => entry.stableKey === hoveredEntry.stableKey) : -1;
+  const hoveredPreview = hoveredEntry ? buildToolHoverPreview(hoveredEntry) : null;
+
+  function computeHoverAnchor(stableKey: string) {
+    const chip = chipRefs.current.get(stableKey);
+    if (!chip || typeof window === 'undefined') return null;
+    const rect = chip.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const margin = 12;
+    const popoverWidth = Math.min(380, Math.max(240, vw - margin * 2));
+    const centerX = rect.left + rect.width / 2;
+    const clampedLeft = Math.max(margin, Math.min(rect.left, vw - popoverWidth - margin));
+    const arrowLeft = Math.max(14, Math.min(popoverWidth - 22, centerX - clampedLeft - 4));
+    const preferBelow = rect.top < 170 && vh - rect.bottom > rect.top;
+    return {
+      left: clampedLeft,
+      top: preferBelow ? rect.bottom + 10 : rect.top - 10,
+      placement: (preferBelow ? 'below' : 'above') as 'above' | 'below',
+      arrowLeft,
+    };
+  }
 
   function scheduleHover(stableKey: string) {
     if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
     hoverTimerRef.current = window.setTimeout(() => {
       hoverTimerRef.current = null;
       setHoveredKey(stableKey);
+      setHoverAnchor(computeHoverAnchor(stableKey));
     }, 180);
   }
 
@@ -174,7 +198,23 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
       hoverTimerRef.current = null;
     }
     setHoveredKey((current) => (!stableKey || current === stableKey ? null : current));
+    setHoverAnchor((current) => (!stableKey || hoveredKey === stableKey ? null : current));
   }
+
+  useEffect(() => {
+    if (!hoveredKey) return;
+    const dismiss = () => {
+      setHoveredKey(null);
+      setHoverAnchor(null);
+    };
+    const scrollParent = timelineRef.current?.closest('.message-selection-surface');
+    scrollParent?.addEventListener('scroll', dismiss, { passive: true });
+    window.addEventListener('resize', dismiss);
+    return () => {
+      scrollParent?.removeEventListener('scroll', dismiss);
+      window.removeEventListener('resize', dismiss);
+    };
+  }, [hoveredKey]);
 
   // Focus the committed panel/chip synchronously. Deferred animation callbacks
   // from rapid close/reopen interactions must not steal focus from a newer action.
@@ -384,8 +424,6 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
     {entries.map((entry, index) => {
       const isCompactOlderEntry = index < compactEntryCount;
       const isOpen = openKey === entry.stableKey;
-      const isHovered = hoveredEntry?.stableKey === entry.stableKey;
-      const hoverPreview = isHovered ? buildToolHoverPreview(entry) : null;
       return <span className="desktop-tool-node" role="listitem" key={entry.id}>
             <button
               type="button"
@@ -397,72 +435,81 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
               onClick={() => void toggleEntry(index)}
               onMouseEnter={() => scheduleHover(entry.stableKey)}
               onMouseLeave={() => clearHover(entry.stableKey)}
-              onFocus={() => setHoveredKey(entry.stableKey)}
+              onFocus={() => {
+                setHoveredKey(entry.stableKey);
+                setHoverAnchor(computeHoverAnchor(entry.stableKey));
+              }}
               onBlur={() => clearHover(entry.stableKey)}
               aria-expanded={isOpen}
               aria-controls={`${detailId}-${entry.id}`}
               aria-label={tr('{label} {phase} {index} of {total}. Click to inspect.', { label: entry.label, phase: entry.phaseLabel, index: index + 1, total: entries.length })}
-              title={entry.tokenLabel ? tr('{label} {phase} #{index} · {tokens} context delta estimate · click to inspect', { label: entry.label, phase: entry.phaseLabel, index: index + 1, tokens: entry.tokenLabel }) : tr('{label} {phase} #{index} · click to inspect', { label: entry.label, phase: entry.phaseLabel, index: index + 1 })}
             >
               <span className="desktop-tool-step" aria-hidden="true">{index + 1}</span>
               {!isCompactOlderEntry && <span className="desktop-tool-label">{entry.label}</span>}
               {!isCompactOlderEntry && entry.hint ? <em className="desktop-tool-agent-hint">{entry.hint}</em> : null}
               {!isCompactOlderEntry && entry.tokenLabel ? <strong>{entry.tokenLabel}</strong> : null}
             </button>
-            {hoverPreview ? (
-              <div
-                className={cn(
-                  'desktop-tool-hover-popover',
-                  `desktop-tool-hover-popover--${entry.variant}`,
-                  entries.length > 3 && index >= entries.length - 2 && 'desktop-tool-hover-popover--align-end',
-                )}
-                role="tooltip"
-              >
-                <div className="desktop-tool-hover-head">
-                  <span className="desktop-tool-hover-icon" aria-hidden="true">{renderToolVariantIcon(entry.variant)}</span>
-                  <span className="desktop-tool-hover-step">#{index + 1}</span>
-                  <span className="desktop-tool-hover-name">{entry.label}</span>
-                  {hoverPreview.status ? (
-                    <span className={cn('desktop-tool-hover-status', `is-${hoverPreview.status.tone}`)}>
-                      <span className="desktop-tool-hover-status-dot" aria-hidden="true" />
-                      {translateToolStatusLabel(hoverPreview.status.label, tr)}
-                    </span>
-                  ) : null}
-                  {hoverPreview.exitCode !== undefined && hoverPreview.exitCode !== 0 ? (
-                    <span className="desktop-tool-hover-meta is-error">#{hoverPreview.exitCode}</span>
-                  ) : null}
-                  {(hoverPreview.durationLabel ?? entry.elapsedLabel) ? (
-                    <span className="desktop-tool-hover-meta">{hoverPreview.durationLabel ?? entry.elapsedLabel}</span>
-                  ) : null}
-                  {entry.tokenLabel ? <strong className="desktop-tool-hover-token">{entry.tokenLabel}</strong> : null}
-                </div>
-                {hoverPreview.command ? (
-                  <pre className="desktop-tool-hover-cmd"><code>{hoverPreview.command}</code></pre>
-                ) : null}
-                {hoverPreview.params && hoverPreview.params.length > 0 ? (
-                  <div className="desktop-tool-hover-params">
-                    {hoverPreview.params.map((item) => (
-                      <div className="desktop-tool-hover-param" key={item.key}>
-                        <span className="desktop-tool-hover-param-key">{item.key}</span>
-                        <span className={cn('desktop-tool-hover-param-val', item.mono && 'is-mono')}>{item.value}</span>
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
-                {hoverPreview.error ? (
-                  <div className="desktop-tool-hover-output is-error">{hoverPreview.error}</div>
-                ) : hoverPreview.outputSummary ? (
-                  <div className="desktop-tool-hover-output">{hoverPreview.outputSummary}</div>
-                ) : !hoverPreview.command && !hoverPreview.params?.length && hoverPreview.summary ? (
-                  <div className="desktop-tool-hover-body">{hoverPreview.summary}</div>
-                ) : null}
-              </div>
-            ) : null}
             {index < entries.length - 1 ? <span className={cn('desktop-tool-link', `desktop-tool-link--${entry.variant}`, entry.elapsedLabel && 'desktop-tool-link--timed')} aria-label={entry.elapsedLabel ? tr('Next tool after {elapsed}', { elapsed: entry.elapsedLabel }) : undefined} title={entry.elapsedLabel ? tr('Next tool after {elapsed}', { elapsed: entry.elapsedLabel }) : undefined}>
               {entry.elapsedLabel ? <span>{entry.elapsedLabel}</span> : null}
             </span> : null}
           </span>
     })}
+    {hoveredEntry && hoveredPreview && hoverAnchor && typeof document !== 'undefined' ? createPortal(
+      <div
+        className={cn(
+          'desktop-tool-hover-popover',
+          'desktop-tool-hover-popover--portal',
+          `desktop-tool-hover-popover--${hoveredEntry.variant}`,
+          hoverAnchor.placement === 'below' && 'desktop-tool-hover-popover--below',
+        )}
+        style={{
+          left: `${hoverAnchor.left}px`,
+          top: `${hoverAnchor.top}px`,
+          ['--tool-hover-arrow-left' as string]: `${hoverAnchor.arrowLeft}px`,
+        }}
+        role="tooltip"
+      >
+        <div className="desktop-tool-hover-head">
+          <span className="desktop-tool-hover-icon" aria-hidden="true">{renderToolVariantIcon(hoveredEntry.variant)}</span>
+          <span className="desktop-tool-hover-step">#{hoveredEntryIndex + 1}</span>
+          <span className="desktop-tool-hover-name">{hoveredEntry.label}</span>
+          {hoveredPreview.status ? (
+            <span className={cn('desktop-tool-hover-status', `is-${hoveredPreview.status.tone}`)}>
+              <span className="desktop-tool-hover-status-dot" aria-hidden="true" />
+              {translateToolStatusLabel(hoveredPreview.status.label, tr)}
+            </span>
+          ) : null}
+          {hoveredPreview.exitCode !== undefined && hoveredPreview.exitCode !== 0 ? (
+            <span className="desktop-tool-hover-meta is-error">#{hoveredPreview.exitCode}</span>
+          ) : null}
+          {(hoveredPreview.durationLabel ?? hoveredEntry.elapsedLabel) ? (
+            <span className="desktop-tool-hover-meta">{hoveredPreview.durationLabel ?? hoveredEntry.elapsedLabel}</span>
+          ) : null}
+          {hoveredEntry.tokenLabel ? <strong className="desktop-tool-hover-token">{hoveredEntry.tokenLabel}</strong> : null}
+        </div>
+        {hoveredPreview.command ? (
+          <pre className="desktop-tool-hover-cmd"><code>{hoveredPreview.command}</code></pre>
+        ) : null}
+        {hoveredPreview.params && hoveredPreview.params.length > 0 ? (
+          <div className="desktop-tool-hover-params">
+            {hoveredPreview.params.map((item) => (
+              <div className="desktop-tool-hover-param" key={item.key}>
+                <span className="desktop-tool-hover-param-key">{item.key}</span>
+                <span className={cn('desktop-tool-hover-param-val', item.mono && 'is-mono')}>{item.value}</span>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {hoveredPreview.error ? (
+          <div className="desktop-tool-hover-output is-error">{hoveredPreview.error}</div>
+        ) : hoveredPreview.outputSummary ? (
+          <div className="desktop-tool-hover-output">{hoveredPreview.outputSummary}</div>
+        ) : !hoveredPreview.command && !hoveredPreview.params?.length && hoveredPreview.summary ? (
+          <div className="desktop-tool-hover-body">{hoveredPreview.summary}</div>
+        ) : null}
+      </div>,
+      document.body,
+    ) : null}
     {openEntry ? <div className="desktop-tool-detail-row" role="presentation">{renderToolDetail(openEntry, openEntryText, openDetail)}</div> : null}
   </div>;
 }

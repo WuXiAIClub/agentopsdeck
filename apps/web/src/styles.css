@@ -1792,7 +1792,7 @@ h1 {
   position: absolute;
   left: 0;
   bottom: calc(100% + 10px);
-  z-index: 60;
+  z-index: 12000;
   width: max-content;
   min-width: 230px;
   max-width: min(380px, 76vw);
@@ -1802,12 +1802,35 @@ h1 {
   border-top: 2px solid var(--tool-accent);
   background: #ffffff;
   color: #0f172a;
+  isolation: isolate;
+  opacity: 1;
   box-shadow:
     0 16px 36px -6px rgba(15, 23, 42, 0.18),
     0 4px 12px rgba(15, 23, 42, 0.08),
     0 0 0 1px rgba(var(--tool-accent-rgb), 0.14);
   pointer-events: none;
   animation: desktopToolHoverIn 120ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.desktop-tool-hover-popover--portal {
+  position: fixed;
+  bottom: auto;
+  transform: translateY(-100%);
+  animation: none;
+}
+.desktop-tool-hover-popover--portal::after {
+  left: var(--tool-hover-arrow-left, 14px);
+}
+.desktop-tool-hover-popover--portal.desktop-tool-hover-popover--below {
+  transform: translateY(0);
+}
+.desktop-tool-hover-popover--portal.desktop-tool-hover-popover--below::after {
+  top: auto;
+  bottom: 100%;
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 1px solid rgba(15, 23, 42, 0.1);
+  border-top: 1px solid rgba(15, 23, 42, 0.1);
+  transform: translateY(4px) rotate(45deg);
 }
 .desktop-tool-hover-popover::after {
   content: '';
@@ -1852,6 +1875,10 @@ h1 {
 :is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) .desktop-tool-hover-popover::after {
   border-right-color: rgba(148, 163, 184, 0.18);
   border-bottom-color: rgba(148, 163, 184, 0.18);
+}
+:is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) .desktop-tool-hover-popover--portal.desktop-tool-hover-popover--below::after {
+  border-left-color: rgba(148, 163, 184, 0.18);
+  border-top-color: rgba(148, 163, 184, 0.18);
 }
 .desktop-tool-hover-head {
   display: flex;
