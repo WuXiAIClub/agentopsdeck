@@ -46169,8 +46169,8 @@
     },
     {
       "path": "apps/web/src/components/LayoutSyncStatus.tsx",
-      "size": 4328,
-      "sha256": "084c53e5859c133a5f9bebbf40930926f81f7dab28235811207a606509f341da",
+      "size": 8009,
+      "sha256": "82dee5e0e9e0a1f362e0f2814506b928e6e7811dfd86659b2bb26734b1e1f6cd",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -54828,8 +54828,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 319306,
-      "sha256": "05f115d3162375a95617102c7c1c1e4bf11a093014574d051254767d1e3f2e58",
+      "size": 319422,
+      "sha256": "fafa47b50720929c452ae393ecbe3e6de1528798e27697030ded3051048472cd",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -56392,8 +56392,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "a8fe8d3c8af9419c5c029d5b2caa696c558162ddc1b308d34ef2ac003a94b324",
-      "size": 625576,
+      "sha256": "aa2823448d33249612cb4625bca6ff4580a26e9a489ec43bf9682a7405441684",
+      "size": 629122,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"
