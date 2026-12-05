@@ -85,6 +85,7 @@ test('summarizeToolMessage preserves accurate full-payload toolContextTokens bef
   );
 
   const store = new DeckStore();
+  store.replaceSessions([{ sessionKey: 'codex:test', agentId: 'codex', title: 'Test', status: 'idle', updatedAt: 1000 }]);
   store.replaceMessages('codex:test', [summary]);
   const session = store.getSessionsState().groups.flatMap(group => group.sessions).find(item => item.key === 'codex:test');
   assert.ok(session, 'expected session summary');
