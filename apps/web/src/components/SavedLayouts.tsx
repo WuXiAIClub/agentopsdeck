@@ -361,7 +361,15 @@ function ScopedSavedLayouts({ workspace, collapsedKeys, onRestore, onApplyTempla
     <button type="button" aria-label={t('Dismiss')} onClick={() => { setNotice(undefined); setError(''); }}><X size={13} /></button>
   </div>, document.body)}
   <details className="session-workspace-presets saved-layouts" onToggle={event => setMenuOpen(event.currentTarget.open)} onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; setMenuOpen(false); event.currentTarget.querySelector('summary')?.focus(); } }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) { event.currentTarget.open = false; setMenuOpen(false); } }}>
-    <summary ref={summaryRef} aria-label={t('Saved layouts')} title={t('Saved layouts')}><Bookmark size={15} /></summary>
+    <summary
+      ref={summaryRef}
+      className={syncPhase === 'conflict' ? 'has-sync-conflict' : undefined}
+      aria-label={syncPhase === 'conflict' ? `${t('Saved layouts')} · ${t('Sync conflict')}` : t('Saved layouts')}
+      title={syncPhase === 'conflict' ? `${t('Saved layouts')} · ${t('Layout changed on another device')}` : t('Saved layouts')}
+    >
+      <Bookmark size={15} />
+      {syncPhase === 'conflict' ? <span className="layout-sync-badge is-warning" aria-hidden="true" /> : null}
+    </summary>
     <div ref={menuRef} className="saved-layouts-menu">
       <div className="saved-layouts-header"><strong>{t('Saved layouts')}</strong><LayoutSyncStatus sync={sync} /></div>
       <small>{t('Sessions and arrangement · synced to your account')}</small>
