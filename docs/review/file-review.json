@@ -273,8 +273,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size": 12025,
-      "sha256": "d4baa05e460e9e79b3c18c214a7b9b9d4a6dcf21c5c216d6fd008ffd6bf91920",
+      "size": 16693,
+      "sha256": "8404a122433fcc732fcad9ec5809edee6030cc8d7ff6b600bbcf08cc7dba1487",
       "module": "governance",
       "kind": "docs",
       "depth": "semantic",
@@ -287,8 +287,8 @@
     },
     {
       "path": "CHANGELOG.zh-CN.md",
-      "size": 12111,
-      "sha256": "876ef20a30ef8732f670f3670dc881280f919e7be0a8cb1f990817e755566969",
+      "size": 16874,
+      "sha256": "f1dccff10550fccfc0ecef0c695f280d77e3142e67dddd460644bdb07f273226",
       "module": "governance",
       "kind": "docs",
       "depth": "semantic",
@@ -2512,7 +2512,7 @@
     {
       "path": "apps/server/package.json",
       "size": 1078,
-      "sha256": "c4e221eb0158d3077d49deade68b640b1e790f46c8f0d0b4935eaa8cd1c75f6f",
+      "sha256": "8627679f78ccb900f69d8ce3185d009a531bbe9d12a7559a1c9a0941b85b4404",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -45350,7 +45350,7 @@
     {
       "path": "apps/web/package.json",
       "size": 1515,
-      "sha256": "d1551c686f25b3172f0f807cf2524059dacfd2af9f462cc2ec416afc4dd3ef27",
+      "sha256": "7bb35aceae4535dd076df0b116b0499d0b6bcb07501a7375b0e70a6d3afd3158",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -46169,8 +46169,8 @@
     },
     {
       "path": "apps/web/src/components/LayoutSyncStatus.tsx",
-      "size": 8009,
-      "sha256": "82dee5e0e9e0a1f362e0f2814506b928e6e7811dfd86659b2bb26734b1e1f6cd",
+      "size": 9727,
+      "sha256": "35d7adcb27f49e2a49dd29e7c301180987754762f620e673d134680a1e8ec5cc",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -46676,8 +46676,8 @@
     },
     {
       "path": "apps/web/src/components/SavedLayouts.tsx",
-      "size": 31347,
-      "sha256": "c2b3da5f6397a6831b7f69e081296ed6410c55fca9c0b06339ce3c0c7251a452",
+      "size": 31745,
+      "sha256": "4da2ca751cea3b73ba4a7469ed0d406d2f5957202e73459668e8e8aa0dbe0a49",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -48001,8 +48001,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceOrchestrationOverlay.tsx",
-      "size": 10885,
-      "sha256": "57f8316956be30b51fe9b93471f44703838e1ca4712265f9930e8ec265ad0d0b",
+      "size": 10811,
+      "sha256": "647a24b20785fe6a2c0de660bedd4f98b19c3fb17dce5fa97375b1b6afda3f27",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -54828,8 +54828,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 320606,
-      "sha256": "196fb71feaa923ed9cb9362053544f6e36b10a39fc3797e15938bb49dc68d6e9",
+      "size": 321094,
+      "sha256": "77334b6789f000513c40fcd1430714b1d50548a8805daadef8edae3ffa842d31",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -56372,8 +56372,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "f02f27b91e3b1cfbe572a63858ca27a97359fd828fb67985c1e767e2b4c4180d",
-      "size": 410467,
+      "sha256": "911d16db37bd3f3773a169dcbda6d981bc200c7b976ab716aff75b10409c5c43",
+      "size": 413519,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
@@ -56392,8 +56392,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "f35b0c4afee3a0a1237aa3f1a2eabce86a3282fd9811bec535b1fbbfd908a0dc",
-      "size": 630985,
+      "sha256": "1ffd3100c94bb3ad61cec7aee88042680df8256e5d0bfae322e1e3349c9888f7",
+      "size": 638373,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"
@@ -60550,7 +60550,7 @@
     {
       "path": "docs/api/openapi.json",
       "size": 567425,
-      "sha256": "82e08993b30d4f030c624790f949cb77a35c9c79e652a40edcea523cdfb3e7aa",
+      "sha256": "b50dec5be5c70c35fc873ba65191862f1fe0e52cc92f09a263aae4451a39a64e",
       "module": "release-boundary",
       "kind": "config",
       "depth": "structural",
@@ -63006,7 +63006,7 @@
     {
       "path": "package.json",
       "size": 2686,
-      "sha256": "c5c42c61406c2370c79d45503a6ef883ca9718d2d4ccb5f57bd86933def940d9",
+      "sha256": "5fa453db2c2d49d736b0c428b6423ca9f3bdd83df5a1c76faee2de7971bace9a",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -63022,7 +63022,7 @@
     {
       "path": "packages/shared/package.json",
       "size": 462,
-      "sha256": "9ceee9fd74a8747c63127b5bbabeac13f05c5bf72f72598f626c081c3d18e2d5",
+      "sha256": "eb4d69766baa9a143e6155459e26431a9ccc0890257eba56c29ec7cb26cce31c",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -63569,7 +63569,7 @@
     {
       "path": "packages/shared/src/protocol.ts",
       "size": 1200,
-      "sha256": "885fb10ad6841f4abfdfc8db2beffd9cb1f3121d49b63d2a24643935c03cae1a",
+      "sha256": "492586ccff35f238f0745801ae59f5987cddc013445add906da83667a3376674",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",

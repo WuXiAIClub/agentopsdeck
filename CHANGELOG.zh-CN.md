@@ -6,6 +6,63 @@
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-06
+
+### 升级说明
+
+- 向下兼容的周度发布版本，支持直接替换为最新 Release 包并重启服务，保留旧版本目录以便一键回滚。
+
+### 重点更新
+
+- **orchestration**：完整落地跨 Connector 多会话角色编排（Phase 1–6），涵盖主持人/执行者契约与 REST API、派发与回报引擎、通用 Agent 协议与指令自动收口、工作区编排控制抽屉、行内角色徽章、仅在活跃派发/回报期间显示的画布拓扑动效、中英双语文档与端到端测试（#87、#88、#89、#90、#91、#92、#95、#96、#103）。
+- **web,ui**：重构统一管理控制台与可视化仪表盘、重设计原生 Token 用量弹窗、推出悬浮液态玻璃设置面板、升级支持文件夹与标签的统一笔记本页、优化机器指标与用量汇总视图、改进桌面端工具链悬浮预览与链尾展开、新增上下文 Token 浮框与粒子动效、增强版本/服务更新醒目浮窗通知与布局同步冲突提示，并全面打磨移动端 Web 与 iOS/Android 体验（#77、#78、#79、#81、#83、#85、#86、#93、#97、#98、#99、#100、#103、#104）。
+- **perf,accounting**：实现按模型精确统计的 Token 与工具上下文计量、按屏幕尺寸与 Hub 健康度自适应的会话缓存与预加载、切页后台静默同步消息、消除工具面板展开与输入框伸缩抖动，以及彻底解决浏览器窗口缩放 2–3 秒卡顿（#80、#82、#84、#94、#102）。
+- **connector,ci**：补全 Windows 本机 Shell 探测与安全运行环境、`node-pty` 不可用时自动回退至 `python3` PTY，并加固 CI 审阅台账门禁与瞬态分片重试（#75、#76、#101）。
+
+### 新增功能
+
+- **web,shared**: unify notebooks page with folders, tags, and demoted legacy session notes (#100) (`6570627`)
+- **web**: redesign Native Token Usage dialog UI (#99) (`87d18f3`)
+- **web**: add live canvas orchestration topology overlay (Phase 5) (#91) (`7ce3194`)
+- **web**: add workspace orchestration control drawer and role badges (Phase 4) (#90) (`3a3b62b`)
+- **orchestration**: phase 3 universal agent protocol and role context injection (#89) (`264d2a1`)
+- **hub**: add cross-connector orchestration dispatch & report engine (Phase 2) (#88) (`acec0cb`)
+- **hub,shared**: session orchestration contracts, store, and REST API (Phase 1) (#87) (`12df851`)
+- **web**: add desktop floating context token pill with particle FX (#83) (`f68e90f`)
+- **mobile,ios,android**: polish mobile web and native app UI/UX (#85) (`46b3852`)
+- **shared,server,web**: accurate model-aware token and tool-context accounting (#82) (`4ae08e8`)
+- **web**: render desktop tool detail after chain and add hover preview (#81) (`9423429`)
+- **web**: adapt session cache, preload, and read concurrency to screen size and Hub health (#80) (`0ff8ace`)
+- **web**: render settings as a floating liquid-glass overlay panel (#79) (`bf57976`)
+- **web**: polish machine metrics and usage aggregation panels (#78) (`ef5da77`)
+- **web**: unify AOD management console, redesign analytics dashboard, and add adjustable terminal font size (#77) (`55d2f6f`)
+
+### 优化与体验改进
+
+- **web**: eliminate 2-3s freeze on browser window resize (#102) (`900c7c0`)
+- **web**: silently sync open tab messages in background (#94) (`0909ec1`)
+
+### 问题修复
+
+- **web**: show prominent floating banner for server updates and new releases (#104) (`99372ea`)
+- **web**: highlight layout sync conflicts and show orchestration lines only during active dispatch/report (#103) (`e455d44`)
+- **web**: render LayoutSyncStatus popover in portal with clean layout and dark-mode styling (#98) (`e3ba9fe`)
+- **web**: render tool hover popover in fixed portal above stacking contexts (#97) (`dadd0ff`)
+- **web**: keep orchestration role badge inline with session pane title (#96) (`f46dd77`)
+- **server**: auto-harvest orchestration directives and allowlist action routes (#95) (`46c437a`)
+- **web**: suppress token growth particle FX on completed/idle sessions (#93) (`c5d77bc`)
+- **web**: redesign desktop tool hover preview popover (#86) (`4a8a320`)
+- **web**: eliminate session scroll and layout jitter on tool toggle and composer resize (#84) (`af8d717`)
+- **connector**: complete Windows local shell detection and safe runtime env (#76) (`b919be1`)
+- **connector**: fall back to python3 pty when node-pty native addon is unavailable (#75) (`0eac864`)
+
+### 文档与维护
+
+- stabilize review-ledger PR gate and retry transient source shard flakes (#101) (`4f6fc42`)
+- **orchestration**: add bilingual guide and cross-connector E2E tests (Phase 6) (#92) (`696b2cc`)
+
+**完整提交对比**: [v1.0.2...v1.0.3](https://github.com/WuXiAIClub/agentopsdeck/compare/v1.0.2...v1.0.3)
+
 ## [1.0.2] - 2026-12-04
 
 ### 升级说明

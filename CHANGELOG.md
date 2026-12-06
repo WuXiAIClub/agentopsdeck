@@ -6,6 +6,63 @@ All notable changes to AgentOpsDeck are documented in this file following the we
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-06
+
+### Upgrade Notes
+
+- Backward-compatible weekly release. Replace the release archive and restart the service; retain the previous directory for instant rollback.
+
+### Highlights
+
+- **orchestration**: Full multi-session role & cross-connector orchestration (Phases 1–6) with host/worker contracts, dispatch & report engine, universal agent protocol & directive auto-harvesting, workspace control drawer, inline role badges, active-only live canvas topology overlay, bilingual docs, and E2E tests (#87, #88, #89, #90, #91, #92, #95, #96, #103).
+- **web,ui**: Unified AOD management console, redesigned analytics dashboard & Native Token Usage dialog, floating liquid-glass settings panel, unified notebooks page with folders/tags, polished machine metrics & usage panels, desktop tool hover preview & after-chain detail view, floating context token pill with particle FX, prominent update/release notification banners, layout sync conflict visibility, and mobile web/iOS/Android UI polish (#77, #78, #79, #81, #83, #85, #86, #93, #97, #98, #99, #100, #103, #104).
+- **perf,accounting**: Model-aware token & tool-context accounting, adaptive screen/Hub-aware session caching & preloading, silent background tab message syncing, zero scroll/layout jitter on tool toggle & composer resize, and elimination of 2–3s browser window resize freezes (#80, #82, #84, #94, #102).
+- **connector,ci**: Complete Windows local shell detection & safe runtime env, `python3` PTY fallback when `node-pty` is unavailable, and stabilized CI review-ledger PR gate with transient shard retries (#75, #76, #101).
+
+### Features
+
+- **web,shared**: unify notebooks page with folders, tags, and demoted legacy session notes (#100) (`6570627`)
+- **web**: redesign Native Token Usage dialog UI (#99) (`87d18f3`)
+- **web**: add live canvas orchestration topology overlay (Phase 5) (#91) (`7ce3194`)
+- **web**: add workspace orchestration control drawer and role badges (Phase 4) (#90) (`3a3b62b`)
+- **orchestration**: phase 3 universal agent protocol and role context injection (#89) (`264d2a1`)
+- **hub**: add cross-connector orchestration dispatch & report engine (Phase 2) (#88) (`acec0cb`)
+- **hub,shared**: session orchestration contracts, store, and REST API (Phase 1) (#87) (`12df851`)
+- **web**: add desktop floating context token pill with particle FX (#83) (`f68e90f`)
+- **mobile,ios,android**: polish mobile web and native app UI/UX (#85) (`46b3852`)
+- **shared,server,web**: accurate model-aware token and tool-context accounting (#82) (`4ae08e8`)
+- **web**: render desktop tool detail after chain and add hover preview (#81) (`9423429`)
+- **web**: adapt session cache, preload, and read concurrency to screen size and Hub health (#80) (`0ff8ace`)
+- **web**: render settings as a floating liquid-glass overlay panel (#79) (`bf57976`)
+- **web**: polish machine metrics and usage aggregation panels (#78) (`ef5da77`)
+- **web**: unify AOD management console, redesign analytics dashboard, and add adjustable terminal font size (#77) (`55d2f6f`)
+
+### Improvements & UI Polish
+
+- **web**: eliminate 2-3s freeze on browser window resize (#102) (`900c7c0`)
+- **web**: silently sync open tab messages in background (#94) (`0909ec1`)
+
+### Bug Fixes
+
+- **web**: show prominent floating banner for server updates and new releases (#104) (`99372ea`)
+- **web**: highlight layout sync conflicts and show orchestration lines only during active dispatch/report (#103) (`e455d44`)
+- **web**: render LayoutSyncStatus popover in portal with clean layout and dark-mode styling (#98) (`e3ba9fe`)
+- **web**: render tool hover popover in fixed portal above stacking contexts (#97) (`dadd0ff`)
+- **web**: keep orchestration role badge inline with session pane title (#96) (`f46dd77`)
+- **server**: auto-harvest orchestration directives and allowlist action routes (#95) (`46c437a`)
+- **web**: suppress token growth particle FX on completed/idle sessions (#93) (`c5d77bc`)
+- **web**: redesign desktop tool hover preview popover (#86) (`4a8a320`)
+- **web**: eliminate session scroll and layout jitter on tool toggle and composer resize (#84) (`af8d717`)
+- **connector**: complete Windows local shell detection and safe runtime env (#76) (`b919be1`)
+- **connector**: fall back to python3 pty when node-pty native addon is unavailable (#75) (`0eac864`)
+
+### Documentation & Maintenance
+
+- stabilize review-ledger PR gate and retry transient source shard flakes (#101) (`4f6fc42`)
+- **orchestration**: add bilingual guide and cross-connector E2E tests (Phase 6) (#92) (`696b2cc`)
+
+**Full Changelog**: [v1.0.2...v1.0.3](https://github.com/WuXiAIClub/agentopsdeck/compare/v1.0.2...v1.0.3)
+
 ## [1.0.2] - 2026-12-04
 
 ### Upgrade Notes
