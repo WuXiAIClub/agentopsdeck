@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { Cloud, CloudOff } from 'lucide-react';
+import { AlertTriangle, Cloud, CloudOff } from 'lucide-react';
 import { api, recoveryScope } from '../api';
 import { LayoutSync } from '../lib/layout-sync';
 import { useI18n } from '../lib/i18n';
@@ -67,13 +67,18 @@ export function useLayoutSync(
   }, [sync, value, enabled, paused]);
   return sync;
 }
-export function LayoutSyncStatus({ sync }: { sync: LayoutSync }) {
+export function LayoutSyncStatus({ sync, showConflictBanner = true }: { sync: LayoutSync; showConflictBanner?: boolean }) {
   const { t } = useI18n();
   const phase = useSyncExternalStore(sync.subscribe, sync.snapshot);
   const [open, setOpen] = useState(false);
+  const [dismissedConflict, setDismissedConflict] = useState(false);
   const [anchor, setAnchor] = useState<{ left: number; top: number } | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (phase !== 'conflict') setDismissedConflict(false);
+  }, [phase]);
 
   const label = t(phase === 'conflict' ? 'Layout changed on another device' : phase === 'offline' ? 'Layout saved locally · sync will retry' : phase === 'saved' ? 'Layout synced to your account' : 'Syncing layout…');
   const statusTitle = t(phase === 'conflict' ? 'Sync conflict' : phase === 'offline' ? 'Offline' : phase === 'saved' ? 'Synced' : 'Syncing');
@@ -122,7 +127,7 @@ export function LayoutSyncStatus({ sync }: { sync: LayoutSync }) {
       <button
         ref={triggerRef}
         type="button"
-        className={`layout-sync-trigger${open ? ' is-open' : ''}`}
+        className={`layout-sync-trigger${open ? ' is-open' : ''}${phase === 'conflict' ? ' is-conflict' : phase === 'offline' ? ' is-offline' : ''}`}
         title={label}
         aria-label={label}
         aria-expanded={open}
@@ -132,8 +137,30 @@ export function LayoutSyncStatus({ sync }: { sync: LayoutSync }) {
           setOpen(prev => !prev);
         }}
       >
-        {phase === 'offline' || phase === 'conflict' ? <CloudOff size={15} /> : <Cloud size={15} />}
+        {phase === 'conflict' ? <AlertTriangle size={15} /> : phase === 'offline' ? <CloudOff size={15} /> : <Cloud size={15} />}
+        {phase === 'conflict' ? <span className="layout-sync-badge is-warning" aria-hidden="true" /> : phase === 'offline' ? <span className="layout-sync-badge is-danger" aria-hidden="true" /> : null}
       </button>
+      {showConflictBanner && phase === 'conflict' && !dismissedConflict && typeof document !== 'undefined' ? createPortal(
+        <div className="layout-sync-conflict-banner" role="alert" data-testid="layout-sync-conflict-banner">
+          <AlertTriangle size={15} className="layout-sync-conflict-icon" aria-hidden="true" />
+          <div className="layout-sync-conflict-body">
+            <strong>{t('Sync conflict')}</strong>
+            <span>{label}</span>
+          </div>
+          <div className="layout-sync-conflict-actions">
+            <button type="button" className="layout-sync-btn is-primary" onClick={() => { sync.useRemote(); setOpen(false); }}>
+              {t('Use account layout')}
+            </button>
+            <button type="button" className="layout-sync-btn" onClick={() => { sync.keepLocal(); setOpen(false); }}>
+              {t('Use this device’s layout')}
+            </button>
+            <button type="button" className="layout-sync-conflict-close" aria-label={t('Dismiss')} onClick={() => setDismissedConflict(true)}>
+              ×
+            </button>
+          </div>
+        </div>,
+        document.body,
+      ) : null}
       {open && anchor && typeof document !== 'undefined' ? createPortal(
         <div
           ref={popoverRef}

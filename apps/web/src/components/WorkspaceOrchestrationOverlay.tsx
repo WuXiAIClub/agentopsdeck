@@ -73,15 +73,33 @@ function WorkspaceOrchestrationOverlayImpl({
   const { t } = useI18n();
   const gradientPrefix = useId();
   const [edges, setEdges] = useState<RenderedEdge[]>([]);
+  const [clockTick, setClockTick] = useState(0);
+
+  const recentCompletedTasks = useMemo(() => {
+    const now = Date.now();
+    return tasks.filter(
+      task => (task.status === 'completed' || task.status === 'failed') && now - task.updatedAt < 4_500,
+    );
+  }, [tasks, clockTick]);
+
+  useEffect(() => {
+    if (!visible || !recentCompletedTasks.length) return;
+    const now = Date.now();
+    const nearestExpiry = Math.min(
+      ...recentCompletedTasks.map(task => Math.max(80, 4_500 - (now - task.updatedAt))),
+    );
+    const timer = setTimeout(() => setClockTick(prev => prev + 1), nearestExpiry + 40);
+    return () => clearTimeout(timer);
+  }, [recentCompletedTasks, visible]);
 
   const links = useMemo<TopologyLink[]>(() => {
     if (!visible || !group) return [];
     const enabledMembers = group.members.filter(member => member.enabled);
     if (enabledMembers.length < 2) return [];
-    const moderators = enabledMembers.filter(member => member.role === 'moderator');
-    const primaryModerator = moderators[0];
     const result: TopologyLink[] = [];
     const coveredPairs = new Set<string>();
+    const now = Date.now();
+    const completionPulseWindowMs = 4_500;
 
     const sortedTasks = [...tasks].sort((a, b) => b.updatedAt - a.updatedAt);
     for (const task of sortedTasks) {
@@ -95,9 +113,9 @@ function WorkspaceOrchestrationOverlayImpl({
           toSessionId: task.toSessionId,
           kind: 'dispatch',
           label: task.title.length > 26 ? `${task.title.slice(0, 25)}…` : task.title,
-          active: task.status === 'dispatched' || task.status === 'running',
+          active: true,
         });
-      } else if (task.status === 'completed') {
+      } else if (task.status === 'completed' && now - task.updatedAt < completionPulseWindowMs) {
         coveredPairs.add(pairKey);
         result.push({
           id: `report:${task.id}`,
@@ -105,9 +123,9 @@ function WorkspaceOrchestrationOverlayImpl({
           toSessionId: task.fromSessionId,
           kind: 'report',
           label: t('Completed'),
-          active: Date.now() - task.updatedAt < 45_000,
+          active: true,
         });
-      } else if (task.status === 'failed') {
+      } else if (task.status === 'failed' && now - task.updatedAt < completionPulseWindowMs) {
         coveredPairs.add(pairKey);
         result.push({
           id: `failed:${task.id}`,
@@ -115,30 +133,13 @@ function WorkspaceOrchestrationOverlayImpl({
           toSessionId: task.fromSessionId,
           kind: 'failed',
           label: t('Failed'),
-          active: false,
-        });
-      }
-    }
-
-    if (primaryModerator) {
-      for (const member of enabledMembers) {
-        if (member.sessionId === primaryModerator.sessionId) continue;
-        const forwardKey = `${primaryModerator.sessionId}=>${member.sessionId}`;
-        const reverseKey = `${member.sessionId}=>${primaryModerator.sessionId}`;
-        if (coveredPairs.has(forwardKey) || coveredPairs.has(reverseKey)) continue;
-        result.push({
-          id: `member:${primaryModerator.sessionId}:${member.sessionId}`,
-          fromSessionId: primaryModerator.sessionId,
-          toSessionId: member.sessionId,
-          kind: 'topology',
-          label: member.displayLabel ?? member.role,
-          active: group.state === 'running',
+          active: true,
         });
       }
     }
 
     return result;
-  }, [group, t, tasks, visible]);
+  }, [clockTick, group, t, tasks, visible]);
 
   useEffect(() => {
     const host = surface.current;
