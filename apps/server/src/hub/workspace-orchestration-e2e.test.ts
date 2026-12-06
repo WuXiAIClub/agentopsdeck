@@ -51,6 +51,7 @@ test('e2e: cross-connector immediate orchestration via role injection and aod-di
   const group = store.createGroup('operator', {
     name: 'Release 1.1 Multi-Repo War Room',
     layoutId: 'layout-war-room',
+    policy: { autoInjectRoleContext: false },
     members: [
       { sessionId: moderatorSession, role: 'moderator', displayLabel: 'Moderator-Codex' },
       { sessionId: backendWorker, role: 'worker', displayLabel: 'Worker-Backend', specialty: 'api' },
@@ -177,6 +178,7 @@ test('e2e: batch report buffering and emergency stop across connectors', async (
       reportMode: 'batch',
       maxConcurrentDispatches: 2,
       maxHops: 2,
+      autoInjectRoleContext: false,
     },
     members: [
       { sessionId: moderatorSession, role: 'moderator', displayLabel: 'Mod' },

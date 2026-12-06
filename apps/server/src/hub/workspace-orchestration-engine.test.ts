@@ -53,6 +53,7 @@ test('engine auto-dispatches across connectors and reports immediately by defaul
 
   const group = store.createGroup('alice', {
     name: 'Cross-Connector Team',
+    policy: { autoInjectRoleContext: false },
     members: [
       { sessionId: modSession, role: 'moderator', displayLabel: 'Lead Mod' },
       { sessionId: workerSession, role: 'worker', displayLabel: 'AG Worker', specialty: 'backend', systemGuidance: 'Keep patches small' },
@@ -107,7 +108,7 @@ test('engine supports batch and hybrid report modes for parallel workers', async
 
   const group = store.createGroup('alice', {
     name: 'Batch Team',
-    policy: { dispatchMode: 'auto', reportMode: 'batch' },
+    policy: { dispatchMode: 'auto', reportMode: 'batch', autoInjectRoleContext: false },
     members: [
       { sessionId: modSession, role: 'moderator' },
       { sessionId: w1, role: 'worker' },
@@ -181,6 +182,7 @@ test('engine emergency stop interrupts active workers and resume drains pending 
 
   const group = store.createGroup('alice', {
     name: 'Stop/Resume Team',
+    policy: { autoInjectRoleContext: false },
     members: [
       { sessionId: modSession, role: 'moderator' },
       { sessionId: workerSession, role: 'worker' },
@@ -259,6 +261,7 @@ test('engine processes agent dispatch/report directives with loop, role, and pau
 
   const group = store.createGroup('alice', {
     name: 'Protocol Team',
+    policy: { autoInjectRoleContext: false },
     members: [
       { sessionId: modSession, role: 'moderator', displayLabel: 'Mod' },
       { sessionId: workerSession, role: 'worker', displayLabel: 'Frontend', specialty: 'ui' },
@@ -346,6 +349,7 @@ test('harvestGroupDirectives automatically ingests aod-dispatch and aod-report b
   const workerSession = encodeHubSessionId('conn-2', 'codex:worker');
   const group = store.createGroup('alice', {
     name: 'Auto Harvest Group',
+    policy: { autoInjectRoleContext: false },
     members: [
       { sessionId: modSession, role: 'moderator', displayLabel: 'Mod' },
       { sessionId: workerSession, role: 'worker', displayLabel: 'Worker' },
@@ -388,6 +392,90 @@ test('harvestGroupDirectives automatically ingests aod-dispatch and aod-report b
   const repeatReportHarvest = await engine.harvestGroupDirectives('alice', group.id);
   assert.equal(repeatReportHarvest.processed, 0);
   assert.equal(sentCalls.length, 2);
+
+  db.close();
+});
+
+test('autoInjectRoleContext injects moderator role context on start/harvest once and skips duplicate reports after restart', async () => {
+  const db = new DatabaseSync(':memory:');
+  const store = new WorkspaceOrchestrationStore(db);
+
+  const sentCalls: Array<{ connectionId: string; path: string; body: { message?: string } }> = [];
+  const messagesBySession = new Map<string, Array<{ id: string; role: string; text: string }>>();
+
+  const createTransport = () =>
+    ((connectionId: string) => ({
+      async jsonResponse<T>(path: string, init?: RequestInit) {
+        if (init?.method === 'GET') {
+          const match = /^\/sessions\/([^/]+)\/messages/.exec(path);
+          const remoteKey = match?.[1] ? decodeURIComponent(match[1]) : '';
+          return { status: 200, body: { messages: messagesBySession.get(`${connectionId}:${remoteKey}`) ?? [] } as T };
+        }
+        const parsed = typeof init?.body === 'string' ? JSON.parse(init.body) as { message?: string } : {};
+        sentCalls.push({ connectionId, path, body: parsed });
+        const match = /^\/sessions\/([^/]+)\/messages/.exec(path);
+        const remoteKey = match?.[1] ? decodeURIComponent(match[1]) : '';
+        if (remoteKey && parsed.message) {
+          const key = `${connectionId}:${remoteKey}`;
+          const existing = messagesBySession.get(key) ?? [];
+          existing.push({ id: `sent-${sentCalls.length}`, role: 'user', text: parsed.message });
+          messagesBySession.set(key, existing);
+        }
+        return { status: 200, body: { messageId: `msg-${sentCalls.length}` } as T };
+      },
+    })) as unknown as NonNullable<NonNullable<ConstructorParameters<typeof WorkspaceOrchestrationEngine>[1]>['connectorClient']>;
+
+  const engine1 = new WorkspaceOrchestrationEngine(store, { connectorClient: createTransport() });
+  const modSession = encodeHubSessionId('conn-1', 'codex:mod');
+  const workerSession = encodeHubSessionId('conn-2', 'codex:worker');
+  const group = store.createGroup('alice', {
+    name: 'Auto Context Team',
+    members: [
+      { sessionId: modSession, role: 'moderator', displayLabel: 'Mod' },
+      { sessionId: workerSession, role: 'worker', displayLabel: 'Worker', specialty: 'boardgame' },
+    ],
+  });
+  assert.equal(group.policy.autoInjectRoleContext, true);
+
+  const started = await engine1.transitionGroupState('alice', group.id, 'start');
+  assert.deepEqual(started.injectedSessionIds, [modSession]);
+  assert.equal(sentCalls.length, 1);
+  assert.match(sentCalls[0]!.body.message ?? '', /\[AgentOpsDeck Orchestration · Role Context\]/);
+  assert.match(sentCalls[0]!.body.message ?? '', /do NOT use local `spawn_agent`/);
+
+  // Second harvest on same engine does not re-inject moderator context.
+  await engine1.harvestGroupDirectives('alice', group.id);
+  assert.equal(sentCalls.length, 1);
+
+  // Moderator dispatches task and worker reports completion.
+  messagesBySession.get('conn-1:codex:mod')!.push({
+    id: 'mod-dispatch-1',
+    role: 'assistant',
+    text: '```aod-dispatch\n{"to": "Worker", "title": "Check tablegame", "prompt": "Audit status"}\n```',
+  });
+  const dispatchHarvest = await engine1.harvestGroupDirectives('alice', group.id);
+  assert.equal(dispatchHarvest.dispatchedTaskIds.length, 1);
+  const taskId = dispatchHarvest.dispatchedTaskIds[0]!;
+  assert.equal(sentCalls.length, 2);
+
+  messagesBySession.set('conn-2:codex:worker', [
+    {
+      id: 'worker-report-1',
+      role: 'assistant',
+      text: `\`\`\`aod-report\n{"taskId": "${taskId}", "status": "completed", "summary": "Tablegame green"}\n\`\`\``,
+    },
+  ]);
+  const reportHarvest = await engine1.harvestGroupDirectives('alice', group.id);
+  assert.deepEqual(reportHarvest.reportedTaskIds, [taskId]);
+  assert.equal(sentCalls.length, 3);
+
+  // Simulate server restart with a brand-new engine instance (empty in-memory caches).
+  const engine2 = new WorkspaceOrchestrationEngine(store, { connectorClient: createTransport() });
+  const postRestartHarvest = await engine2.harvestGroupDirectives('alice', group.id);
+  assert.equal(postRestartHarvest.dispatchedTaskIds.length, 0);
+  assert.equal(postRestartHarvest.reportedTaskIds.length, 0);
+  // Neither role context nor already-reported task report should be re-sent.
+  assert.equal(sentCalls.length, 3);
 
   db.close();
 });

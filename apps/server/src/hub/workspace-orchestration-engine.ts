@@ -53,6 +53,7 @@ export type OrchestrationStateTransitionResult = {
   cancelledTaskIds: string[];
   interruptedSessionIds: string[];
   dispatchedTaskIds: string[];
+  injectedSessionIds?: string[];
 };
 
 export type OrchestrationDirectiveProcessingResult = {
@@ -135,6 +136,7 @@ export class WorkspaceOrchestrationEngine {
   private readonly listeners = new Map<string, Set<(notification: OrchestrationLiveNotification) => void>>();
   private readonly harvestedMessages = new Map<string, Set<string>>();
   private readonly harvestInFlight = new Map<string, Promise<OrchestrationDirectiveProcessingResult>>();
+  private readonly injectedRoleRevisions = new Map<string, string>();
 
   constructor(
     private readonly store: OrchestrationStoreLike,
@@ -243,19 +245,7 @@ export class WorkspaceOrchestrationEngine {
     request?: Request,
     signal?: AbortSignal,
   ): Promise<Array<{ key: string; text: string }>> {
-    const decoded = decodeHubSessionId(hubSessionId);
-    if (!decoded) return [];
-    const client = await this.resolveClient(userId, decoded.connectionId, request);
-    const result = await client.jsonResponse<{
-      messages?: Array<{ id?: string; role?: string; text?: string; timestamp?: string | number }>;
-    }>(
-      `/sessions/${encodeURIComponent(decoded.remoteSessionKey)}/messages?limit=${encodeURIComponent(String(limit))}`,
-      {
-        method: 'GET',
-        ...(signal ? { signal } : {}),
-      },
-    );
-    const rawMessages = Array.isArray(result.body?.messages) ? result.body.messages : [];
+    const rawMessages = (await this.fetchRecentSessionMessages(userId, hubSessionId, limit, request, signal)) ?? [];
     const output: Array<{ key: string; text: string }> = [];
     for (let index = 0; index < rawMessages.length; index += 1) {
       const entry = rawMessages[index];
@@ -268,6 +258,28 @@ export class WorkspaceOrchestrationEngine {
       output.push({ key, text: entry.text });
     }
     return output;
+  }
+
+  private async fetchRecentSessionMessages(
+    userId: string,
+    hubSessionId: string,
+    limit: number,
+    request?: Request,
+    signal?: AbortSignal,
+  ): Promise<Array<{ id?: string; role?: string; text?: string; timestamp?: string | number }> | null> {
+    const decoded = decodeHubSessionId(hubSessionId);
+    if (!decoded) return [];
+    const client = await this.resolveClient(userId, decoded.connectionId, request);
+    const result = await client.jsonResponse<{
+      messages?: Array<{ id?: string; role?: string; text?: string; timestamp?: string | number }>;
+    }>(
+      `/sessions/${encodeURIComponent(decoded.remoteSessionKey)}/messages?limit=${encodeURIComponent(String(limit))}`,
+      {
+        method: 'GET',
+        ...(signal ? { signal } : {}),
+      },
+    );
+    return Array.isArray(result.body?.messages) ? result.body.messages : null;
   }
 
   private markHarvestedMessage(groupKey: string, sessionId: string, messageKey: string): boolean {
@@ -310,6 +322,19 @@ export class WorkspaceOrchestrationEngine {
       const dispatchedTaskIds: string[] = [];
       const reportedTaskIds: string[] = [];
       const skippedReasons: string[] = [];
+
+      if (group.policy.autoInjectRoleContext) {
+        const moderators = group.members
+          .filter(member => member.enabled && member.role === 'moderator')
+          .map(member => member.sessionId);
+        if (moderators.length > 0) {
+          try {
+            await this.ensureRoleContextInjected(userId, groupId, moderators, options);
+          } catch {
+            // Best-effort auto-injection must not block directive harvesting.
+          }
+        }
+      }
 
       for (const member of group.members) {
         if (!member.enabled || member.role === 'observer') continue;
@@ -465,6 +490,10 @@ export class WorkspaceOrchestrationEngine {
     options?: { request?: Request; signal?: AbortSignal },
   ): Promise<OrchestrationReportResult> {
     const group = this.store.getGroup(userId, groupId);
+    const existing = this.store.getTask(userId, groupId, taskId);
+    if (existing.reportedAt !== undefined) {
+      return { task: existing, deliveredReport: false, reportedTaskIds: [] };
+    }
     const updated = this.store.updateTask(userId, groupId, taskId, {
       status: input.status,
       resultSummary: input.summary,
@@ -558,15 +587,35 @@ export class WorkspaceOrchestrationEngine {
     }
 
     const dispatchedTaskIds: string[] = [];
-    if ((action === 'start' || action === 'resume') && group.policy.dispatchMode === 'auto' && this.hasTransport()) {
-      const pending = this.store.listTasks(userId, groupId, { status: 'pending', limit: group.policy.maxConcurrentDispatches });
-      for (const task of pending) {
-        const res = await this.dispatchTask(userId, groupId, task.id, options);
-        if (res.delivered) dispatchedTaskIds.push(task.id);
+    let injectedSessionIds: string[] | undefined;
+    if ((action === 'start' || action === 'resume') && this.hasTransport()) {
+      if (group.policy.autoInjectRoleContext) {
+        const autoTargets = group.members
+          .filter(member => member.enabled && member.role === 'moderator')
+          .map(member => member.sessionId);
+        if (autoTargets.length > 0) {
+          const injected = await this.ensureRoleContextInjected(userId, groupId, autoTargets, options);
+          if (injected.injectedSessionIds.length > 0) {
+            injectedSessionIds = injected.injectedSessionIds;
+          }
+        }
+      }
+      if (group.policy.dispatchMode === 'auto') {
+        const pending = this.store.listTasks(userId, groupId, { status: 'pending', limit: group.policy.maxConcurrentDispatches });
+        for (const task of pending) {
+          const res = await this.dispatchTask(userId, groupId, task.id, options);
+          if (res.delivered) dispatchedTaskIds.push(task.id);
+        }
       }
     }
 
-    return { group, cancelledTaskIds, interruptedSessionIds, dispatchedTaskIds };
+    return {
+      group,
+      cancelledTaskIds,
+      interruptedSessionIds,
+      dispatchedTaskIds,
+      ...(injectedSessionIds ? { injectedSessionIds } : {}),
+    };
   }
 
   getRoleContextPreamble(userId: string, groupId: string, sessionId: string): string | undefined {
@@ -574,6 +623,77 @@ export class WorkspaceOrchestrationEngine {
     const member = group.members.find(entry => entry.sessionId === sessionId && entry.enabled);
     if (!member) return undefined;
     return buildRoleContextPreamble(group, member);
+  }
+
+  private roleContextMarker(group: OrchestrationGroup): string {
+    return `Group: ${group.name} (${group.id})`;
+  }
+
+  private roleContextFingerprint(group: OrchestrationGroup): string {
+    const peers = group.members
+      .filter(member => member.enabled)
+      .map(member => `${member.sessionId}:${member.role}:${member.displayLabel ?? ''}:${member.specialty ?? ''}`)
+      .sort()
+      .join('|');
+    return `${group.id}:${group.name}:${peers}`;
+  }
+
+  async ensureRoleContextInjected(
+    userId: string,
+    groupId: string,
+    sessionIds?: string[],
+    options?: { request?: Request; signal?: AbortSignal },
+  ): Promise<{ injectedSessionIds: string[]; failedSessionIds: string[] }> {
+    if (!this.hasTransport()) return { injectedSessionIds: [], failedSessionIds: [] };
+    const group = this.store.getGroup(userId, groupId);
+    if (!group.policy.autoInjectRoleContext || group.state !== 'running') {
+      return { injectedSessionIds: [], failedSessionIds: [] };
+    }
+    const fingerprint = this.roleContextFingerprint(group);
+    const marker = this.roleContextMarker(group);
+    const targets = group.members.filter(member =>
+      member.enabled && (!sessionIds || sessionIds.includes(member.sessionId)),
+    );
+    const missingSessionIds: string[] = [];
+    for (const member of targets) {
+      const cacheKey = `${userId}:${group.id}:${member.sessionId}`;
+      if (this.injectedRoleRevisions.get(cacheKey) === fingerprint) {
+        continue;
+      }
+      let alreadyInHistory = false;
+      try {
+        const recent = await this.fetchRecentSessionMessages(
+          userId,
+          member.sessionId,
+          24,
+          options?.request,
+          options?.signal,
+        );
+        if (recent === null) {
+          continue;
+        }
+        alreadyInHistory = recent.some(entry =>
+          typeof entry.text === 'string'
+          && entry.text.includes('[AgentOpsDeck Orchestration · Role Context]')
+          && entry.text.includes(marker),
+        );
+      } catch {
+        continue;
+      }
+      if (alreadyInHistory) {
+        this.injectedRoleRevisions.set(cacheKey, fingerprint);
+        continue;
+      }
+      missingSessionIds.push(member.sessionId);
+    }
+    if (missingSessionIds.length === 0) {
+      return { injectedSessionIds: [], failedSessionIds: [] };
+    }
+    const result = await this.injectRoleContext(userId, groupId, missingSessionIds, options);
+    for (const sessionId of result.injectedSessionIds) {
+      this.injectedRoleRevisions.set(`${userId}:${group.id}:${sessionId}`, fingerprint);
+    }
+    return result;
   }
 
   async injectRoleContext(
@@ -600,6 +720,7 @@ export class WorkspaceOrchestrationEngine {
           options?.request,
           options?.signal,
         );
+        this.injectedRoleRevisions.set(`${userId}:${group.id}:${member.sessionId}`, this.roleContextFingerprint(group));
         injectedSessionIds.push(member.sessionId);
       } catch {
         failedSessionIds.push(member.sessionId);
@@ -667,6 +788,17 @@ export class WorkspaceOrchestrationEngine {
           skippedReasons.push(`duplicate_active_dispatch:${directive.title}`);
           continue;
         }
+        // Restart-safe dedup: reject identical (from, to, title, prompt) already dispatched in this group.
+        const duplicateCompleted = existingTasks.some(entry =>
+          entry.fromSessionId === fromSessionId
+          && entry.toSessionId === target.sessionId
+          && entry.title.trim().toLowerCase() === directive.title.trim().toLowerCase()
+          && entry.prompt.trim() === directive.prompt.trim(),
+        );
+        if (duplicateCompleted) {
+          skippedReasons.push(`duplicate_dispatched:${directive.title}`);
+          continue;
+        }
         try {
           const created = await this.createAndMaybeDispatchTask(
             userId,
@@ -699,6 +831,11 @@ export class WorkspaceOrchestrationEngine {
         }
         if (!targetTaskId) {
           skippedReasons.push('no_matching_active_task');
+          continue;
+        }
+        const matchedTask = existingTasks.find(entry => entry.id === targetTaskId);
+        if (matchedTask?.reportedAt !== undefined) {
+          skippedReasons.push(`already_reported:${targetTaskId}`);
           continue;
         }
         try {
