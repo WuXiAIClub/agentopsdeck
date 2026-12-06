@@ -41932,8 +41932,8 @@
     },
     {
       "path": "apps/server/src/routes/hub-workspace-orchestration.test.ts",
-      "size": 9340,
-      "sha256": "d374bb285c3020a2cf2596d9a0f93761661f62df6ca470d499e7176b71cee9ec",
+      "size": 9508,
+      "sha256": "7b1d68b3d4552b4c7ecafc803d88d48a0faea66b2bd32eca11b61056e776bde8",
       "module": "server",
       "kind": "test",
       "depth": "semantic",

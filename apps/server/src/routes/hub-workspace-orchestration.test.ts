@@ -126,6 +126,10 @@ test('hub orchestration routes dispatch and report tasks across connectors', asy
   const sent: Array<{ connectionId: string; path: string; body: Record<string, unknown> }> = [];
   const connectorClient = ((connectionId: string) => ({
     jsonResponse: async (path: string, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      if (method === 'GET') {
+        return { status: 200, body: { messages: [] } };
+      }
       sent.push({
         connectionId,
         path,
@@ -148,7 +152,7 @@ test('hub orchestration routes dispatch and report tasks across connectors', asy
       headers: { 'Content-Type': 'application/json', 'x-test-user': 'alice' },
       body: JSON.stringify({
         name: 'Route Engine Test',
-        policy: { dispatchMode: 'manual', reportMode: 'immediate' },
+        policy: { dispatchMode: 'manual', reportMode: 'immediate', autoInjectRoleContext: false },
         members: [
           { sessionId: modId, role: 'moderator' },
           { sessionId: workerId, role: 'worker' },
