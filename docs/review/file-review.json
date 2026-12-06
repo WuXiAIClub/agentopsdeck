@@ -45780,8 +45780,8 @@
     },
     {
       "path": "apps/web/src/components/CaptionOverflow.tsx",
-      "size": 12378,
-      "sha256": "1f8a48d6ffec0e9d9c769d54ff956995ef091ef18984b046f506c49adf38e502",
+      "size": 14846,
+      "sha256": "f42078be5e1ac6ab68a38b76b108b180093de32a11e0b8ca7e23740fcc703a01",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -56392,7 +56392,7 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "1ffd3100c94bb3ad61cec7aee88042680df8256e5d0bfae322e1e3349c9888f7",
+      "sha256": "86ec19c8d4d2ec1af55c7ca375241283ef36040fb7f7b1b25a24197f1c09053d",
       "size": 638373,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
