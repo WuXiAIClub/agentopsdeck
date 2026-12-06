@@ -253,7 +253,11 @@ export function buildRoleContextPreamble(
   if (selfMember.role === 'moderator') {
     lines.push(
       '',
-      'To dispatch a task to a worker or reviewer, emit a fenced block:',
+      'Dispatch Rules:',
+      '- Always delegate project work to the matching peer session listed above using an `aod-dispatch` block; do NOT use local `spawn_agent`, sub-agents, or private taskboard tools as a substitute when an active peer covers that project.',
+      '- You may emit multiple `aod-dispatch` blocks in a single reply to dispatch work in parallel; Hub will deliver each task to the target peer session and automatically forward their `aod-report` back to you.',
+      '',
+      'Dispatch Format:',
       '```aod-dispatch',
       '{"to": "<peer-displayLabel-or-sessionId>", "title": "<short title>", "prompt": "<clear task instructions>", "priority": "normal"}',
       '```',

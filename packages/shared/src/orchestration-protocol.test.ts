@@ -59,6 +59,7 @@ test('buildRoleContextPreamble tailors instructions by member role', () => {
   const modPreamble = buildRoleContextPreamble(sampleGroup, sampleGroup.members[0]!);
   assert.match(modPreamble, /Your Role: moderator/);
   assert.match(modPreamble, /```aod-dispatch/);
+  assert.match(modPreamble, /do NOT use local `spawn_agent`/);
   assert.match(modPreamble, /Frontend/);
 
   const workerPreamble = buildRoleContextPreamble(sampleGroup, sampleGroup.members[1]!);
