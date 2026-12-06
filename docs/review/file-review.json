@@ -45780,8 +45780,8 @@
     },
     {
       "path": "apps/web/src/components/CaptionOverflow.tsx",
-      "size": 12026,
-      "sha256": "b4a287c04b1293fd705bb985f17179b3b5722a5c74116cae7796fcb581300e33",
+      "size": 12378,
+      "sha256": "1f8a48d6ffec0e9d9c769d54ff956995ef091ef18984b046f506c49adf38e502",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -47170,8 +47170,8 @@
     },
     {
       "path": "apps/web/src/components/SessionWorkspaceView.tsx",
-      "size": 138985,
-      "sha256": "c37cf31a19f2a06715c89efb48fe3d8cd5001cd53b4d1edeb2faa6e2f3ded96e",
+      "size": 139902,
+      "sha256": "a0ee63f6b8594e7ee838066cec3c77487f95b52bc2ad5cc8bf3825ec7a28883b",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -48001,8 +48001,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceOrchestrationOverlay.tsx",
-      "size": 10524,
-      "sha256": "9a656c23566349b67edd5001a5d59053d37c15e7f830460782628414ea3832af",
+      "size": 10885,
+      "sha256": "57f8316956be30b51fe9b93471f44703838e1ca4712265f9930e8ec265ad0d0b",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -50158,8 +50158,8 @@
     },
     {
       "path": "apps/web/src/lib/desktop-history-layout.ts",
-      "size": 12090,
-      "sha256": "de8ef573fb336c357f9c7689f3f604ca6ec2e29044fdc66bdb4f1bf49ec563ce",
+      "size": 12562,
+      "sha256": "999b80f83dd6e49bfe33fdb906fdaf00f58b9c6a6657f4d1df858778e8b067a2",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -56372,8 +56372,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "a23cd96baf6a01f7d3dd94cc7f868f0c0b4a1fc431a74d832e002322dca4fbf8",
-      "size": 409520,
+      "sha256": "f02f27b91e3b1cfbe572a63858ca27a97359fd828fb67985c1e767e2b4c4180d",
+      "size": 410467,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
@@ -56392,8 +56392,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "24811b5049675fff4bacc93d060459e347499f6bf1d99d237aa1b039f06a1ffb",
-      "size": 630842,
+      "sha256": "f35b0c4afee3a0a1237aa3f1a2eabce86a3282fd9811bec535b1fbbfd908a0dc",
+      "size": 630985,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"

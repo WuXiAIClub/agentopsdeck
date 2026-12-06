@@ -744,12 +744,30 @@ function hasActiveMessageTextSelection() {
     .some((surface) => surface.contains(anchor) && surface.contains(focus));
 }
 
+function quantizeViewportBucket(width: number): number {
+  if (width < 768) return Math.round(width);
+  if (width < 900) return 800;
+  if (width < 1280) return 1024;
+  return 1280;
+}
+
 function useWindowWidth() {
-  const [width, setWidth] = useState(() => window.innerWidth);
+  const [width, setWidth] = useState(() => quantizeViewportBucket(window.innerWidth));
   useEffect(() => {
-    const onResize = () => setWidth(window.innerWidth);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
+    let frame = 0;
+    const onResize = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const next = quantizeViewportBucket(window.innerWidth);
+        setWidth(previous => (previous === next ? previous : next));
+      });
+    };
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener('resize', onResize);
+    };
   }, []);
   return width;
 }
@@ -779,7 +797,10 @@ function usePwaViewportMode() {
       document.documentElement.dataset.displayMode = nextStandalone ? 'standalone' : 'browser';
     };
 
-    const syncViewport = () => {
+    let lastLayoutHeight = -1;
+    let viewportFrame = 0;
+    const applyViewport = () => {
+      viewportFrame = 0;
       const viewport = window.visualViewport;
       const layoutHeight = Math.max(
         Math.round(window.innerHeight || 0),
@@ -787,21 +808,28 @@ function usePwaViewportMode() {
         Math.round(viewport?.height || 0),
         320,
       );
+      if (layoutHeight === lastLayoutHeight) return;
+      lastLayoutHeight = layoutHeight;
       document.documentElement.style.setProperty('--aod-app-vh', `${layoutHeight}px`);
+    };
+    const syncViewport = () => {
+      if (viewportFrame) return;
+      viewportFrame = requestAnimationFrame(applyViewport);
     };
 
     const syncAll = () => {
       syncMode();
-      syncViewport();
+      applyViewport();
     };
 
     syncAll();
     displayQueries.forEach((query) => query.addEventListener('change', syncMode));
-    window.addEventListener('resize', syncViewport);
-    window.visualViewport?.addEventListener('resize', syncViewport);
-    window.visualViewport?.addEventListener('scroll', syncViewport);
+    window.addEventListener('resize', syncViewport, { passive: true });
+    window.visualViewport?.addEventListener('resize', syncViewport, { passive: true });
+    window.visualViewport?.addEventListener('scroll', syncViewport, { passive: true });
     document.addEventListener('visibilitychange', syncAll);
     return () => {
+      if (viewportFrame) cancelAnimationFrame(viewportFrame);
       displayQueries.forEach((query) => query.removeEventListener('change', syncMode));
       window.removeEventListener('resize', syncViewport);
       window.visualViewport?.removeEventListener('resize', syncViewport);
