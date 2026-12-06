@@ -11,7 +11,7 @@ export function sessionDeletionConfirmation(title: string, delegated: boolean) {
 import { SessionRecoveryButton } from './components/SessionRecoveryButton';
 import { workspaceResourceEvents } from './lib/workspace-resource-events';
 import React, { lazy, memo, Suspense, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
-import { MAX_MESSAGE_CHARS, LEGACY_MAX_MESSAGE_CHARS, resolveMessageLimits } from '@agentopsdeck/shared';
+import { AGENTOPSDECK_BUILD, MAX_MESSAGE_CHARS, LEGACY_MAX_MESSAGE_CHARS, resolveMessageLimits } from '@agentopsdeck/shared';
 import { LongTextReference } from './components/LongTextReference';
 const LazySessionGoal = lazy(() => import('./components/SessionGoal').then(module => ({ default: module.SessionGoal })));
 const SessionGoal = (props: React.ComponentProps<typeof LazySessionGoal>) => <Suspense fallback={null}><LazySessionGoal {...props} /></Suspense>;
@@ -263,9 +263,12 @@ function AodSelfUpdateTrigger() {
   const { t: tr } = useI18n();
   const [open, setOpen] = useState(false);
   const [releaseTag, setReleaseTag] = useState<string>();
+  const [serverUpdatedRevision, setServerUpdatedRevision] = useState<string>();
+  const [dismissedKey, setDismissedKey] = useState<string>();
 
   useEffect(() => {
     let cancelled = false;
+    const loadedRevision: string = AGENTOPSDECK_BUILD.revision;
     const pollStatus = () => {
       if (cancelled || document.visibilityState === 'hidden') return;
       void api.systemUpdateStatus().then(res => {
@@ -276,12 +279,25 @@ function AodSelfUpdateTrigger() {
         } else {
           setReleaseTag(undefined);
         }
+        const serverRev = update.currentRevision?.trim();
+        if (
+          serverRev
+          && loadedRevision
+          && loadedRevision !== 'dev'
+          && serverRev !== 'dev'
+          && !serverRev.startsWith(loadedRevision)
+          && !loadedRevision.startsWith(serverRev)
+        ) {
+          setServerUpdatedRevision(serverRev.slice(0, 7));
+        } else {
+          setServerUpdatedRevision(undefined);
+        }
       }).catch(() => {
         /* Ignore transient status check errors in background indicator */
       });
     };
     pollStatus();
-    const interval = window.setInterval(pollStatus, 5 * 60_000);
+    const interval = window.setInterval(pollStatus, 60_000);
     const onVisibility = () => {
       if (document.visibilityState === 'visible') pollStatus();
     };
@@ -293,9 +309,15 @@ function AodSelfUpdateTrigger() {
     };
   }, []);
 
-  const triggerLabel = releaseTag
-    ? tr('AgentOpsDeck Update ({tag} available)', { tag: releaseTag })
-    : tr('AgentOpsDeck Update');
+  const hasBanner = Boolean(serverUpdatedRevision || releaseTag);
+  const noticeKey = serverUpdatedRevision ? `rev:${serverUpdatedRevision}` : releaseTag ? `tag:${releaseTag}` : undefined;
+  const showFloatingBanner = Boolean(noticeKey && dismissedKey !== noticeKey);
+
+  const triggerLabel = serverUpdatedRevision
+    ? tr('AgentOpsDeck updated on server ({rev}) — reload page', { rev: serverUpdatedRevision })
+    : releaseTag
+      ? tr('AgentOpsDeck Update ({tag} available)', { tag: releaseTag })
+      : tr('AgentOpsDeck Update');
 
   return <>
     <Button
@@ -303,22 +325,80 @@ function AodSelfUpdateTrigger() {
       size="icon"
       className={cn(
         'relative h-10 w-10 rounded-[1.05rem] text-slate-500 hover:bg-white/70 hover:text-blue-700 xl:h-12 xl:w-12 xl:rounded-[1.15rem]',
-        releaseTag && 'text-blue-700',
+        hasBanner && 'aod-update-trigger-alert text-blue-700',
       )}
-      onClick={() => setOpen(true)}
+      onClick={() => {
+        if (serverUpdatedRevision) {
+          window.location.reload();
+          return;
+        }
+        setOpen(true);
+      }}
       aria-label={triggerLabel}
       title={triggerLabel}
-      data-aod-update-available={releaseTag || undefined}
+      data-aod-update-available={releaseTag || serverUpdatedRevision || undefined}
     >
       <RefreshCcw size={18} strokeWidth={1.85} />
-      {releaseTag ? (
+      {hasBanner ? (
         <span
           aria-hidden="true"
-          className="absolute right-2 top-2 h-2 w-2 rounded-full bg-blue-600 ring-2 ring-white"
+          className={cn(
+            'aod-update-badge-dot absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full ring-2 ring-white',
+            serverUpdatedRevision ? 'bg-emerald-500' : 'bg-blue-600',
+          )}
           data-aod-update-badge
         />
       ) : null}
     </Button>
+    {showFloatingBanner ? (
+      <div
+        className={cn('aod-update-floating-banner', serverUpdatedRevision ? 'is-reload' : 'is-release')}
+        role="status"
+        aria-live="polite"
+        data-testid="aod-update-floating-banner"
+      >
+        <span className="aod-update-floating-dot" aria-hidden="true" />
+        <div className="aod-update-floating-body">
+          <strong>
+            {serverUpdatedRevision
+              ? tr('AgentOpsDeck has been updated')
+              : tr('New release {tag} is available', { tag: releaseTag ?? '' })}
+          </strong>
+          <span>
+            {serverUpdatedRevision
+              ? tr('Server is now running {rev}. Reload to load the latest UI.', { rev: serverUpdatedRevision })
+              : tr('Open the update panel to review changes and upgrade.')}
+          </span>
+        </div>
+        <div className="aod-update-floating-actions">
+          {serverUpdatedRevision ? (
+            <button
+              type="button"
+              className="aod-update-floating-btn is-primary"
+              onClick={() => window.location.reload()}
+            >
+              {tr('Reload now')}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="aod-update-floating-btn is-primary"
+              onClick={() => setOpen(true)}
+            >
+              {tr('View update')}
+            </button>
+          )}
+          <button
+            type="button"
+            className="aod-update-floating-close"
+            onClick={() => setDismissedKey(noticeKey)}
+            aria-label={tr('Dismiss')}
+          >
+            ×
+          </button>
+        </div>
+      </div>
+    ) : null}
     {open ? <Suspense fallback={null}><LazyAodSelfUpdatePanel mode="dialog" onClose={() => setOpen(false)} /></Suspense> : null}
   </>;
 }
