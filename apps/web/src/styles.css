@@ -17231,6 +17231,67 @@ html[data-color-mode="dark"] .notebooks-page-editor-body .session-notebook--embe
   border-bottom-color: rgba(148, 163, 184, 0.18);
 }
 
+html[data-color-mode="dark"] .notebooks-page-header h2,
+html[data-color-mode="dark"] .notebooks-page-editor-header h3 {
+  color: #f8fafc;
+}
+
+html[data-color-mode="dark"] .notebooks-stat-pill {
+  background: rgba(30, 41, 59, 0.82);
+  border-color: rgba(148, 163, 184, 0.22);
+  color: #cbd5e1;
+}
+
+html[data-color-mode="dark"] .notebooks-folder-strip [role="tab"][aria-selected="false"] {
+  background: rgba(30, 41, 59, 0.8);
+  color: #94a3b8;
+}
+
+html[data-color-mode="dark"] .notebooks-folder-strip [role="tab"][aria-selected="false"]:hover {
+  background: rgba(51, 65, 85, 0.85);
+  color: #e2e8f0;
+}
+
+html[data-color-mode="dark"] .notebooks-folder-strip [role="tab"][aria-selected="true"] {
+  background: rgba(37, 99, 235, 0.88);
+  color: #ffffff;
+}
+
+html[data-color-mode="dark"] .notebooks-tag-strip button {
+  background: rgba(30, 41, 59, 0.72);
+  border-color: rgba(148, 163, 184, 0.22);
+  color: #cbd5e1;
+}
+
+html[data-color-mode="dark"] .notebooks-tag-strip button[aria-pressed="true"] {
+  background: rgba(124, 58, 237, 0.26);
+  border-color: rgba(167, 139, 250, 0.55);
+  color: #ede9fe;
+}
+
+html[data-color-mode="dark"] .notebooks-page-editor-header {
+  background: rgba(15, 23, 42, 0.92);
+  border-bottom-color: rgba(148, 163, 184, 0.2);
+}
+
+html[data-color-mode="dark"] .notebooks-meta-bar {
+  background: rgba(30, 41, 59, 0.55);
+  border-bottom-color: rgba(148, 163, 184, 0.18);
+  color: #94a3b8;
+}
+
+html[data-color-mode="dark"] .notebooks-meta-bar input {
+  background: rgba(15, 23, 42, 0.72);
+  border-color: rgba(148, 163, 184, 0.24);
+  color: #f8fafc;
+}
+
+html[data-color-mode="dark"] .notebooks-tag-chip {
+  background: rgba(124, 58, 237, 0.22);
+  border-color: rgba(167, 139, 250, 0.45);
+  color: #ddd6fe;
+}
+
 /* Dark mode: Dedicated Settings page */
 html[data-color-mode="dark"] .settings-page {
   color: #e2e8f0;
