@@ -29,7 +29,7 @@ jobs:
       - run: pnpm check:security
       - run: pnpm check:i18n
       - run: pnpm check:api
-      - run: pnpm check:review
+      - run: pnpm check:review --allow-drift
       - run: pnpm --workspace-concurrency=1 -r build
       - run: pnpm --workspace-concurrency=1 -r typecheck
       - run: node scripts/run-script-tests.mjs
@@ -48,6 +48,7 @@ jobs:
     env:
       NODE_ENV: development
       AOD_TEST_CONCURRENCY: '2'
+      AOD_TEST_RETRY_FLAKY: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

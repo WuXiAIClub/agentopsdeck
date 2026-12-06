@@ -74,3 +74,28 @@ test('runtime code cannot be relabeled as assets or hide findings under no-findi
     assert.equal(result.complete, false);
   }
 });
+
+test('allowDrift tolerates stale hashes and file additions/removals for PR CI while keeping complete=false and rejecting invalid evidence', () => {
+  const stale = validateReview([record], [{ ...file, sha256: 'b'.repeat(64) }], { allowDrift: true });
+  assert.equal(stale.passed, true);
+  assert.equal(stale.complete, false);
+  assert.equal(stale.driftAllowed, true);
+  assert.equal(stale.driftCount, 1);
+
+  const missingAndExtra = validateReview(
+    [{ ...record, path: 'removed.ts' }],
+    [file],
+    { allowDrift: true },
+  );
+  assert.equal(missingAndExtra.passed, true);
+  assert.equal(missingAndExtra.complete, false);
+  assert.equal(missingAndExtra.driftCount, 2);
+
+  const invalidEvidence = validateReview(
+    [{ ...record, checks: [] }],
+    [file],
+    { allowDrift: true },
+  );
+  assert.equal(invalidEvidence.passed, false);
+  assert.equal(invalidEvidence.complete, false);
+});
