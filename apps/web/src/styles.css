@@ -4244,7 +4244,7 @@ article:has(> .message-delivery[data-delivery="submitting"]) { background: #304b
 /* Caption controls share one 32px strip (29px + approximately 10%). Top-layer
    panels keep full controls usable even in a 300px workspace cell. */
 .session-pane-caption { justify-content: flex-start; gap: 4px; min-height: 32px; height: 32px; flex: 0 0 32px; padding-inline: 6px; }
-.session-pane-caption > .session-pane-drag-title { display: inline-flex; align-items: center; flex-wrap: nowrap; gap: 6px; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; font-size: 14px; font-weight: 800; color: #1e293b; }
+.session-pane-caption > .session-pane-drag-title { display: inline-flex; align-items: center; flex-wrap: nowrap; gap: 6px; flex: 0 0 auto; min-width: 0; max-width: 100%; overflow: hidden; font-size: 14px; font-weight: 800; color: #1e293b; }
 .session-pane-caption > .session-pane-drag-title > .session-pane-title-slot { flex: 0 1 auto; min-width: 0; overflow: hidden; }
 .session-pane-caption > .session-pane-drag-title > .session-pane-title-slot h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .session-pane-caption > .caption-overflow { margin-inline-start: auto; }

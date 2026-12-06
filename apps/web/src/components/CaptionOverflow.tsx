@@ -91,9 +91,52 @@ export function CaptionOverflow({ children }: { children: ReactNode }) {
       // retain full text width even when the parent visually ellipsizes it.
       const walker = document.createTreeWalker(title, NodeFilter.SHOW_TEXT);
       let intrinsic = 0;
+      let textNodeCount = 0;
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.textContent?.trim()) continue;
         const range = document.createRange(); range.selectNodeContents(node);
-        intrinsic += range.getBoundingClientRect().width;
+        const rectWidth = range.getBoundingClientRect().width;
+        if (rectWidth > 0) {
+          intrinsic += rectWidth;
+          textNodeCount += 1;
+        }
+      }
+      // Inline badges / chips / non-text children (such as OrchestrationRoleBadge
+      // or card kind icons) contribute their own padding, border, icon, and flex
+      // gap on top of their text nodes. Measure their non-text chrome so the
+      // title slot is never squeezed into an ellipsis while actions stay inline.
+      const titleGap = pixels(getComputedStyle(title), 'column-gap');
+      let visibleDirectChildren = 0;
+      for (const child of title.children) {
+        if (!(child instanceof HTMLElement)) continue;
+        const rect = child.getBoundingClientRect();
+        if (rect.width <= 0) continue;
+        visibleDirectChildren += 1;
+        if (child.matches('.orch-role-badge')) {
+          const badgeCss = getComputedStyle(child);
+          const badgePad = pixels(badgeCss, 'padding-left') + pixels(badgeCss, 'padding-right')
+            + pixels(badgeCss, 'border-left-width') + pixels(badgeCss, 'border-right-width')
+            + pixels(badgeCss, 'margin-left') + pixels(badgeCss, 'margin-right');
+          const badgeGap = pixels(badgeCss, 'column-gap');
+          let iconWidth = 0;
+          for (const svg of child.querySelectorAll('svg')) {
+            const svgRect = svg.getBoundingClientRect();
+            if (svgRect.width > 0) iconWidth += svgRect.width + badgeGap;
+          }
+          intrinsic += badgePad + iconWidth;
+        } else if (!child.matches('.session-pane-title-slot') && child.tagName.toLowerCase() === 'svg') {
+          intrinsic += rect.width;
+        }
+      }
+      if (visibleDirectChildren > 1) {
+        intrinsic += (visibleDirectChildren - 1) * titleGap;
+      }
+      // Also include any visible SVG icons inside the title slot (excluding buttons,
+      // which are measured in full below) and internal gaps when multiple elements exist.
+      for (const svg of title.querySelectorAll('.session-pane-title-slot svg')) {
+        if (svg.closest('button')) continue;
+        const svgWidth = svg.getBoundingClientRect().width;
+        if (svgWidth > 0) intrinsic += svgWidth + pixels(getComputedStyle(svg.parentElement!), 'column-gap');
       }
       // Input values are DOM properties, not text nodes. Measure their actual
       // font instead of reserving the browser's default input width.
@@ -109,11 +152,13 @@ export function CaptionOverflow({ children }: { children: ReactNode }) {
         const width = button.getBoundingClientRect().width;
         if (width) intrinsic += width + pixels(getComputedStyle(button.parentElement!), 'column-gap');
       }
+      // Add a small rounding buffer when text nodes exist to prevent 1-2px subpixel truncation.
+      const roundingBuffer = textNodeCount > 0 ? 6 : 2;
       // Keep triggerWidth constant (26px) even when the trigger button is display:none
       // so toggling collapsed state never shifts the threshold by 2px on the next frame.
       const triggerWidth = 26;
       // The empty inline group still has a 3px flex gap before More.
-      const titleBudget = Math.round(captionTitleBudget(available, intrinsic + 2, triggerWidth + 3));
+      const titleBudget = Math.round(captionTitleBudget(available, intrinsic + roundingBuffer, triggerWidth + 3));
       const separation = Math.round(Math.min(triggerWidth * 3, Math.max(0, available - titleBudget - triggerWidth - 3)));
       const nextWidthPx = `${titleBudget}px`;
       const nextSepPx = `${separation}px`;
