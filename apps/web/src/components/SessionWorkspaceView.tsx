@@ -43,6 +43,7 @@ const WorkspaceDashboard = lazy(() => import('./WorkspaceDashboard').then(m => (
 const WorkspaceModeratorControl = lazy(() => import('./WorkspaceModeratorControl').then(m => ({ default: m.WorkspaceModeratorControl })));
 import type { WorkspaceTemplateId } from '../lib/layout-templates';
 import { WorkspaceBoardPicker } from './WorkspaceBoardPicker';
+import { isNewContextMenuFeature, type ContextMenuFeatureId } from '../lib/release-feature-badges';
 import { WorkspaceNotebook, useNotebookCatalog, useNotebookCatalogUpdate, useNotebookWorkspace } from './SessionNotebook';
 import { boardSavedEvent, publishBoardSaved, writeCachedBoardDocument, type BoardSavedDetail } from '../lib/workspace-board';
 import { useViewportPopover } from '../lib/layout-popover';
@@ -1402,6 +1403,9 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
       <Suspense fallback={null}><MultiScreenToolbar activeTarget={active ? { paneId: active.id, kind: active.session ? 'session' : (current.panes.find(p => p.id === active.id)?.kind ?? 'workspace'), title: active.title, sessionKey: active.session?.sessionKey, resourceId: current.panes.find(p => p.id === active.id && !isSessionPane(p)) && 'resourceId' in (current.panes.find(p => p.id === active.id) as object) ? (current.panes.find(p => p.id === active.id) as { resourceId?: string }).resourceId : undefined } : undefined} onSelectSessionKey={key => { const sess = available.get(key); if (sess) openSession(sess); }} /></Suspense>
       <Suspense fallback={null}><SavedLayouts workspace={{ ...current, active: active?.id ?? null }} collapsedKeys={collapsedKeys} onRestore={restore} onApplyTemplate={applyWorkspaceTemplate} quickSwitchHost={quickSwitchHost} uiMode={uiMode} onSelectOsDesktop={() => toggleUiMode('os-desktop')} /></Suspense>
     </>;
+  const renderNewBadge = (featureId: ContextMenuFeatureId) => isNewContextMenuFeature(featureId)
+    ? <span className="aod-ctx-new-badge" aria-hidden="true">{t('NEW')}</span>
+    : null;
   const renderResourceMenu = (menuRef?: Ref<HTMLDivElement>) => <div ref={menuRef} className="session-workspace-preset-menu">
       <div className="workspace-menu-group workspace-menu-grid" role="group" aria-label={t('Status cards')}>
         <div className="workspace-menu-group-title" aria-hidden="true">{t('Status cards')}</div>
@@ -1418,7 +1422,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
           closeContextMenu();
         }}><span className="workspace-glass-emblem"><CardKindIcon kind="git-repo-status" /></span><span>{t('Git repository status')}</span><ArrowUpRight className="workspace-menu-feature-arrow" size={16} aria-hidden="true" /></button>
         <button type="button" disabled={!scope || resourceCapacityFull} onClick={event => { openBoardResource('metric-card', 'catalog'); event.currentTarget.closest('details')?.removeAttribute('open'); }}><CardKindIcon kind="metric-card" />{t('Custom status cards')}</button>
-        <button type="button" disabled={!scope || (resourceCapacityFull && !current.panes.some(pane => pane.kind === 'dashboard'))} onClick={event => { setLayout(value => openDashboardPane(value, `pane:${crypto.randomUUID()}`, size.width, size.height)); event.currentTarget.closest('details')?.removeAttribute('open'); }}><CardKindIcon kind="dashboard" />{t('Workspace overview · Preview')}</button>
+        <button type="button" disabled={!scope || (resourceCapacityFull && !current.panes.some(pane => pane.kind === 'dashboard'))} onClick={event => { setLayout(value => openDashboardPane(value, `pane:${crypto.randomUUID()}`, size.width, size.height)); event.currentTarget.closest('details')?.removeAttribute('open'); }}><CardKindIcon kind="dashboard" /><span className="aod-ctx-item-label">{t('Workspace overview · Preview')}</span>{renderNewBadge('workspace-overview')}</button>
         <button type="button" disabled={!scope || resourceCapacityFull} onClick={event => { openBoardResource('report', crypto.randomUUID()); event.currentTarget.closest('details')?.removeAttribute('open'); }}><CardKindIcon kind="report" />{t('Report')}</button>
       </div>
       <div className="workspace-menu-group" role="group" aria-label={t('Sessions')}>
@@ -1428,7 +1432,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
           const menu = event.currentTarget.closest('details');
           if (menu) { menu.open = false; presetSummaryRef.current?.focus(); }
           closeContextMenu();
-        }}><span className="workspace-glass-emblem"><CardKindIcon kind="session-hub" /></span><span>{t('Multi-session switcher')}</span><ArrowUpRight className="workspace-menu-feature-arrow" size={16} aria-hidden="true" /></button>
+        }}><span className="workspace-glass-emblem"><CardKindIcon kind="session-hub" /></span><span className="aod-ctx-item-label">{t('Multi-session switcher')}</span>{renderNewBadge('multi-session-switcher')}<ArrowUpRight className="workspace-menu-feature-arrow" size={16} aria-hidden="true" /></button>
         {onCreateSession && <button type="button" onClick={event => { onCreateSession(); event.currentTarget.closest('details')?.removeAttribute('open'); }}><CardKindIcon kind="session" />{t('New session')}</button>}
         <label className="workspace-add-session">{t('Add session card')}<select name="sessionworkspaceview-select-1" aria-label={t('Add session card')} value="" onChange={event => {
           const key = event.target.value;
@@ -1451,7 +1455,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
         <button type="button" disabled={!scope || (resourceCapacityFull && !current.panes.some(pane => pane.kind === 'research'))} onClick={event => { setLayout(value => openResourcePane(value, { id: `pane:${crypto.randomUUID()}`, kind: 'research', resourceId: 'search' }, size.width, size.height)); event.currentTarget.closest('details')?.removeAttribute('open'); }}><CardKindIcon kind="research" />{t('Search and sources · Preview')}</button>
         <button type="button" disabled={!scope || resourceCapacityFull} onClick={event => { setLayout(value => openResourcePane(value, { id: `pane:${crypto.randomUUID()}`, kind: 'git-tree', resourceId: crypto.randomUUID() }, size.width, size.height)); event.currentTarget.closest('details')?.removeAttribute('open'); }}><CardKindIcon kind="git-tree" />{t('Repository tree')}</button>
         <button type="button" disabled={!scope || resourceCapacityFull} onClick={event => { setLayout(value => openResourcePane(value, { id: `pane:${crypto.randomUUID()}`, kind: 'issue-source', resourceId: crypto.randomUUID() }, size.width, size.height)); event.currentTarget.closest('details')?.removeAttribute('open'); }}><CardKindIcon kind="issue-source" />{t('Issue sources')}</button>
-        <button type="button" disabled={!scope || (resourceCapacityFull && !current.panes.some(pane => pane.kind === 'terminal'))} onClick={event => { setLayout(value => openResourcePane(value, { id: `pane:${crypto.randomUUID()}`, kind: 'terminal', resourceId: 'catalog' }, size.width, size.height)); event.currentTarget.closest('details')?.removeAttribute('open'); }}><CardKindIcon kind="terminal" />{t('Connector terminal')}</button>
+        <button type="button" disabled={!scope || (resourceCapacityFull && !current.panes.some(pane => pane.kind === 'terminal'))} onClick={event => { setLayout(value => openResourcePane(value, { id: `pane:${crypto.randomUUID()}`, kind: 'terminal', resourceId: 'catalog' }, size.width, size.height)); event.currentTarget.closest('details')?.removeAttribute('open'); }}><CardKindIcon kind="terminal" /><span className="aod-ctx-item-label">{t('Connector terminal')}</span>{renderNewBadge('connector-terminal')}</button>
         <button type="button" disabled={!scope || (resourceCapacityFull && !current.panes.some(pane => pane.kind === 'docker'))} onClick={event => { setLayout(value => openResourcePane(value, { id: `pane:${crypto.randomUUID()}`, kind: 'docker', resourceId: 'manager' }, size.width, size.height)); event.currentTarget.closest('details')?.removeAttribute('open'); }}><CardKindIcon kind="docker" />{t('Docker & Sandboxes')}</button>
         <button type="button" disabled={!scope || (resourceCapacityFull && !current.panes.some(pane => pane.kind === 'subagents'))} onClick={event => { subagentManualHoldRef.current = true; setLayout(value => dockSubagentCompanionPane(value, selected?.sessionKey ?? '', `pane:${crypto.randomUUID()}`, size.width, size.height)); event.currentTarget.closest('details')?.removeAttribute('open'); }}><CardKindIcon kind="subagents" />{t('Sub-agent Companion')}</button>
         <button type="button" disabled={!scope || resourceCapacityFull} onClick={event => { setLayout(value => openResourcePane(value, { id: `pane:${crypto.randomUUID()}`, kind: 'browser', resourceId: crypto.randomUUID() }, size.width, size.height)); event.currentTarget.closest('details')?.removeAttribute('open'); }}><CardKindIcon kind="browser" />{t('Browser card')}</button>
@@ -1463,7 +1467,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
         <button type="button" disabled={!scope || (resourceCapacityFull && !current.panes.some(pane => pane.kind === 'taskboard'))} onClick={event => { setLayout(value => openResourcePane(value, { id: `pane:${crypto.randomUUID()}`, kind: 'taskboard', resourceId: 'default' }, size.width, size.height)); event.currentTarget.closest('details')?.removeAttribute('open'); }}><CardKindIcon kind="taskboard" />{t('Task board · Preview')}</button>
         <button type="button" disabled={!scope || (resourceCapacityFull && !current.panes.some(pane => pane.kind === 'drawing'))} onClick={event => { openBoardResource('drawing', 'default'); event.currentTarget.closest('details')?.removeAttribute('open'); }}><CardKindIcon kind="drawing" />{t('Whiteboard · Preview')}</button>
         <button type="button" disabled={!scope || (resourceCapacityFull && !current.panes.some(pane => pane.kind === 'native-drawio'))} onClick={event => { openBoardResource('native-drawio', 'default'); event.currentTarget.closest('details')?.removeAttribute('open'); }}><CardKindIcon kind="native-drawio" />{t('Native draw.io · Preview')}</button>
-        <button type="button" disabled={!scope || (resourceCapacityFull && !current.panes.some(pane => pane.kind === 'moderator'))} onClick={event => { setLayout(value => openResourcePane(value, { id: `pane:${crypto.randomUUID()}`, kind: 'moderator', resourceId: 'control' }, size.width, size.height)); event.currentTarget.closest('details')?.removeAttribute('open'); }}><CardKindIcon kind="moderator" />{t('Moderator Control Center')}</button>
+        <button type="button" disabled={!scope || (resourceCapacityFull && !current.panes.some(pane => pane.kind === 'moderator'))} onClick={event => { setLayout(value => openResourcePane(value, { id: `pane:${crypto.randomUUID()}`, kind: 'moderator', resourceId: 'control' }, size.width, size.height)); event.currentTarget.closest('details')?.removeAttribute('open'); }}><CardKindIcon kind="moderator" /><span className="aod-ctx-item-label">{t('Moderator Control Center')}</span>{renderNewBadge('moderator-control-center')}</button>
       </div>
       <div className="workspace-menu-group" role="group" aria-label={t('Layout templates')}>
         <div className="workspace-menu-group-title" aria-hidden="true">{t('Layout templates')}</div>
@@ -1471,7 +1475,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
           <button key={tplId} type="button" disabled={!scope} onClick={event => {
             event.currentTarget.closest('details')?.removeAttribute('open');
             applyWorkspaceTemplate(tplId as WorkspaceTemplateId, true);
-          }}><CardKindIcon kind={tplKind} />{t(tplLabel)}</button>
+          }}><CardKindIcon kind={tplKind} /><span className="aod-ctx-item-label">{t(tplLabel)}</span>{tplId === 'moderator-mode' ? renderNewBadge('moderator-mode-template') : null}</button>
         ))}
       </div>
       <div className="workspace-menu-group workspace-menu-grid" role="group" aria-label={t('Arrange workspace')}>

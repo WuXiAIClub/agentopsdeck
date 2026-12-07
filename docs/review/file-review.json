@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3706,
+    "totalFiles": 3708,
     "byKind": {
       "config": 61,
       "docs": 61,
       "asset": 8,
-      "test": 1787,
-      "runtime": 1775,
+      "test": 1788,
+      "runtime": 1776,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 409,
-      "web": 42,
+      "web": 44,
       "web-state": 383,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3652,
+      "semantic": 3654,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3671,
+      "no-finding": 3673,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -47170,8 +47170,8 @@
     },
     {
       "path": "apps/web/src/components/SessionWorkspaceView.tsx",
-      "size": 139902,
-      "sha256": "a0ee63f6b8594e7ee838066cec3c77487f95b52bc2ad5cc8bf3825ec7a28883b",
+      "size": 140638,
+      "sha256": "878cd479149761e5082cc214c97ef7acc2961c1c66ae0aaf895a65e13e223bfd",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -52818,6 +52818,34 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/lib/release-feature-badges.test.ts",
+      "size": 1781,
+      "sha256": "102fb2c4733e11e0877eb7629dd1b804cfda167b2edbcb08bc286effc844349a",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/release-feature-badges.ts",
+      "size": 2281,
+      "sha256": "6c1a243fe2e75ff79480d6be72835c6320c783439bc655f1c329a7fb6ad69ce7",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/lib/remote-draft.test.ts",
       "size": 3336,
       "sha256": "bfa56a1c67c1dfb16d09473ca2c398043d8ac3afa3c77c0c152d4e19c1e11ff7",
@@ -54828,8 +54856,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 321094,
-      "sha256": "77334b6789f000513c40fcd1430714b1d50548a8805daadef8edae3ffa842d31",
+      "size": 321110,
+      "sha256": "98f7f9d9e0a668df4394ad42f5688b9508707625910fec1f1cecc88a1b926197",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -56392,8 +56420,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "86ec19c8d4d2ec1af55c7ca375241283ef36040fb7f7b1b25a24197f1c09053d",
-      "size": 638373,
+      "sha256": "665a1d1ee83e41dcaa432778a9054d6b11ecaff156b72adcbc776d1bf6ecf948",
+      "size": 640251,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"

@@ -1762,6 +1762,7 @@ export const chinese = {
   'This Connector currently allows {limit} characters. Upgrade it to support longer messages.': '此 Connector 当前支持 {limit} 字符。升级后可支持更长的消息。',
   'Message is too long. Max {limit} characters.': '消息过长，最多支持 {limit} 字符。',
   'Primary navigation': '主导航', 'Home dashboard': '主页概览', 'Sections': '页面', 'Chats': '聊天',
+  'NEW': 'NEW',
   'New session': '新建会话', 'Collapse session list': '收起会话列表', 'Expand session list': '展开会话列表',
   'Minimize navigation': '最小化导航栏', 'Expand navigation': '展开导航栏',
   'Pane tools': '面板工具', 'Write a message': '输入消息', 'Continue draft': '继续编辑草稿',
