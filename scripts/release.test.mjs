@@ -9,8 +9,10 @@ import {
   bumpSemver,
   classifyCommit,
   compareSemver,
+  computeNextPreviewTag,
   extractChangelogSection,
   insertChangelogEntry,
+  isPreviewReleaseTag,
   isValidReleaseTag,
   parseSemver,
   prepareRelease,
@@ -55,9 +57,32 @@ test('weekly release SemVer rules default to patch (1.0.x), with minor for miles
   assert.equal(isValidReleaseTag('v1.0.1'), true);
   assert.equal(isValidReleaseTag('v1.1.0'), true);
   assert.equal(isValidReleaseTag('v2.0.0-rc.1'), true);
+  assert.equal(isValidReleaseTag('v1.0.4.001'), true);
+  assert.equal(isValidReleaseTag('v1.0.4-preview.20261207.1'), true);
   assert.equal(isValidReleaseTag('1.0.1'), false);
   assert.equal(isValidReleaseTag('v1.0.1-nightly.1'), false);
   assert.equal(parseSemver('not-a-version'), null);
+
+  assert.equal(bumpSemver('1.0.3', 'preview').normalized, '1.0.4.001');
+  assert.equal(bumpSemver('1.0.4.001', 'preview').normalized, '1.0.4.002');
+  assert.equal(isPreviewReleaseTag('v1.0.4.001'), true);
+  assert.equal(isPreviewReleaseTag('v1.0.4'), false);
+  assert.ok(compareSemver('1.0.4', '1.0.4.002') > 0);
+  assert.ok(compareSemver('1.0.4.002', '1.0.4.001') > 0);
+
+  const firstPreview = computeNextPreviewTag({ currentVersion: '1.0.3', existingTags: ['v1.0.3'] });
+  assert.equal(firstPreview.tag, 'v1.0.4.001');
+  const nextPreview = computeNextPreviewTag({
+    currentVersion: '1.0.3',
+    existingTags: ['v1.0.3', 'v1.0.4.001', 'v1.0.4.002'],
+  });
+  assert.equal(nextPreview.tag, 'v1.0.4.003');
+  const overridePreview = computeNextPreviewTag({
+    currentVersion: '1.0.3',
+    existingTags: ['v1.1.0.004'],
+    baseVersionOverride: '1.1.0',
+  });
+  assert.equal(overridePreview.tag, 'v1.1.0.005');
 });
 
 test('classifyCommit categorizes features, fixes, improvements, security, breaking changes and ignores release prep', () => {

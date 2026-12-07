@@ -1136,9 +1136,17 @@ export const api = {
   systemUpdateStatus: (signal?: AbortSignal) => readJson<{
     update: import('@agentopsdeck/shared').AodSelfUpdateSnapshot;
   }>('/api/system/update/status', { ...(signal ? { signal } : {}), timeoutMs: 12_000 }),
-  checkSystemUpdate: (signal?: AbortSignal) => json<{
+  checkSystemUpdate: (
+    options?: import('@agentopsdeck/shared').AodSelfUpdateCheckRequest,
+    signal?: AbortSignal,
+  ) => json<{
     update: import('@agentopsdeck/shared').AodSelfUpdateSnapshot;
-  }>('/api/system/update/check', { method: 'POST', ...(signal ? { signal } : {}), timeoutMs: 65_000 }),
+  }>('/api/system/update/check', {
+    method: 'POST',
+    ...(options && Object.keys(options).length > 0 ? { body: JSON.stringify(options) } : {}),
+    ...(signal ? { signal } : {}),
+    timeoutMs: 65_000,
+  }),
   applySystemUpdate: (
     options: import('@agentopsdeck/shared').AodSelfUpdateApplyRequest = {},
     signal?: AbortSignal,

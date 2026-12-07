@@ -6,7 +6,11 @@ import { ConnectorOwnerUnavailable } from './connector/connector-owner-domain.js
 import { EXPECTED_NODE_HEADER } from './connector/node-identity.js';
 import { ReadRequestError } from './lifecycle/read-request-owner.js';
 import { registerSystemRoutes, SystemRestartFenceError, type SystemReadDependencies } from './routes/system.js';
-import { parseAntigravityWeeklyQuotaGuardPolicy, parseAodSelfUpdateApplyRequest } from '@agentopsdeck/shared';
+import {
+  parseAntigravityWeeklyQuotaGuardPolicy,
+  parseAodSelfUpdateApplyRequest,
+  parseAodSelfUpdateCheckRequest,
+} from '@agentopsdeck/shared';
 import { AntigravityWeeklyQuotaGuard } from './antigravity/quota-guard.js';
 import { publicGitAccountOptions } from './git-status/config.js';
 import { createGitRepoStatusReader, GitRepoStatusError } from './git-status/service.js';
@@ -93,7 +97,7 @@ export function registerApplicationSystemReadsHttp(app: Hono, deps: SystemReadDe
             body: JSON.stringify(parsed),
             signal: c.req.raw.signal,
           });
-        } else if (c.req.method === 'POST' && c.req.path === '/api/system/update/apply') {
+        } else if (c.req.method === 'POST' && (c.req.path === '/api/system/update/apply' || c.req.path === '/api/system/update/check')) {
           const rawContentType = c.req.header('content-type') ?? '';
           let parsed: unknown = {};
           if (rawContentType.includes('application/json')) {
@@ -180,8 +184,18 @@ export function registerApplicationSystemReadsHttp(app: Hono, deps: SystemReadDe
     return context.json({ update: selfUpdate.snapshot() });
   });
   original.post('/api/system/update/check', async context => {
+    let rawBody: unknown = {};
     try {
-      const update = await selfUpdate.check(context.req.raw.signal);
+      rawBody = await context.req.json();
+    } catch {
+      rawBody = {};
+    }
+    const parsed = parseAodSelfUpdateCheckRequest(rawBody);
+    if (!parsed) {
+      return context.json({ error: 'invalid_self_update_request' }, 400);
+    }
+    try {
+      const update = await selfUpdate.check(context.req.raw.signal, parsed);
       return context.json({ update });
     } catch (error) {
       if (error instanceof AodSelfUpdateError) {

@@ -1,3 +1,13 @@
+export type AodReleaseChannel = 'stable' | 'preview';
+
+export function isAodReleaseChannel(value: unknown): value is AodReleaseChannel {
+  return value === 'stable' || value === 'preview';
+}
+
+export function channelToDefaultBranch(channel: AodReleaseChannel): 'main' | 'dev' {
+  return channel === 'preview' ? 'dev' : 'main';
+}
+
 export type AodSelfUpdatePhase =
   | 'idle'
   | 'checking'
@@ -24,6 +34,7 @@ export type AodSelfUpdateSnapshot = {
   currentVersion: string;
   currentRevision: string;
   currentBuildTime?: string;
+  channel?: AodReleaseChannel;
   remote: string;
   branch: string;
   localCommit?: string;
@@ -53,10 +64,15 @@ export type AodSelfUpdateSnapshot = {
 };
 
 export type AodSelfUpdateApplyRequest = {
+  channel?: AodReleaseChannel;
   branch?: string;
   skipInstall?: boolean;
   dryRun?: boolean;
   restart?: boolean;
+};
+
+export type AodSelfUpdateCheckRequest = {
+  channel?: AodReleaseChannel;
 };
 
 export const AOD_SELF_UPDATE_ACTIVE_PHASES: readonly AodSelfUpdatePhase[] = [
@@ -91,10 +107,11 @@ export type ParsedReleaseTag = {
   major: number;
   minor: number;
   patch: number;
+  previewBuild?: number;
   prerelease: string[];
 };
 
-const SEMVER_TAG_RE = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
+const SEMVER_TAG_RE = /^v?(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 
 export function parseReleaseTag(raw: string | undefined): ParsedReleaseTag | undefined {
   if (typeof raw !== 'string') return undefined;
@@ -104,11 +121,25 @@ export function parseReleaseTag(raw: string | undefined): ParsedReleaseTag | und
   const major = Number(match[1]);
   const minor = Number(match[2]);
   const patch = Number(match[3]);
+  const previewBuild = match[4] !== undefined ? Number(match[4]) : undefined;
   if (!Number.isSafeInteger(major) || !Number.isSafeInteger(minor) || !Number.isSafeInteger(patch)) {
     return undefined;
   }
-  const prerelease = match[4] ? match[4].split('.').filter(Boolean) : [];
-  return { raw: trimmed, major, minor, patch, prerelease };
+  if (previewBuild !== undefined && (!Number.isSafeInteger(previewBuild) || previewBuild < 0)) {
+    return undefined;
+  }
+  const prerelease = match[5]
+    ? match[5].split('.').filter(Boolean)
+    : previewBuild !== undefined
+      ? ['preview', String(previewBuild)]
+      : [];
+  return { raw: trimmed, major, minor, patch, ...(previewBuild !== undefined ? { previewBuild } : {}), prerelease };
+}
+
+export function isPreviewReleaseTag(raw: string | undefined): boolean {
+  const parsed = parseReleaseTag(raw);
+  if (!parsed) return false;
+  return parsed.previewBuild !== undefined || parsed.prerelease.length > 0;
 }
 
 function comparePrerelease(a: string[], b: string[]): number {
@@ -167,15 +198,44 @@ export function selectLatestReleaseTag(
   return best;
 }
 
+export function selectLatestReleaseTagForChannel(
+  entries: ReadonlyArray<{ tag: string; commit?: string }>,
+  channel: AodReleaseChannel,
+): { tag: string; commit?: string } | undefined {
+  const filtered = channel === 'preview'
+    ? entries.filter((entry) => parseReleaseTag(entry.tag) !== undefined)
+    : entries.filter((entry) => parseReleaseTag(entry.tag) !== undefined && !isPreviewReleaseTag(entry.tag));
+  return selectLatestReleaseTag(filtered);
+}
+
+export function parseAodSelfUpdateCheckRequest(raw: unknown): AodSelfUpdateCheckRequest | undefined {
+  if (raw === undefined || raw === null) return {};
+  if (typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  for (const key of Object.keys(obj)) {
+    if (key !== 'channel') return undefined;
+  }
+  const out: AodSelfUpdateCheckRequest = {};
+  if (obj.channel !== undefined) {
+    if (!isAodReleaseChannel(obj.channel)) return undefined;
+    out.channel = obj.channel;
+  }
+  return out;
+}
+
 export function parseAodSelfUpdateApplyRequest(raw: unknown): AodSelfUpdateApplyRequest | undefined {
   if (raw === undefined || raw === null) return {};
   if (typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const obj = raw as Record<string, unknown>;
-  const allowed = new Set(['branch', 'skipInstall', 'dryRun', 'restart']);
+  const allowed = new Set(['channel', 'branch', 'skipInstall', 'dryRun', 'restart']);
   for (const key of Object.keys(obj)) {
     if (!allowed.has(key)) return undefined;
   }
   const out: AodSelfUpdateApplyRequest = {};
+  if (obj.channel !== undefined) {
+    if (!isAodReleaseChannel(obj.channel)) return undefined;
+    out.channel = obj.channel;
+  }
   if (obj.branch !== undefined) {
     if (!isSafeGitBranchName(obj.branch)) return undefined;
     out.branch = obj.branch;

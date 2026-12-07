@@ -5,10 +5,12 @@ on:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'
       - 'v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-preview.*'
+      - 'v[0-9]+.[0-9]+.[0-9]+.[0-9]+'
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing SemVer tag on main to package and publish (e.g. v1.1.0)'
+        description: 'Existing SemVer or preview tag to package and publish (e.g. v1.1.0 or v1.0.4.001)'
         required: true
         type: string
 
@@ -54,13 +56,29 @@ jobs:
           export VERSION="${RELEASE_TAG#v}"
           node -e "
             import { readFileSync } from 'node:fs';
+            import { isPreviewReleaseTag, parseSemver } from './scripts/release.mjs';
             const expected = process.env.VERSION;
+            const isPreview = isPreviewReleaseTag(process.env.RELEASE_TAG || '');
+            const parsed = parseSemver(expected);
+            if (!parsed) throw new Error('Invalid version: ' + expected);
+            const expectedBase = parsed.major + '.' + parsed.minor + '.' + parsed.patch;
             for (const file of ['package.json', 'packages/shared/package.json', 'apps/server/package.json', 'apps/web/package.json']) {
               const actual = JSON.parse(readFileSync(file, 'utf8')).version;
-              if (actual !== expected) throw new Error(file + ' version mismatch: ' + actual + ' !== ' + expected);
+              if (isPreview) {
+                const actualParsed = parseSemver(actual);
+                if (!actualParsed) throw new Error(file + ' has invalid version: ' + actual);
+                const actualBase = actualParsed.major + '.' + actualParsed.minor + '.' + actualParsed.patch;
+                if (actual !== expected && actualBase !== expectedBase) {
+                  // Preview tags on dev may target the next patch/minor ahead of package.json; ensure workspace manifests stay synchronized with each other.
+                  const rootVer = JSON.parse(readFileSync('package.json', 'utf8')).version;
+                  if (actual !== rootVer) throw new Error(file + ' version mismatch against root package.json: ' + actual + ' !== ' + rootVer);
+                }
+              } else if (actual !== expected) {
+                throw new Error(file + ' version mismatch: ' + actual + ' !== ' + expected);
+              }
             }
             const proto = readFileSync('packages/shared/src/protocol.ts', 'utf8');
-            if (!proto.includes(\"AGENTOPSDECK_VERSION = '\" + expected + \"'\")) {
+            if (!isPreview && !proto.includes(\"AGENTOPSDECK_VERSION = '\" + expected + \"'\")) {
               throw new Error('protocol.ts AGENTOPSDECK_VERSION mismatch');
             }
           "
@@ -86,7 +104,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           PRERELEASE_FLAG=""
-          if [[ "$RELEASE_TAG" == *"-rc."* ]]; then
+          if [[ "$RELEASE_TAG" == *"-rc."* || "$RELEASE_TAG" == *"-preview."* || "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             PRERELEASE_FLAG="--prerelease"
           fi
           ASSETS=(

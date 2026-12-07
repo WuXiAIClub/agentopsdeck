@@ -14,7 +14,7 @@ import { isIP } from 'node:net';
 import { parseAuthTrustedProxies } from './auth/request-source.js';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { isSafeGitBranchName } from '@agentopsdeck/shared';
+import { channelToDefaultBranch, isAodReleaseChannel, isSafeGitBranchName, type AodReleaseChannel } from '@agentopsdeck/shared';
 import { fileURLToPath } from 'node:url';
 import { hermesConfig, type HermesConfig } from './hermes/config.js';
 import { claudeConfig, type ClaudeConfig } from './claude/config.js';
@@ -170,6 +170,7 @@ export type ServerConfig = {
   selfUpdate: {
     enabled: boolean;
     repoDir: string | undefined;
+    channel?: AodReleaseChannel;
     remote: string;
     branch: string;
     releasesDir: string | undefined;
@@ -468,6 +469,7 @@ export function redactedConfig(config: ServerConfig) {
     },
     selfUpdate: {
       enabled: config.selfUpdate.enabled,
+      channel: config.selfUpdate.channel ?? 'stable',
       remote: config.selfUpdate.remote,
       branch: config.selfUpdate.branch,
       hasRepoDir: Boolean(config.selfUpdate.repoDir),
@@ -502,7 +504,11 @@ function parseSelfUpdateConfig(
   if (!SAFE_GIT_REMOTE_RE.test(rawRemote) || rawRemote.startsWith('-')) {
     throw new Error('AOD_SELF_UPDATE_REMOTE must be a valid git remote name');
   }
-  const rawBranch = emptyToUndefined(env.AOD_SELF_UPDATE_BRANCH) ?? 'main';
+  const rawChannel = emptyToUndefined(env.AOD_SELF_UPDATE_CHANNEL) ?? 'stable';
+  if (!isAodReleaseChannel(rawChannel)) {
+    throw new Error('AOD_SELF_UPDATE_CHANNEL must be "stable" or "preview"');
+  }
+  const rawBranch = emptyToUndefined(env.AOD_SELF_UPDATE_BRANCH) ?? channelToDefaultBranch(rawChannel);
   if (!isSafeGitBranchName(rawBranch)) {
     throw new Error('AOD_SELF_UPDATE_BRANCH must be a valid git branch name');
   }
@@ -534,6 +540,7 @@ function parseSelfUpdateConfig(
   return {
     enabled,
     repoDir,
+    channel: rawChannel,
     remote: rawRemote,
     branch: rawBranch,
     releasesDir,
