@@ -1430,6 +1430,36 @@ export const api = {
   hubModelSetStatus: (id: string) => readJson<GatewayModelSetStatus>(`/api/hub/v1/connections/${encodeURIComponent(id)}/gateway/model-set`),
   hubReconcileModelSet: (id: string, key: string, scope: string) => json<{ status?: GatewayModelSetStatus; ok?: boolean; restartRequired?: boolean }>(`/api/hub/v1/connections/${encodeURIComponent(id)}/gateway/model-set/reconcile`, { method: 'POST', headers: {'x-agentopsdeck-recovery-scope': scope}, body: JSON.stringify({ idempotencyKey: key }) }),
   hubUpdateStatus: (id: string) => readJson<ConnectorUpdateStatus>(`/api/hub/v1/connections/${encodeURIComponent(id)}/update/status`),
+  hubSelfUpdateStatus: (id: string, signal?: AbortSignal) =>
+    readJson<{ update: import('@agentopsdeck/shared').AodSelfUpdateSnapshot }>(
+      `/api/hub/v1/connections/${encodeURIComponent(id)}/self-update/status`,
+      { ...(signal ? { signal } : {}), timeoutMs: 12_000 },
+    ),
+  hubSelfUpdateCheck: (id: string, key: string, scope: string) =>
+    json<{ update: import('@agentopsdeck/shared').AodSelfUpdateSnapshot }>(
+      `/api/hub/v1/connections/${encodeURIComponent(id)}/self-update/check`,
+      {
+        method: 'POST',
+        headers: { 'x-agentopsdeck-recovery-scope': scope },
+        body: JSON.stringify({ idempotencyKey: key }),
+        timeoutMs: 60_000,
+      },
+    ),
+  hubSelfUpdateApply: (
+    id: string,
+    key: string,
+    scope: string,
+    payload: import('@agentopsdeck/shared').AodSelfUpdateApplyRequest = {},
+  ) =>
+    json<{ accepted: boolean; update: import('@agentopsdeck/shared').AodSelfUpdateSnapshot }>(
+      `/api/hub/v1/connections/${encodeURIComponent(id)}/self-update/apply`,
+      {
+        method: 'POST',
+        headers: { 'x-agentopsdeck-recovery-scope': scope },
+        body: JSON.stringify({ ...payload, idempotencyKey: key }),
+        timeoutMs: 30_000,
+      },
+    ),
   hubAdmissionStatus: async (id: string, scope: string, signal?: AbortSignal) => {
     const result = readConnectorAdmissionStatus(await readJson<unknown>(`/api/hub/v1/connections/${encodeURIComponent(id)}/maintenance/status`,
       { headers: { 'x-agentopsdeck-recovery-scope': scope }, ...(signal ? { signal } : {}) }));

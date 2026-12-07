@@ -4,11 +4,11 @@ import type { HubStore, HubAuditAction } from './hub-store.js';
 import { validOwnerControlReceipt } from './member-owner-control-domain.js';
 import { validConnectionEpoch } from './member-connection-change-domain.js';
 import { validConnectionControlOperation, validConnectionControlObservation,
-  type ConnectionControlOperation, type ConnectionControlObservation } from './connection-control-contract.js';
+  type ConnectionControlOperation, type ConnectionControlObservation, type ConnectionControlReceiptOperation } from './connection-control-contract.js';
 
 export type HubConnectionControlCommand = { action: 'claim'; id: string; expectedEpoch: number; key: string; control: ConnectionControlOperation }
-  | { action: 'receipt'; id: string; expectedEpoch: number; key: string; operation: 'reconcile' | 'updateCheck' };
-export type ConnectionControlReceipt = { key: string; operation: 'reconcile' | 'updateCheck'; state: 'outcome_unknown' | 'accepted' | 'rejected'; status?: number };
+  | { action: 'receipt'; id: string; expectedEpoch: number; key: string; operation: ConnectionControlReceiptOperation };
+export type ConnectionControlReceipt = { key: string; operation: ConnectionControlReceiptOperation; state: 'outcome_unknown' | 'accepted' | 'rejected'; status?: number };
 export type HubConnectionControlResult = null | { error: 403 | 404 | 409 }
   | { action: 'receipt'; receipt: ConnectionControlReceipt }
   | { action: 'claim'; fresh: boolean; receipt: CommandReceipt; reference: ConnectionControlReference };
@@ -20,14 +20,15 @@ const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v ===
 const fields = (v: Record<string, unknown>, expected: string[]) => Object.keys(v).length === expected.length && expected.every(k => Object.hasOwn(v, k));
 const id = (v: unknown): v is string => typeof v === 'string' && !!v && Buffer.byteLength(v) <= 512 && !/[\x00-\x1f\x7f]/.test(v);
 const key = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9._:-]{1,200}$/.test(v);
+const isReceiptOp = (v: unknown): v is ConnectionControlReceiptOperation => v === 'reconcile' || v === 'updateCheck' || v === 'selfUpdateCheck' || v === 'selfUpdateApply';
 const scope = (r: Pick<ConnectionControlReference, 'ownerUserId' | 'connectionId'>) => JSON.stringify(['connection-control', JSON.stringify([r.ownerUserId, r.connectionId])]);
 export function validHubConnectionControlCommand(v: unknown): v is HubConnectionControlCommand {
   return object(v) && id(v.id) && validConnectionEpoch(v.expectedEpoch) && key(v.key)
     && (v.action === 'claim' && fields(v, ['action','id','expectedEpoch','key','control']) && validConnectionControlOperation(v.control)
-      || v.action === 'receipt' && fields(v, ['action','id','expectedEpoch','key','operation']) && (v.operation === 'reconcile' || v.operation === 'updateCheck'));
+      || v.action === 'receipt' && fields(v, ['action','id','expectedEpoch','key','operation']) && isReceiptOp(v.operation));
 }
 function validReceipt(v: unknown): v is ConnectionControlReceipt {
-  return object(v) && key(v.key) && (v.operation === 'reconcile' || v.operation === 'updateCheck')
+  return object(v) && key(v.key) && isReceiptOp(v.operation)
     && (v.state === 'outcome_unknown' ? fields(v, ['key','operation','state'])
       : (v.state === 'accepted' || v.state === 'rejected') && fields(v, ['key','operation','state','status'])
         && Number.isInteger(v.status) && (v.state === 'accepted' ? Number(v.status) >= 200 && Number(v.status) < 300 : Number(v.status) >= 400 && Number(v.status) < 500));
@@ -97,7 +98,11 @@ export function readHubConnectionControl(owner: HubStore, request: Request, expe
   return {action: 'receipt', receipt: result};
 }
 const auditActions: Partial<Record<ConnectionControlOperation['operation'], HubAuditAction>> = {
-  capabilities: 'connector.capabilities.checked', reconcile: 'gateway.model_set.reconciled', updateCheck: 'connector.update.checked',
+  capabilities: 'connector.capabilities.checked',
+  reconcile: 'gateway.model_set.reconciled',
+  updateCheck: 'connector.update.checked',
+  selfUpdateCheck: 'connector.update.checked',
+  selfUpdateApply: 'connector.update.requested',
 };
 /** Private original transport capability, never a member RPC. HubStore wraps
  * audit and receipt settlement in its original savepoint. Revocation does not

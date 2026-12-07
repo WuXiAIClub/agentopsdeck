@@ -11,9 +11,11 @@ function deferred<T = void>() {let resolve!: (v: T) => void; const promise = new
 const headers = {[CONNECTOR_PROTOCOL_HEADER]: String(CONNECTOR_PROTOCOL.max), [NODE_ID_HEADER]: 'node_control'};
 const response = (body: unknown = {ok: true, state: 'succeeded'}, status = 200) => Response.json(body, {status, headers});
 const commands: ConnectionControlOperation[] = [
-  {operation: 'capabilities'}, {operation: 'modelSet'}, {operation: 'updateStatus'}, {operation: 'maintenanceStatus'},
+  {operation: 'capabilities'}, {operation: 'modelSet'}, {operation: 'updateStatus'}, {operation: 'selfUpdateStatus'}, {operation: 'maintenanceStatus'},
   {operation: 'reconcile', request: {setId: AOD_MODEL_SET_ID, idempotencyKey: 'original', dryRun: true}},
   {operation: 'updateCheck', request: {channel: 'stable'}},
+  {operation: 'selfUpdateCheck', request: {}},
+  {operation: 'selfUpdateApply', request: {dryRun: true}},
 ];
 
 for (const phase of ['preflight', 'delivery'] as const) test(`original JSON retains ${phase} authority ACK after cancellation without dispatch or delivery replay`, {timeout: 5000}, async () => {

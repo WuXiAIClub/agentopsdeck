@@ -10,9 +10,10 @@ import { useI18n } from '../lib/i18n';
  *   the DOM after submission.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Check, ChevronDown, ChevronUp, Clock, Loader2, Pencil, Plus, RefreshCcw, ShieldCheck, Trash2, UserPlus, Users, Wifi, WifiOff, X } from 'lucide-react';
-import { AGENTOPSDECK_VERSION, AGENTOPSDECK_BUILD, CONNECTOR_PROTOCOL, negotiateConnectorProtocol, type ConnectorCapabilities, type ConnectorUpdateStatus, type GatewayModelSetStatus } from '@agentopsdeck/shared';
+import { AlertTriangle, ArrowUpCircle, Check, ChevronDown, ChevronUp, Clock, Cpu, HardDrive, Loader2, Pencil, Plus, RefreshCcw, Server, ShieldCheck, Terminal, Trash2, UserPlus, Users, Wifi, WifiOff, X } from 'lucide-react';
+import { AGENTOPSDECK_VERSION, AGENTOPSDECK_BUILD, CONNECTOR_PROTOCOL, isAodSelfUpdateActivePhase, negotiateConnectorProtocol, type AodSelfUpdatePhase, type AodSelfUpdateSnapshot, type ConnectorCapabilities, type ConnectorUpdateStatus, type GatewayModelSetStatus } from '@agentopsdeck/shared';
 import { api, recoveryEpoch, recoveryScope, type HubPrincipal, type ConnectorUser, type ConnectorUsersByConnection, type HubConnection, type HubConnectionTestResult, type HubUser } from '../api';
+import { newCommandKey } from '../lib/command-recovery';
 import { HubUserAccess } from './HubUserAccess';
 import { AhpChat } from './AhpChat';
 import { ConnectorMemberManager } from './AccessRoleMatrix';
@@ -87,6 +88,39 @@ export { ConnectionHealthPill, connectionHealthSummary, EnvBadge } from './Conne
 // ---------------------------------------------------------------------------
 // Sub-components
 // ---------------------------------------------------------------------------
+function formatBytesCompact(bytes: number | undefined): string {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) return '—';
+  if (bytes >= 1024 ** 3) return `${(bytes / (1024 ** 3)).toFixed(1)} GiB`;
+  if (bytes >= 1024 ** 2) return `${(bytes / (1024 ** 2)).toFixed(0)} MiB`;
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)} KiB`;
+  return `${bytes} B`;
+}
+
+function formatUptimeCompact(uptimeSec: number | undefined): string {
+  if (typeof uptimeSec !== 'number' || !Number.isFinite(uptimeSec) || uptimeSec < 0) return '—';
+  const days = Math.floor(uptimeSec / 86_400);
+  const hours = Math.floor((uptimeSec % 86_400) / 3_600);
+  const mins = Math.floor((uptimeSec % 3_600) / 60);
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${mins}m`;
+  return `${mins}m`;
+}
+
+function selfUpdatePhaseText(phase: AodSelfUpdatePhase | undefined, tr: ReturnType<typeof useI18n>['t']): string {
+  switch (phase) {
+    case 'checking': return tr('Checking for updates…');
+    case 'fetching': return tr('Fetching latest main…');
+    case 'pulling': return tr('Pulling latest commits…');
+    case 'installing': return tr('Installing dependencies…');
+    case 'building': return tr('Building AgentOpsDeck…');
+    case 'staging': return tr('Staging candidate release…');
+    case 'restarting': return tr('Restarting AgentOpsDeck…');
+    case 'succeeded': return tr('Update complete');
+    case 'failed': return tr('Update failed');
+    default: return tr('Ready');
+  }
+}
+
 function MaintenanceControls({ conn, recovery, controlRecovery }: { conn: HubConnection; recovery: MaintenanceRecovery; controlRecovery: ConnectionControlRecovery }) {
   const { t: tr, locale } = useI18n();
   const [token, setToken] = useState('');
@@ -95,22 +129,55 @@ function MaintenanceControls({ conn, recovery, controlRecovery }: { conn: HubCon
   const [caps, setCaps] = useState<ConnectorCapabilities>();
   const [model, setModel] = useState<GatewayModelSetStatus>();
   const [update, setUpdate] = useState<ConnectorUpdateStatus>();
+  const [selfUpdate, setSelfUpdate] = useState<AodSelfUpdateSnapshot>();
+  const [selfUpdateBusy, setSelfUpdateBusy] = useState<'check' | 'apply'>();
+  const [selfUpdateError, setSelfUpdateError] = useState<string>();
+  const [showSelfUpdateLogs, setShowSelfUpdateLogs] = useState(false);
   const [terminalAccess, setTerminalAccess] = useState<{ canManage: boolean; isLocal: boolean; enabled: boolean; canToggle: boolean; reason?: string }>();
   const [terminalBusy, setTerminalBusy] = useState(false);
   const [terminalError, setTerminalError] = useState<string>();
   const generation = useRef(0), pending = useRef(false);
   useEffect(() => {
     generation.current++;
-    setCaps(undefined); setModel(undefined); setUpdate(undefined); setError(undefined); setToken(''); setBusy(undefined); setTerminalAccess(undefined); setTerminalError(undefined);
+    const request = generation.current;
+    const epoch = recovery.epoch;
+    setCaps(undefined); setModel(undefined); setUpdate(undefined); setSelfUpdate(undefined); setSelfUpdateError(undefined); setSelfUpdateBusy(undefined); setShowSelfUpdateLogs(false); setError(undefined); setToken(''); setBusy(undefined); setTerminalAccess(undefined); setTerminalError(undefined);
+    const controller = new AbortController();
+    if (conn.status !== 'disabled') {
+      void Promise.allSettled([
+        api.hubConnectionCapabilities(conn.id),
+        api.hubSelfUpdateStatus(conn.id, controller.signal),
+        api.hubUpdateStatus(conn.id),
+      ]).then(([nextCaps, nextSelfUpdate, nextUpdate]) => {
+        if (controller.signal.aborted || request !== generation.current || epoch !== recoveryEpoch()) return;
+        if (nextCaps.status === 'fulfilled') setCaps(nextCaps.value);
+        if (nextSelfUpdate.status === 'fulfilled') setSelfUpdate(nextSelfUpdate.value.update);
+        if (nextUpdate.status === 'fulfilled') setUpdate(nextUpdate.value);
+      });
+    }
     if (conn.kind === 'local' && conn.status !== 'disabled') {
-      const controller = new AbortController();
       void api.terminalAccessStatus(conn.id, controller.signal).then(status => {
         if (!controller.signal.aborted) setTerminalAccess(status);
       }).catch(() => {});
-      return () => { generation.current++; controller.abort(); };
     }
-    return () => { generation.current++; };
+    return () => { generation.current++; controller.abort(); };
   }, [conn.id, conn.ownerUserId, conn.updatedAt, conn.connectorUrl, conn.kind, conn.status, recovery.scope, recovery.epoch]);
+  useEffect(() => {
+    if (!selfUpdate || !isAodSelfUpdateActivePhase(selfUpdate.phase)) return;
+    let cancelled = false;
+    const timer = window.setInterval(() => {
+      if (cancelled) return;
+      void api.hubSelfUpdateStatus(conn.id).then((res) => {
+        if (!cancelled) setSelfUpdate(res.update);
+      }).catch(() => {
+        /* Transient disconnect is expected while remote Connector restarts */
+      });
+    }, 2_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [conn.id, selfUpdate?.phase]);
   const toggleLocalTerminal = useCallback(async () => {
     if (!terminalAccess?.canToggle || terminalBusy) return;
     setTerminalBusy(true);
@@ -133,16 +200,54 @@ function MaintenanceControls({ conn, recovery, controlRecovery }: { conn: HubCon
         api.hubConnectionCapabilities(conn.id),
         api.hubModelSetStatus(conn.id),
         api.hubUpdateStatus(conn.id),
+        api.hubSelfUpdateStatus(conn.id),
       ]);
     if (request !== generation.current || epoch !== recoveryEpoch()) return;
-    const [nextCaps, nextModel, nextUpdate] = results;
+    const [nextCaps, nextModel, nextUpdate, nextSelfUpdate] = results;
     setCaps(nextCaps.status === 'fulfilled' ? nextCaps.value : undefined);
     setModel(nextModel.status === 'fulfilled' ? nextModel.value : undefined);
     setUpdate(nextUpdate.status === 'fulfilled' ? nextUpdate.value : undefined);
-    const failed = results.flatMap((result, index) => result.status === 'rejected' ? [['Capabilities', 'Model set', 'Update'][index]] : []);
+    if (nextSelfUpdate.status === 'fulfilled') {
+      setSelfUpdate(nextSelfUpdate.value.update);
+      setSelfUpdateError(undefined);
+    }
+    const failed = results.slice(0, 3).flatMap((result, index) => result.status === 'rejected' ? [['Capabilities', 'Model set', 'Update'][index]] : []);
     if (failed.length) setError(`${failed.join(', ')} unavailable. Other status panels remain usable; check Connector permissions and version.`);
     setBusy(undefined);
   }, [conn.id, recovery.epoch]);
+  const handleRemoteSelfUpdateCheck = useCallback(async () => {
+    if (selfUpdateBusy || !recovery.scope || recovery.epoch !== recoveryEpoch()) return;
+    setSelfUpdateBusy('check');
+    setSelfUpdateError(undefined);
+    try {
+      const res = await api.hubSelfUpdateCheck(conn.id, newCommandKey(), recovery.scope);
+      setSelfUpdate(res.update);
+    } catch (err) {
+      setSelfUpdateError(err instanceof Error ? err.message : tr('Remote Connector update check failed'));
+    } finally {
+      setSelfUpdateBusy(undefined);
+    }
+  }, [conn.id, recovery.epoch, recovery.scope, selfUpdateBusy, tr]);
+  const handleRemoteSelfUpdateApply = useCallback(async () => {
+    if (selfUpdateBusy || !recovery.scope || recovery.epoch !== recoveryEpoch()) return;
+    const ok = await confirmAction({
+      title: tr('Update remote Connector “{name}”?', { name: envLabel(conn) }),
+      description: tr('This pulls the latest commits on this Connector host, builds a new release, and restarts the remote Connector service.'),
+      confirmLabel: tr('Update Connector'),
+    });
+    if (!ok || recovery.epoch !== recoveryEpoch()) return;
+    setSelfUpdateBusy('apply');
+    setSelfUpdateError(undefined);
+    setShowSelfUpdateLogs(true);
+    try {
+      const res = await api.hubSelfUpdateApply(conn.id, newCommandKey(), recovery.scope);
+      setSelfUpdate(res.update);
+    } catch (err) {
+      setSelfUpdateError(err instanceof Error ? err.message : tr('Remote Connector update failed'));
+    } finally {
+      setSelfUpdateBusy(undefined);
+    }
+  }, [conn, recovery.epoch, recovery.scope, selfUpdateBusy, tr]);
   const run = async (name: string, fn: () => Promise<any>) => {
     if (pending.current || !recovery.scope || recovery.epoch !== recoveryEpoch()) return;
     pending.current = true;
@@ -163,6 +268,12 @@ function MaintenanceControls({ conn, recovery, controlRecovery }: { conn: HubCon
     finally { pending.current = false; if (current()) setBusy(undefined); }
   };
   const protocol = caps ? negotiateConnectorProtocol(caps.protocol) : undefined;
+  const host = caps?.host;
+  const runtimes = caps?.runtimes ? Object.entries(caps.runtimes) : [];
+  const selfUpdateActive = selfUpdate ? isAodSelfUpdateActivePhase(selfUpdate.phase) : false;
+  const usedMemBytes = host?.totalMemoryBytes !== undefined && host?.freeMemoryBytes !== undefined
+    ? Math.max(0, host.totalMemoryBytes - host.freeMemoryBytes)
+    : undefined;
   return <div className="mt-3 rounded-xl border border-blue-100 bg-blue-50/50 p-2 sm:col-span-2">
     {conn.kind === 'local' && terminalAccess?.canToggle && (
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200/80 bg-white/80 px-2.5 py-2">
@@ -192,6 +303,156 @@ function MaintenanceControls({ conn, recovery, controlRecovery }: { conn: HubCon
       <div className="rounded-lg bg-white/70 p-2"><b>Connector</b><br />{caps ? `${caps.connector.version} · ${(caps.connector.build?.revision ?? caps.connector.revision ?? 'unknown').slice(0, 12)}${caps.connector.build?.dirty ? ' · dirty' : ''}` : tr('not loaded')}</div>
       <div className="rounded-lg bg-white/70 p-2"><b>{tr("Model set")}</b><br />{formatModelSetStatus(model, locale)}</div>
       <div className="rounded-lg bg-white/70 p-2"><b>{tr("Update")}</b><br />{formatConnectorUpdateStatus(update, locale)}</div>
+    </div>
+    {(host || runtimes.length > 0) && (
+      <div className="mt-2 rounded-lg border border-blue-100/90 bg-white/75 p-2 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1 text-[0.68rem] font-bold uppercase tracking-wide text-slate-600">
+            <Server size={12} /> {tr('Remote Connector info')}
+          </span>
+          {host?.hostname && <span className="font-mono text-[0.7rem] text-slate-500">{host.hostname}</span>}
+        </div>
+        {host && (
+          <div className="mt-1.5 grid gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded bg-slate-50/90 px-2 py-1">
+              <div className="text-[0.65rem] text-slate-500">{tr('System')}</div>
+              <div className="font-mono text-[0.7rem] text-slate-800">{host.platform} / {host.arch}{host.release ? ` (${host.release.split('-')[0]})` : ''}</div>
+            </div>
+            <div className="rounded bg-slate-50/90 px-2 py-1">
+              <div className="text-[0.65rem] text-slate-500">{tr('Node & uptime')}</div>
+              <div className="font-mono text-[0.7rem] text-slate-800">{host.nodeVersion} · {formatUptimeCompact(host.uptimeSec)}</div>
+            </div>
+            <div className="rounded bg-slate-50/90 px-2 py-1">
+              <div className="inline-flex items-center gap-1 text-[0.65rem] text-slate-500"><Cpu size={10} /> {tr('CPU cores')}</div>
+              <div className="font-mono text-[0.7rem] text-slate-800">{host.cpus ?? '—'}</div>
+            </div>
+            <div className="rounded bg-slate-50/90 px-2 py-1">
+              <div className="inline-flex items-center gap-1 text-[0.65rem] text-slate-500"><HardDrive size={10} /> {tr('Memory')}</div>
+              <div className="font-mono text-[0.7rem] text-slate-800">
+                {usedMemBytes !== undefined && host.totalMemoryBytes !== undefined
+                  ? `${formatBytesCompact(usedMemBytes)} / ${formatBytesCompact(host.totalMemoryBytes)}`
+                  : '—'}
+              </div>
+            </div>
+          </div>
+        )}
+        {runtimes.length > 0 && (
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <span className="text-[0.65rem] font-medium text-slate-500">{tr('Runtimes')}:</span>
+            {runtimes.map(([runtimeId, rt]) => (
+              <span
+                key={runtimeId}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[0.65rem] font-medium',
+                  rt.ready
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                    : rt.enabled
+                      ? 'border-amber-200 bg-amber-50 text-amber-700'
+                      : 'border-slate-200 bg-slate-50 text-slate-500',
+                )}
+              >
+                <span>{runtimeId}</span>
+                <span>· {rt.ready ? tr('ready') : rt.enabled ? tr('degraded') : tr('disabled')}</span>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+    )}
+    <div className="mt-2 rounded-lg border border-blue-200/80 bg-white/80 p-2 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <ArrowUpCircle size={13} className="text-blue-600" />
+          <span className="text-[0.68rem] font-bold uppercase tracking-wide text-slate-700">{tr('Remote Connector self-update')}</span>
+          {selfUpdate && (
+            <Badge variant={selfUpdate.phase === 'failed' ? 'accent' : selfUpdateActive ? 'running' : selfUpdate.hasNewReleaseTag || selfUpdate.upToDate === false ? 'active' : 'muted'}>
+              {selfUpdatePhaseText(selfUpdate.phase, tr)}
+            </Badge>
+          )}
+          {selfUpdate?.hasNewReleaseTag && selfUpdate.latestTag && (
+            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[0.65rem] font-semibold text-amber-800">
+              {tr('New release {tag}', { tag: selfUpdate.latestTag })}
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            className="h-7 rounded-xl px-2 text-[0.68rem]"
+            disabled={!!selfUpdateBusy || selfUpdateActive || !selfUpdate?.enabled}
+            onClick={() => void handleRemoteSelfUpdateCheck()}
+          >
+            {selfUpdateBusy === 'check' ? <Loader2 size={11} className="animate-spin" /> : tr('Check remote update')}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="primary"
+            className="h-7 rounded-xl px-2 text-[0.68rem]"
+            disabled={!!selfUpdateBusy || selfUpdateActive || !selfUpdate?.enabled || !selfUpdate?.configured}
+            onClick={() => void handleRemoteSelfUpdateApply()}
+          >
+            {selfUpdateBusy === 'apply' || selfUpdateActive ? <Loader2 size={11} className="animate-spin" /> : tr('Update Connector')}
+          </Button>
+        </div>
+      </div>
+      {selfUpdate ? (
+        <>
+          <div className="mt-1.5 grid gap-1.5 sm:grid-cols-3">
+            <div className="rounded bg-slate-50/90 px-2 py-1">
+              <div className="text-[0.65rem] text-slate-500">{tr('Current version')}</div>
+              <div className="font-mono text-[0.7rem] text-slate-800">
+                {selfUpdate.currentTag ?? `v${selfUpdate.currentVersion}`} · {(selfUpdate.localCommit ?? selfUpdate.currentRevision ?? '—').slice(0, 7)}
+              </div>
+            </div>
+            <div className="rounded bg-slate-50/90 px-2 py-1">
+              <div className="text-[0.65rem] text-slate-500">{tr('Remote latest')}</div>
+              <div className="font-mono text-[0.7rem] text-slate-800">
+                {selfUpdate.latestTag ?? '—'} · {(selfUpdate.remoteCommit ?? '—').slice(0, 7)}
+                {typeof selfUpdate.behindCount === 'number' && selfUpdate.behindCount > 0 ? ` (+${selfUpdate.behindCount})` : ''}
+              </div>
+            </div>
+            <div className="rounded bg-slate-50/90 px-2 py-1">
+              <div className="text-[0.65rem] text-slate-500">{tr('Branch & restart')}</div>
+              <div className="font-mono text-[0.7rem] text-slate-800">
+                {selfUpdate.remote}/{selfUpdate.branch} · {selfUpdate.hasRestartUnit ? tr('auto restart') : tr('manual restart')}
+              </div>
+            </div>
+          </div>
+          {(!selfUpdate.enabled || !selfUpdate.configured) && (
+            <p className="mt-1.5 text-[0.68rem] text-slate-500">
+              {selfUpdate.reason ?? tr('Remote self-update is not enabled on this Connector. Set AOD_SELF_UPDATE_ENABLED=true and AOD_SELF_UPDATE_REPO_DIR on the Connector host, and save a maintenance credential if required.')}
+            </p>
+          )}
+          {selfUpdate.error && (
+            <p className="mt-1.5 rounded bg-red-50 px-2 py-1 text-[0.7rem] text-red-700">{selfUpdate.error}</p>
+          )}
+          {selfUpdate.logs.length > 0 && (
+            <div className="mt-1.5">
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 text-[0.68rem] font-medium text-blue-700 hover:underline"
+                onClick={() => setShowSelfUpdateLogs((v) => !v)}
+              >
+                <Terminal size={11} />
+                {showSelfUpdateLogs ? tr('Hide update logs') : tr('Show update logs ({count})', { count: selfUpdate.logs.length })}
+              </button>
+              {showSelfUpdateLogs && (
+                <pre className="mt-1 max-h-40 overflow-auto rounded bg-slate-900 p-2 font-mono text-[0.65rem] text-slate-100">
+                  {selfUpdate.logs.join('\n')}
+                </pre>
+              )}
+            </div>
+          )}
+        </>
+      ) : (
+        <p className="mt-1 text-[0.68rem] text-slate-500">
+          {tr('Self-update status unavailable. Upgrade the remote Connector to a version that supports Hub-controlled self-update.')}
+        </p>
+      )}
+      {selfUpdateError && <p className="mt-1.5 rounded bg-red-50 px-2 py-1 text-[0.7rem] text-red-700">{selfUpdateError}</p>}
     </div>
     <p className="mt-2 break-words text-xs text-slate-600" data-connector-compatibility>
       Hub {AGENTOPSDECK_VERSION} · {AGENTOPSDECK_BUILD.revision.slice(0, 12)}{AGENTOPSDECK_BUILD.dirty ? ` · ${tr('dirty')}` : ''} · {tr('Protocol')} {CONNECTOR_PROTOCOL.min}–{CONNECTOR_PROTOCOL.max}

@@ -12,7 +12,9 @@ import type { OpenClawMessagesHttp } from '../connector/openclaw-messages-http.j
 import type { CodexMessagesHttp } from '../connector/codex-messages-http.js';
 import type { SdkLocalHttp } from '../connector/sdk-local-http.js';
 import type { InteractionRuntime } from '../commands/interaction-runtime.js';
-import { AGENTOPSDECK_BUILD, CONNECTOR_PROTOCOL, CONNECTOR_PROTOCOL_HEADER, MAX_MESSAGE_CHARS, MAX_TEXT_MESSAGE_BODY_BYTES } from '@agentopsdeck/shared';
+import { AGENTOPSDECK_BUILD, CONNECTOR_PROTOCOL, CONNECTOR_PROTOCOL_HEADER, MAX_MESSAGE_CHARS, MAX_TEXT_MESSAGE_BODY_BYTES, parseAodSelfUpdateApplyRequest } from '@agentopsdeck/shared';
+import { AodSelfUpdateError, AodSelfUpdateService } from '../system/self-update.js';
+import { collectConnectorHostInfo } from '../connector/host-info.js';
 import { registerConnectorMachineHttp } from '../connector/machine-http.js';
 import { closeMachineServices } from '../connector/machine-authority.js';
 import { registerConnectorBoardBindings } from '../connector/board-bindings-http.js';
@@ -414,24 +416,42 @@ export function registerConnectorRoutes(app: Hono, deps: {
       ...(deps.probeMaintenanceAsync ? { probe: deps.probeMaintenanceAsync } : {}) })
     : registerMaintenanceReadiness(app, { nodeId: deps.connectorUsers.nodeId, tokens: deps.tokens, updateService,
       ...(deps.probeMaintenance ? { probe: deps.probeMaintenance } : {}) });
+  const selfUpdateService = new AodSelfUpdateService({ config: deps.config.selfUpdate });
 
-  app.get(`${base}/info`, (c) => c.json({
-    service: 'aod-connector',
-    version: deps.config.connector.version,
-    environment: {
-      idHint: deps.config.connector.environmentId,
-      label: deps.config.connector.environmentLabel,
-    },
-    features: {
-      scopedTokens: true,
-      sessions: true,
-      messages: true,
-      events: true,
-      media: true,
-      users: true,
-      pairing: false,
-    },
-  }));
+  app.get(`${base}/info`, (c) => {
+    const hostInfo = collectConnectorHostInfo(selfUpdateService.snapshot());
+    return c.json({
+      service: 'aod-connector',
+      version: deps.config.connector.version,
+      revision: deps.config.connector.revision,
+      build: AGENTOPSDECK_BUILD,
+      host: {
+        hostname: hostInfo.hostname,
+        platform: hostInfo.platform,
+        arch: hostInfo.arch,
+        release: hostInfo.release,
+        nodeVersion: hostInfo.nodeVersion,
+        uptimeSec: hostInfo.uptimeSec,
+        cpus: hostInfo.cpus,
+        totalMemoryBytes: hostInfo.totalMemoryBytes,
+        freeMemoryBytes: hostInfo.freeMemoryBytes,
+      },
+      environment: {
+        idHint: deps.config.connector.environmentId,
+        label: deps.config.connector.environmentLabel,
+      },
+      features: {
+        scopedTokens: true,
+        sessions: true,
+        messages: true,
+        events: true,
+        media: true,
+        users: true,
+        pairing: false,
+        selfUpdate: deps.config.selfUpdate.enabled,
+      },
+    });
+  });
 
   if (!deps.control) registerConnectorUsersHttp(app, base, synchronousConnectorUsersRequests(deps.connectorUsers, deps.tokens));
 
@@ -456,13 +476,19 @@ export function registerConnectorRoutes(app: Hono, deps: {
   app.get(`${base}/capabilities`, async (c) => {
     const principal = requireScope(c.req.raw, deps.tokens, 'sessions:read');
     if (!principal) return c.json({ error: 'missing sessions:read scope' }, 403);
+    const codexEnabled = deps.codex?.enabled === true;
+    const codexReady = codexEnabled && deps.codex?.isSessionListReady() === true;
     const capabilities: ConnectorCapabilities & { principal: { tokenId: string; label: string }; limits: { maxRequestsPerMinute: number; maxSseConnections: number } } = {
       principal: { tokenId: principal.tokenId, label: principal.label },
       protocol: CONNECTOR_PROTOCOL,
       connector: { service: 'aod-connector', version: deps.config.connector.version, revision: deps.config.connector.revision, build: AGENTOPSDECK_BUILD },
       environment: { idHint: deps.config.connector.environmentId, label: deps.config.connector.environmentLabel },
-      features: { scopedTokens: true, sessions: true, messages: true, events: true, media: true, users: true, pairing: false, modelSet: true, interactions: !!deps.interactions || !!sdkHttp.sdkInteractions || !!deps.codexInteractions, sessionFileIndex: true, connectorUpdate: deps.config.connector.updateEnabled, workspaceFiles: !!Object.keys(deps.config.fileBrowserRoots ?? {}).length },
-      runtimes: { hermes: { enabled: !!deps.hermes, ready: deps.hermes?.ready === true, ownerOnly: true,
+      host: collectConnectorHostInfo(selfUpdateService.snapshot()),
+      features: { scopedTokens: true, sessions: true, messages: true, events: true, media: true, users: true, pairing: false, modelSet: true, interactions: !!deps.interactions || !!sdkHttp.sdkInteractions || !!deps.codexInteractions, sessionFileIndex: true, connectorUpdate: deps.config.connector.updateEnabled, selfUpdate: deps.config.selfUpdate.enabled, workspaceFiles: !!Object.keys(deps.config.fileBrowserRoots ?? {}).length },
+      runtimes: {
+        codex: { enabled: codexEnabled, ready: codexReady, status: codexEnabled ? (codexReady ? 'ready' : 'starting') : 'disabled', ownerOnly: false,
+          features: { text: true, queue: true, interrupt: true, history: true, attachments: true, compact: true, delete: true, modelOverride: true, interactions: !!deps.codexInteractions } },
+        hermes: { enabled: !!deps.hermes, ready: deps.hermes?.ready === true, ownerOnly: true,
         features: { text: true, queue: true, interrupt: true, history: true, attachments: false, compact: false, delete: true, modelOverride: false, interactions: false } },
         'claude-code': { enabled: !!deps.claude, ready: deps.claude?.ready === true, status: deps.claude?.status ?? 'disabled', ownerOnly: true,
           features: { text: true, queue: true, interrupt: true, history: true, attachments: true, compact: true, delete: true, modelOverride: true, interactions: sdkHttp.sdkInteractions ? sdkHttp.sdkInteractions.ready('claude-code') === true : !!deps.interactions && deps.claude?.ready === true } },
@@ -484,6 +510,52 @@ export function registerConnectorRoutes(app: Hono, deps: {
     const principal = requireScope(c.req.raw, deps.tokens, 'models:read');
     if (!principal) return c.json({ error: 'missing models:read scope' }, 403);
     return c.json(await readGatewayModelSetStatus(deps.config));
+  });
+
+  app.get(`${base}/self-update/status`, (c) => {
+    const principal = requireScope(c.req.raw, deps.tokens, 'sessions:read');
+    if (!principal) return c.json({ error: 'missing sessions:read scope' }, 403);
+    c.header('Cache-Control', 'no-store');
+    return c.json({ update: selfUpdateService.snapshot() });
+  });
+
+  app.post(`${base}/self-update/check`, async (c) => {
+    const principal = requireScope(c.req.raw, deps.tokens, 'connector:update');
+    if (!principal) return c.json({ error: 'missing connector:update scope' }, 403);
+    c.header('Cache-Control', 'no-store');
+    try {
+      const update = await selfUpdateService.check(c.req.raw.signal);
+      return c.json({ update });
+    } catch (error) {
+      if (error instanceof AodSelfUpdateError) {
+        return c.json({ error: error.code, message: error.message, update: selfUpdateService.snapshot() }, error.status);
+      }
+      return c.json({ error: 'self_update_check_failed', update: selfUpdateService.snapshot() }, 503);
+    }
+  });
+
+  app.post(`${base}/self-update/apply`, async (c) => {
+    const principal = requireScope(c.req.raw, deps.tokens, 'connector:update');
+    if (!principal) return c.json({ error: 'missing connector:update scope' }, 403);
+    c.header('Cache-Control', 'no-store');
+    let rawBody: unknown = {};
+    try {
+      rawBody = await readJsonBody(c.req.raw, 8192);
+    } catch (error) {
+      if (error instanceof HTTPException && error.status === 413) return error.getResponse();
+      rawBody = {};
+    }
+    const parsed = parseAodSelfUpdateApplyRequest(rawBody);
+    if (!parsed) return c.json({ error: 'invalid_self_update_request' }, 400);
+    try {
+      const update = selfUpdateService.startUpdate(parsed);
+      return c.json({ accepted: true, update }, 202);
+    } catch (error) {
+      if (error instanceof AodSelfUpdateError) {
+        return c.json({ error: error.code, message: error.message, update: selfUpdateService.snapshot() }, error.status);
+      }
+      return c.json({ error: 'self_update_start_failed', update: selfUpdateService.snapshot() }, 503);
+    }
   });
 
   app.post(`${base}/gateway/model-set/reconcile`, async (c) => {
@@ -1323,6 +1395,7 @@ export function registerConnectorRoutes(app: Hono, deps: {
     let resolve!: () => void, reject!: (error: unknown) => void;
     closing = new Promise<void>((yes, no) => { resolve = yes; reject = no; });
     closed = true; fileRebuilds.close();
+    selfUpdateService.close();
     void closeMachineServices([() => machine.close(), () => controlRoutes?.close(), () => storageRoutes?.close(),
       () => readinessRoutes.close(), () => updateRoutes.close(), () => boardBindings.close(),
       () => snapshotReads.close()]).then(resolve, reject);

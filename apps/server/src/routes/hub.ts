@@ -855,6 +855,13 @@ export function registerHubRoutes(app: Hono, deps: {
     if (body.channel !== undefined && body.channel !== 'stable' && body.channel !== 'candidate') return c.json({ error: 'unsupported update channel' }, 400);
     return proxyConnectorControl(c, deps, 'POST', 'update/check', 'connector.update.checked', { channel: body.channel }, true);
   });
+  app.get(`${base}/connections/:connectionId/self-update/status`, async (c) => proxyConnectorControl(c, deps, 'GET', 'self-update/status'));
+  app.post(`${base}/connections/:connectionId/self-update/check`, async (c) => proxyConnectorControl(c, deps, 'POST', 'self-update/check', 'connector.update.checked', {}, true));
+  app.post(`${base}/connections/:connectionId/self-update/apply`, async (c) => {
+    const raw = await c.req.json().catch(() => ({})) as Record<string, unknown>;
+    const { idempotencyKey: _ignored, ...rest } = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    return proxyConnectorControl(c, deps, 'POST', 'self-update/apply', 'connector.update.requested', rest, true);
+  });
   }
   // Do not translate legacy writes into new commands: the caller may already
   // have dispatched the old request and has no durable recovery identity.

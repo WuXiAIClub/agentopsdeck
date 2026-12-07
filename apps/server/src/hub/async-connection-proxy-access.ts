@@ -8,6 +8,7 @@ import { AsyncHubMemberRequests, HubMemberRequestError } from './async-member-re
 import { hubMemberEvidence } from './member-owner-domain.js';
 import { validHubConnectorAccessReply } from './member-connector-access-domain.js';
 import { copyOriginalRequest } from './original-request-scope.js';
+import type { ConnectionControlReceiptOperation } from './connection-control-contract.js';
 import type { HubConnectionControlCommand } from './member-connection-control-domain.js';
 import { weixinRequestBinding } from './weixin-bridge.js';
 
@@ -116,7 +117,7 @@ export class AsyncHubConnectionProxyAccess {
         if (result.reference.ownerUserId !== authority.principal.userId || result.reference.connectionId !== id || result.reference.key !== command.key) return deny(503);
         return result;
       };
-      const controlReceipt = async (key: string, operation: 'reconcile' | 'updateCheck') => {
+      const controlReceipt = async (key: string, operation: ConnectionControlReceiptOperation) => {
         if (weixin) return deny(403);
         await check();
         const result = (await this.reads.run(original, 33, () => this.owner.command('connectionControl', {...proof,
