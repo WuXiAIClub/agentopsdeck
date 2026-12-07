@@ -1,19 +1,19 @@
 import { randomUUID } from 'node:crypto';
-import { AOD_MODEL_SET_ID, createCommandKey } from '@agentopsdeck/shared';
+import { AOD_MODEL_SET_ID, createCommandKey, parseAodSelfUpdateApplyRequest } from '@agentopsdeck/shared';
 import type { Context, Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { HubMemberRequestError } from '../hub/async-member-request.js';
 import { HubRequestWork } from '../hub/async-request-work.js';
 import { resolveConnectorRouteClient, validateConnectorRouteClients, type ConnectorRouteClients } from '../hub/connector-route-clients.js';
-import { connectionControlWire, validConnectionControlOperation, type ConnectionControlOperation } from '../hub/connection-control-contract.js';
+import { connectionControlWire, validConnectionControlOperation, type ConnectionControlOperation, type ConnectionControlReceiptOperation } from '../hub/connection-control-contract.js';
 import type { AsyncHubConnectionProxyAccess } from '../hub/async-connection-proxy-access.js';
 import type { ConnectionControlSettlementOwner } from '../hub/member-connection-control-domain.js';
 import { guardedTrace } from '../diagnostics/guarded-trace.js';
 import { performanceDiagnostics } from '../diagnostics/performance.js';
 
 export function isHubConnectionControlRequest(method: string, path: string) {
-  return ['GET', 'HEAD'].includes(method) && /^\/api\/hub\/v1\/connections\/[^/]+\/(?:capabilities|gateway\/model-set|update\/status|maintenance\/status|control\/receipts\/[^/]+)$/.test(path)
-    || method === 'POST' && /^\/api\/hub\/v1\/connections\/[^/]+\/(?:gateway\/model-set\/reconcile|update\/check)$/.test(path);
+  return ['GET', 'HEAD'].includes(method) && /^\/api\/hub\/v1\/connections\/[^/]+\/(?:capabilities|gateway\/model-set|update\/status|self-update\/status|maintenance\/status|control\/receipts\/[^/]+)$/.test(path)
+    || method === 'POST' && /^\/api\/hub\/v1\/connections\/[^/]+\/(?:gateway\/model-set\/reconcile|update\/check|self-update\/check|self-update\/apply)$/.test(path);
 }
 
 /** Fixed controls only. Original effects and private settlement outlive current
@@ -96,7 +96,7 @@ export function registerHubConnectionControl(app: Hono, deps: ConnectorRouteClie
     return c.json(result.body as never, result.status as 200);
   };
   for (const [path, operation] of [['capabilities', 'capabilities'], ['gateway/model-set', 'modelSet'],
-    ['update/status', 'updateStatus'], ['maintenance/status', 'maintenanceStatus']] as const) {
+    ['update/status', 'updateStatus'], ['self-update/status', 'selfUpdateStatus'], ['maintenance/status', 'maintenanceStatus']] as const) {
     app.get(`${base}/${path}`, c => handle(c, original => dispatch(c, original, {operation}, createCommandKey(randomUUID()))));
   }
   for (const [path, operation] of [['gateway/model-set/reconcile', 'reconcile'], ['update/check', 'updateCheck']] as const) {
@@ -111,11 +111,31 @@ export function registerHubConnectionControl(app: Hono, deps: ConnectorRouteClie
       return dispatch(c, original, control, key);
     }));
   }
+  app.post(`${base}/self-update/check`, c => handle(c, async original => {
+    const raw = await body(c), key = raw.idempotencyKey;
+    if (typeof key !== 'string' || !/^[A-Za-z0-9._:-]{1,200}$/.test(key)) return c.json({error: 'A stable idempotencyKey is required; reload the client before starting a new control'}, 428);
+    if (Object.keys(raw).some(k => k !== 'idempotencyKey')) return c.json({error: 'Invalid control request'}, 400);
+    const control: ConnectionControlOperation = {operation: 'selfUpdateCheck', request: {}};
+    return dispatch(c, original, control, key);
+  }));
+  app.post(`${base}/self-update/apply`, c => handle(c, async original => {
+    const raw = await body(c), key = raw.idempotencyKey;
+    if (typeof key !== 'string' || !/^[A-Za-z0-9._:-]{1,200}$/.test(key)) return c.json({error: 'A stable idempotencyKey is required; reload the client before starting a new control'}, 428);
+    const rest: Record<string, unknown> = {};
+    for (const [entryKey, entryValue] of Object.entries(raw)) {
+      if (entryKey !== 'idempotencyKey') rest[entryKey] = entryValue;
+    }
+    const parsed = parseAodSelfUpdateApplyRequest(rest);
+    if (!parsed) return c.json({error: 'Invalid control request'}, 400);
+    const control: ConnectionControlOperation = {operation: 'selfUpdateApply', request: parsed};
+    if (!validConnectionControlOperation(control)) return c.json({error: 'Invalid control request'}, 400);
+    return dispatch(c, original, control, key);
+  }));
   app.get(`${base}/control/receipts/:key`, c => handle(c, async original => {
     const key = c.req.param('key')!, query = c.req.queries(), operation = c.req.query('operation');
     if (!/^[A-Za-z0-9._:-]{1,200}$/.test(key) || Object.keys(query).length !== 1 || query.operation?.length !== 1
-      || operation !== 'reconcile' && operation !== 'updateCheck') return c.json({error: 'Invalid control receipt query'}, 400);
-    return c.json({command: await original.controlReceipt(key, operation)});
+      || !['reconcile', 'updateCheck', 'selfUpdateCheck', 'selfUpdateApply'].includes(String(operation))) return c.json({error: 'Invalid control receipt query'}, 400);
+    return c.json({command: await original.controlReceipt(key, operation as ConnectionControlReceiptOperation)});
   }));
   let closing: Promise<void> | undefined;
   return {close: () => {

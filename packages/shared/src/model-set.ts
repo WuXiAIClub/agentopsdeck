@@ -47,6 +47,7 @@ export type ConnectorCapabilities = {
   limits?: { maxMessageChars?: number; maxRequestsPerMinute?: number; maxSseConnections?: number };
   connector: { service: 'aod-connector'; version: string; revision?: string | undefined; build?: { revision: string; dirty: boolean } };
   environment: { idHint?: string | undefined; label?: string | undefined };
+  host?: ConnectorHostInfo;
   features: Record<string, boolean>;
   /** Optional per-runtime restrictions; absent on older Connectors. */
   runtimes?: Record<string, { enabled: boolean; ready: boolean; status?: import('./index.js').AgentReadiness; ownerOnly: boolean; features: Record<string, boolean> }>;
@@ -58,6 +59,27 @@ export type ConnectorCapabilities = {
     modelSet?: GatewayModelSetStatus;
   };
   update: ConnectorUpdateStatus;
+};
+
+export type ConnectorHostInfo = {
+  hostname?: string;
+  platform: string;
+  arch: string;
+  release?: string;
+  nodeVersion: string;
+  uptimeSec: number;
+  cpus?: number;
+  totalMemoryBytes?: number;
+  freeMemoryBytes?: number;
+  selfUpdate?: {
+    enabled: boolean;
+    configured: boolean;
+    branch?: string;
+    currentTag?: string;
+    latestTag?: string;
+    hasNewReleaseTag?: boolean;
+    phase?: import('./self-update.js').AodSelfUpdatePhase;
+  };
 };
 
 export function isAgentOpsDeckModelSetId(value: unknown): value is AgentOpsDeckModelSetId {

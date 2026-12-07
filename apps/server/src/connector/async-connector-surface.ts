@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { dirname, join } from 'node:path';
-import { AGENTOPSDECK_BUILD, AOD_MODEL_SET_ID, CONNECTOR_PROTOCOL, MAX_MESSAGE_CHARS, type AgentSummary, type ConnectorCapabilities } from '@agentopsdeck/shared';
+import { AGENTOPSDECK_BUILD, AOD_MODEL_SET_ID, CONNECTOR_PROTOCOL, MAX_MESSAGE_CHARS, parseAodSelfUpdateApplyRequest, type AgentSummary, type ConnectorCapabilities } from '@agentopsdeck/shared';
 import { ReadRequestError } from '../lifecycle/read-request-owner.js';
 import { isOpenClawCliAvailable } from '../openclaw/cli.js';
 import { readGatewayModelSetStatus, reconcileGatewayModelSet } from './model-set.js';
@@ -43,6 +43,8 @@ import type { LocalPreferenceSnapshot } from '../auth/local-preference-domain.js
 import type { SystemReadDependencies } from '../routes/system.js';
 import type { ApplicationMediaPorts } from '../application-media-http.js';
 import { readJsonBody } from '../utils/http-body.js';
+import { AodSelfUpdateError, AodSelfUpdateService } from '../system/self-update.js';
+import { collectConnectorHostInfo } from './host-info.js';
 
 type Assembly = Awaited<ReturnType<typeof createAsyncRuntimeAssembly>>;
 export type ConnectorSurfaceBinding = {
@@ -122,6 +124,7 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
   let legacyReads: ReturnType<typeof registerAsyncLegacySessionReads> | undefined;
   let hotSessions: ReturnType<typeof createHotSessionWarmer> | undefined;
   let ahp: ReturnType<typeof registerConnectorAhp> | undefined;
+  let selfUpdate: AodSelfUpdateService | undefined;
   let surfaceDeck: DeckStore | undefined;
   const hotTracker = new HotSessionTracker();
   const refreshes = createTaskDrain();
@@ -231,7 +234,7 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
       // Startup/refresh failure is already reported to its caller. Cleanup
       // failures remain visible and never cause another lease acquisition.
       let failed = results.slice(0, drains.length).some(result => result.status === 'rejected');
-      for (const release of [() => assembly?.close(), () => binding?.close(), () => events.close(), () => credentials.close(), () => http ? undefined : sampler?.close()]) {
+      for (const release of [() => Promise.resolve(selfUpdate?.close()), () => assembly?.close(), () => binding?.close(), () => events.close(), () => credentials.close(), () => http ? undefined : sampler?.close()]) {
         const result = await Promise.allSettled([safe(release)]);
         if (result[0].status === 'rejected') failed = true;
       }
@@ -279,6 +282,7 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
       snapshotReady: ready, connector: options.connector, ...timeout, diagnostics });
     control = new AsyncConnectorControl(owner, { diagnostics, ...wait });
     sampler = options.sampler ?? new MetricsSampler({ kind: 'connector', id: nodeId }, linuxMetricsProvider(config.metricVolumes));
+    selfUpdate = new AodSelfUpdateService({ config: config.selfUpdate });
     const app = new Hono();
     http = registerAsyncRuntimeHttp(app, nodeId, { ...assembly.http, sessionReads: { reads }, control, available: ready,
       beforeRoutes: () => {
@@ -298,9 +302,23 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
     };
     app.get(`${base}/info`, c => {
       c.header('Cache-Control', 'no-store');
+      const hostInfo = collectConnectorHostInfo(selfUpdate?.snapshot());
       return c.json({
         service: 'aod-connector',
         version: config.connector.version,
+        revision: config.connector.revision,
+        build: AGENTOPSDECK_BUILD,
+        host: {
+          hostname: hostInfo.hostname,
+          platform: hostInfo.platform,
+          arch: hostInfo.arch,
+          release: hostInfo.release,
+          nodeVersion: hostInfo.nodeVersion,
+          uptimeSec: hostInfo.uptimeSec,
+          cpus: hostInfo.cpus,
+          totalMemoryBytes: hostInfo.totalMemoryBytes,
+          freeMemoryBytes: hostInfo.freeMemoryBytes,
+        },
         environment: {
           idHint: options.connector.environmentId,
           label: options.connector.environmentLabel,
@@ -313,6 +331,7 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
           media: true,
           users: true,
           pairing: false,
+          selfUpdate: config.selfUpdate.enabled,
         },
       });
     });
@@ -345,19 +364,24 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
           await handle.check();
           const claude = assembly!.sdk.claude, copilot = assembly!.sdk.copilot, antigravity = assembly!.sdk.antigravity, hermes = assembly!.hermes;
           const hermesEnabled = !!config.hermes?.enabled || hermes.agents.length > 0;
+          const codexEnabled = assembly!.codex.enabled === true;
+          const codexReady = codexEnabled && assembly!.codex.isSessionListReady();
           const capabilities: ConnectorCapabilities & { principal: { tokenId: string; label: string }; limits: { maxRequestsPerMinute: number; maxSseConnections: number } } = {
             principal: { tokenId: handle.principal.tokenId, label: handle.principal.label },
             protocol: CONNECTOR_PROTOCOL,
             connector: { service: 'aod-connector', version: config.connector.version, revision: config.connector.revision, build: AGENTOPSDECK_BUILD },
             environment: { idHint: options.connector.environmentId, label: options.connector.environmentLabel },
+            host: collectConnectorHostInfo(selfUpdate?.snapshot()),
             features: {
               scopedTokens: true, sessions: true, messages: true, events: true, media: true, users: true, pairing: false,
               modelSet: true, interactions: true, sessionFileIndex: true,
-              connectorUpdate: config.connector.updateEnabled, workspaceFiles: !!Object.keys(config.fileBrowserRoots ?? {}).length,
+              connectorUpdate: config.connector.updateEnabled, selfUpdate: config.selfUpdate.enabled, workspaceFiles: !!Object.keys(config.fileBrowserRoots ?? {}).length,
               vsCodeChat: !!config.ahp && handle.principal.scopes.includes('messages:read')
                 && !handle.principal.scopes.includes('execution:delegate'),
             },
             runtimes: {
+              codex: { enabled: codexEnabled, ready: codexReady, status: codexEnabled ? (codexReady ? 'ready' : 'starting') : 'disabled', ownerOnly: false,
+                features: { text: true, queue: true, interrupt: true, history: true, attachments: true, compact: true, delete: true, modelOverride: true, interactions: true } },
               hermes: { enabled: hermesEnabled, ready: hermes.ready === true, ownerOnly: true,
                 features: { text: true, queue: true, interrupt: true, history: true, attachments: false, compact: false, delete: true, modelOverride: false, interactions: false } },
               'claude-code': { enabled: !!claude, ready: claude?.ready === true, status: claude?.status ?? 'disabled', ownerOnly: true,
@@ -390,6 +414,88 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
         });
       } catch (error) {
         const res = authFailure(error, 'models:read');
+        return c.json({ error: res.error }, res.status);
+      }
+    });
+    app.get(`${base}/self-update/status`, async c => {
+      c.header('Cache-Control', 'no-store');
+      try {
+        return await surfaceRoutes.run(async () => {
+          const handle = await authority!.begin(c.req.raw, 'sessions:read');
+          await handle.check();
+          return c.json({ update: selfUpdate!.snapshot() });
+        });
+      } catch (error) {
+        const res = authFailure(error, 'sessions:read');
+        return c.json({ error: res.error }, res.status);
+      }
+    });
+    app.post(`${base}/self-update/check`, async c => {
+      c.header('Cache-Control', 'no-store');
+      try {
+        return await surfaceRoutes.run(async () => {
+          const writer = await control!.writeScope(c.req.raw, 'connector:update');
+          assertLive();
+          await writer.check();
+          assertLive();
+          try {
+            const update = await selfUpdate!.check(c.req.raw.signal);
+            assertLive();
+            await writer.check();
+            assertLive();
+            return c.json({ update });
+          } catch (error) {
+            if (error instanceof AodSelfUpdateError) {
+              return c.json({ error: error.code, message: error.message, update: selfUpdate!.snapshot() }, error.status);
+            }
+            if (
+              error instanceof HTTPException
+              || error instanceof ReadRequestError
+              || error instanceof ConnectorOwnerUnavailable
+              || error instanceof UpdateAuthorizationError
+            ) {
+              throw error;
+            }
+            return c.json({ error: 'self_update_check_failed', update: selfUpdate!.snapshot() }, 503);
+          }
+        });
+      } catch (error) {
+        const res = authFailure(error, 'connector:update');
+        return c.json({ error: res.error }, res.status);
+      }
+    });
+    app.post(`${base}/self-update/apply`, async c => {
+      c.header('Cache-Control', 'no-store');
+      try {
+        return await surfaceRoutes.run(async () => {
+          const writer = await control!.writeScope(c.req.raw, 'connector:update');
+          let rawBody: unknown = {};
+          try {
+            rawBody = await readJsonBody(c.req.raw, 8192);
+          } catch (error) {
+            if (error instanceof HTTPException && error.status === 413) throw error;
+            rawBody = {};
+          }
+          assertLive();
+          await writer.check();
+          assertLive();
+          const parsed = parseAodSelfUpdateApplyRequest(rawBody);
+          if (!parsed) {
+            return c.json({ error: 'invalid_self_update_request' }, 400);
+          }
+          try {
+            const update = selfUpdate!.startUpdate(parsed);
+            return c.json({ accepted: true, update }, 202);
+          } catch (error) {
+            if (error instanceof AodSelfUpdateError) {
+              return c.json({ error: error.code, message: error.message, update: selfUpdate!.snapshot() }, error.status);
+            }
+            return c.json({ error: 'self_update_start_failed', update: selfUpdate!.snapshot() }, 503);
+          }
+        });
+      } catch (error) {
+        if (error instanceof HTTPException && [400, 413].includes(error.status)) return error.getResponse();
+        const res = authFailure(error, 'connector:update');
         return c.json({ error: res.error }, res.status);
       }
     });
