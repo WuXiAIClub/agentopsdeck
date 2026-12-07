@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const defaultRoot = fileURLToPath(new URL('..', import.meta.url));
 const packageName = /^(?:@[a-z0-9._-]+\/)?[a-z0-9][a-z0-9._-]*$/;
-const SHARED_IMPORT_RE = /import\s*\{([\s\S]*?)\}\s*from\s*['"]@agentopsdeck\/shared['"]/g;
+const SHARED_IMPORT_RE = /import\s*\{([^}]*)\}\s*from\s*['"]@agentopsdeck\/shared['"]/g;
 const inside = (root, candidate) => candidate === root || candidate.startsWith(`${root}${sep}`);
 
 async function packageJson(directory) {

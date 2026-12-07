@@ -167,3 +167,21 @@ test('staging rejects stale @agentopsdeck/shared dist missing exports imported b
   );
   assert.equal(existsSync(setup.destination), false);
 });
+
+test('staging does not bleed earlier non-shared imports into @agentopsdeck/shared export check', async context => {
+  const setup = fixture(context);
+  setup.put(
+    'apps/server/dist/application.js',
+    [
+      "import { createHash } from 'node:crypto';",
+      "import { value } from 'runtime-primary';",
+      "import {",
+      "  shared as sharedValue,",
+      "} from '@agentopsdeck/shared';",
+      "export const result = createHash ? value + sharedValue : 0;",
+      '',
+    ].join('\n'),
+  );
+  const result = await stageCandidateRelease(setup);
+  assert.equal(result.packages, 3);
+});

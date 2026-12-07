@@ -67730,8 +67730,8 @@
     },
     {
       "path": "scripts/stage-candidate-release.mjs",
-      "size": 12229,
-      "sha256": "7fbad3c2ecef5b20598cadf4f277f8e654508a0ddd4b2d5571fd9f4e732e8c81",
+      "size": 12226,
+      "sha256": "2db32482715ceb43c20756c881da074eab43fd25da27e4858f9f700cde14c4e8",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",
@@ -67749,8 +67749,8 @@
     },
     {
       "path": "scripts/stage-candidate-release.test.mjs",
-      "size": 11401,
-      "sha256": "5fff43effaa5b6f7e2dc432c8751f1082b4de40a2573c523cfde7d2c498fddc5",
+      "size": 11998,
+      "sha256": "d4b0af095ca29fde8e9c6a12074f7ba88aec0b7a595f494cbd0d616112b33f95",
       "module": "main",
       "kind": "test",
       "depth": "semantic",
