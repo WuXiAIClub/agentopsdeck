@@ -6,9 +6,13 @@ import test from 'node:test';
 import {
   compareReleaseTags,
   isNewerReleaseTag,
+  isPreviewReleaseTag,
   isSafeGitBranchName,
   parseAodSelfUpdateApplyRequest,
+  parseAodSelfUpdateCheckRequest,
+  parseReleaseTag,
   selectLatestReleaseTag,
+  selectLatestReleaseTagForChannel,
 } from '@agentopsdeck/shared';
 import { loadConfig } from '../config.js';
 import {
@@ -410,6 +414,122 @@ test('AodSelfUpdateService keeps upToDate=false when running revision lags check
     assert.equal(failed.phase, 'failed');
     assert.equal(failed.upToDate, false);
     assert.match(capturedBuildNodeOptions ?? '', /--max-old-space-size=2048/);
+    service.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('release channels: config, 4-segment preview tags, and switching between stable (main) and preview (dev)', async () => {
+  const dir = createTempDir();
+  try {
+    const previewCfg = loadConfig({
+      HOME: dir,
+      AOD_SELF_UPDATE_ENABLED: 'true',
+      AOD_SELF_UPDATE_REPO_DIR: dir,
+      AOD_SELF_UPDATE_CHANNEL: 'preview',
+    });
+    assert.equal(previewCfg.selfUpdate.channel, 'preview');
+    assert.equal(previewCfg.selfUpdate.branch, 'dev');
+
+    const stableCfg = loadConfig({
+      HOME: dir,
+      AOD_SELF_UPDATE_ENABLED: 'true',
+      AOD_SELF_UPDATE_REPO_DIR: dir,
+    });
+    assert.equal(stableCfg.selfUpdate.channel, 'stable');
+    assert.equal(stableCfg.selfUpdate.branch, 'main');
+
+    assert.throws(() => loadConfig({ HOME: dir, AOD_SELF_UPDATE_CHANNEL: 'nightly' }), /"stable" or "preview"/);
+
+    assert.deepEqual(parseAodSelfUpdateCheckRequest({}), {});
+    assert.deepEqual(parseAodSelfUpdateCheckRequest({ channel: 'preview' }), { channel: 'preview' });
+    assert.equal(parseAodSelfUpdateCheckRequest({ channel: 'canary' }), undefined);
+    assert.deepEqual(parseAodSelfUpdateApplyRequest({ channel: 'preview', dryRun: true }), { channel: 'preview', dryRun: true });
+
+    assert.ok(parseReleaseTag('v1.0.4.001'));
+    assert.equal(isPreviewReleaseTag('v1.0.4.001'), true);
+    assert.equal(isPreviewReleaseTag('v1.0.4-preview.20261207.1'), true);
+    assert.equal(isPreviewReleaseTag('v1.0.4'), false);
+    assert.ok((compareReleaseTags('v1.0.4.002', 'v1.0.4.001') ?? 0) > 0);
+    assert.ok((compareReleaseTags('v1.0.4', 'v1.0.4.002') ?? 0) > 0);
+
+    const tags = [
+      { tag: 'v1.0.3', commit: 'aaa' },
+      { tag: 'v1.0.4.001', commit: 'bbb' },
+      { tag: 'v1.0.4.002', commit: 'ccc' },
+    ];
+    assert.equal(selectLatestReleaseTagForChannel(tags, 'stable')?.tag, 'v1.0.3');
+    assert.equal(selectLatestReleaseTagForChannel(tags, 'preview')?.tag, 'v1.0.4.002');
+
+    const fetchedBranches: string[] = [];
+    const checkoutCalls: string[][] = [];
+    const service = new AodSelfUpdateService({
+      config: {
+        enabled: true,
+        repoDir: dir,
+        channel: 'stable',
+        remote: 'origin',
+        branch: 'main',
+        releasesDir: undefined,
+        currentSymlink: undefined,
+        systemdUnit: undefined,
+        stateFile: join(dir, 'channel-state.json'),
+        ignoreScripts: true,
+        autoCheckIntervalMs: 0,
+      },
+      currentVersion: '1.0.3',
+      currentRevision: '1111111',
+      verifyRepoDir: () => true,
+      runCommand: async ({ file, args }): Promise<SelfUpdateCommandResult> => {
+        const joined = args.join(' ');
+        if (joined.includes('fetch --prune origin')) {
+          fetchedBranches.push(args[args.length - 1] ?? '');
+          return { stdout: '', stderr: '' };
+        }
+        if (joined.includes('rev-parse HEAD')) return { stdout: '1111111111111111111111111111111111111111\n', stderr: '' };
+        if (joined.includes('rev-parse origin/main')) return { stdout: '1111111111111111111111111111111111111111\n', stderr: '' };
+        if (joined.includes('rev-parse origin/dev')) return { stdout: '2222222222222222222222222222222222222222\n', stderr: '' };
+        if (joined.includes('rev-parse --abbrev-ref HEAD')) return { stdout: 'main\n', stderr: '' };
+        if (joined.includes('rev-list')) return { stdout: '0\t2\n', stderr: '' };
+        if (joined.includes('ls-remote --tags')) {
+          return {
+            stdout: [
+              '1111111111111111111111111111111111111111\trefs/tags/v1.0.3',
+              '2222222222222222222222222222222222222222\trefs/tags/v1.0.4.001',
+            ].join('\n'),
+            stderr: '',
+          };
+        }
+        if (joined.includes('tag --points-at HEAD')) return { stdout: 'v1.0.3\n', stderr: '' };
+        if (file === 'git' && args.includes('checkout')) {
+          checkoutCalls.push(args);
+          if (!args.includes('-B')) {
+            throw new Error("pathspec 'dev' did not match");
+          }
+          return { stdout: '', stderr: '' };
+        }
+        return { stdout: '', stderr: '' };
+      },
+    });
+
+    const stableSnap = await service.check(undefined, { channel: 'stable' });
+    assert.equal(stableSnap.channel, 'stable');
+    assert.equal(stableSnap.branch, 'main');
+    assert.equal(stableSnap.latestTag, 'v1.0.3');
+    assert.equal(stableSnap.hasNewReleaseTag, false);
+
+    const previewSnap = await service.check(undefined, { channel: 'preview' });
+    assert.equal(previewSnap.channel, 'preview');
+    assert.equal(previewSnap.branch, 'dev');
+    assert.equal(previewSnap.latestTag, 'v1.0.4.001');
+    assert.equal(previewSnap.hasNewReleaseTag, true);
+    assert.deepEqual(fetchedBranches, ['main', 'dev']);
+
+    service.startUpdate({ channel: 'preview', dryRun: true, skipInstall: true, restart: false });
+    await service.waitForIdle();
+    assert.equal(service.snapshot().phase, 'succeeded');
+    assert.ok(checkoutCalls.some(args => args.includes('-B') && args.includes('dev') && args.includes('origin/dev')));
     service.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });

@@ -7,12 +7,16 @@ import { promisify } from 'node:util';
 import {
   AGENTOPSDECK_BUILD,
   AGENTOPSDECK_VERSION,
+  channelToDefaultBranch,
+  isAodReleaseChannel,
   isAodSelfUpdateActivePhase,
   isNewerReleaseTag,
   isSafeGitBranchName,
   parseReleaseTag,
-  selectLatestReleaseTag,
+  selectLatestReleaseTagForChannel,
+  type AodReleaseChannel,
   type AodSelfUpdateApplyRequest,
+  type AodSelfUpdateCheckRequest,
   type AodSelfUpdateCommit,
   type AodSelfUpdatePhase,
   type AodSelfUpdateSnapshot,
@@ -74,6 +78,7 @@ export type SelfUpdateDependencies = {
 
 type PersistedSelfUpdateState = {
   phase: AodSelfUpdatePhase;
+  channel?: AodReleaseChannel;
   jobId?: string;
   startedAt?: number;
   finishedAt?: number;
@@ -380,6 +385,7 @@ export class AodSelfUpdateService {
       if (!raw || typeof raw !== 'object') return { phase: 'idle', logs: [] };
       return {
         phase: typeof raw.phase === 'string' ? (raw.phase as AodSelfUpdatePhase) : 'idle',
+        ...(isAodReleaseChannel(raw.channel) ? { channel: raw.channel } : {}),
         ...(typeof raw.jobId === 'string' ? { jobId: raw.jobId } : {}),
         ...(typeof raw.startedAt === 'number' ? { startedAt: raw.startedAt } : {}),
         ...(typeof raw.finishedAt === 'number' ? { finishedAt: raw.finishedAt } : {}),
@@ -505,8 +511,22 @@ export class AodSelfUpdateService {
     return { configured: true, repoDir };
   }
 
+  private activeChannel(override?: AodReleaseChannel): AodReleaseChannel {
+    if (override && isAodReleaseChannel(override)) return override;
+    if (this.state.channel && isAodReleaseChannel(this.state.channel)) return this.state.channel;
+    return this.config.channel ?? 'stable';
+  }
+
+  private resolveBranchForChannel(channel: AodReleaseChannel, explicitBranch?: string): string {
+    if (explicitBranch) return explicitBranch;
+    if (channel === (this.config.channel ?? 'stable')) return this.config.branch;
+    return channelToDefaultBranch(channel);
+  }
+
   snapshot(): AodSelfUpdateSnapshot {
     const check = this.isConfigured();
+    const channel = this.activeChannel();
+    const branch = this.resolveBranchForChannel(channel);
     return {
       enabled: this.config.enabled,
       configured: check.configured,
@@ -515,7 +535,8 @@ export class AodSelfUpdateService {
       currentRevision: this.currentRevision,
       ...(this.currentBuildTime ? { currentBuildTime: this.currentBuildTime } : {}),
       remote: this.config.remote,
-      branch: this.config.branch,
+      branch,
+      channel,
       ...(this.state.localCommit !== undefined ? { localCommit: this.state.localCommit } : {}),
       ...(this.state.remoteCommit !== undefined ? { remoteCommit: this.state.remoteCommit } : {}),
       ...(this.state.behindCount !== undefined ? { behindCount: this.state.behindCount } : {}),
@@ -553,7 +574,7 @@ export class AodSelfUpdateService {
     });
   }
 
-  private async inspectReleaseTags(repoDir: string, remote: string, signal?: AbortSignal): Promise<{
+  private async inspectReleaseTags(repoDir: string, remote: string, channel: AodReleaseChannel, signal?: AbortSignal): Promise<{
     currentTag?: string;
     latestTag?: string;
     latestTagCommit?: string;
@@ -563,8 +584,8 @@ export class AodSelfUpdateService {
       this.git(repoDir, ['tag', '--points-at', 'HEAD'], DEFAULT_GIT_TIMEOUT_MS, signal).catch(() => ({ stdout: '', stderr: '' })),
       this.git(repoDir, ['ls-remote', '--tags', remote], DEFAULT_GIT_TIMEOUT_MS, signal).catch(() => ({ stdout: '', stderr: '' })),
     ]);
-    const currentTag = selectLatestReleaseTag(parseLocalTags(localTagsOut.stdout))?.tag;
-    const latestRemote = selectLatestReleaseTag(parseLsRemoteTags(remoteTagsOut.stdout));
+    const currentTag = selectLatestReleaseTagForChannel(parseLocalTags(localTagsOut.stdout), channel)?.tag;
+    const latestRemote = selectLatestReleaseTagForChannel(parseLsRemoteTags(remoteTagsOut.stdout), channel);
     const baseline = currentTag ?? this.currentVersion;
     const hasNewReleaseTag = Boolean(latestRemote && isNewerReleaseTag(latestRemote.tag, baseline));
     return {
@@ -598,8 +619,9 @@ export class AodSelfUpdateService {
 
     const repoDir = cfg.repoDir;
     const remote = this.config.remote;
+    const channel = this.activeChannel();
     const run = (async () => {
-      const tagInfo = await this.inspectReleaseTags(repoDir, remote, signal);
+      const tagInfo = await this.inspectReleaseTags(repoDir, remote, channel, signal);
       if (this.closed) return this.snapshot();
       this.applyReleaseTagState(tagInfo);
       this.state.lastAutoCheckedAt = this.now();
@@ -613,7 +635,7 @@ export class AodSelfUpdateService {
     return run;
   }
 
-  async check(signal?: AbortSignal): Promise<AodSelfUpdateSnapshot> {
+  async check(signal?: AbortSignal, options: AodSelfUpdateCheckRequest = {}): Promise<AodSelfUpdateSnapshot> {
     if (this.closed) throw new AodSelfUpdateError(503, 'server_draining', 'Server is shutting down');
     const cfg = this.isConfigured();
     if (!cfg.configured || !cfg.repoDir) {
@@ -626,7 +648,11 @@ export class AodSelfUpdateService {
 
     const repoDir = cfg.repoDir;
     const remote = this.config.remote;
-    const branch = this.config.branch;
+    const channel = this.activeChannel(options.channel);
+    if (options.channel) {
+      this.state.channel = channel;
+    }
+    const branch = this.resolveBranchForChannel(channel);
     const previousPhase = this.state.phase;
     this.state.phase = 'checking';
     delete this.state.error;
@@ -640,7 +666,7 @@ export class AodSelfUpdateService {
           this.git(repoDir, ['rev-list', '--left-right', '--count', `HEAD...${remote}/${branch}`], DEFAULT_GIT_TIMEOUT_MS, signal),
           this.git(repoDir, ['log', '--format=%H%x1f%h%x1f%s%x1f%aI', '-n', '20', `HEAD..${remote}/${branch}`], DEFAULT_GIT_TIMEOUT_MS, signal),
           this.git(repoDir, ['status', '--porcelain'], DEFAULT_GIT_TIMEOUT_MS, signal),
-          this.inspectReleaseTags(repoDir, remote, signal),
+          this.inspectReleaseTags(repoDir, remote, channel, signal),
         ]);
       const localCommit = localHead.stdout.trim();
       const remoteCommit = remoteHead.stdout.trim();
@@ -701,7 +727,8 @@ export class AodSelfUpdateService {
     if (this.activeJob || this.activeCheck) {
       throw new AodSelfUpdateError(409, 'update_already_running', 'An update or check is already in progress');
     }
-    const branch = options.branch ?? this.config.branch;
+    const channel = this.activeChannel(options.channel);
+    const branch = this.resolveBranchForChannel(channel, options.branch);
     if (!isSafeGitBranchName(branch)) {
       throw new AodSelfUpdateError(400, 'invalid_update_branch', 'Invalid git branch name');
     }
@@ -711,6 +738,7 @@ export class AodSelfUpdateService {
     this.state = {
       ...this.state,
       phase: 'fetching',
+      channel,
       jobId,
       startedAt,
       logs: [],
@@ -719,7 +747,7 @@ export class AodSelfUpdateService {
     delete this.state.error;
     delete this.state.targetCommit;
     delete this.state.stagedReleaseDir;
-    this.appendLog(`Starting AOD update from ${this.config.remote}/${branch} (job ${jobId.slice(0, 8)}).`);
+    this.appendLog(`Starting AOD update (${channel}) from ${this.config.remote}/${branch} (job ${jobId.slice(0, 8)}).`);
     this.persistState();
 
     const repoDir = cfg.repoDir;
@@ -754,7 +782,11 @@ export class AodSelfUpdateService {
       this.persistState();
       const currentBranchOut = await this.git(repoDir, ['rev-parse', '--abbrev-ref', 'HEAD']);
       if (currentBranchOut.stdout.trim() !== branch) {
-        await this.git(repoDir, ['checkout', branch]);
+        try {
+          await this.git(repoDir, ['checkout', branch]);
+        } catch {
+          await this.git(repoDir, ['checkout', '-B', branch, `${remote}/${branch}`]);
+        }
       }
       await this.git(repoDir, ['merge', '--ff-only', `${remote}/${branch}`]);
       const newHeadOut = await this.git(repoDir, ['rev-parse', 'HEAD']);

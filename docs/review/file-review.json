@@ -17,17 +17,17 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3709,
+    "totalFiles": 3713,
     "byKind": {
-      "config": 61,
-      "docs": 61,
+      "config": 62,
+      "docs": 62,
       "asset": 8,
-      "test": 1788,
-      "runtime": 1777,
+      "test": 1789,
+      "runtime": 1778,
       "generated": 14
     },
     "byModule": {
-      "governance": 269,
+      "governance": 270,
       "main": 65,
       "release-boundary": 13,
       "native": 143,
@@ -50,20 +50,20 @@
       "web-style-entry-completion": 5,
       "web-notebook-integration": 1,
       "final-docs": 3,
-      "docs": 4,
+      "docs": 5,
       "integration": 1,
       "shared": 10,
-      "scripts": 14,
+      "scripts": 16,
       "web-css-fixture": 1,
       "external": 2
     },
     "byDepth": {
-      "semantic": 3655,
+      "semantic": 3659,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3674,
+      "no-finding": 3678,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -163,8 +163,8 @@
     },
     {
       "path": ".github/workflows/ci.yml",
-      "size": 2172,
-      "sha256": "0e0a6d78b4c60fbe34ca866e11773c6fd41b86b278a6fec97ccc984830c7b78a",
+      "size": 2177,
+      "sha256": "cb4747c62f992ef4248f73ae3c51dda667fcd198ea975f72b2991c4ef333102b",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -178,6 +178,20 @@
       "findings": [],
       "bytes": 1872,
       "lines": 58
+    },
+    {
+      "path": ".github/workflows/preview-release.yml",
+      "size": 2764,
+      "sha256": "9159579870179adce710300f66f274b729c936572a432808e1a6e1391529fcfd",
+      "module": "governance",
+      "kind": "config",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
     },
     {
       "path": ".github/workflows/release-prepare.yml",
@@ -195,8 +209,8 @@
     },
     {
       "path": ".github/workflows/release.yml",
-      "size": 4226,
-      "sha256": "f2bb2b560e93705f5b188a8df751d4f8bc6d77b499e63f73ce99aa6af8e75da3",
+      "size": 5628,
+      "sha256": "048b5a014aca852618d6e759d22a9acffebfdd7c95d5ddf32093a34fe8e6c6f9",
       "module": "governance",
       "kind": "config",
       "depth": "semantic",
@@ -4644,8 +4658,8 @@
     },
     {
       "path": "apps/server/src/application-system-reads-http.ts",
-      "size": 12759,
-      "sha256": "d89dd1f9faa370d9a5a93a5988a0aac9f904f7d740a6af3ee468b78d4f578069",
+      "size": 13135,
+      "sha256": "2f9ee401ea9e5fe3078db3b6dbfaeed3b71bedf16f50071b1f00ce3685cee351",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "structural",
@@ -12291,8 +12305,8 @@
     },
     {
       "path": "apps/server/src/config.ts",
-      "size": 36045,
-      "sha256": "e9feca3c397198ec1a2554d039e26e7084cc8946153bc8a54705076eedbac2ac",
+      "size": 36458,
+      "sha256": "6a97ac2b0235b8413a8048b1b6a4b4bdcf59ed89dd8bf6b2d9788ccc71ec38cc",
       "module": "api-auth",
       "kind": "config",
       "depth": "semantic",
@@ -44883,8 +44897,8 @@
     },
     {
       "path": "apps/server/src/system/self-update.test.ts",
-      "size": 17368,
-      "sha256": "bcf4b94c5ad4e422ddeaa5e58bafb3c10dcdcbf70f13eacacbe874a026fbbac4",
+      "size": 22593,
+      "sha256": "24f0c33b4850cf72e402f6f391efebd8e5b8226e1a0b4224e6aa9f79c66d6871",
       "module": "server",
       "kind": "test",
       "depth": "semantic",
@@ -44897,8 +44911,8 @@
     },
     {
       "path": "apps/server/src/system/self-update.ts",
-      "size": 36489,
-      "sha256": "924056d3346c7d5f7784c75d23deb39ed2bcdbb2712fa0acb4b6348f19b9c4ea",
+      "size": 37922,
+      "sha256": "0c086d19af0995014f51c51ddfa9bf03205814cea295cddd6d6e37ad95841c66",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -45519,8 +45533,8 @@
     },
     {
       "path": "apps/web/src/api.ts",
-      "size": 125937,
-      "sha256": "197a57b83869acb797ba032d8ba1423f1682f045d550c2ea51783c9c09562d41",
+      "size": 126127,
+      "sha256": "60758c3a0b762a5eefcc6b27ade6926b90fbf65b7b488e45cab6d1333941eab0",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -45692,8 +45706,8 @@
     },
     {
       "path": "apps/web/src/components/AodSelfUpdatePanel.tsx",
-      "size": 14131,
-      "sha256": "b852ae50933e4e52056afa38a1b4d98741fa8fb12180fd285bf5f45fd9855077",
+      "size": 15971,
+      "sha256": "5bab21360c9e8c1ee1151a540f60b88c856960e87d999725d5929d7283a4bb32",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -48453,8 +48467,8 @@
     },
     {
       "path": "apps/web/src/components/aod-self-update.css",
-      "size": 5915,
-      "sha256": "a8c668155c3aa32b785193b1f2590811da9b638e3aed961cc64c5f192294ef52",
+      "size": 7415,
+      "sha256": "44aa1a0c5083fcc57531299953b71aa73f1aee9df38b90367e030abd7360bf4d",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -54870,8 +54884,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 322715,
-      "sha256": "6a3507c0c9baf1cd3b590f29c411f62b6c8e2c8cebe3e24db13b9bf3b03256eb",
+      "size": 322829,
+      "sha256": "ab26fa614e2bfa3d3bf79fef4e2de43702ab6220a85ce5b9f30f7e6657466fd4",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -60592,7 +60606,7 @@
     {
       "path": "docs/api/openapi.json",
       "size": 575158,
-      "sha256": "3a280cdb1aa59558347df1a3710130494ebc49055a97c4fb776350cf2884668f",
+      "sha256": "d4b0a6d9de9ade94ce2351ccf3aa8ad9741dd432d8128aa7b5eb21386412900a",
       "module": "release-boundary",
       "kind": "config",
       "depth": "structural",
@@ -61428,6 +61442,20 @@
         ],
         "notes": "Full current text read or authored. Gate and direct validator/test contracts inspected; pending decision configuration is not a rights approval. Historical dependency tables retained and current metadata scope distinguished. No source scan, scoped regression or license presence grants inherited rights or runtime/platform acceptance."
       }
+    },
+    {
+      "path": "docs/release-channels.md",
+      "size": 2662,
+      "sha256": "7b3c4616ab4a0bcba16472e924cdf828a4e75dd4a1f397a1e01e89780e4a0887",
+      "module": "docs",
+      "kind": "docs",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
     },
     {
       "path": "docs/release-process.md",
@@ -63047,8 +63075,8 @@
     },
     {
       "path": "package.json",
-      "size": 2686,
-      "sha256": "5fa453db2c2d49d736b0c428b6423ca9f3bdd83df5a1c76faee2de7971bace9a",
+      "size": 2899,
+      "sha256": "9e4e2ea0a94157beb5ef5653ecabffb07bdd042f97ac5a63fa458f19ea9f342a",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -63410,8 +63438,8 @@
     },
     {
       "path": "packages/shared/src/index.ts",
-      "size": 20574,
-      "sha256": "addcde00cbdde0e81a5e15aa1f8b60c81f53ae699e2ad55ade150a283745feca",
+      "size": 20776,
+      "sha256": "bb827f5f89267705f824a8ddd875824d22432decbf7da3c1795152a21c09433e",
       "module": "governance",
       "kind": "runtime",
       "depth": "structural",
@@ -63629,8 +63657,8 @@
     },
     {
       "path": "packages/shared/src/self-update.ts",
-      "size": 5858,
-      "sha256": "7fa9701c5a9e91d86d21fb7e6a6366232dc59a20cbc3f40f30c9ef699069b728",
+      "size": 8081,
+      "sha256": "8bca1c997555322070bc7a7c7ad692ac19675facd69adc1f283feb57d384658b",
       "module": "shared",
       "kind": "runtime",
       "depth": "semantic",
@@ -64192,6 +64220,34 @@
         "actual-local-checks-with-explicit-limitations"
       ],
       "notes": "Reviewed workspace globs matching apps/* and packages/* declarations; frozen installation resolves shared workspace dependencies with no private registry or local path declarations.",
+      "findings": []
+    },
+    {
+      "path": "scripts/aod-update.mjs",
+      "size": 8902,
+      "sha256": "28d9c4199c47214530788cbd0db4cbf65a2d8d4ffe9638eb37aa0996f570e70a",
+      "module": "scripts",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "scripts/aod-update.test.mjs",
+      "size": 3187,
+      "sha256": "78e3816bd99a88d82eac10368415f4c1bc77aef7a0bbd7d9d01c388236af9609",
+      "module": "scripts",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -67460,8 +67516,8 @@
     },
     {
       "path": "scripts/release.mjs",
-      "size": 25740,
-      "sha256": "f599fde5c1e8d20557c7a7d155cfa76fd338a8f0ecf1b6ef21dd3622b6e45926",
+      "size": 27989,
+      "sha256": "e7abd0fcc88a58d61508b3f41105f6d37d86b975bd91e2e55705782406d7a346",
       "module": "scripts",
       "kind": "runtime",
       "depth": "semantic",
@@ -67474,8 +67530,8 @@
     },
     {
       "path": "scripts/release.test.mjs",
-      "size": 7335,
-      "sha256": "f399ca0bb9e90ccf2cdde466813cdc6a7fa003097aa5e600037a97255c83f704",
+      "size": 8420,
+      "sha256": "a989bd9f5b1dbf6bcfc96d92cf4e28367df74178da7837d17ec2e9d671313b0b",
       "module": "scripts",
       "kind": "test",
       "depth": "semantic",

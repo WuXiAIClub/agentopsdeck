@@ -22,8 +22,8 @@ export const PROTOCOL_FILE = 'packages/shared/src/protocol.ts';
 export const OPENAPI_FILE = 'docs/api/openapi.json';
 export const DEFAULT_REPO_URL = 'https://github.com/WuXiAIClub/agentopsdeck';
 
-const SEMVER_RE = /^v?(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$/;
-const RELEASE_TAG_RE = /^v\d+\.\d+\.\d+(?:-rc\.\d+)?$/;
+const SEMVER_RE = /^v?(\d+)\.(\d+)\.(\d+)(?:(?:\.(\d+))|(?:-rc\.(\d+))|(?:-preview\.([0-9A-Za-z.-]+)))?$/;
+const RELEASE_TAG_RE = /^v\d+\.\d+\.\d+(?:\.\d+|-rc\.\d+|-preview\.[0-9A-Za-z.-]+)?$/;
 
 export function parseSemver(input) {
   if (typeof input !== 'string') return null;
@@ -32,19 +32,37 @@ export function parseSemver(input) {
   const major = Number(match[1]);
   const minor = Number(match[2]);
   const patch = Number(match[3]);
-  const rc = match[4] !== undefined ? Number(match[4]) : null;
-  if (![major, minor, patch].every(Number.isSafeInteger) || (rc !== null && (!Number.isSafeInteger(rc) || rc < 1))) {
-    return null;
-  }
+  const previewNum = match[4] !== undefined ? Number(match[4]) : null;
+  const rc = match[5] !== undefined ? Number(match[5]) : null;
+  const previewLabel = match[6] ?? null;
+  if (![major, minor, patch].every(Number.isSafeInteger)) return null;
+  if (rc !== null && (!Number.isSafeInteger(rc) || rc < 1)) return null;
+  if (previewNum !== null && (!Number.isSafeInteger(previewNum) || previewNum < 0)) return null;
   const core = `${major}.${minor}.${patch}`;
+  let normalized = core;
+  if (previewNum !== null) {
+    normalized = `${core}.${String(previewNum).padStart(3, '0')}`;
+  } else if (rc !== null) {
+    normalized = `${core}-rc.${rc}`;
+  } else if (previewLabel !== null) {
+    normalized = `${core}-preview.${previewLabel}`;
+  }
   return {
     major,
     minor,
     patch,
     rc,
-    normalized: rc !== null ? `${core}-rc.${rc}` : core,
-    tag: rc !== null ? `v${core}-rc.${rc}` : `v${core}`,
+    previewNum,
+    previewLabel,
+    isPreview: previewNum !== null || rc !== null || previewLabel !== null,
+    normalized,
+    tag: `v${normalized}`,
   };
+}
+
+export function isPreviewReleaseTag(tag) {
+  const parsed = parseSemver(tag);
+  return Boolean(parsed && parsed.isPreview);
 }
 
 export function compareSemver(left, right) {
@@ -54,10 +72,38 @@ export function compareSemver(left, right) {
   if (a.major !== b.major) return a.major - b.major;
   if (a.minor !== b.minor) return a.minor - b.minor;
   if (a.patch !== b.patch) return a.patch - b.patch;
-  if (a.rc === b.rc) return 0;
-  if (a.rc === null) return 1;
-  if (b.rc === null) return -1;
-  return a.rc - b.rc;
+  if (!a.isPreview && !b.isPreview) return 0;
+  if (!a.isPreview) return 1;
+  if (!b.isPreview) return -1;
+  if (a.rc !== null && b.rc !== null) return a.rc - b.rc;
+  if (a.previewNum !== null && b.previewNum !== null) return a.previewNum - b.previewNum;
+  return a.normalized.localeCompare(b.normalized);
+}
+
+export function computeNextPreviewTag({ currentVersion, existingTags = [], baseVersionOverride } = {}) {
+  const baseParsed = baseVersionOverride
+    ? parseSemver(baseVersionOverride)
+    : bumpSemver(currentVersion, 'patch');
+  if (!baseParsed || baseParsed.isPreview) {
+    throw new Error(`Invalid preview base version: ${baseVersionOverride ?? currentVersion}`);
+  }
+  const baseCore = `${baseParsed.major}.${baseParsed.minor}.${baseParsed.patch}`;
+  let maxSeq = 0;
+  for (const rawTag of existingTags) {
+    const parsed = parseSemver(rawTag);
+    if (!parsed || parsed.previewNum === null) continue;
+    if (parsed.major === baseParsed.major && parsed.minor === baseParsed.minor && parsed.patch === baseParsed.patch) {
+      if (parsed.previewNum > maxSeq) maxSeq = parsed.previewNum;
+    }
+  }
+  const nextSeq = maxSeq + 1;
+  const normalized = `${baseCore}.${String(nextSeq).padStart(3, '0')}`;
+  return {
+    baseVersion: baseCore,
+    sequence: nextSeq,
+    version: normalized,
+    tag: `v${normalized}`,
+  };
 }
 
 /**
@@ -89,7 +135,13 @@ export function bumpSemver(current, bump = 'patch') {
     }
     return parseSemver(`${parsed.major + 1}.0.0-rc.1`);
   }
-  throw new Error(`Unsupported bump type: ${bump}. Expected minor, patch, major, or rc.`);
+  if (bump === 'preview') {
+    if (parsed.previewNum !== null) {
+      return parseSemver(`${parsed.major}.${parsed.minor}.${parsed.patch}.${String(parsed.previewNum + 1).padStart(3, '0')}`);
+    }
+    return parseSemver(`${parsed.major}.${parsed.minor}.${parsed.patch + 1}.001`);
+  }
+  throw new Error(`Unsupported bump type: ${bump}. Expected minor, patch, major, rc, or preview.`);
 }
 
 export function isValidReleaseTag(tag) {

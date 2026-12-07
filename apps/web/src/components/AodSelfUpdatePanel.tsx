@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   isAodSelfUpdateActivePhase,
+  type AodReleaseChannel,
   type AodSelfUpdatePhase,
   type AodSelfUpdateSnapshot,
 } from '@agentopsdeck/shared';
@@ -126,12 +127,15 @@ export default function AodSelfUpdatePanel({
     };
   }, [snapshot?.phase, snapshot?.targetCommit]);
 
-  const handleCheck = async () => {
+  const activeChannel: AodReleaseChannel = snapshot?.channel ?? 'stable';
+
+  const handleCheck = async (channelOverride?: AodReleaseChannel) => {
     if (checking || isActive) return;
+    const targetChannel = channelOverride ?? activeChannel;
     setChecking(true);
     setError(undefined);
     try {
-      const res = await api.checkSystemUpdate();
+      const res = await api.checkSystemUpdate({ channel: targetChannel });
       if (!mounted.current) return;
       setSnapshot(res.update);
     } catch (err) {
@@ -141,6 +145,11 @@ export default function AodSelfUpdatePanel({
     } finally {
       if (mounted.current) setChecking(false);
     }
+  };
+
+  const handleChannelSelect = (nextChannel: AodReleaseChannel) => {
+    if (checking || isActive || starting || nextChannel === activeChannel) return;
+    void handleCheck(nextChannel);
   };
 
   const handleApply = async () => {
@@ -158,7 +167,7 @@ export default function AodSelfUpdatePanel({
     setReconnected(false);
     setError(undefined);
     try {
-      const res = await api.applySystemUpdate();
+      const res = await api.applySystemUpdate({ channel: activeChannel });
       if (!mounted.current) return;
       setSnapshot(res.update);
     } catch (err) {
@@ -239,6 +248,35 @@ export default function AodSelfUpdatePanel({
         </div>
       ) : snapshot ? (
         <>
+          <div className="aod-self-update-channel-row" role="group" aria-label={t('Release channel')}>
+            <div className="aod-self-update-channel-label">
+              <span>{t('Release channel')}</span>
+              <span className={`aod-self-update-channel-badge ${activeChannel === 'preview' ? 'is-preview' : 'is-stable'}`}>
+                {activeChannel === 'preview' ? t('Preview (dev)') : t('Stable (main)')}
+              </span>
+            </div>
+            <div className="aod-self-update-channel-toggle">
+              <button
+                type="button"
+                className={`aod-self-update-channel-btn ${activeChannel === 'stable' ? 'is-active' : ''}`}
+                disabled={checking || isActive || starting}
+                aria-pressed={activeChannel === 'stable'}
+                onClick={() => handleChannelSelect('stable')}
+              >
+                {t('Stable (main)')}
+              </button>
+              <button
+                type="button"
+                className={`aod-self-update-channel-btn ${activeChannel === 'preview' ? 'is-active' : ''}`}
+                disabled={checking || isActive || starting}
+                aria-pressed={activeChannel === 'preview'}
+                onClick={() => handleChannelSelect('preview')}
+              >
+                {t('Preview (dev)')}
+              </button>
+            </div>
+          </div>
+
           <div className="aod-self-update-meta">
             <div>
               <span>{t('Current release')}</span>
