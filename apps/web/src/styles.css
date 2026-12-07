@@ -15586,6 +15586,16 @@ html[data-color-mode="dark"] .session-watermark-dismiss:hover:not(:disabled) {
   --aod-ctx-warn-hover-ink: #b45309;
   --aod-ctx-accent-pill-bg: linear-gradient(135deg, #2563eb, #0284c7);
   --aod-ctx-accent-pill-ink: #ffffff;
+  --aod-ctx-width: 268px;
+  --aod-ctx-width-palette: 348px;
+  --aod-ctx-radius: 14px;
+  --aod-ctx-padding: 6px;
+  --aod-ctx-item-height: 32px;
+  --aod-ctx-item-radius: 8px;
+  --aod-ctx-font-size: 12.5px;
+  --aod-ctx-new-bg: linear-gradient(135deg, rgba(37, 99, 235, 0.14), rgba(14, 165, 233, 0.18));
+  --aod-ctx-new-ink: #1d4ed8;
+  --aod-ctx-new-border: rgba(37, 99, 235, 0.3);
   --aod-glass-base: #f1f5fd;
   --aod-glass-tint: rgb(245 248 255 / .77);
   --aod-glass-rim: rgb(255 255 255 / .85);
@@ -15617,6 +15627,9 @@ html[data-color-mode="dark"] {
   --aod-ctx-warn-hover-ink: #fcd34d;
   --aod-ctx-accent-pill-bg: linear-gradient(135deg, #0284c7, #2563eb);
   --aod-ctx-accent-pill-ink: #ffffff;
+  --aod-ctx-new-bg: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(99, 102, 241, 0.24));
+  --aod-ctx-new-ink: #7dd3fc;
+  --aod-ctx-new-border: rgba(56, 189, 248, 0.36);
   --aod-glass-base: #151e34;
   --aod-glass-tint: rgb(18 26 46 / .83);
   --aod-glass-rim: rgb(211 226 255 / .16);
@@ -15736,62 +15749,58 @@ html[data-color-mode="dark"] {
 
 .session-workspace-presets > .session-workspace-preset-menu,
 .workspace-context-menu:has(> .session-workspace-preset-menu) {
-  width: min(414px, calc(100vw - 24px));
-  padding: 9px;
-  border: 1px solid var(--aod-glass-rim);
-  border-radius: 20px;
-  background: var(--aod-glass-light), var(--aod-glass-base);
-  box-shadow: var(--aod-ctx-shadow), inset 0 0 0 1px var(--aod-glass-rim);
+  width: min(var(--aod-ctx-width-palette), calc(100vw - 20px));
+  padding: 7px;
+  border: 1px solid var(--aod-ctx-border);
+  border-radius: var(--aod-ctx-radius);
+  background: var(--aod-glass-light), var(--aod-ctx-bg);
+  box-shadow: var(--aod-ctx-shadow);
   color: var(--aod-ctx-ink);
   backdrop-filter: none;
-  animation: workspace-glass-in .24s cubic-bezier(.16, 1, .3, 1) both;
+  animation: cp-context-menu-in 0.13s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @supports (backdrop-filter: blur(1px)) {
   .session-workspace-presets > .session-workspace-preset-menu,
   .workspace-context-menu:has(> .session-workspace-preset-menu) {
     background-color: var(--aod-glass-tint);
-    backdrop-filter: blur(24px) saturate(150%);
+    backdrop-filter: blur(22px) saturate(160%);
   }
-}
-
-@keyframes workspace-glass-in {
-  from { opacity: 0; translate: 0 -4px; }
-  to { opacity: 1; translate: 0 0; }
 }
 
 .workspace-glass-emblem {
   display: grid;
   place-items: center;
   flex: none;
-  width: 40px;
+  width: 28px;
   aspect-ratio: 1;
   border: 1px solid var(--aod-glass-rim);
-  border-radius: 13px;
+  border-radius: 8px;
   background: linear-gradient(145deg, var(--aod-glass-layer), var(--aod-glass-violet) 60%, var(--aod-glass-aqua));
-  box-shadow: inset 0 1px 0 var(--aod-glass-rim), 0 5px 12px rgb(22 27 69 / .14);
+  box-shadow: inset 0 1px 0 var(--aod-glass-rim), 0 2px 6px rgb(22 27 69 / .1);
   color: var(--aod-glass-accent);
 }
 
-.workspace-glass-emblem > svg { width: 19px; height: 19px; }
+.workspace-glass-emblem > svg { width: 15px; height: 15px; }
 
 .session-workspace-preset-menu .workspace-menu-group button.workspace-menu-feature {
   grid-column: 1 / -1;
-  gap: 10px;
-  padding: 7px 11px 7px 7px;
-  border: 1px solid var(--aod-glass-rim);
-  border-radius: 15px;
+  gap: 8px;
+  min-height: 36px;
+  padding: 5px 9px 5px 6px;
+  border: 1px solid var(--aod-ctx-divider);
+  border-radius: 10px;
   background: var(--aod-glass-light), var(--aod-glass-layer);
-  box-shadow: inset 0 1px 0 var(--aod-glass-rim), 0 4px 13px rgb(22 27 69 / .1);
-  font-size: 13px;
-  font-weight: 700;
+  box-shadow: inset 0 1px 0 var(--aod-glass-rim), 0 2px 6px rgb(22 27 69 / .06);
+  font-size: var(--aod-ctx-font-size);
+  font-weight: 600;
 }
 
 .workspace-menu-feature-arrow {
   flex: none;
   margin-inline-start: auto;
   color: var(--aod-glass-accent);
-  transition: transform .2s cubic-bezier(.16, 1, .3, 1);
+  transition: transform .18s cubic-bezier(.16, 1, .3, 1);
 }
 
 .session-workspace-preset-menu .workspace-menu-feature:is(:hover, :focus-visible):not(:disabled) .workspace-menu-feature-arrow {
@@ -15800,8 +15809,16 @@ html[data-color-mode="dark"] {
 
 .session-workspace-preset-menu .workspace-menu-group {
   display: grid;
-  gap: 4px;
-  padding: 6px 0;
+  gap: 3px;
+  padding: 5px 0;
+}
+
+.session-workspace-preset-menu .workspace-menu-group:first-child {
+  padding-top: 2px;
+}
+
+.session-workspace-preset-menu .workspace-menu-group:last-child {
+  padding-bottom: 2px;
 }
 
 .session-workspace-preset-menu .workspace-menu-group + .workspace-menu-group {
@@ -15814,25 +15831,31 @@ html[data-color-mode="dark"] {
 
 .session-workspace-preset-menu .workspace-menu-group-title {
   grid-column: 1 / -1;
-  padding: 2px 10px 3px;
-  color: var(--aod-glass-muted);
-  font-size: 11px;
+  padding: 2px 8px 2px;
+  color: var(--aod-ctx-muted);
+  font-size: 10.5px;
   font-weight: 650;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
 }
 
 .session-workspace-preset-menu .workspace-menu-group button {
+  display: flex;
   min-width: 0;
-  min-height: 34px;
+  min-height: var(--aod-ctx-item-height);
   align-items: center;
-  padding: 6px 9px;
+  gap: 7px;
+  padding: 5px 8px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--aod-ctx-item-radius);
   background: transparent;
   color: var(--aod-ctx-ink);
+  font-size: var(--aod-ctx-font-size);
+  font-weight: 500;
   text-align: start;
   overflow-wrap: anywhere;
-  line-height: 1.35;
-  transition: background-color .16s ease, color .16s ease;
+  line-height: 1.3;
+  transition: background-color .14s ease, color .14s ease;
 }
 
 .session-workspace-preset-menu .workspace-menu-group button:is(:hover, :focus-visible):not(:disabled) {
@@ -17578,19 +17601,26 @@ html[data-color-mode="dark"] .settings-page-danger-card {
   border-color: rgba(248, 113, 113, 0.35);
 }
 
-/* Unified right-click context menu sizing & density */
+/* Unified right-click context menu sizing, polish & NEW feature badges */
 .workspace-context-menu,
 .session-list-context-menu,
 .workspace-task-popover[data-mode="menu"],
 .workspace-dashboard-context-menu,
 .notebook-context-menu,
 .os-desktop-context-menu,
-.os-desktop-context-menu.is-redesigned {
-  width: min(256px, calc(100vw - 16px));
-  min-width: 224px;
-  padding: 6px;
-  border-radius: 12px;
-  font-size: 12.5px;
+.os-desktop-context-menu.is-redesigned,
+.os-wechat-context-menu {
+  width: min(var(--aod-ctx-width), calc(100vw - 16px));
+  min-width: 236px;
+  padding: var(--aod-ctx-padding);
+  border-radius: var(--aod-ctx-radius);
+  font-size: var(--aod-ctx-font-size);
+  box-shadow: var(--aod-ctx-shadow);
+}
+
+.workspace-context-menu:has(> .session-workspace-preset-menu) {
+  width: min(var(--aod-ctx-width-palette), calc(100vw - 20px));
+  padding: 7px;
 }
 
 .workspace-context-menu > button,
@@ -17601,13 +17631,45 @@ html[data-color-mode="dark"] .settings-page-danger-card {
 .workspace-task-popover[data-mode="menu"] button,
 .workspace-dashboard-context-menu button[role="menuitem"],
 .notebook-context-menu-actions button,
-.os-desktop-context-menu button {
-  min-height: 32px;
+.os-desktop-context-menu button,
+.os-wechat-context-menu button {
+  min-height: var(--aod-ctx-item-height);
   padding: 6px 10px;
-  border-radius: 8px;
-  font-size: 12.5px;
+  border-radius: var(--aod-ctx-item-radius);
+  font-size: var(--aod-ctx-font-size);
   line-height: 1.35;
   gap: 8px;
+}
+
+.aod-ctx-item-label {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.aod-ctx-new-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  margin-inline-start: auto;
+  padding: 1px 5px;
+  border-radius: 999px;
+  border: 1px solid var(--aod-ctx-new-border);
+  background: var(--aod-ctx-new-bg);
+  color: var(--aod-ctx-new-ink);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  pointer-events: none;
+  user-select: none;
+}
+
+.workspace-menu-feature .aod-ctx-new-badge {
+  margin-inline-start: 0;
 }
 
 /* AOD Management & Analytics Dashboard dark-mode surfaces */
