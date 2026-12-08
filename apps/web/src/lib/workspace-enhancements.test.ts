@@ -25,6 +25,16 @@ test('session-hub multi-session switcher pane validates, opens, and skips file-c
   assert.equal(layout.panes.some(p => p.kind === 'session-hub' && p.id === 'hub-1'), true);
 });
 
+test('orchestration-stage pane validates, opens, and skips file-card binding', async () => {
+  const pane = { id: 'orch-stage-1', kind: 'orchestration-stage' as const, resourceId: randomUUID() };
+  assert.equal(validPane(pane), true);
+  assert.equal(validPane({ id: 'orch-stage-bad', kind: 'orchestration-stage', resourceId: 'not-a-uuid' }), false);
+  assert.equal(await fileCardPaneResource(pane), undefined);
+
+  const layout = openResourcePane(emptyWorkspace(), pane, 1440, 900);
+  assert.equal(layout.panes.some(p => p.kind === 'orchestration-stage' && p.id === 'orch-stage-1'), true);
+});
+
 test('splitToolNameAndTarget and toolVariantFromLabel classify Antigravity read/edit/git/command/subagent tools', () => {
   assert.deepEqual(splitToolNameAndTarget('read_file:App.tsx'), { name: 'read_file', target: 'App.tsx' });
   assert.deepEqual(splitToolNameAndTarget('edit_file:sdk-runtime.ts'), { name: 'edit_file', target: 'sdk-runtime.ts' });
