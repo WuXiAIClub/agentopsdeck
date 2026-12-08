@@ -91,6 +91,7 @@ type WorkspaceProps = {
   selected: SessionSummary | undefined; selectedKey: string | undefined; sessions: SessionSummary[]; dismissed: ReadonlySet<string>; emptyState: ReactNode;
   onSelect: (session: SessionSummary) => void; onOpenKeys: (keys: string[]) => void; renderPane: (session: SessionSummary, options?: { active?: boolean }) => ReactNode;
   onActivate?: (session: SessionSummary) => void;
+  onClearSelection?: () => void;
   sourceStates?: SessionSourceState[] | undefined;
   onCreateSession?: () => void;
   onCreateSessionInHub?: ((onCreated: (sessionKey: string) => void) => void) | undefined;
@@ -107,7 +108,7 @@ export function SessionWorkspaceView(props: WorkspaceProps) {
   const scope = useSyncExternalStore(subscribeRecoveryScope, recoveryScope);
   return <SessionWorkspace key={scope ?? 'anonymous'} {...props} scope={scope} />;
 }
-function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceStates, onSelect, onActivate = onSelect, onOpenKeys, onCreateSession, onCreateSessionInHub, onCreateTemplateSession, sessionHubActions, renderPane, emptyState, scope }: WorkspaceProps & { scope: string | undefined }) {
+function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceStates, onSelect, onActivate = onSelect, onClearSelection, onOpenKeys, onCreateSession, onCreateSessionInHub, onCreateTemplateSession, sessionHubActions, renderPane, emptyState, scope }: WorkspaceProps & { scope: string | undefined }) {
   const { t } = useI18n();
   const [contextPoint, setContextPoint] = useState<{ x: number; y: number; pane?: HTMLElement | undefined }>();
   const [quickSwitchHost, setQuickSwitchHost] = useState<HTMLDivElement | null>(null);
@@ -936,7 +937,6 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
   }
   function close(id: string) {
     if (!fileEditorsReady(id)) { setLayoutNotice(t('Unsaved draft kept. Save or discard before opening the linked file.')); return; }
-    if (visible.length < 2 && visible[0]?.session) return;
     const removed = visible.find(pane => pane.id === id);
     if (removed?.subagents) {
       subagentManualHoldRef.current = false;
@@ -950,8 +950,15 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
       }
     }
     setLayout(value => closeWorkspacePane(value, id));
+    if (maximizedId === id) setMaximizedId(undefined);
     const next = visible.find(pane => pane.id !== id && pane.session)?.session;
-    if (removed?.sessionKey === selected?.sessionKey && next) onSelect(next);
+    if (removed?.sessionKey === selected?.sessionKey) {
+      if (next) onSelect(next);
+      else {
+        setPreviousSelection(undefined);
+        onClearSelection?.();
+      }
+    }
   }
   function activate(pane: typeof visible[number]) {
     const isTopFloating =
@@ -1806,7 +1813,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
             {floating && !enlarged ? <button type="button" aria-expanded={!collapsed} aria-label={t(collapsed ? 'Expand floating pane' : 'Collapse floating pane')} title={t(collapsed ? 'Expand floating pane' : 'Collapse floating pane')} onClick={() => setCollapsedKeys(previous => { const next = new Set(previous); if (collapsed) next.delete(pane.sessionKey); else next.add(pane.sessionKey); return next; })}>{collapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />}</button> : null}
             {!floating && definition?.dockFrame ? <button type="button" disabled={enlarged || locked} aria-label={t('Dock pane')} title={t('Dock pane')} onClick={() => setLayout(value => ({ ...value, panes: value.panes.map(item => { if (item.id !== pane.id || !item.dockFrame) return item; const { dockFrame: _, ...rest } = item; return rest; }), dock: equalizeDock(value.dock) }))}><PanelBottom size={13} /></button> : null}
             {floating ? <button type="button" disabled={enlarged || !canPlaceWorkspacePane(current, pane.id, false)} aria-label={t('Dock pane')} title={t('Dock pane')} onClick={() => setLayout(value => insertWorkspacePane(value, pane.id, size.width, size.height, preset))}><PanelBottom size={13} /></button> : <button type="button" disabled={enlarged || !canPlaceWorkspacePane(current, pane.id, true)} aria-label={t('Float pane')} title={t('Float pane')} onClick={() => setLayout(value => floatWorkspacePane(value, pane.id))}><PictureInPicture2 size={13} /></button>}
-            {enlarged ? <button type="button" aria-label={t('Restore pane')} title={t('Restore pane')} onClick={() => setMaximizedId(undefined)}><Minimize2 size={13} /></button> : visible.length > 1 || !pane.session ? <button type="button" aria-label={t('Close pane')} title={t('Close pane')} onClick={() => close(pane.id)}><X size={13} /></button> : null}
+            {enlarged ? <button type="button" aria-label={t('Restore pane')} title={t('Restore pane')} onClick={() => setMaximizedId(undefined)}><Minimize2 size={13} /></button> : <button type="button" aria-label={t('Close pane')} title={t('Close pane')} onClick={() => close(pane.id)}><X size={13} /></button>}
             </CaptionOverflow>
           </div>
           <WorkspaceFileCardScope pane={current.panes.find(value => value.id === pane.id)!} scope={scope ?? ''}>

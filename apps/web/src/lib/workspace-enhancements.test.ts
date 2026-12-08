@@ -237,6 +237,10 @@ test('Left session selector panel is deprecated and hidden; co-bound sessions in
   const workspaceViewSrc = readFileSync(new URL('src/components/SessionWorkspaceView.tsx', baseUrl), 'utf8');
   assert.equal(workspaceViewSrc.includes('handleHubActiveSessionChange'), true);
   assert.equal(workspaceViewSrc.includes('onActiveSessionChange={sessionKey => handleHubActiveSessionChange(pane.id, sessionKey)}'), true);
+  assert.equal(workspaceViewSrc.includes('if (visible.length < 2 && visible[0]?.session) return;'), false);
+  assert.equal(workspaceViewSrc.includes('visible.length > 1 || !pane.session'), false);
+  assert.equal(workspaceViewSrc.includes('onClearSelection?.()'), true);
+  assert.equal(mainSrc.includes('onClearSelection={() => selectSession(undefined)}'), true);
 
   const usagePanelSrc = readFileSync(new URL('src/components/AntigravityUsagePanel.tsx', baseUrl), 'utf8');
   assert.equal(usagePanelSrc.includes('data-antigravity-quota-guard'), true);

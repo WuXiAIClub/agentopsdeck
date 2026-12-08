@@ -1947,7 +1947,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
           setSessionsState((current) => ensureSessionInState(current, session));
         });
         return createdKey;
-      }} selected={selected} selectedKey={selectedKey} sessions={allSessions} sourceStates={sessionsState.sourceStates} dismissed={dismissedPanes} onSelect={selectSession} onActivate={activateSession} onOpenKeys={rememberOpenPanes} emptyState={<DesktopEmptyState creating={creatingSession} onCreate={() => setCreateDialogOpen(true)} />}
+      }} selected={selected} selectedKey={selectedKey} sessions={allSessions} sourceStates={sessionsState.sourceStates} dismissed={dismissedPanes} onSelect={selectSession} onActivate={activateSession} onClearSelection={() => selectSession(undefined)} onOpenKeys={rememberOpenPanes} emptyState={<DesktopEmptyState creating={creatingSession} onCreate={() => setCreateDialogOpen(true)} />}
         sessionHubActions={{
           savingSessionKey: sessionActionSavingKey,
           showHidden: showHiddenSessions,
