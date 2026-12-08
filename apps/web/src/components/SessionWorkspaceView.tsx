@@ -3,7 +3,7 @@ import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo,
 import { createPortal } from 'react-dom';
 import { flushSync } from 'react-dom';
 import type { BoardSummary, OrchestrationEvent, OrchestrationGroup, OrchestrationGroupSummary, OrchestrationTask, SessionSummary } from '@agentopsdeck/shared';
-import { ArrowUpRight, Bot, Link2, Lock, LockOpen, Columns2, Rows2, Grid2X2, PanelsTopLeft, PictureInPicture2, PanelBottom, GripHorizontal, ChevronDown, ChevronUp, X, StickyNote, Maximize2, Minimize2, Expand, Monitor, Network, Share2, Sun, Moon } from 'lucide-react';
+import { Bot, Link2, Lock, LockOpen, Columns2, Rows2, Grid2X2, PanelsTopLeft, PictureInPicture2, PanelBottom, GripHorizontal, ChevronDown, ChevronUp, X, StickyNote, Maximize2, Minimize2, Expand, Monitor, Network, Share2, Sun, Moon } from 'lucide-react';
 import { OrchestrationRoleBadge, WorkspaceOrchestrationDrawer } from './WorkspaceOrchestrationDrawer';
 import { PaneToolbarScope } from './PaneToolbar';
 import { RunningPaneBorder } from './RunningPaneBorder';
@@ -1409,30 +1409,30 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
   const renderResourceMenu = (menuRef?: Ref<HTMLDivElement>) => <div ref={menuRef} className="session-workspace-preset-menu">
       <div className="workspace-menu-group workspace-menu-grid" role="group" aria-label={t('Status cards')}>
         <div className="workspace-menu-group-title" aria-hidden="true">{t('Status cards')}</div>
-        <button type="button" className="workspace-menu-feature" disabled={!scope || (resourceCapacityFull && !current.panes.some(pane => pane.kind === 'antigravity-quota'))} onClick={event => {
+        <button type="button" disabled={!scope || (resourceCapacityFull && !current.panes.some(pane => pane.kind === 'antigravity-quota'))} onClick={event => {
           openAntigravityQuota();
           const menu = event.currentTarget.closest('details');
           if (menu) { menu.open = false; presetSummaryRef.current?.focus(); }
           closeContextMenu();
-        }}><span className="workspace-glass-emblem"><CardKindIcon kind="antigravity-quota" /></span><span>{t('Antigravity account quota')}</span><ArrowUpRight className="workspace-menu-feature-arrow" size={16} aria-hidden="true" /></button>
-        <button type="button" className="workspace-menu-feature" disabled={!scope || resourceCapacityFull} onClick={event => {
+        }}><CardKindIcon kind="antigravity-quota" /><span className="aod-ctx-item-label">{t('Antigravity account quota')}</span></button>
+        <button type="button" disabled={!scope || resourceCapacityFull} onClick={event => {
           openGitRepoStatus();
           const menu = event.currentTarget.closest('details');
           if (menu) { menu.open = false; presetSummaryRef.current?.focus(); }
           closeContextMenu();
-        }}><span className="workspace-glass-emblem"><CardKindIcon kind="git-repo-status" /></span><span>{t('Git repository status')}</span><ArrowUpRight className="workspace-menu-feature-arrow" size={16} aria-hidden="true" /></button>
+        }}><CardKindIcon kind="git-repo-status" /><span className="aod-ctx-item-label">{t('Git repository status')}</span></button>
         <button type="button" disabled={!scope || resourceCapacityFull} onClick={event => { openBoardResource('metric-card', 'catalog'); event.currentTarget.closest('details')?.removeAttribute('open'); }}><CardKindIcon kind="metric-card" />{t('Custom status cards')}</button>
         <button type="button" disabled={!scope || (resourceCapacityFull && !current.panes.some(pane => pane.kind === 'dashboard'))} onClick={event => { setLayout(value => openDashboardPane(value, `pane:${crypto.randomUUID()}`, size.width, size.height)); event.currentTarget.closest('details')?.removeAttribute('open'); }}><CardKindIcon kind="dashboard" /><span className="aod-ctx-item-label">{t('Workspace overview · Preview')}</span>{renderNewBadge('workspace-overview')}</button>
         <button type="button" disabled={!scope || resourceCapacityFull} onClick={event => { openBoardResource('report', crypto.randomUUID()); event.currentTarget.closest('details')?.removeAttribute('open'); }}><CardKindIcon kind="report" />{t('Report')}</button>
       </div>
       <div className="workspace-menu-group" role="group" aria-label={t('Sessions')}>
         <div className="workspace-menu-group-title" aria-hidden="true">{t('Sessions')}</div>
-        <button type="button" className="workspace-menu-feature" disabled={!scope || resourceCapacityFull} onClick={event => {
+        <button type="button" disabled={!scope || resourceCapacityFull} onClick={event => {
           openSessionHub();
           const menu = event.currentTarget.closest('details');
           if (menu) { menu.open = false; presetSummaryRef.current?.focus(); }
           closeContextMenu();
-        }}><span className="workspace-glass-emblem"><CardKindIcon kind="session-hub" /></span><span className="aod-ctx-item-label">{t('Multi-session switcher')}</span>{renderNewBadge('multi-session-switcher')}<ArrowUpRight className="workspace-menu-feature-arrow" size={16} aria-hidden="true" /></button>
+        }}><CardKindIcon kind="session-hub" /><span className="aod-ctx-item-label">{t('Multi-session switcher')}</span>{renderNewBadge('multi-session-switcher')}</button>
         {onCreateSession && <button type="button" onClick={event => { onCreateSession(); event.currentTarget.closest('details')?.removeAttribute('open'); }}><CardKindIcon kind="session" />{t('New session')}</button>}
         <label className="workspace-add-session">{t('Add session card')}<select name="sessionworkspaceview-select-1" aria-label={t('Add session card')} value="" onChange={event => {
           const key = event.target.value;

@@ -47212,8 +47212,8 @@
     },
     {
       "path": "apps/web/src/components/SessionWorkspaceView.tsx",
-      "size": 140638,
-      "sha256": "878cd479149761e5082cc214c97ef7acc2961c1c66ae0aaf895a65e13e223bfd",
+      "size": 140179,
+      "sha256": "c4c2a9abdf283383c7d7765e9b19327fa0baaf23be1f2c9a59d0253244bdb55a",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -56504,8 +56504,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "fa877486b3700c77f78e478fc6cb4e050724b5f1cfd0e14ef27db92c16147963",
-      "size": 642315,
+      "sha256": "1b5c8154aafa19fa8c4c12491f5dbc24145ec6efaa6dcd4b81319db5518323e3",
+      "size": 641166,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"
