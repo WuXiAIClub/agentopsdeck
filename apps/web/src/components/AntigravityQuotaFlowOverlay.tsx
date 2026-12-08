@@ -54,12 +54,18 @@ export const AntigravityQuotaFlowOverlay = memo(function AntigravityQuotaFlowOve
       const host = surface.current;
       if (!host || !detail?.sessionKey || host.dataset.hasMaximized === 'true') return;
 
-      const quotaPane = host.querySelector<HTMLElement>('[data-workspace-pane][data-pane-kind="antigravity-quota"]');
-      if (!quotaPane) return;
-
       const sourceNode = Array.from(host.querySelectorAll<HTMLElement>('[data-session-key]'))
         .find(node => node.dataset.sessionKey === detail.sessionKey && node.getBoundingClientRect().width >= 10);
       if (!sourceNode) return;
+
+      const sourceConnectorId = sourceNode.dataset.connectorId
+        || (detail.sessionKey.includes(':') ? detail.sessionKey.split(':')[0] : '');
+      const quotaPanes = Array.from(host.querySelectorAll<HTMLElement>('[data-workspace-pane][data-pane-kind="antigravity-quota"]'));
+      if (quotaPanes.length === 0) return;
+      const quotaPane = (sourceConnectorId
+        ? quotaPanes.find(pane => pane.querySelector<HTMLElement>('[data-connector-id]')?.dataset.connectorId === sourceConnectorId)
+        : undefined) ?? quotaPanes[0];
+      if (!quotaPane) return;
 
       const hostRect = host.getBoundingClientRect();
       const sourceRect = sourceNode.getBoundingClientRect();

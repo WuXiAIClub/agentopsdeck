@@ -1134,6 +1134,21 @@ export const api = {
     '/api/antigravity/quota-guard',
     { method: 'PUT', body: JSON.stringify(policy), ...(signal ? { signal } : {}) },
   ),
+  connectionAntigravityUsage: (connectionId: string, signal: AbortSignal) => readJson<{
+    usage: import('@agentopsdeck/shared').AntigravityUsage | null;
+    quotaGuard?: import('@agentopsdeck/shared').AntigravityQuotaGuardSnapshot;
+  }>(`/api/hub/v1/connections/${encodeURIComponent(connectionId)}/antigravity/usage`, { signal, timeoutMs: 20_000 }),
+  connectionAntigravityQuotaGuard: (connectionId: string, signal?: AbortSignal) => readJson<{
+    quotaGuard: import('@agentopsdeck/shared').AntigravityQuotaGuardSnapshot | null;
+  }>(`/api/hub/v1/connections/${encodeURIComponent(connectionId)}/antigravity/quota-guard`, { ...(signal ? { signal } : {}), timeoutMs: 12_000 }),
+  updateConnectionAntigravityQuotaGuard: (
+    connectionId: string,
+    policy: import('@agentopsdeck/shared').AntigravityWeeklyQuotaGuardPolicy,
+    signal?: AbortSignal,
+  ) => json<{ quotaGuard: import('@agentopsdeck/shared').AntigravityQuotaGuardSnapshot }>(
+    `/api/hub/v1/connections/${encodeURIComponent(connectionId)}/antigravity/quota-guard`,
+    { method: 'PUT', body: JSON.stringify(policy), ...(signal ? { signal } : {}) },
+  ),
   systemUpdateStatus: (signal?: AbortSignal) => readJson<{
     update: import('@agentopsdeck/shared').AodSelfUpdateSnapshot;
   }>('/api/system/update/status', { ...(signal ? { signal } : {}), timeoutMs: 12_000 }),

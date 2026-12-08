@@ -341,6 +341,8 @@ export const chinese = {
   'Arrange workspace': '排列工作区',
   'Antigravity quota unavailable. Try refreshing.': '暂时无法获取 Antigravity 额度，请尝试刷新。',
   'Antigravity is not configured on this server.': '此服务器未配置 Antigravity。',
+  'Antigravity is not configured on this connector.': '此连接尚未配置 Antigravity。',
+  'This connector does not report Antigravity quota yet. Update the connector to enable it.': '此连接暂未支持上报 Antigravity 额度，请先升级该 Connector。',
   'Antigravity reported no quota windows.': 'Antigravity 未返回额度周期。',
   'Quota checked at': '额度查询时间',
   'Gemini Models': 'Gemini 模型',

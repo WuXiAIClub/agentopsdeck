@@ -359,3 +359,15 @@
 .antigravity-quota-guard-error {
   color: #dc2626;
 }
+.antigravity-quota-connector-select {
+  max-width: 148px;
+  height: 26px;
+  padding: 2px 6px;
+  border: 1px solid var(--aod-glass-rim, #94a3b840);
+  border-radius: 7px;
+  background: var(--aod-glass-layer, transparent);
+  color: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
