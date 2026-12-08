@@ -3,7 +3,7 @@ import type { Pane } from '../lib/workspace-layout';
 
 export function CardKindIcon({ kind }: { kind: Pane['kind'] }) {
   const Icon = kind === 'file-browser' ? FolderOpen : kind === 'file-editor' ? FileCode2 : kind === 'image-viewer' ? Image
-    : kind === 'git-tree' ? Network : kind === 'git-repo-status' ? GitPullRequest : kind === 'session-hub' ? MessagesSquare : kind === 'issue-source' ? PanelsTopLeft : kind === 'research' ? Search : kind === 'terminal' ? Terminal : kind === 'browser' || kind === 'website' ? Globe
+    : kind === 'git-tree' || kind === 'orchestration-stage' ? Network : kind === 'git-repo-status' ? GitPullRequest : kind === 'session-hub' ? MessagesSquare : kind === 'issue-source' ? PanelsTopLeft : kind === 'research' ? Search : kind === 'terminal' ? Terminal : kind === 'browser' || kind === 'website' ? Globe
     : kind === 'metric-card' || kind === 'statuscard' || kind === 'antigravity-quota' ? ChartNoAxesCombined : kind === 'report' ? FileChartColumn
     : kind === 'taskboard' ? PanelsTopLeft : kind === 'drawing' ? PenTool : kind === 'native-drawio' ? Network
     : kind === 'moderator' ? Radio : kind === 'docker' ? Container : kind === 'subagents' ? GitFork : kind === 'dashboard' ? LayoutDashboard : kind === 'media' ? Film : kind === 'notebook' ? StickyNote : MessageSquare;
