@@ -6,6 +6,7 @@ export type HubFilterTab = 'all' | 'running' | 'pinned';
 export type HubFilterOptions = {
   includeHidden?: boolean | undefined;
   includeArchived?: boolean | undefined;
+  connectionId?: string | undefined;
 };
 
 export type HubSessionGroupSection = {
@@ -33,6 +34,7 @@ function isHubSessionRunning(session: SessionSummary): boolean {
 function matchesHubQuery(session: SessionSummary, rawQuery: string): boolean {
   const query = rawQuery.trim().toLowerCase();
   if (!query) return true;
+  const address = session as SessionSummary & { envConnectionId?: string; envConnectionLabel?: string };
   const fields = [
     session.title,
     session.sessionKey,
@@ -40,7 +42,8 @@ function matchesHubQuery(session: SessionSummary, rawQuery: string): boolean {
     session.model,
     session.source,
     session.sessionRef?.runtimeId,
-    (session as SessionSummary & { envConnectionLabel?: string }).envConnectionLabel,
+    address.envConnectionLabel,
+    address.envConnectionId,
   ];
   return fields.some(field => typeof field === 'string' && field.toLowerCase().includes(query));
 }
@@ -53,9 +56,14 @@ export function filterAndSortHubSessions(
 ): SessionSummary[] {
   const includeHidden = options.includeHidden === true;
   const includeArchived = options.includeArchived === true;
+  const connectionId = options.connectionId?.trim() || '';
   const filtered = sessions.filter(session => {
     if (session.hidden && !includeHidden) return false;
     if (session.archived && !includeArchived) return false;
+    if (connectionId) {
+      const sessionConnectionId = (session as SessionSummary & { envConnectionId?: string }).envConnectionId || 'local';
+      if (sessionConnectionId !== connectionId) return false;
+    }
     if (filter === 'pinned' && !session.pinned) return false;
     if (filter === 'running' && !isHubSessionRunning(session)) return false;
     return matchesHubQuery(session, query);
