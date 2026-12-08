@@ -107,7 +107,7 @@ export class PrivateAgentHomeLease {
     let directoryFd: number | undefined, lockFd: number | undefined;
     let ownedStat: Stats | undefined;
     try {
-      if (!['linux', 'win32'].includes(process.platform) || process.platform === 'linux' && !process.getuid || !isAbsolute(home) || !isAbsolute(storeFile)
+      if (!['linux', 'darwin', 'win32'].includes(process.platform) || process.platform !== 'win32' && !process.getuid || !isAbsolute(home) || !isAbsolute(storeFile)
         || !canonicalPrivatePath(home) || !canonicalPrivatePath(storeFile) || pathsOverlap(home, storeFile)
         || !/^node_[a-f0-9-]{36}$/i.test(nodeId)) throw failed();
       const homeStat = lstatSync(home), dbStat = lstatSync(storeFile);

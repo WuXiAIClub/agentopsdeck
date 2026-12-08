@@ -83,6 +83,7 @@ export function createAntigravityModelsReader(
           timeout: Math.min(config.startupTimeoutMs, 15_000),
           maxBuffer: 128 * 1024,
           killSignal: 'SIGKILL',
+          windowsHide: process.platform === 'win32',
         });
         const parsed = mergeAntigravityModels(parseAntigravityModels(stdout), config.model);
         if (parsed.length === 0) throw unavailable();

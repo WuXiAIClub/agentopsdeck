@@ -42,7 +42,7 @@ test('mergeAntigravityModels prioritizes configured default model while preservi
   ]);
 });
 
-test('createAntigravityModelsReader executes isolated CLI models, caches snapshots, and falls back to last known on transient errors', { skip: process.platform !== 'linux' }, async () => {
+test('createAntigravityModelsReader executes isolated CLI models, caches snapshots, and falls back to last known on transient errors', { skip: process.platform !== 'linux' && process.platform !== 'darwin' }, async () => {
   const root = mkdtempSync(join(tmpdir(), 'aod-agy-models-'));
   const homeDirectory = join(root, 'home'), workspace = join(root, 'workspace'), command = join(root, 'agy');
   const countFile = join(root, 'count.txt'), modeFile = join(root, 'mode.txt');

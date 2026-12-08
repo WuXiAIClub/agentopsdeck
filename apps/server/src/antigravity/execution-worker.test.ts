@@ -14,7 +14,7 @@ import { AntigravityProcessWorker } from './execution-worker.js';
 import { AntigravityJournal } from './journal.js';
 import { AntigravityOwnedExecution } from './owned-execution.js';
 
-const supported = { skip: process.platform !== 'linux' };
+const supported = { skip: process.platform !== 'linux' && process.platform !== 'darwin' };
 
 function setupFixture(context: TestContext, mode = 'normal') {
   const root = mkdtempSync(join(tmpdir(), 'aod-antigravity-worker-'));

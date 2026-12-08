@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { AntigravityAcpClient, AntigravityAcpError, type AntigravitySessionUpdate } from './acp-client.js';
 import type { AntigravityConfig } from './config.js';
 
-const supported = { skip: process.platform !== 'linux' };
+const supported = { skip: process.platform !== 'linux' && process.platform !== 'darwin' };
 
 function fixture(context: TestContext, mode = 'normal', permissionMode?: 'allow' | 'deny') {
   const root = mkdtempSync(join(tmpdir(), 'aod-antigravity-'));

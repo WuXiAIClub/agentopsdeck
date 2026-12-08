@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { PrivateAgentHomeLease } from '../connector/private-agent-home-lease.js';
 
-const supported = { skip: process.platform !== 'linux' };
+const supported = { skip: process.platform !== 'linux' && process.platform !== 'darwin' };
+const linuxOnly = { skip: process.platform !== 'linux' };
 
 function fixture(context: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'aod-antigravity-lease-'));
@@ -47,7 +48,7 @@ test('Unproven Antigravity cleanup retains its non-expiring owner fence', suppor
   assert.throws(original.acquire);
 });
 
-test('Linux owner lock from a prior OS boot is reclaimed only when binding and nodeId match', supported, async context => {
+test('Linux owner lock from a prior OS boot is reclaimed only when binding and nodeId match', linuxOnly, async context => {
   const original = fixture(context);
   const first = original.acquire();
   const lockPath = join(original.home, '.agentopsdeck-antigravity-owner');
@@ -74,7 +75,7 @@ test('Linux owner lock from a prior OS boot is reclaimed only when binding and n
   assert.throws(original.acquire);
 });
 
-test('Linux same-boot owner lock is reclaimed when recorded owner PID is dead or recycled, but never when live or same-process', supported, async context => {
+test('Linux same-boot owner lock is reclaimed when recorded owner PID is dead or recycled, but never when live or same-process', linuxOnly, async context => {
   const original = fixture(context);
   const first = original.acquire();
   const lockPath = join(original.home, '.agentopsdeck-antigravity-owner');
