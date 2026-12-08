@@ -114,6 +114,7 @@ function preloadOsDesktopChunks(scope?: string): Promise<unknown> | undefined {
     osDesktopBootPreload = Promise.all([
       import('./components/SessionWorkspaceView'),
       import('./components/WorkspaceOsDesktop'),
+      preloadMessageRichMarkdown(),
     ]).catch(() => undefined);
   }
   return osDesktopBootPreload;
@@ -196,7 +197,7 @@ const LazyFileBrowser = lazy(() => import('./components/FileBrowser').then(modul
 const FileBrowser = (props: React.ComponentProps<typeof LazyFileBrowser>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyFileBrowser {...props} /></Suspense>;
 const LazyMediaLibrary = lazy(() => import('./components/MediaLibrary').then(module => ({ default: module.MediaLibrary })));
 const MediaLibrary = () => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyMediaLibrary /></Suspense>;
-import { DesktopMessageWithTools, DesktopToolTimeline, MobileMessageBubble, MobileToolStrip, desktopMessageItems, createDesktopMessageProjector, ToolDetailCacheContext, readableText } from './components/messages';
+import { DesktopMessageWithTools, DesktopToolTimeline, MobileMessageBubble, MobileToolStrip, desktopMessageItems, createDesktopMessageProjector, ToolDetailCacheContext, readableText, preloadMessageRichMarkdown } from './components/messages';
 import { createMessageSearch } from './lib/message-search';
 import { createIdleToolDetailCache } from './lib/idle-tool-detail-cache';
 import { EnvBadge, ConnectionHealthPill, connectionHealthSummary } from './components/ConnectionHealth';

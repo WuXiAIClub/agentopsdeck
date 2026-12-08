@@ -6,7 +6,47 @@ import { createPortal } from 'react-dom';
 import { Copy, X, Check, ImageOff, Terminal, Cpu, FileCode2, Image as ImageIcon, GitBranch, Globe, Server, Bot, MessageSquareShare, Wrench } from 'lucide-react';
 import { MessageFocusIcon } from './ui/message-focus-icon';
 import type { Components } from 'react-markdown';
-const LazyMessageRichMarkdown = lazy(() => import('./MessageRichMarkdown'));
+type MessageRichMarkdownComponent = typeof import('./MessageRichMarkdown').default;
+let loadedMessageRichMarkdown: MessageRichMarkdownComponent | undefined;
+let messageRichMarkdownPreload: Promise<typeof import('./MessageRichMarkdown')> | undefined;
+export function preloadMessageRichMarkdown(): Promise<typeof import('./MessageRichMarkdown')> {
+  if (!messageRichMarkdownPreload) {
+    messageRichMarkdownPreload = import('./MessageRichMarkdown').then(module => {
+      loadedMessageRichMarkdown = module.default;
+      return module;
+    });
+  }
+  return messageRichMarkdownPreload;
+}
+if (typeof window !== 'undefined') {
+  void preloadMessageRichMarkdown().catch(() => undefined);
+}
+const LazyMessageRichMarkdown = lazy(() => preloadMessageRichMarkdown());
+
+function RichMarkdownLoadingFallback({ text }: { text: string }) {
+  const blocks = text.split(/\r?\n(?:\r?\n)+/);
+  const [showPlain, setShowPlain] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setShowPlain(true), 250);
+    return () => window.clearTimeout(timer);
+  }, []);
+  if (!showPlain) {
+    return (
+      <div className="markdown-loading-skeleton space-y-1.5 py-0.5" aria-busy="true" aria-hidden="true">
+        {blocks.slice(0, 4).map((_, index) => (
+          <div
+            key={index}
+            className="h-3 rounded bg-current opacity-10"
+            style={{ width: `${Math.max(42, 92 - index * 14)}%` }}
+          />
+        ))}
+      </div>
+    );
+  }
+  return <>
+    {blocks.map((block, index) => <p key={index} className="mb-1 whitespace-pre-wrap break-words [overflow-wrap:anywhere] last:mb-0">{block}</p>)}
+  </>;
+}
 import { estimateTextTokens as estimateSharedTextTokens, estimateToolContextTokens, formatTokenDelta, type ChatMessage } from '@agentopsdeck/shared';
 import { formatTokenValue } from '../lib/session-utils';
 import { formatMessageTimestamp } from '../lib/message-time';
@@ -1064,7 +1104,11 @@ const MarkdownTextContent = React.memo(function MarkdownTextContent({ text, tone
     if (isPlainTextMarkdown(text)) {
       return plainFallback;
     }
-    const element = <Suspense fallback={plainFallback}>
+    if (loadedMessageRichMarkdown) {
+      const SyncRichMarkdown = loadedMessageRichMarkdown;
+      return <SyncRichMarkdown text={text} components={components} />;
+    }
+    const element = <Suspense fallback={<RichMarkdownLoadingFallback text={text} />}>
       <LazyMessageRichMarkdown text={text} components={components} />
     </Suspense>;
     return element;

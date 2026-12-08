@@ -281,7 +281,7 @@ test('WEB-PENDING-003 identical Markdown does not reuse another message attachme
   const cache = evaluate<(limit: number) => unknown>(declaration(source('lib/markdown-fast-path.ts'), 'createBoundedMarkdownCache'), 'createBoundedMarkdownCache');
   const render = evaluate<(props: Record<string, unknown>) => Tree>(`const ${declaration(messages, 'MarkdownTextContent')};`, 'MarkdownTextContent', {
     React: { memo: (component: unknown) => component, useMemo: (create: () => unknown) => create() },
-    MarkdownMedia: { Provider: 'media-context' }, LazyMessageRichMarkdown: 'rich-markdown', Suspense: 'suspense',
+    MarkdownMedia: { Provider: 'media-context' }, LazyMessageRichMarkdown: 'rich-markdown', RichMarkdownLoadingFallback: 'loading-fallback', loadedMessageRichMarkdown: undefined, Suspense: 'suspense',
     MarkdownImage, MarkdownLink: 'markdown-link', cn: (...values: unknown[]) => values.filter(Boolean).join(' '),
     sourceLink: () => undefined, isPlainTextMarkdown: () => false, markdownElementCache: cache(320),
   });
