@@ -11,12 +11,15 @@ AgentOpsDeck uses a two-branch release model so users can choose between vetted 
 
 ## Lifecycle & Promotion Flow
 
-1. **Feature & Fix Development**: Pull requests target `dev` (or land on `dev` for preview soaking) and pass full CI validation (`.github/workflows/ci.yml` runs on both `main` and `dev`).
+1. **Feature & Fix Development (PRs into `dev` only)**:
+   - All new features (`feat/*`) and routine fixes (`fix/*`, `perf/*`) must target `dev` first — never directly to `main` (except emergency hotfixes).
+   - PRs targeting `dev` run only the lightweight `dev-fast-check` job (security/i18n/API checks + workspace build + typecheck) and do **not** block merge on the 12-shard full server test matrix.
 2. **Preview Releases on `dev`**:
    - Multiple times per week (automated Mon/Wed/Fri via `.github/workflows/preview-release.yml` or manual `workflow_dispatch`), `dev` is tagged with a preview tag (`v1.x.y.NNN` or `v1.x.y-preview.YYYYMMDD.N`).
    - `.github/workflows/release.yml` builds, verifies, packages portable Linux/web tarballs + `SHA256SUMS.txt`, and publishes a GitHub **Pre-release** (`--prerelease`).
 3. **Stabilization & Promotion to `main` (Stable)**:
    - Once preview builds on `dev` are verified stable, open a promotion PR from `dev` to `main`.
+   - PRs targeting `main` run the full CI suite (`validate` + all 12 `server-source` shards + CodeQL) and enforce `main` branch protection. Repository Admins retain bypass permissions in Rulesets so maintainers can merge without self-approval friction.
    - Prepare the stable release with `node scripts/release.mjs prepare --bump patch|minor|major`, merge to `main`, and push the `vX.Y.Z` tag.
    - `.github/workflows/release.yml` publishes the official GitHub Release (non-prerelease).
 

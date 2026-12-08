@@ -10,7 +10,36 @@ concurrency:
   group: aod-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  dev-fast-check:
+    if: >-
+      (github.event_name == 'pull_request' && github.base_ref == 'dev') ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/dev')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NODE_ENV: development
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22.22.1'
+      - run: node scripts/ci-bootstrap-pnpm.mjs
+      - run: pnpm install --frozen-lockfile --prod=false
+      - run: pnpm check:security
+      - run: pnpm check:i18n
+      - run: pnpm check:api
+      - run: pnpm --workspace-concurrency=1 -r build
+      - run: pnpm --workspace-concurrency=1 -r typecheck
   validate:
+    if: >-
+      !(
+        (github.event_name == 'pull_request' && github.base_ref == 'dev') ||
+        (github.event_name == 'push' && github.ref == 'refs/heads/dev')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -39,6 +68,11 @@ jobs:
         run: pnpm audit --audit-level=high
         continue-on-error: true
   server-source:
+    if: >-
+      !(
+        (github.event_name == 'pull_request' && github.base_ref == 'dev') ||
+        (github.event_name == 'push' && github.ref == 'refs/heads/dev')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:

@@ -163,8 +163,8 @@
     },
     {
       "path": ".github/workflows/ci.yml",
-      "size": 2177,
-      "sha256": "cb4747c62f992ef4248f73ae3c51dda667fcd198ea975f72b2991c4ef333102b",
+      "size": 3450,
+      "sha256": "1d6790b366382d871bf4f3de5d6dbc87d4e543390e51913ee30bea3dc3231f19",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -61501,8 +61501,8 @@
     },
     {
       "path": "docs/release-channels.md",
-      "size": 2662,
-      "sha256": "7b3c4616ab4a0bcba16472e924cdf828a4e75dd4a1f397a1e01e89780e4a0887",
+      "size": 3132,
+      "sha256": "1d12f1f5f923c3d44005c835c9c6f26079456f93c3af2d2817be035d7c7f0d48",
       "module": "docs",
       "kind": "docs",
       "depth": "semantic",
