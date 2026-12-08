@@ -60,6 +60,10 @@ try {
     await visit('owner-a');
     await page.evaluate(() => window.recoveryFixture.writeCache());
     await page.evaluate(() => window.recoveryFixture.submit());
+    await notice.getByText(/Delivery recovery/).waitFor();
+    if (await notice.locator('button[aria-expanded]').getAttribute('aria-expanded') === 'false') {
+      await notice.locator('button[aria-expanded]').click();
+    }
     await notice.getByText(/Delivery unknown/).waitFor();
     assert.deepEqual(requests.map(r => [r.method, r.path]), [
       ['POST', `${base('owner-a')}/messages`], ['GET', `${base('owner-a')}/commands/synthetic-command`],
@@ -71,6 +75,10 @@ try {
     assert.equal(await page.evaluate(() => window.recoveryFixture.readCache()), undefined);
     assert.equal(requests.length, 2, 'owner B must not query owner A saved commands');
     await page.evaluate(() => window.recoveryFixture.submit());
+    await notice.getByText(/Delivery recovery/).waitFor();
+    if (await notice.locator('button[aria-expanded]').getAttribute('aria-expanded') === 'false') {
+      await notice.locator('button[aria-expanded]').click();
+    }
     await notice.getByText(/Delivery unknown/).waitFor();
     assert.equal(requests[2].path, `${base('owner-b')}/messages`);
     offline = false;
