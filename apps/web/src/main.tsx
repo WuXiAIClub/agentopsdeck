@@ -512,6 +512,7 @@ import { defaultCreationAgent, isLocalCreationConnection } from './lib/creation-
 import { updateSettingsWithRecovery } from './lib/session-settings';
 import { compactSessionWithRecovery } from './lib/session-compact';
 import { sendMessageWithRecovery } from './lib/message-submission';
+import { compressImageUpload } from './lib/image-upload-compress';
 import { useMessageRetryUpdates } from './lib/use-message-retry';
 import { applyMessageAdmission } from './lib/message-admission';
 import { useAdmissionHistory } from './lib/use-admission-history';
@@ -6183,9 +6184,20 @@ async function filesToUploads(files: File[]): Promise<SendMessageUpload[]> {
     if (!isSupportedAttachment(file, mimeType)) throw new Error(`${file.name || 'attachment'} is not supported. Supported: images, MP4, audio, PDF, text/data files, Office documents, and ZIP/GZip/TAR.`);
     if (file.size > COMPOSER_MAX_MEDIA_BYTES) throw new Error(`${file.name || 'attachment'} is too large. Max 12MB.`);
     const type = mimeType.startsWith('image/') ? 'image' as const : 'file' as const;
+    const defaultName = file.name || (type === 'image' ? `pasted-image-${Date.now()}-${index}.png` : `attachment-${Date.now()}-${index}.${extensionForMimeType(mimeType)}`);
+    if (type === 'image') {
+      const prepared = await compressImageUpload(file, defaultName, mimeType);
+      return {
+        type,
+        name: prepared.name,
+        mimeType: prepared.mimeType,
+        size: prepared.size,
+        dataUrl: prepared.dataUrl,
+      };
+    }
     return {
       type,
-      name: file.name || (type === 'image' ? `pasted-image-${Date.now()}-${index}.png` : `attachment-${Date.now()}-${index}.${extensionForMimeType(mimeType)}`),
+      name: defaultName,
       mimeType,
       size: file.size,
       dataUrl: await fileToDataUrl(file),
