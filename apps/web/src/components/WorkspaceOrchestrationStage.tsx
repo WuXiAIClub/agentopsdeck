@@ -320,20 +320,23 @@ export default function WorkspaceOrchestrationStage({
         <PaneToolbarScope key={entry.session.sessionKey}>
           {(slot, statusSlot, titleSlot) => (
             <>
-              <div className="orch-stage-slot-bar">
-                <div className="orch-stage-slot-identity">
+              <div className="session-pane-caption orch-stage-slot-bar">
+                <div className="session-pane-drag-title orch-stage-slot-identity">
                   <span className={`orch-stage-slot-pill ${bucketClass}`}>{bucketLabel}</span>
                   <OrchestrationRoleBadge role={entry.member.role} compact />
-                  <div className="orch-stage-slot-title" title={label}>
-                    {titleSlot || <strong>{label}</strong>}
-                  </div>
+                  <span className="orch-stage-slot-title" title={label}>
+                    {label}
+                  </span>
+                  <span className="orch-stage-slot-title-portal" aria-hidden="true">
+                    {titleSlot}
+                  </span>
                   <ConnectorMark session={entry.session} compact />
                 </div>
+                <CaptionOverflow>
+                  {statusSlot}
+                  {slot}
+                </CaptionOverflow>
                 <div className="orch-stage-slot-actions">
-                  <CaptionOverflow>
-                    {statusSlot}
-                    {slot}
-                  </CaptionOverflow>
                   <button
                     type="button"
                     className={`orch-stage-icon-btn${entry.isPinned ? ' is-active' : ''}`}
