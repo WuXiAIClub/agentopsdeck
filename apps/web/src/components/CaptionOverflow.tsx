@@ -112,7 +112,7 @@ export function CaptionOverflow({ children }: { children: ReactNode }) {
         const rect = child.getBoundingClientRect();
         if (rect.width <= 0) continue;
         visibleDirectChildren += 1;
-        if (child.matches('.orch-role-badge, .connector-mark.is-pane-badge')) {
+        if (child.matches('.orch-role-badge, .connector-mark.is-pane-badge, .orch-stage-slot-pill')) {
           const badgeCss = getComputedStyle(child);
           const badgePad = pixels(badgeCss, 'padding-left') + pixels(badgeCss, 'padding-right')
             + pixels(badgeCss, 'border-left-width') + pixels(badgeCss, 'border-right-width')
