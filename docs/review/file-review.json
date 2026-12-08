@@ -56484,8 +56484,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "13523c30ef24a4d53e280f1fcb1daf6b9b1356c245643644c6f9a3636b2c36f8",
-      "size": 414376,
+      "sha256": "bff3a5366700d63084295cfb9690d9a00385c0d2551baa60955b68fa6a17c6bf",
+      "size": 414439,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
@@ -56504,8 +56504,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "1b5c8154aafa19fa8c4c12491f5dbc24145ec6efaa6dcd4b81319db5518323e3",
-      "size": 641166,
+      "sha256": "9cfc78aaa2e6b8109583c3058145b02a3822d657bbaa8bb50afb36129d292cc1",
+      "size": 641202,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"

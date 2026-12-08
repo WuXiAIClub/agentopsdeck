@@ -313,6 +313,55 @@ function AodSelfUpdateTrigger() {
   const hasBanner = Boolean(serverUpdatedRevision || releaseTag);
   const noticeKey = serverUpdatedRevision ? `rev:${serverUpdatedRevision}` : releaseTag ? `tag:${releaseTag}` : undefined;
   const showFloatingBanner = Boolean(noticeKey && dismissedKey !== noticeKey);
+  const floatingBanner = showFloatingBanner ? (
+    <div
+      className={cn('aod-update-floating-banner', serverUpdatedRevision ? 'is-reload' : 'is-release')}
+      role="status"
+      aria-live="polite"
+      data-testid="aod-update-floating-banner"
+    >
+      <span className="aod-update-floating-dot" aria-hidden="true" />
+      <div className="aod-update-floating-body">
+        <strong>
+          {serverUpdatedRevision
+            ? tr('AgentOpsDeck has been updated')
+            : tr('New release {tag} is available', { tag: releaseTag ?? '' })}
+        </strong>
+        <span>
+          {serverUpdatedRevision
+            ? tr('Server is now running {rev}. Reload to load the latest UI.', { rev: serverUpdatedRevision })
+            : tr('Open the update panel to review changes and upgrade.')}
+        </span>
+      </div>
+      <div className="aod-update-floating-actions">
+        {serverUpdatedRevision ? (
+          <button
+            type="button"
+            className="aod-update-floating-btn is-primary"
+            onClick={() => window.location.reload()}
+          >
+            {tr('Reload now')}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="aod-update-floating-btn is-primary"
+            onClick={() => setOpen(true)}
+          >
+            {tr('View update')}
+          </button>
+        )}
+        <button
+          type="button"
+          className="aod-update-floating-close"
+          onClick={() => setDismissedKey(noticeKey)}
+          aria-label={tr('Dismiss')}
+        >
+          ×
+        </button>
+      </div>
+    </div>
+  ) : null;
 
   const triggerLabel = serverUpdatedRevision
     ? tr('AgentOpsDeck updated on server ({rev}) — reload page', { rev: serverUpdatedRevision })
@@ -351,55 +400,9 @@ function AodSelfUpdateTrigger() {
         />
       ) : null}
     </Button>
-    {showFloatingBanner ? (
-      <div
-        className={cn('aod-update-floating-banner', serverUpdatedRevision ? 'is-reload' : 'is-release')}
-        role="status"
-        aria-live="polite"
-        data-testid="aod-update-floating-banner"
-      >
-        <span className="aod-update-floating-dot" aria-hidden="true" />
-        <div className="aod-update-floating-body">
-          <strong>
-            {serverUpdatedRevision
-              ? tr('AgentOpsDeck has been updated')
-              : tr('New release {tag} is available', { tag: releaseTag ?? '' })}
-          </strong>
-          <span>
-            {serverUpdatedRevision
-              ? tr('Server is now running {rev}. Reload to load the latest UI.', { rev: serverUpdatedRevision })
-              : tr('Open the update panel to review changes and upgrade.')}
-          </span>
-        </div>
-        <div className="aod-update-floating-actions">
-          {serverUpdatedRevision ? (
-            <button
-              type="button"
-              className="aod-update-floating-btn is-primary"
-              onClick={() => window.location.reload()}
-            >
-              {tr('Reload now')}
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="aod-update-floating-btn is-primary"
-              onClick={() => setOpen(true)}
-            >
-              {tr('View update')}
-            </button>
-          )}
-          <button
-            type="button"
-            className="aod-update-floating-close"
-            onClick={() => setDismissedKey(noticeKey)}
-            aria-label={tr('Dismiss')}
-          >
-            ×
-          </button>
-        </div>
-      </div>
-    ) : null}
+    {floatingBanner
+      ? (typeof document === 'undefined' ? floatingBanner : createPortal(floatingBanner, document.body))
+      : null}
     {open ? <Suspense fallback={null}><LazyAodSelfUpdatePanel mode="dialog" onClose={() => setOpen(false)} /></Suspense> : null}
   </>;
 }
