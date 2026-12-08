@@ -71,6 +71,10 @@ import { createIdleToolDetailCache } from '../lib/idle-tool-detail-cache';
 import { memoizeMessageClassification } from '../lib/message-classification-cache';
 import { isPlainTextMarkdown } from '../lib/markdown-fast-path';
 import { assistantDisplayText, hasInvalidAssistantOutput, INVALID_ASSISTANT_OUTPUT_TEXT } from '../lib/assistant-output';
+const LazyOrchestrationMessageRenderer = React.lazy(() => import('./OrchestrationMessageRenderer'));
+function looksLikeOrchestrationMessage(text: string): boolean {
+  return text.includes('[AgentOpsDeck Orchestration') || text.includes('```aod-dispatch') || text.includes('```aod-report');
+}
 
 export const ToolDetailCacheContext = React.createContext<ReturnType<typeof createIdleToolDetailCache> | null>(null);
 
@@ -995,6 +999,21 @@ function MarkdownLink({ children, href, isUser }: { children?: React.ReactNode; 
 // Keep renderer types stable even when an API refresh supplies new media objects
 // or streaming appends text. Otherwise React remounts every code preview.
 const MarkdownText = React.memo(function MarkdownText({ text, tone = 'default', className, media }: { text: string; tone?: 'default' | 'user'; className?: string; media?: ChatMessage['media'] }) {
+  if (looksLikeOrchestrationMessage(text)) {
+    const fallback = <MarkdownTextContent text={text} tone={tone} {...(className ? { className } : {})} media={media} />;
+    return (
+      <React.Suspense fallback={fallback}>
+        <LazyOrchestrationMessageRenderer
+          text={text}
+          tone={tone}
+          {...(className ? { className } : {})}
+          renderMarkdown={(segmentText, key) => (
+            <MarkdownTextContent key={key} text={segmentText} tone={tone} media={media} />
+          )}
+        />
+      </React.Suspense>
+    );
+  }
   return tone === 'user' ? <LongTextReference text={text}><MarkdownTextContent text={text} tone={tone} {...(className ? { className } : {})} media={media} /></LongTextReference>
     : <MarkdownTextContent text={text} tone={tone} {...(className ? { className } : {})} media={media} />;
 });
