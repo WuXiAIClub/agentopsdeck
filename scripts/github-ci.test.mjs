@@ -19,7 +19,8 @@ test('GitHub CI is hosted, pinned, read-only and runs security/i18n/API/full-sou
   const text = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
   assert.match(text, /contents: read/);
   assert.match(text, /persist-credentials: false/);
-  assert.equal((text.match(/uses: actions\/[\w-]+@[a-f0-9]{40}\b/g) ?? []).length, 4);
+  assert.equal((text.match(/uses: actions\/[\w-]+@[a-f0-9]{40}\b/g) ?? []).length, 6);
+  assert.match(text, /dev-fast-check:/);
   assert.doesNotMatch(text, /self-hosted|secrets\.|git push|systemctl|wrangler|deploy|upload-artifact/);
   for (const command of ['pnpm check:security', 'pnpm check:i18n', 'pnpm check:api', 'pnpm check:review', 'node scripts/run-script-tests.mjs', 'node scripts/run-source-tests.mjs web', 'node scripts/github-source-tests.mjs']) assert.ok(text.includes(command), command);
   assert.match(text, /shard: \[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12\]/);

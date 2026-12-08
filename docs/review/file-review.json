@@ -65285,8 +65285,8 @@
     },
     {
       "path": "scripts/github-ci.test.mjs",
-      "size": 2451,
-      "sha256": "f8bb6bd15129d3114e572cffa113921eec1830e4536ecd535bb3cd1c8987a3ab",
+      "size": 2492,
+      "sha256": "8ebe3e5db1812cde0ebed77d1b68df85435fb8b0c6f5aede131fe6909f15f985",
       "module": "main",
       "kind": "test",
       "depth": "semantic",
