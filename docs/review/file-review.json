@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3716,
+    "totalFiles": 3717,
     "byKind": {
       "config": 62,
       "docs": 62,
       "asset": 8,
       "test": 1791,
-      "runtime": 1779,
+      "runtime": 1780,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 409,
-      "web": 47,
+      "web": 48,
       "web-state": 383,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3662,
+      "semantic": 3663,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3681,
+      "no-finding": 3682,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -45893,6 +45893,20 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/components/ChatImageLightbox.tsx",
+      "size": 2924,
+      "sha256": "40eb5129f4299fbd2adc10724d5d4229ba68f765f76382d99aa28e097fd44260",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/components/CommandRecoveryNotice.tsx",
       "size": 21928,
       "sha256": "8d0054d688b677d7d70ddcd2999518e850bed237bcfd8a87136f66651fad13f5",
@@ -48589,8 +48603,8 @@
     },
     {
       "path": "apps/web/src/components/messages.tsx",
-      "size": 83585,
-      "sha256": "170519745825b663a2b47bb7a63e3834d7531fed0c17f273b66e0864e64ce214",
+      "size": 84379,
+      "sha256": "fb9ce3ab2896e04e5a15283a92722fd0e9a3dca293406de970de1b34e7382929",
       "lineCount": 1281,
       "module": "web-ui",
       "kind": "runtime",
@@ -48894,8 +48908,8 @@
     },
     {
       "path": "apps/web/src/components/web-ui-findings.test.ts",
-      "size": 51022,
-      "sha256": "af4ba002d1a06a6218e354f7c6b517e437c21444cb2d58911a7cc3ccafd1ffd5",
+      "size": 52714,
+      "sha256": "bb7da326dd70f709b8d0be6f57a519a5000991bbbbae0b5f7e25f95e4a9cf5c1",
       "module": "main-integration",
       "kind": "test",
       "depth": "semantic",
@@ -54926,8 +54940,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 322829,
-      "sha256": "ab26fa614e2bfa3d3bf79fef4e2de43702ab6220a85ce5b9f30f7e6657466fd4",
+      "size": 322864,
+      "sha256": "2a5b5437138091ef246ce88e57af9f59d5109fd23a096e8cb25558fa388cdc6d",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -56470,8 +56484,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "305cf926401d4bcef2ffe388adb8149b9413014b8ac5deb9d77511a2cb91b367",
-      "size": 413968,
+      "sha256": "1fbd66853332884a056a73754176cc151fba940ca73ef48a2a34e88967bafe17",
+      "size": 414360,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
@@ -56490,8 +56504,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "665a1d1ee83e41dcaa432778a9054d6b11ecaff156b72adcbc776d1bf6ecf948",
-      "size": 640251,
+      "sha256": "fa877486b3700c77f78e478fc6cb4e050724b5f1cfd0e14ef27db92c16147963",
+      "size": 642315,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"

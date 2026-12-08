@@ -197,7 +197,7 @@ const LazyFileBrowser = lazy(() => import('./components/FileBrowser').then(modul
 const FileBrowser = (props: React.ComponentProps<typeof LazyFileBrowser>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyFileBrowser {...props} /></Suspense>;
 const LazyMediaLibrary = lazy(() => import('./components/MediaLibrary').then(module => ({ default: module.MediaLibrary })));
 const MediaLibrary = () => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyMediaLibrary /></Suspense>;
-import { DesktopMessageWithTools, DesktopToolTimeline, MobileMessageBubble, MobileToolStrip, desktopMessageItems, createDesktopMessageProjector, ToolDetailCacheContext, readableText, preloadMessageRichMarkdown } from './components/messages';
+import { ChatImageLightbox, DesktopMessageWithTools, DesktopToolTimeline, MobileMessageBubble, MobileToolStrip, desktopMessageItems, createDesktopMessageProjector, ToolDetailCacheContext, readableText, preloadMessageRichMarkdown } from './components/messages';
 import { createMessageSearch } from './lib/message-search';
 import { createIdleToolDetailCache } from './lib/idle-tool-detail-cache';
 import { EnvBadge, ConnectionHealthPill, connectionHealthSummary } from './components/ConnectionHealth';
@@ -6138,12 +6138,23 @@ function NavIcon({ name }: { name: 'messages' | 'agents' | 'ops' | 'gateway' | '
 
 
 function PendingAttachmentPreview({ item, onRemove, size }: { item: SendMessageUpload; onRemove: () => void; size: 'desktop' | 'mobile' }) {
+  const [focused, setFocused] = useState(false);
   const isImage = item.type === 'image';
   const boxClass = size === 'desktop' ? 'h-16 w-16 rounded-2xl' : 'h-12 w-12 rounded-xl';
   const fileClass = size === 'desktop' ? 'h-16 max-w-[13rem] rounded-2xl px-2.5' : 'h-12 max-w-[11rem] rounded-xl px-2';
   if (isImage) return <span className={cn('relative shrink-0 overflow-hidden border border-white/80 bg-slate-100 shadow-sm', boxClass)} title={`${item.name} · ${formatBytes(item.size ?? estimateDataUrlBytes(item.dataUrl))}`}>
-    <img className="h-full w-full object-cover" src={item.dataUrl} alt={item.name} />
-    <button className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-slate-950/70 text-xs font-bold text-white" type="button" onClick={onRemove} aria-label={`Remove ${item.name}`}>×</button>
+    <img
+      className="chat-image-zoomable h-full w-full object-cover"
+      src={item.dataUrl}
+      alt={item.name}
+      onClick={event => {
+        event.preventDefault();
+        event.stopPropagation();
+        setFocused(true);
+      }}
+    />
+    <button className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-slate-950/70 text-xs font-bold text-white" type="button" onClick={event => { event.stopPropagation(); onRemove(); }} aria-label={`Remove ${item.name}`}>×</button>
+    {focused ? <ChatImageLightbox src={item.dataUrl} name={item.name} onClose={() => setFocused(false)} /> : null}
   </span>;
   return <span className={cn('relative flex shrink-0 items-center gap-2 border border-slate-200 bg-slate-50 pr-7 text-left shadow-sm', fileClass)} title={`${item.name} · ${attachmentTypeLabel(item)} · ${formatBytes(item.size ?? estimateDataUrlBytes(item.dataUrl))}`}>
     <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-white text-base" aria-hidden="true">📎</span>
