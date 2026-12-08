@@ -30,6 +30,7 @@ function phaseLabelKey(phase: AodSelfUpdatePhase): TranslationKey {
     case 'installing': return 'Installing dependencies…';
     case 'building': return 'Building AgentOpsDeck…';
     case 'staging': return 'Staging candidate release…';
+    case 'draining': return 'Draining active agent runs…';
     case 'restarting': return 'Restarting AgentOpsDeck…';
     case 'succeeded': return 'Update complete';
     case 'failed': return 'Update failed';
@@ -168,6 +169,29 @@ export default function AodSelfUpdatePanel({
     setError(undefined);
     try {
       const res = await api.applySystemUpdate({ channel: activeChannel });
+      if (!mounted.current) return;
+      setSnapshot(res.update);
+    } catch (err) {
+      if (!mounted.current) return;
+      setError(err instanceof Error ? err.message : String(err));
+      void loadStatus();
+    } finally {
+      if (mounted.current) setStarting(false);
+    }
+  };
+
+  const handleForceRestart = async () => {
+    if (!snapshot || snapshot.phase !== 'draining' || starting) return;
+    const confirmed = await confirmAction({
+      title: t('Force restart immediately?'),
+      description: t('Active sessions will be saved to the auto-resume ledger and resumed automatically after AgentOpsDeck restarts.'),
+      confirmLabel: t('Force restart now'),
+    });
+    if (!confirmed || !mounted.current) return;
+    setStarting(true);
+    setError(undefined);
+    try {
+      const res = await api.applySystemUpdate({ channel: activeChannel, forceRestart: true });
       if (!mounted.current) return;
       setSnapshot(res.update);
     } catch (err) {
@@ -318,6 +342,36 @@ export default function AodSelfUpdatePanel({
             <div className="aod-self-update-notice is-warn" role="status">
               <AlertTriangle size={14} aria-hidden="true" />
               <span>{t('Repository working tree has uncommitted changes. Clean or stash them before updating.')}</span>
+            </div>
+          )}
+
+          {snapshot.phase === 'draining' && (
+            <div className="aod-self-update-notice is-warn" role="status" data-update-draining>
+              <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+              <span>
+                {t('Waiting for {count} active agent run(s) to finish before restarting…', {
+                  count: snapshot.drainingActiveRuns ?? 1,
+                })}
+              </span>
+              <button
+                type="button"
+                className="aod-self-update-reload-btn"
+                disabled={starting}
+                onClick={() => void handleForceRestart()}
+              >
+                <span>{t('Force restart now')}</span>
+              </button>
+            </div>
+          )}
+
+          {snapshot.resumedSessions && snapshot.resumedSessions.length > 0 && (
+            <div className="aod-self-update-notice is-success" role="status" data-resumed-sessions={snapshot.resumedSessions.length}>
+              <CheckCircle2 size={14} aria-hidden="true" />
+              <span>
+                {t('Auto-resumed {count} interrupted session(s) after restart.', {
+                  count: snapshot.resumedSessions.length,
+                })}
+              </span>
             </div>
           )}
 

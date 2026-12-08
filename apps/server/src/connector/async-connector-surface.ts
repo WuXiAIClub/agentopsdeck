@@ -282,8 +282,38 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
       snapshotReady: ready, connector: options.connector, ...timeout, diagnostics });
     control = new AsyncConnectorControl(owner, { diagnostics, ...wait });
     sampler = options.sampler ?? new MetricsSampler({ kind: 'connector', id: nodeId }, linuxMetricsProvider(config.metricVolumes));
-    selfUpdate = new AodSelfUpdateService({ config: config.selfUpdate });
     const app = new Hono();
+    const listActiveSessionsForDrain = () => deck.getSessionsState().groups
+      .flatMap(group => group.sessions)
+      .filter(session => session.hasActiveRun || session.status === 'running')
+      .map(session => ({
+        sessionKey: session.sessionKey,
+        ...(session.source ? { runtime: session.source } : {}),
+        ...(session.title ? { title: session.title } : {}),
+      }));
+    const resumeSessionAfterRestart = async (entry: { sessionKey: string; jobId?: string }, prompt: string): Promise<boolean> => {
+      if (!ready()) return false;
+      const token = credentials.token('daily');
+      if (!token) return false;
+      const idempotencyKey = `aod-restart-resume:${entry.jobId ?? 'boot'}:${entry.sessionKey}`;
+      const req = new Request(`http://connector.local/api/connector/v1/sessions/${encodeURIComponent(entry.sessionKey)}/messages`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${token}`,
+          'content-type': 'application/json',
+          'idempotency-key': idempotencyKey,
+        },
+        body: JSON.stringify({ message: prompt, idempotencyKey }),
+      });
+      const res = await app.fetch(req);
+      return res.ok || res.status === 202 || res.status === 409;
+    };
+    selfUpdate = new AodSelfUpdateService({
+      config: config.selfUpdate,
+      getActiveSessions: listActiveSessionsForDrain,
+      resumeSession: resumeSessionAfterRestart,
+      resumeStartupDelayMs: 6_000,
+    });
     http = registerAsyncRuntimeHttp(app, nodeId, { ...assembly.http, sessionReads: { reads }, control, available: ready,
       beforeRoutes: () => {
         maintenance = createAsyncConnectorMaintenance(app, { owner, nodeId, config, runtimes: assembly!, deck,
@@ -643,6 +673,7 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
         if (runtimes.state !== 'ready') throw new ConnectorOwnerUnavailable();
         state = 'ready'; report(10, false);
         hotSessions?.scheduleWarm();
+        void selfUpdate?.processPendingResumes();
       });
       void preparation.catch(() => {});
       return starting = physicalStart.catch(startupFailed);
@@ -671,7 +702,7 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
     // A parent Auth/Hub owner must retain authority through physical reads,
     // even after their HTTP waiters ended. This lane never waits on close().
     const closeLegacyReads = () => legacyReads?.close() ?? Promise.resolve();
-    return { app, nodeId, deck, events, credentials, runtimes, workspace, boardBindings, snapshot, prepare, start, close, localHubLink, closeLegacyReads,
+    return { app, nodeId, deck, events, credentials, runtimes, workspace, boardBindings, snapshot, prepare, start, close, localHubLink, closeLegacyReads, selfUpdate,
       system: binding.system,
       media: binding.media,
       get prepared() { return prepared && (state === 'prepared' || state === 'ready'); },

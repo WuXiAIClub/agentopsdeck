@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -531,6 +531,177 @@ test('release channels: config, 4-segment preview tags, and switching between st
     assert.equal(service.snapshot().phase, 'succeeded');
     assert.ok(checkoutCalls.some(args => args.includes('-B') && args.includes('dev') && args.includes('origin/dev')));
     service.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('graceful drain waits for active sessions to finish before restart without writing resume ledger', async () => {
+  const dir = createTempDir();
+  try {
+    const resumeLedgerFile = join(dir, 'resume-ledger.json');
+    let pollCount = 0;
+    let restartScheduled = false;
+    const seenPhases: string[] = [];
+
+    const service = new AodSelfUpdateService({
+      config: {
+        enabled: true,
+        repoDir: dir,
+        channel: 'preview',
+        remote: 'origin',
+        branch: 'dev',
+        releasesDir: undefined,
+        currentSymlink: undefined,
+        systemdUnit: 'agentopsdeck.service',
+        stateFile: join(dir, 'drain-state.json'),
+        resumeLedgerFile,
+        drainTimeoutMs: 5_000,
+        ignoreScripts: true,
+        autoCheckIntervalMs: 0,
+      },
+      currentVersion: '1.0.4',
+      currentRevision: '1111111',
+      verifyRepoDir: () => true,
+      drainPollIntervalMs: 15,
+      getActiveSessions: () => {
+        pollCount += 1;
+        seenPhases.push(service.snapshot().phase);
+        if (pollCount <= 2) {
+          return [{ sessionKey: 'codex:thread-drain-1', title: 'Drain Test', agentType: 'codex' }];
+        }
+        return [];
+      },
+      scheduleRestart: () => {
+        restartScheduled = true;
+      },
+      runCommand: async ({ args }): Promise<SelfUpdateCommandResult> => {
+        const joined = args.join(' ');
+        if (joined.includes('rev-parse HEAD')) return { stdout: '2222222222222222222222222222222222222222\n', stderr: '' };
+        if (joined.includes('rev-parse origin/dev')) return { stdout: '2222222222222222222222222222222222222222\n', stderr: '' };
+        if (joined.includes('rev-parse --abbrev-ref HEAD')) return { stdout: 'dev\n', stderr: '' };
+        if (joined.includes('rev-list')) return { stdout: '0\t0\n', stderr: '' };
+        return { stdout: '', stderr: '' };
+      },
+    });
+
+    assert.deepEqual(
+      parseAodSelfUpdateApplyRequest({ forceRestart: true, drainTimeoutMs: 12000, autoResumeOnTimeout: false }),
+      { forceRestart: true, drainTimeoutMs: 12000, autoResumeOnTimeout: false },
+    );
+
+    service.startUpdate({ skipInstall: true, restart: true });
+    await service.waitForIdle();
+    assert.equal(restartScheduled, true);
+    assert.equal(pollCount >= 3, true);
+    assert.ok(seenPhases.includes('draining'));
+    assert.equal(existsSync(resumeLedgerFile), false);
+    service.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('graceful drain timeout / forceRestart writes resume ledger and new instance auto-resumes once', async () => {
+  const dir = createTempDir();
+  try {
+    const stateFile = join(dir, 'force-state.json');
+    const resumeLedgerFile = join(dir, 'force-resume-ledger.json');
+    let restartScheduled = false;
+    let enteredDraining = false;
+
+    const service = new AodSelfUpdateService({
+      config: {
+        enabled: true,
+        repoDir: dir,
+        channel: 'preview',
+        remote: 'origin',
+        branch: 'dev',
+        releasesDir: undefined,
+        currentSymlink: undefined,
+        systemdUnit: 'agentopsdeck.service',
+        stateFile,
+        resumeLedgerFile,
+        drainTimeoutMs: 30_000,
+        ignoreScripts: true,
+        autoCheckIntervalMs: 0,
+      },
+      currentVersion: '1.0.4',
+      currentRevision: '1111111',
+      verifyRepoDir: () => true,
+      drainPollIntervalMs: 20,
+      getActiveSessions: () => {
+        if (service.snapshot().phase === 'draining' && !enteredDraining) {
+          enteredDraining = true;
+          queueMicrotask(() => {
+            const forced = service.startUpdate({ forceRestart: true });
+            assert.equal(forced.accepted, true);
+          });
+        }
+        return [
+          { sessionKey: 'codex:thread-resume-a', title: 'Session A', agentType: 'codex' },
+          { sessionKey: 'codex:thread-resume-b', title: 'Session B', agentType: 'codex' },
+        ];
+      },
+      scheduleRestart: () => {
+        restartScheduled = true;
+      },
+      runCommand: async ({ args }): Promise<SelfUpdateCommandResult> => {
+        const joined = args.join(' ');
+        if (joined.includes('rev-parse HEAD')) return { stdout: '3333333333333333333333333333333333333333\n', stderr: '' };
+        if (joined.includes('rev-parse origin/dev')) return { stdout: '3333333333333333333333333333333333333333\n', stderr: '' };
+        if (joined.includes('rev-parse --abbrev-ref HEAD')) return { stdout: 'dev\n', stderr: '' };
+        if (joined.includes('rev-list')) return { stdout: '0\t0\n', stderr: '' };
+        return { stdout: '', stderr: '' };
+      },
+    });
+
+    service.startUpdate({ skipInstall: true, restart: true });
+    await service.waitForIdle();
+    assert.equal(restartScheduled, true);
+    assert.equal(enteredDraining, true);
+    assert.equal(existsSync(resumeLedgerFile), true);
+    service.close();
+
+    const resumedCalls: Array<{ sessionKey: string; prompt: string }> = [];
+    const restartedService = new AodSelfUpdateService({
+      config: {
+        enabled: true,
+        repoDir: dir,
+        channel: 'preview',
+        remote: 'origin',
+        branch: 'dev',
+        releasesDir: undefined,
+        currentSymlink: undefined,
+        systemdUnit: 'agentopsdeck.service',
+        stateFile,
+        resumeLedgerFile,
+        drainTimeoutMs: 30_000,
+        ignoreScripts: true,
+        autoCheckIntervalMs: 0,
+      },
+      currentVersion: '1.0.4',
+      currentRevision: '3333333',
+      verifyRepoDir: () => true,
+      resumeStartupDelayMs: 0,
+      resumeSession: async (entry, prompt) => {
+        resumedCalls.push({ sessionKey: entry.sessionKey, prompt });
+        return true;
+      },
+    });
+
+    const firstPass = await restartedService.processPendingResumes();
+    assert.deepEqual(firstPass, ['codex:thread-resume-a', 'codex:thread-resume-b']);
+    assert.equal(resumedCalls.length, 2);
+    assert.deepEqual(restartedService.snapshot().resumedSessions, [
+      'codex:thread-resume-a',
+      'codex:thread-resume-b',
+    ]);
+
+    const secondPass = await restartedService.processPendingResumes();
+    assert.deepEqual(secondPass, []);
+    assert.equal(resumedCalls.length, 2);
+    restartedService.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
