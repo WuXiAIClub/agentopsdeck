@@ -1077,7 +1077,7 @@ export function registerConnectorRoutes(app: Hono, deps: {
     const principal = requireScope(c.req.raw, deps.tokens, 'messages:send');
     if (!principal) throw new HTTPException(403);
     const actor = executionActor(c).actorId;
-    const body = await readJsonBody(c.req.raw, MAX_TOTAL_MEDIA_BYTES * 4 / 3 + MAX_TEXT_MESSAGE_BODY_BYTES);
+    const body = await readJsonBody(c.req.raw, MAX_TOTAL_MEDIA_BYTES * 4 / 3 + MAX_TEXT_MESSAGE_BODY_BYTES, 90_000);
     if (requireScope(c.req.raw, deps.tokens, 'messages:send')?.tokenId !== principal.tokenId || executionActor(c).actorId !== actor) throw new HTTPException(403);
     c.req.bodyCache.json = Promise.resolve(body);
     await next();

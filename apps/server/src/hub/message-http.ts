@@ -4,7 +4,7 @@ import { HTTPException } from 'hono/http-exception';
 import { createCommandKey } from '@agentopsdeck/shared';
 import { CommandCapacity, CommandConflict, type CommandReceipt } from '../commands/receipts.js';
 import { reply } from '../commands/http.js';
-import { ConnectorClientError } from './connector-client.js';
+import { CONNECTOR_MEDIA_MESSAGE_DEADLINE_MS, ConnectorClientError } from './connector-client.js';
 import { ConnectorNotDispatchedError } from './connector-connect.js';
 import { requestOwnerControl, type OwnerControlHttpDeps } from './owner-control.js';
 import { StorageAdmissionDeferred } from '../storage/work-admission.js';
@@ -65,11 +65,13 @@ export function registerHubMessageRoutes(app: Hono, path: string, deps: OwnerCon
       step = 3;
       try {
         const original = weixinOriginalAction(c.req.raw), client = await target.client();
+        const hasMedia = Array.isArray(payload.media) && payload.media.length > 0;
         const result = original?.command.operation === 'stop'
           ? await client.weixinActionOriginal({ ...original.command, key: delivery }, original.observe, c.req.raw.signal)
           : await client.jsonResponse<Record<string, unknown>>(`${target.upstream}/messages`, {
           method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': delivery },
           body: JSON.stringify({ ...payload, idempotencyKey: delivery }), signal: c.req.raw.signal,
+          ...(hasMedia ? { deadlineMs: CONNECTOR_MEDIA_MESSAGE_DEADLINE_MS } : {}),
         });
         await target.bound(key);
         step = 4;

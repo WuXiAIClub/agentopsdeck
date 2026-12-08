@@ -205,7 +205,7 @@ export class ConnectorClient {
     } finally { await drain.wait(); }
   }
 
-  async jsonResponse<T>(path: string, init: RequestInit = {}, collector?: ConnectorResponseCollector): Promise<{ body: T; status: number }> {
+  async jsonResponse<T>(path: string, init: ConnectorJsonRequestInit = {}, collector?: ConnectorResponseCollector): Promise<{ body: T; status: number }> {
     // Aggregation reservations belong to original transport work, not its
     // deadline/abort response. Retain them through late dispatch and source
     // cancellation acknowledgement. Legacy callers keep HTTP timeout behavior.
@@ -216,17 +216,21 @@ export class ConnectorClient {
     } finally { await drain?.wait(); }
   }
 
-  private async open(path: string, init: RequestInit = {}, idle = false, allowRangeError = false, allowNotModified = false, drain?: OriginalTransportDrain) {
-    const scope = { signal: init.signal ?? undefined, deadlineAt: idle ? undefined : performance.now() + this.deadlineMs, idle, drain };
+  private async open(path: string, init: ConnectorJsonRequestInit = {}, idle = false, allowRangeError = false, allowNotModified = false, drain?: OriginalTransportDrain) {
+    const { deadlineMs: requestDeadlineMs, ...requestInit } = init;
+    const effectiveDeadlineMs = requestDeadlineMs !== undefined && Number.isFinite(requestDeadlineMs) && requestDeadlineMs > 0
+      ? Math.max(this.deadlineMs, requestDeadlineMs)
+      : this.deadlineMs;
+    const scope = { signal: requestInit.signal ?? undefined, deadlineAt: idle ? undefined : performance.now() + effectiveDeadlineMs, idle, drain };
     const url = new URL(`${this.origin}/api/connector/v1${path}`);
     if (!path.startsWith('/') || path.startsWith('//') || url.origin !== new URL(this.origin).origin || !url.pathname.startsWith('/api/connector/v1/')) throw new Error('Invalid Connector path');
-    const headers = new Headers(init.headers);
+    const headers = new Headers(requestInit.headers);
     headers.set('authorization', `Bearer ${this.token}`);
     headers.set(CONNECTOR_PROTOCOL_HEADER, String(CONNECTOR_PROTOCOL.max));
     // Callers cannot override the trusted expected target.
     headers.delete(EXPECTED_NODE_HEADER);
     if (this.access.nodeId) headers.set(EXPECTED_NODE_HEADER, this.access.nodeId);
-    const method = (init.method ?? 'GET').toUpperCase();
+    const method = (requestInit.method ?? 'GET').toUpperCase();
     await this.checkAuthority(this.access.request ? () => this.access.request!(path, method) : undefined, scope);
     await this.checkAuthority(this.access.authorize, scope);
     scope.signal?.throwIfAborted();
@@ -235,8 +239,8 @@ export class ConnectorClient {
       // The only retryable fact is refusal of the TCP connection, before any
       // HTTP request could arrive. Rebuild the body; never reuse a used stream.
       if (method !== 'POST' || !/^\/sessions\/[^/]+\/messages$/.test(path)
-        || (init.body != null && typeof init.body !== 'string')) return fetch(request);
-      return connectWithRetry(() => fetch(new Request(url, { ...init, headers, signal: request.signal, redirect: 'error' })),
+        || (requestInit.body != null && typeof requestInit.body !== 'string')) return fetch(request);
+      return connectWithRetry(() => fetch(new Request(url, { ...requestInit, headers, signal: request.signal, redirect: 'error' })),
         request.signal, async () => {
           await this.access.request?.(path, method);
           request.signal.throwIfAborted();
@@ -246,7 +250,7 @@ export class ConnectorClient {
     const remaining = scope.deadlineAt === undefined ? 45_000 : Math.ceil(scope.deadlineAt - performance.now());
     if (remaining <= 0) throw new Error('Deadline exceeded');
     const response = await boundedDispatch(dispatch, remaining, idle, drain)(new Request(url, {
-      ...init, headers, redirect: 'error',
+      ...requestInit, headers, redirect: 'error',
     }));
     this.authorityScopes.set(response, scope);
     try {
@@ -622,3 +626,8 @@ export function authorizeGrantedRead(grant: NodeGrantProof, path: string, method
     throw new ConnectorClientError(403, 'Node grant does not authorize this operation');
   }
 }
+export const CONNECTOR_MEDIA_MESSAGE_DEADLINE_MS = 90_000;
+
+export type ConnectorJsonRequestInit = RequestInit & {
+  deadlineMs?: number;
+};

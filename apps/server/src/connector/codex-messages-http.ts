@@ -34,6 +34,9 @@ function evidence(c: Context) {
 export function registerCodexMessagesHttp(app: Hono, path: string, deps: CodexMessagesHttp) {
   const timeoutMs = deps.timeoutMs ?? 10_000;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2_147_483_647) throw new RangeError('Finite Codex HTTP deadline required');
+  const bodyReadTimeoutMs = deps.timeoutMs !== undefined && deps.timeoutMs < 10_000
+    ? deps.timeoutMs
+    : Math.max(timeoutMs, 90_000);
   let readers = 0;
   app.post(`${path}/messages`, async (c, next) => {
     const key = c.req.param('sessionKey')!;
@@ -48,7 +51,7 @@ export function registerCodexMessagesHttp(app: Hono, path: string, deps: CodexMe
     const wait = { timeoutMs, signal: c.req.raw.signal };
     try {
       trace.add('step', 1);
-      const raw = await readJsonBody(c.req.raw, CODEX_MESSAGE_PAYLOAD_BYTES, timeoutMs);
+      const raw = await readJsonBody(c.req.raw, CODEX_MESSAGE_PAYLOAD_BYTES, bodyReadTimeoutMs);
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return c.json({ error: 'JSON object required' }, 400);
       const { idempotencyKey, ...payload } = raw as Record<string, unknown>;
       const text = typeof payload.message === 'string' ? payload.message.trim() : '';

@@ -1,5 +1,7 @@
 export type CompressImageOptions = {
   sizeThresholdBytes?: number;
+  pixelThreshold?: number;
+  targetBytes?: number;
   maxDimension?: number;
   quality?: number;
   minSavingsRatio?: number;
@@ -13,7 +15,10 @@ export type CompressedImageResult = {
   name: string;
 };
 
-export const IMAGE_COMPRESS_THRESHOLD_BYTES = 512 * 1024;
+export const IMAGE_COMPRESS_THRESHOLD_BYTES = 200 * 1024;
+export const IMAGE_COMPRESS_PIXEL_THRESHOLD = 500_000;
+export const IMAGE_COMPRESS_TARGET_BYTES = 400 * 1024;
+export const IMAGE_COMPRESS_MIN_INSPECT_BYTES = 32 * 1024;
 export const IMAGE_COMPRESS_MAX_DIMENSION = 2048;
 export const IMAGE_COMPRESS_QUALITY = 0.85;
 export const IMAGE_COMPRESS_MIN_SAVINGS_RATIO = 0.92;
@@ -147,6 +152,8 @@ export async function compressImageUpload(
   options: CompressImageOptions = {},
 ): Promise<CompressedImageResult> {
   const thresholdBytes = options.sizeThresholdBytes ?? IMAGE_COMPRESS_THRESHOLD_BYTES;
+  const pixelThreshold = options.pixelThreshold ?? IMAGE_COMPRESS_PIXEL_THRESHOLD;
+  const targetBytes = options.targetBytes ?? IMAGE_COMPRESS_TARGET_BYTES;
   const maxDimension = options.maxDimension ?? IMAGE_COMPRESS_MAX_DIMENSION;
   const quality = options.quality ?? IMAGE_COMPRESS_QUALITY;
   const minSavingsRatio = options.minSavingsRatio ?? IMAGE_COMPRESS_MIN_SAVINGS_RATIO;
@@ -165,7 +172,8 @@ export async function compressImageUpload(
   if (!isCompressibleImageMime(mimeType)) {
     return fallback();
   }
-  if (file.size <= thresholdBytes) {
+  const minInspectBytes = Math.min(thresholdBytes, IMAGE_COMPRESS_MIN_INSPECT_BYTES);
+  if (file.size <= minInspectBytes) {
     return fallback();
   }
   if (typeof document === "undefined" || typeof document.createElement !== "function") {
@@ -178,37 +186,69 @@ export async function compressImageUpload(
   }
 
   try {
-    const { width, height, scaled } = computeScaledDimensions(decoded.width, decoded.height, maxDimension);
-    if (width <= 0 || height <= 0) {
+    const pixelCount = decoded.width * decoded.height;
+    const exceedsBytes = file.size > thresholdBytes;
+    const exceedsPixels = pixelCount > pixelThreshold;
+    const exceedsDimension = Math.max(decoded.width, decoded.height) > maxDimension;
+    if (!exceedsBytes && !exceedsPixels && !exceedsDimension) {
       return fallback();
     }
+
+    const candidates = mimeType === "image/jpeg"
+      ? ["image/jpeg", "image/webp"]
+      : ["image/webp", "image/jpeg"];
+    const dimensionSteps = [maxDimension, 1600, 1280].filter((dim, idx, arr) =>
+      dim > 0 && dim <= maxDimension && arr.indexOf(dim) === idx,
+    );
+    const qualitySteps = [quality, 0.72, 0.6].filter((q, idx, arr) =>
+      q > 0 && q <= quality && arr.indexOf(q) === idx,
+    );
+
     const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
     const ctx = canvas.getContext("2d");
     if (!ctx) {
       return fallback();
     }
-    decoded.draw(ctx, width, height);
 
-    // Prefer WebP (preserves alpha & compresses PNG screenshots heavily), then JPEG.
-    const candidates = mimeType === "image/jpeg"
-      ? ["image/jpeg", "image/webp"]
-      : ["image/webp", "image/jpeg"];
-    const encoded = encodeCanvasDataUrl(canvas, candidates, quality);
-    if (!encoded) {
+    let best: { mimeType: string; dataUrl: string; size: number; scaled: boolean } | undefined;
+    for (const stepMaxDimension of dimensionSteps) {
+      const { width, height, scaled } = computeScaledDimensions(decoded.width, decoded.height, stepMaxDimension);
+      if (width <= 0 || height <= 0) {
+        continue;
+      }
+      canvas.width = width;
+      canvas.height = height;
+      decoded.draw(ctx, width, height);
+
+      for (const stepQuality of qualitySteps) {
+        const encoded = encodeCanvasDataUrl(canvas, candidates, stepQuality);
+        if (!encoded) continue;
+        const compressedSize = estimateDataUrlByteLength(encoded.dataUrl);
+        if (compressedSize <= 0) continue;
+        if (!best || compressedSize < best.size) {
+          best = { mimeType: encoded.mimeType, dataUrl: encoded.dataUrl, size: compressedSize, scaled };
+        }
+        if (compressedSize <= targetBytes && compressedSize < file.size) {
+          break;
+        }
+      }
+      if (best && best.size <= targetBytes && best.size < file.size) {
+        break;
+      }
+    }
+
+    if (!best) {
       return fallback();
     }
-    const compressedSize = estimateDataUrlByteLength(encoded.dataUrl);
-    if (compressedSize <= 0 || (!scaled && compressedSize >= file.size * minSavingsRatio) || compressedSize >= file.size) {
+    if ((!best.scaled && best.size >= file.size * minSavingsRatio) || best.size >= file.size) {
       return fallback();
     }
     return {
-      mimeType: encoded.mimeType,
-      size: compressedSize,
-      dataUrl: encoded.dataUrl,
+      mimeType: best.mimeType,
+      size: best.size,
+      dataUrl: best.dataUrl,
       compressed: true,
-      name: replaceFileExtension(name, encoded.mimeType),
+      name: replaceFileExtension(name, best.mimeType),
     };
   } catch {
     return fallback();

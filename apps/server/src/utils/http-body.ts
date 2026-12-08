@@ -48,7 +48,7 @@ async function readBoundedJson(request: Request, maxBytes: number, timeoutMs: nu
   const interrupted = new Promise<never>((_, fail) => { reject = fail; });
   const abort = () => reject(new HTTPException(408, { message: 'Request body interrupted' }));
   const timer = setTimeout(abort, timeoutMs);
-  const buffer = Buffer.alloc(maxBytes);
+  const chunks: Uint8Array[] = [];
   let size = 0, finished = false, stopped = false;
   request.signal.addEventListener('abort', abort, { once: true });
   if (request.signal.aborted) abort();
@@ -59,11 +59,13 @@ async function readBoundedJson(request: Request, maxBytes: number, timeoutMs: nu
         if (stopped) return;
         if (next.done) { finished = true; break; }
         if (size + next.value.byteLength > maxBytes) throw new HTTPException(413, { message: 'Request body too large' });
-        buffer.set(next.value, size);
-        size += next.value.byteLength;
+        if (next.value.byteLength > 0) {
+          chunks.push(next.value);
+          size += next.value.byteLength;
+        }
       }
       if (size === 0 && optional) return undefined;
-      try { return JSON.parse(buffer.toString('utf8', 0, size)); }
+      try { return JSON.parse(Buffer.concat(chunks, size).toString('utf8')); }
       catch { throw new HTTPException(400, { message: 'Invalid JSON body' }); }
     };
     return await Promise.race([consume(), interrupted]);

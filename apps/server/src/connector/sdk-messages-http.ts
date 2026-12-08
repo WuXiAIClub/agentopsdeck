@@ -34,6 +34,9 @@ const unavailable = (c: Context, commandKey: string) => c.json({ error: 'Command
 export function registerSdkMessagesHttp(app: Hono, path: string, deps: SdkMessagesHttp) {
   const timeoutMs = deps.timeoutMs ?? 10_000;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2_147_483_647) throw new RangeError('Finite SDK HTTP deadline required');
+  const bodyReadTimeoutMs = deps.timeoutMs !== undefined && deps.timeoutMs < 10_000
+    ? deps.timeoutMs
+    : Math.max(timeoutMs, 90_000);
   let bodyReaders = 0;
   app.post(`${path}/messages`, async (c, next) => {
     const key = c.req.param('sessionKey')!, runtime = sessionRuntimeId(key);
@@ -55,7 +58,7 @@ export function registerSdkMessagesHttp(app: Hono, path: string, deps: SdkMessag
       // and does not claim a receipt or permit an unknown operation to replay.
       const probe = await deps.messages.readSendReceipt({ runtime, key, authorization, commandKey }, wait);
       if ('error' in probe) return c.json({ error: 'Message authority unavailable' }, probe.error);
-      const raw = await readJsonBody(c.req.raw, SDK_MESSAGE_PAYLOAD_BYTES, timeoutMs);
+      const raw = await readJsonBody(c.req.raw, SDK_MESSAGE_PAYLOAD_BYTES, bodyReadTimeoutMs);
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return c.json({ error: 'JSON object required' }, 400);
       const { idempotencyKey, ...payload } = raw as Record<string, unknown>;
       const text = typeof payload.message === 'string' ? payload.message.trim() : '';
