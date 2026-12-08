@@ -73,6 +73,9 @@ try {
     await page.evaluate(() => window.recoveryFixture.writeCache());
     assert.equal(await page.evaluate(() => window.recoveryFixture.readCache().messages[0].id), 'synthetic-message');
     await page.evaluate(() => window.recoveryFixture.submit());
+    await notice.getByText(/Delivery recovery/).waitFor();
+    const expandToggle = notice.locator('button[aria-expanded]');
+    if (await expandToggle.getAttribute('aria-expanded') === 'false') await expandToggle.click();
     await notice.getByText(/Delivery unknown/).waitFor();
     assert.equal(posts, 1); assert.equal(queries, 1);
     assert.equal(await page.evaluate(() => JSON.stringify(sessionStorage).includes('synthetic body')), false);
@@ -105,10 +108,18 @@ try {
     assert.equal(await notice.count(), 0);
     mode = 'outcome_unknown';
     await page.evaluate(() => window.recoveryFixture.submit(true));
+    await notice.getByText(/Delivery recovery/).waitFor();
+    if (await notice.locator('button[aria-expanded]').getAttribute('aria-expanded') === 'false') {
+      await notice.locator('button[aria-expanded]').click();
+    }
     await notice.getByText(/Delivery unknown/).waitFor();
     assert.equal(submittedBody.message, '/stop');
     assert.equal(submittedBody.expectedRunId, 'synthetic-turn');
     await page.reload();
+    await notice.getByText(/Delivery recovery/).waitFor();
+    if (await notice.locator('button[aria-expanded]').getAttribute('aria-expanded') === 'false') {
+      await notice.locator('button[aria-expanded]').click();
+    }
     await notice.getByText(/Delivery unknown/).waitFor();
     await page.waitForFunction(() => !document.body.textContent.includes('checking receipts'));
     assert.equal(posts, 2);
@@ -135,6 +146,10 @@ try {
     await page.goto(`${origin}/__recovery`);
     await page.waitForFunction(() => Boolean(window.recoveryFixture));
     await page.evaluate(() => window.recoveryFixture.seedRecovery(['recovery-a']));
+    const failureNotice = page.getByRole('region', { name: 'Command delivery recovery' });
+    await failureNotice.waitFor();
+    const failureToggle = failureNotice.locator('button[aria-expanded]');
+    if (await failureToggle.getAttribute('aria-expanded') === 'false') await failureToggle.click();
     const diagnostic = failure === 'missing' ? /Receipt not found/ : failure === 'denied' ? /Receipt access denied/ : /Receipt unavailable. Retrying automatically/;
     await page.getByText(diagnostic).waitFor();
     assert.equal(await page.evaluate(() => window.recoveryFixture.rows()[0].state), 'outcome_unknown');

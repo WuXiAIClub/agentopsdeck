@@ -292,7 +292,12 @@ try {
     state('owner-a').failSend = true;
     await page.getByRole('textbox', { name: 'Shared message' }).fill('synthetic secret draft');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await page.getByRole('region', { name: 'Command delivery recovery' }).getByRole('button', { name: 'Check receipt', exact: true }).waitFor();
+    const recoveryRegion = page.getByRole('region', { name: 'Command delivery recovery' });
+    await recoveryRegion.waitFor();
+    if (await recoveryRegion.locator('button[aria-expanded]').getAttribute('aria-expanded') === 'false') {
+      await recoveryRegion.locator('button[aria-expanded]').click();
+    }
+    await recoveryRegion.getByRole('button', { name: 'Check receipt', exact: true }).waitFor();
     assert.equal(await page.getByRole('textbox', { name: 'Shared message' }).inputValue(), '');
     assert.equal(await page.evaluate(() => JSON.stringify(sessionStorage).includes('synthetic secret draft')), false);
     const posts = requests.filter(request => request.method === 'POST').length;
@@ -346,7 +351,12 @@ try {
     const imagePostsBefore = requests.filter(request => request.method === 'POST').length;
     state('owner-images').failSend = true;
     await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await page.getByRole('region', { name: 'Command delivery recovery' }).getByRole('button', { name: 'Check receipt', exact: true }).waitFor();
+    const imageRecoveryRegion = page.getByRole('region', { name: 'Command delivery recovery' });
+    await imageRecoveryRegion.waitFor();
+    if (await imageRecoveryRegion.locator('button[aria-expanded]').getAttribute('aria-expanded') === 'false') {
+      await imageRecoveryRegion.locator('button[aria-expanded]').click();
+    }
+    await imageRecoveryRegion.getByRole('button', { name: 'Check receipt', exact: true }).waitFor();
     const sentImage = requests.filter(request => request.method === 'POST').at(-1);
     assert.equal(sentImage.owner, 'owner-images');
     assert.equal(typeof sentImage.body.idempotencyKey, 'string');

@@ -45894,8 +45894,8 @@
     },
     {
       "path": "apps/web/src/components/CommandRecoveryNotice.tsx",
-      "size": 20589,
-      "sha256": "4babf17a5c05cb4f2afb405c5af12b528cc23f56ac747c53a52d40b722fe8c57",
+      "size": 21928,
+      "sha256": "8d0054d688b677d7d70ddcd2999518e850bed237bcfd8a87136f66651fad13f5",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -48589,8 +48589,8 @@
     },
     {
       "path": "apps/web/src/components/messages.tsx",
-      "size": 81821,
-      "sha256": "00fec7898dfe2f56ff277e3b6978bd9499cf071bd7fce247ce60e6188adecbcf",
+      "size": 83585,
+      "sha256": "170519745825b663a2b47bb7a63e3834d7531fed0c17f273b66e0864e64ce214",
       "lineCount": 1281,
       "module": "web-ui",
       "kind": "runtime",
@@ -48894,8 +48894,8 @@
     },
     {
       "path": "apps/web/src/components/web-ui-findings.test.ts",
-      "size": 50935,
-      "sha256": "fc6479b84140d3cc1960e90293006d758f685bb46bebb7842db2006e1359fca1",
+      "size": 51022,
+      "sha256": "af4ba002d1a06a6218e354f7c6b517e437c21444cb2d58911a7cc3ccafd1ffd5",
       "module": "main-integration",
       "kind": "test",
       "depth": "semantic",
@@ -56470,8 +56470,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "bc1103d05280e888d72c5cf602281f6d48a53c94f2b3c17f2b7163ca1c2ca3d2",
-      "size": 413904,
+      "sha256": "305cf926401d4bcef2ffe388adb8149b9413014b8ac5deb9d77511a2cb91b367",
+      "size": 413968,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
@@ -56842,8 +56842,8 @@
     },
     {
       "path": "apps/web/tests/command-recovery.browser.mjs",
-      "size": 10520,
-      "sha256": "227cbeecb66dc4b5fab7bfdd8a00077b9bd2a03589703f17a1c75b5bc48a97c6",
+      "size": 11493,
+      "sha256": "597718f545d1b568a212da512aa28224c72a1688de1c2332b2218745f1d56baa",
       "module": "web-ui",
       "kind": "test",
       "depth": "semantic",
@@ -59662,8 +59662,8 @@
     },
     {
       "path": "apps/web/tests/shared-session-address.browser.mjs",
-      "size": 12422,
-      "sha256": "3be1b5f1c8b7357298cefd7bed4eb81231b1030a1d2388740e2967b2c0ac6cfc",
+      "size": 12872,
+      "sha256": "89987e390fa57993d8f8e762a973d656cc9a57b16088f94c9a464004f49ac6a0",
       "module": "web-ui",
       "kind": "test",
       "depth": "semantic",
@@ -59679,8 +59679,8 @@
     },
     {
       "path": "apps/web/tests/shared-session-live.browser.mjs",
-      "size": 30347,
-      "sha256": "5f5ebce7442fa3fcf089408fd7bdc5d5adfe50ec82c875eb80d9b70c69ccb754",
+      "size": 30894,
+      "sha256": "c0bd06c58048510763ed36ae67e5e35ad15473fc2b9409207713f1c5cff0fc8b",
       "module": "web-ui",
       "kind": "test",
       "depth": "semantic",
