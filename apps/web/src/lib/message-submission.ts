@@ -1,5 +1,5 @@
 import { createCommandKey, type ChatMessage, type SendMessageResponse, type SendDeliveryMode, type SendMessageUpload } from '@agentopsdeck/shared';
-import { api, invalidateSessionSnapshotReads, recoveryScope } from '../api.js';
+import { api, ApiResponseError, invalidateSessionSnapshotReads, recoveryScope } from '../api.js';
 import { CommandJournal, CommandNotSubmittedError, CommandOutcomeUnknownError, sendWithJournal } from './command-recovery.js';
 import { sessionMessagePayload } from './session-address.js';
 import { MessageRetryCache, inspectMessageRetry } from './message-retry.js';
@@ -20,6 +20,50 @@ export function publishRecoveredMessage(scope: string, sessionKey: string, key: 
   }));
 }
 
+const MEDIA_UPLOAD_MAX_RETRIES = 2;
+const MEDIA_UPLOAD_RETRY_BASE_MS = 1_200;
+
+function isClientUploadTimeoutError(error: unknown): boolean {
+  return error instanceof Error && /Request timed out/i.test(error.message);
+}
+
+async function isConfirmedNotAdmitted(sessionKey: string, commandKey: string, scope: string): Promise<boolean> {
+  try {
+    await api.messageCommand(sessionKey, commandKey, scope);
+    return false;
+  } catch (error) {
+    return error instanceof ApiResponseError && error.status === 404;
+  }
+}
+
+async function sendMediaWithConfirmedNotAdmittedRetry(
+  sessionKey: string,
+  payload: string,
+  deliveryMode: SendDeliveryMode,
+  mediaPayload: SendMessageUpload[],
+  commandKey: string,
+  scope: string,
+  expectedRunId?: string,
+) {
+  let attempt = 0;
+  while (true) {
+    try {
+      return await api.sendMessage(sessionKey, payload, deliveryMode, mediaPayload, commandKey, scope, expectedRunId);
+    } catch (error) {
+      const canRetry = mediaPayload.length > 0
+        && attempt < MEDIA_UPLOAD_MAX_RETRIES
+        && isClientUploadTimeoutError(error)
+        && recoveryScope() === scope;
+      if (!canRetry) throw error;
+      const confirmedMissing = await isConfirmedNotAdmitted(sessionKey, commandKey, scope);
+      if (!confirmedMissing || recoveryScope() !== scope) throw error;
+      attempt += 1;
+      await new Promise((resolve) => window.setTimeout(resolve, MEDIA_UPLOAD_RETRY_BASE_MS * attempt));
+      if (recoveryScope() !== scope) throw error;
+    }
+  }
+}
+
 /** Owner and shared composers use the same preflight, bounded journal and
  * single POST / exact GET recovery. Navigation never retries the send. */
 export async function sendMessageWithRecovery(sessionKey: string, payload: string, deliveryMode: SendDeliveryMode,
@@ -32,7 +76,7 @@ export async function sendMessageWithRecovery(sessionKey: string, payload: strin
   catch { throw new CommandNotSubmittedError('Recovery storage unavailable; submission was not attempted'); }
   try {
     const response = await sendWithJournal(journal, scope, sessionKey, key,
-      commandKey => api.sendMessage(sessionKey, payload, deliveryMode, mediaPayload, commandKey, scope, expectedRunId),
+      commandKey => sendMediaWithConfirmedNotAdmittedRetry(sessionKey, payload, deliveryMode, mediaPayload, commandKey, scope, expectedRunId),
       async commandKey => (await api.messageCommand(sessionKey, commandKey, scope)).command);
     // Post-write reads must not join a GET started before admission. Existing
     // snapshot gates still reject late/obsolete responses already in flight.

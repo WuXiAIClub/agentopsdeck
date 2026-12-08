@@ -168,6 +168,7 @@ const ACCESS_KEY_STORAGE = 'agentopsdeck.accessKey';
 const API_BASE_URL_STORAGE = 'agentopsdeck.apiBaseUrl';
 const DEFAULT_TIMEOUT_MS = 25_000;
 const LONG_TIMEOUT_MS = 45_000;
+export const MEDIA_UPLOAD_TIMEOUT_MS = 120_000;
 const readRequestCoalescer = createInFlightCoalescer<string>();
 const historyReads = createHistoryReadCoalescer();
 const conditionalHistoryCache = createConditionalHistoryCache();
@@ -1074,7 +1075,7 @@ export const api = {
   sendMessage: (sessionKey: SessionTarget, message: string, deliveryMode: SendDeliveryMode = 'web-only', media: SendMessageUpload[] = [], idempotencyKey = newCommandKey(), scope?: string, expectedRunId?: string) =>
     json<SendMessageResponse>(`${sessionAddress(sessionKey).path}/messages`, {
       method: 'POST',
-      timeoutMs: LONG_TIMEOUT_MS,
+      timeoutMs: media.length > 0 ? MEDIA_UPLOAD_TIMEOUT_MS : LONG_TIMEOUT_MS,
       ...(scope ? { headers: { 'x-agentopsdeck-recovery-scope': scope } } : {}),
       body: JSON.stringify(sessionMessagePayload(sessionKey, message, deliveryMode, media, idempotencyKey, expectedRunId)),
     }),

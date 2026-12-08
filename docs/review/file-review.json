@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3713,
+    "totalFiles": 3716,
     "byKind": {
       "config": 62,
       "docs": 62,
       "asset": 8,
-      "test": 1789,
-      "runtime": 1778,
+      "test": 1791,
+      "runtime": 1779,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 409,
-      "web": 44,
+      "web": 47,
       "web-state": 383,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3659,
+      "semantic": 3662,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3678,
+      "no-finding": 3681,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -45533,8 +45533,8 @@
     },
     {
       "path": "apps/web/src/api.ts",
-      "size": 126127,
-      "sha256": "60758c3a0b762a5eefcc6b27ade6926b90fbf65b7b488e45cab6d1333941eab0",
+      "size": 126220,
+      "sha256": "a6e4cd6dc6629da8daccc22512c15ebd1acf25067184f71e0b338a5d5657992b",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -51001,6 +51001,34 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/lib/image-upload-compress.test.ts",
+      "size": 4765,
+      "sha256": "330333dae5d9e5b721b4dc6686b7a57219e635675650415c60c4fdba708cc861",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/image-upload-compress.ts",
+      "size": 7010,
+      "sha256": "f4db438eb1931e2ed87f6623c759d50c8bbda51af930dca8e7d648c2cb1a91e9",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/lib/incremental-message-items.ts",
       "size": 5409,
       "sha256": "66c1331b72e5d340e1b378f709086c44d2067f923d835a677b9923f1b719e508",
@@ -51398,6 +51426,20 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/lib/media-upload-retry.test.ts",
+      "size": 5109,
+      "sha256": "a7b6cdea51040f06e2800f49abb4b0dba553182b1fbe364795625af48a0cfc7e",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/lib/member-creation-access.test.ts",
       "size": 4078,
       "sha256": "ad4654b71ed44714bb172cbeacd9eb55a7887514958f8c9feddfac46e9c10423",
@@ -51744,8 +51786,8 @@
     },
     {
       "path": "apps/web/src/lib/message-submission.ts",
-      "size": 5791,
-      "sha256": "bfe67d677fb4b2f1849cf3305510c0bd9accca67a9064b5d2c27257c4d469f06",
+      "size": 7334,
+      "sha256": "663e62e1154777f5c7992d7c9a305cb7d875f5acbfd52dfe9878aebcf787fde9",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -54291,8 +54333,8 @@
     },
     {
       "path": "apps/web/src/lib/shared-upload.ts",
-      "size": 1860,
-      "sha256": "9ee50cc96fad865765949f6fe2340ba7bb5f98b396d6675054b511293988672f",
+      "size": 2277,
+      "sha256": "aa4bf8309fa6e2b39ac04069d0c1b77d276b6cab416f0c4c7b9afc2147ef3b24",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -56428,8 +56470,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "4f5eb2e49934f0158b66c25e0190a13b9fd12c5bfed3b0e2dbbef93738f17f1b",
-      "size": 413583,
+      "sha256": "305cf926401d4bcef2ffe388adb8149b9413014b8ac5deb9d77511a2cb91b367",
+      "size": 413968,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",

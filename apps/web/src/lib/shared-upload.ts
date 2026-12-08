@@ -1,4 +1,5 @@
 import { copySharedMessageInput, SHARED_ATTACHMENT_MAX_BYTES, SHARED_ATTACHMENTS_MAX_BYTES, type SendMessageUpload } from '@agentopsdeck/shared';
+import { compressImageUpload, IMAGE_COMPRESS_THRESHOLD_BYTES } from './image-upload-compress.js';
 
 export const SHARED_IMAGE_ACCEPT = 'image/png,image/jpeg,image/gif,image/webp';
 export async function readSharedImages(files: File[], signal: AbortSignal): Promise<SendMessageUpload[]> {
@@ -21,7 +22,13 @@ export async function readSharedImages(files: File[], signal: AbortSignal): Prom
       try { reader.readAsDataURL(file); } catch (error) { clean(); reject(error); }
     });
     signal.throwIfAborted();
-    media.push({ type: 'image', name: file.name, mimeType: file.type, size: file.size, dataUrl });
+    if (file.size > IMAGE_COMPRESS_THRESHOLD_BYTES) {
+      const prepared = await compressImageUpload(file, file.name, file.type);
+      signal.throwIfAborted();
+      media.push({ type: 'image', name: prepared.name, mimeType: prepared.mimeType, size: prepared.size, dataUrl: prepared.dataUrl });
+    } else {
+      media.push({ type: 'image', name: file.name, mimeType: file.type, size: file.size, dataUrl });
+    }
   }
   return copySharedMessageInput({ message: '', media }).media!;
 }
