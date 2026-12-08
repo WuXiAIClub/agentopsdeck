@@ -118,7 +118,7 @@ function RecoveryForSession({ sessionKey, onRecovered, onCreated }: RecoveryProp
             if (kind === 'missing' && isPlainMessage && row.state === 'outcome_unknown') {
               const seen = (missingCounts.current.get(rowId) ?? 0) + 1;
               missingCounts.current.set(rowId, seen);
-              if (seen >= 2 && Date.now() - row.createdAt >= 120_000) {
+              if (seen >= 2 && Date.now() - row.createdAt >= 15_000) {
                 try {
                   new CommandJournal(window.sessionStorage).forget(row);
                   missingCounts.current.delete(rowId);
@@ -191,7 +191,8 @@ function RecoveryForSession({ sessionKey, onRecovered, onCreated }: RecoveryProp
   async function forget(row: PendingCommand) {
     const epoch = recoveryEpoch();
     if ((row.queue || row.deletion || row.settings || row.compact) && row.state === 'outcome_unknown') return;
-    if (row.state === 'outcome_unknown' && !await confirmAction({ title: t('Forget local recovery record?'),
+    const isPlainMessage = Boolean(row.sessionKey && !row.creation && !row.queue && !row.deletion && !row.settings && !row.compact && !row.maintenance && !row.lifecycle);
+    if (row.state === 'outcome_unknown' && !isPlainMessage && !await confirmAction({ title: t('Forget local recovery record?'),
       description: t('The command may already be running. This only removes the local record; it does not cancel the command or make resending safe.'),
       confirmLabel: t('Forget locally') })) return;
     if (!mounted.current || recoveryScope() !== scope || recoveryEpoch() !== epoch) return;
@@ -227,18 +228,29 @@ function RecoveryForSession({ sessionKey, onRecovered, onCreated }: RecoveryProp
     </section> : null}
     {error ? <div className="mb-2 text-xs text-slate-600"><p role="status">{t(error.key)}</p>{error.raw ? <details><summary>{t('Technical details')}</summary>{error.raw}</details> : null}</div> : null}
     {recovery.length ? (() => {
+      const isPlainMessageRow = (row: PendingCommand) => Boolean(row.sessionKey && !row.creation && !row.queue && !row.deletion && !row.settings && !row.compact && !row.maintenance && !row.lifecycle);
       const hasUrgent = recovery.some(row => row.state === 'rejected' || Boolean(row.queue || row.deletion || row.settings || row.compact || row.creation));
-      const hasFailure = recovery.some(row => Boolean(failures[commandIdentity(row)]));
-      const showDetails = expanded || hasUrgent || hasFailure;
-      return <section className="mb-2 min-w-0 rounded-lg border border-slate-200/80 bg-slate-50/75 px-3 py-1.5 text-xs text-slate-600" aria-label={t('Command delivery recovery')}>
+      const hasBlockingFailure = recovery.some(row => {
+        const failureKey = failures[commandIdentity(row)];
+        if (!failureKey) return false;
+        if (!isPlainMessageRow(row)) return true;
+        return failureKey === 'Receipt access denied. Check session permissions; nothing was resent.'
+          || failureKey === 'Sign in to the same account to check this receipt; nothing was resent.';
+      });
+      const showDetails = expanded || hasUrgent || hasBlockingFailure;
+      const allPlainMessages = recovery.every(isPlainMessageRow);
+      return <section className="mb-1.5 min-w-0 rounded-lg border border-slate-200/60 bg-slate-50/50 px-2.5 py-1 text-[11px] text-slate-500 dark:border-slate-700/50 dark:bg-slate-800/40 dark:text-slate-400" aria-label={t('Command delivery recovery')}>
         <div className="flex min-w-0 items-center justify-between gap-2">
-          <p role="status" className="flex min-w-0 items-center gap-1.5 truncate text-slate-600">
-            {busy ? <Loader2 size={12} className="shrink-0 animate-spin text-slate-400" aria-hidden="true" /> : null}
+          <p role="status" className="flex min-w-0 items-center gap-1.5 truncate">
+            {busy ? <Loader2 size={11} className="shrink-0 animate-spin text-slate-400" aria-hidden="true" /> : null}
             <span className="truncate">{t('Delivery recovery · {count} saved', { count: recovery.length })}{busy ? ` · ${t('checking receipts…')}` : ''}</span>
           </p>
-          <Button type="button" size="sm" variant="ghost" className="h-6 shrink-0 px-1.5 text-xs text-slate-500 hover:text-slate-800" aria-expanded={showDetails} onClick={() => setExpanded(value => !value)}>
-            {showDetails ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
-          </Button>
+          <div className="flex shrink-0 items-center gap-1">
+            {allPlainMessages && !showDetails ? <Button type="button" size="sm" variant="ghost" className="h-5 px-1.5 text-[11px] text-slate-400 hover:text-slate-700 dark:hover:text-slate-200" disabled={busy} aria-label={t('Dismiss')} title={t('Dismiss')} onClick={() => { for (const item of recovery) void forget(item); }}><X size={12} aria-hidden="true" /></Button> : null}
+            <Button type="button" size="sm" variant="ghost" className="h-5 shrink-0 px-1 text-[11px] text-slate-400 hover:text-slate-700 dark:hover:text-slate-200" aria-expanded={showDetails} onClick={() => setExpanded(value => !value)}>
+              {showDetails ? <ChevronUp size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
+            </Button>
+          </div>
         </div>
         {showDetails ? <>
           {recovery.slice(currentPage * 4, currentPage * 4 + 4).map((row) => <div key={JSON.stringify([row.creation, row.sessionKey, row.key])} className="mt-1.5 flex min-w-0 flex-wrap items-center gap-2 border-t border-slate-200/60 pt-1.5">

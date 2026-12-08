@@ -45894,8 +45894,8 @@
     },
     {
       "path": "apps/web/src/components/CommandRecoveryNotice.tsx",
-      "size": 20589,
-      "sha256": "4babf17a5c05cb4f2afb405c5af12b528cc23f56ac747c53a52d40b722fe8c57",
+      "size": 21928,
+      "sha256": "8d0054d688b677d7d70ddcd2999518e850bed237bcfd8a87136f66651fad13f5",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -56800,8 +56800,8 @@
     },
     {
       "path": "apps/web/tests/command-recovery.browser.mjs",
-      "size": 10520,
-      "sha256": "227cbeecb66dc4b5fab7bfdd8a00077b9bd2a03589703f17a1c75b5bc48a97c6",
+      "size": 11493,
+      "sha256": "597718f545d1b568a212da512aa28224c72a1688de1c2332b2218745f1d56baa",
       "module": "web-ui",
       "kind": "test",
       "depth": "semantic",
@@ -59620,8 +59620,8 @@
     },
     {
       "path": "apps/web/tests/shared-session-address.browser.mjs",
-      "size": 12422,
-      "sha256": "3be1b5f1c8b7357298cefd7bed4eb81231b1030a1d2388740e2967b2c0ac6cfc",
+      "size": 12872,
+      "sha256": "89987e390fa57993d8f8e762a973d656cc9a57b16088f94c9a464004f49ac6a0",
       "module": "web-ui",
       "kind": "test",
       "depth": "semantic",
@@ -59637,8 +59637,8 @@
     },
     {
       "path": "apps/web/tests/shared-session-live.browser.mjs",
-      "size": 30347,
-      "sha256": "5f5ebce7442fa3fcf089408fd7bdc5d5adfe50ec82c875eb80d9b70c69ccb754",
+      "size": 30894,
+      "sha256": "c0bd06c58048510763ed36ae67e5e35ad15473fc2b9409207713f1c5cff0fc8b",
       "module": "web-ui",
       "kind": "test",
       "depth": "semantic",
