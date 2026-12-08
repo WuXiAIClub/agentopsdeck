@@ -12,7 +12,7 @@ import type { OpenClawMessagesHttp } from '../connector/openclaw-messages-http.j
 import type { CodexMessagesHttp } from '../connector/codex-messages-http.js';
 import type { SdkLocalHttp } from '../connector/sdk-local-http.js';
 import type { InteractionRuntime } from '../commands/interaction-runtime.js';
-import { AGENTOPSDECK_BUILD, CONNECTOR_PROTOCOL, CONNECTOR_PROTOCOL_HEADER, MAX_MESSAGE_CHARS, MAX_TEXT_MESSAGE_BODY_BYTES, parseAodSelfUpdateApplyRequest } from '@agentopsdeck/shared';
+import { AGENTOPSDECK_BUILD, CONNECTOR_PROTOCOL, CONNECTOR_PROTOCOL_HEADER, MAX_MESSAGE_CHARS, MAX_TEXT_MESSAGE_BODY_BYTES, parseAntigravityWeeklyQuotaGuardPolicy, parseAodSelfUpdateApplyRequest } from '@agentopsdeck/shared';
 import { AodSelfUpdateError, AodSelfUpdateService } from '../system/self-update.js';
 import { collectConnectorHostInfo } from '../connector/host-info.js';
 import { registerConnectorMachineHttp } from '../connector/machine-http.js';
@@ -60,6 +60,7 @@ import type { CopilotConnectorRuntime } from '../copilot/connector-runtime.js';
 import { copilotHistoryPage, copilotHistoryMessage, antigravityHistoryPage, antigravityHistoryMessage } from '../copilot/history.js';
 import type { AntigravityConnectorRuntime } from '../antigravity/sdk-runtime.js';
 import { createAntigravityModelsReader } from '../antigravity/models.js';
+import { AntigravityWeeklyQuotaGuard } from '../antigravity/quota-guard.js';
 import { sdkModelAllowed, sdkModelChoices } from '../connector/sdk-models.js';
 import type { AgentSummary, ConnectorCapabilities } from '@agentopsdeck/shared';
 import type { ServerConfig } from '../config.js';
@@ -147,6 +148,7 @@ export function registerConnectorRoutes(app: Hono, deps: {
   claude?: ClaudeConnectorRuntime;
   copilot?: CopilotConnectorRuntime;
   antigravity?: AntigravityConnectorRuntime;
+  antigravityQuotaGuard?: AntigravityWeeklyQuotaGuard;
   artifactRegistry?: ArtifactRegistryAccess;
   openclawQueue?: OpenClawTurnQueue;
   refreshSessions: (options?: { maxAgeMs?: number }) => Promise<void>;
@@ -596,6 +598,13 @@ export function registerConnectorRoutes(app: Hono, deps: {
   const antigravityModels = deps.config.antigravity && !deps.config.antigravity.modelChoices
     ? createAntigravityModelsReader(deps.config.antigravity)
     : undefined;
+  const ownsAntigravityQuotaGuard = !deps.antigravityQuotaGuard && Boolean(deps.config.antigravity);
+  const antigravityQuotaGuard = deps.antigravityQuotaGuard
+    ?? (deps.config.antigravity ? new AntigravityWeeklyQuotaGuard({ config: deps.config.antigravity }) : undefined);
+  if (ownsAntigravityQuotaGuard && antigravityQuotaGuard) {
+    // Clean up only if this legacy route registration created its own guard.
+    process.once('beforeExit', () => antigravityQuotaGuard.close());
+  }
 
   app.get(`${base}/models/:runtime`, async (c) => {
     const principal = requireScope(c.req.raw, deps.tokens, 'models:read');
@@ -633,6 +642,57 @@ export function registerConnectorRoutes(app: Hono, deps: {
       if (!deps.tokens.hasScope(principal.tokenId, 'models:read')) return c.json({ error: 'Model access was revoked' }, 403);
       return c.json({ models });
     } catch { return c.json({ error: 'Model catalog unavailable; retry when the runtime is ready' }, 503); }
+  });
+
+  app.get(`${base}/antigravity/usage`, async (c) => {
+    const principal = requireScope(c.req.raw, deps.tokens, 'models:read');
+    if (!principal) return c.json({ error: 'missing models:read scope' }, 403);
+    c.header('Cache-Control', 'no-store');
+    if (!antigravityQuotaGuard) return c.json({ usage: null });
+    try {
+      const { usage, quotaGuard: guardSnapshot } = await antigravityQuotaGuard.readUsageAndSnapshot();
+      if (!deps.tokens.hasScope(principal.tokenId, 'models:read')) return c.json({ error: 'Model access was revoked' }, 403);
+      return c.json({ usage, quotaGuard: guardSnapshot });
+    } catch {
+      return c.json({ error: 'antigravity_usage_unavailable' }, 503);
+    }
+  });
+
+  app.get(`${base}/antigravity/quota-guard`, async (c) => {
+    const principal = requireScope(c.req.raw, deps.tokens, 'models:read');
+    if (!principal) return c.json({ error: 'missing models:read scope' }, 403);
+    c.header('Cache-Control', 'no-store');
+    if (!antigravityQuotaGuard) return c.json({ quotaGuard: null });
+    try {
+      await antigravityQuotaGuard.evaluate();
+    } catch {
+      // Return cached snapshot if evaluation failed.
+    }
+    if (!deps.tokens.hasScope(principal.tokenId, 'models:read')) return c.json({ error: 'Model access was revoked' }, 403);
+    return c.json({ quotaGuard: antigravityQuotaGuard.snapshot() });
+  });
+
+  app.put(`${base}/antigravity/quota-guard`, async (c) => {
+    const principal = requireScope(c.req.raw, deps.tokens, 'models:write');
+    if (!principal) return c.json({ error: 'missing models:write scope' }, 403);
+    c.header('Cache-Control', 'no-store');
+    if (!antigravityQuotaGuard) return c.json({ error: 'antigravity_not_configured' }, 404);
+    let parsed: unknown;
+    try {
+      parsed = await readJsonBody(c.req.raw, 8192);
+    } catch (error) {
+      if (error instanceof HTTPException && [400, 413].includes(error.status)) return error.getResponse();
+      return c.json({ error: 'invalid_quota_guard_policy' }, 400);
+    }
+    const policy = parseAntigravityWeeklyQuotaGuardPolicy(parsed);
+    if (!policy) return c.json({ error: 'invalid_quota_guard_policy' }, 400);
+    try {
+      const snapshot = await antigravityQuotaGuard.updatePolicy(policy);
+      if (!deps.tokens.hasScope(principal.tokenId, 'models:write')) return c.json({ error: 'Model write access was revoked' }, 403);
+      return c.json({ quotaGuard: snapshot });
+    } catch {
+      return c.json({ error: 'quota_guard_update_failed' }, 500);
+    }
   });
 
   const updateRoutes = registerConnectorUpdates(app, base, { config: deps.config, service: updateService,

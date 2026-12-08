@@ -22,7 +22,7 @@ export function dockFitsWorkspace(layout: SessionWorkspace, width: number, heigh
 export type DockSize = { width: number; height: number };
 export type SessionPane = { id: string; kind?: 'session'; sessionKey: string; dockSize?: DockSize };
 export type DashboardPane = { id: string; kind: 'dashboard'; resourceId: 'overview'; sessionKey?: never; dockSize?: DockSize };
-export type AntigravityQuotaPane = { id: string; kind: 'antigravity-quota'; resourceId: 'account'; sessionKey?: never; dockSize?: DockSize };
+export type AntigravityQuotaPane = { id: string; kind: 'antigravity-quota'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
 export type GitRepoStatusPane = { id: string; kind: 'git-repo-status'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
 export type SessionHubPane = { id: string; kind: 'session-hub'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
 export type NotebookPane = { id: string; kind: 'notebook'; target: 'session' | 'hub'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
@@ -59,7 +59,8 @@ export function validPane(value: unknown): value is Pane {
   if (pane.kind === 'file-browser' || pane.kind === 'file-editor' || pane.kind === 'image-viewer' || pane.kind === 'git-tree' || pane.kind === 'issue-source') return pane.sessionKey === undefined
     && typeof pane.resourceId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(pane.resourceId);
   if (pane.kind === 'moderator') return pane.resourceId === 'control' && pane.sessionKey === undefined;
-  if (pane.kind === 'antigravity-quota') return pane.resourceId === 'account' && pane.sessionKey === undefined;
+  if (pane.kind === 'antigravity-quota') return pane.sessionKey === undefined
+    && typeof pane.resourceId === 'string' && /^(account|[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/.test(pane.resourceId);
   if (pane.kind === 'git-repo-status') return pane.sessionKey === undefined
     && typeof pane.resourceId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(pane.resourceId);
   if (pane.kind === 'session-hub') return pane.sessionKey === undefined

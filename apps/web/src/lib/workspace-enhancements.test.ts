@@ -233,6 +233,8 @@ test('Left session selector panel is deprecated and hidden; co-bound sessions in
   assert.equal(usagePanelSrc.includes('data-antigravity-quota-guard-trigger'), true);
   assert.equal(usagePanelSrc.includes('guardSettingsOpen'), true);
   assert.equal(usagePanelSrc.includes('updateAntigravityQuotaGuard'), true);
+  assert.equal(usagePanelSrc.includes('connectionAntigravityUsage'), true);
+  assert.equal(usagePanelSrc.includes('data-antigravity-connector-select'), true);
 
   const waitBannerSrc = readFileSync(new URL('src/components/AntigravityQuotaWaitBanner.tsx', baseUrl), 'utf8');
   assert.equal(waitBannerSrc.includes("wait.kind === 'weekly_reserve'"), true);

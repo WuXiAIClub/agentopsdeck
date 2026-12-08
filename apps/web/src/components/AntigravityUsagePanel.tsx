@@ -5,26 +5,45 @@ import type {
   AntigravityUsage,
   AntigravityWeeklyQuotaGuardAction,
 } from '@agentopsdeck/shared';
-import { api, recoveryScope } from '../api';
+import { ApiResponseError, api, recoveryEpoch, recoveryScope, subscribeRecoveryScope, type HubConnection } from '../api';
 import { formatQuotaResetRelative, isEmptyQuotaFraction, isLowQuotaFraction, resolveQuotaSampleGroupIndex } from '../lib/antigravity-quota';
 import { useAntigravityQuotaFxEnabled } from '../lib/antigravity-quota-fx';
 import { usePrefersReducedMotion } from '../lib/reduced-motion';
+import { readSourceSelection, saveSourceSelection } from '../lib/source-selection';
 import { useI18n } from '../lib/i18n';
 import { ResourceAction, ResourceTitle, ResourceToolbar } from './ResourceToolbar';
 import './antigravity-quota-card.css';
 
 const AUTO_REFRESH_INTERVAL_MS = 60_000;
 
-export default function AntigravityUsagePanel({ scope }: { scope: string }) {
+function pickDefaultConnection(connections: HubConnection[]): string {
+  const enabled = connections.filter(conn => conn.status !== 'disabled');
+  if (!enabled.length) return '';
+  const hasAntigravity = (conn: HubConnection) => Boolean(conn.capabilities?.some(cap => cap.includes('antigravity')));
+  const healthyAntigravity = enabled.find(conn => conn.status === 'enabled' && hasAntigravity(conn));
+  if (healthyAntigravity) return healthyAntigravity.id;
+  const anyAntigravity = enabled.find(hasAntigravity);
+  if (anyAntigravity) return anyAntigravity.id;
+  const healthy = enabled.find(conn => conn.status === 'enabled');
+  return (healthy ?? enabled[0])!.id;
+}
+
+export default function AntigravityUsagePanel({ scope, cardId = 'account' }: { scope: string; cardId?: string }) {
   const { t, locale } = useI18n();
   const [fxEnabled, setFxEnabled] = useAntigravityQuotaFxEnabled();
   const reducedMotion = usePrefersReducedMotion();
+  const [epoch, setEpoch] = useState(recoveryEpoch);
+  const [connections, setConnections] = useState<HubConnection[]>([]);
+  const [connectionsLoaded, setConnectionsLoaded] = useState(false);
+  const [selectedConnection, setSelectedConnection] = useState('');
   const [generation, setGeneration] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const [result, setResult] = useState<{
     generation: number;
+    connection: string;
     usage: AntigravityUsage | null | undefined;
     quotaGuard?: AntigravityQuotaGuardSnapshot | undefined;
+    unsupported?: boolean;
   }>();
   const [draftReserve, setDraftReserve] = useState<number>(0);
   const [draftAction, setDraftAction] = useState<AntigravityWeeklyQuotaGuardAction>('queue');
@@ -32,6 +51,43 @@ export default function AntigravityUsagePanel({ scope }: { scope: string }) {
   const [savingGuard, setSavingGuard] = useState(false);
   const [guardError, setGuardError] = useState(false);
   const [guardSettingsOpen, setGuardSettingsOpen] = useState(false);
+  const selectionKey = `antigravity-quota:${cardId}`;
+
+  useEffect(() => subscribeRecoveryScope(() => {
+    setEpoch(recoveryEpoch());
+    setConnections([]);
+    setConnectionsLoaded(false);
+    setSelectedConnection('');
+    setResult(undefined);
+    setGuardDirty(false);
+    setGuardError(false);
+    setGuardSettingsOpen(false);
+  }), []);
+
+  useEffect(() => {
+    if (!scope || scope !== recoveryScope()) return;
+    let alive = true;
+    setConnectionsLoaded(false);
+    void api.hubConnections().then(response => {
+      if (!alive || epoch !== recoveryEpoch() || scope !== recoveryScope()) return;
+      const activeConnections = response.connections.filter(conn => conn.status !== 'disabled');
+      setConnections(activeConnections);
+      const saved = readSourceSelection(scope, selectionKey);
+      if (saved?.connection && activeConnections.some(conn => conn.id === saved.connection)) {
+        setSelectedConnection(saved.connection);
+      } else {
+        setSelectedConnection(pickDefaultConnection(activeConnections));
+      }
+      setConnectionsLoaded(true);
+    }).catch(() => {
+      if (!alive || epoch !== recoveryEpoch() || scope !== recoveryScope()) return;
+      setConnections([]);
+      setSelectedConnection('');
+      setConnectionsLoaded(true);
+    });
+    return () => { alive = false; };
+  }, [scope, epoch, selectionKey]);
+
   useEffect(() => {
     if (!scope || scope !== recoveryScope()) return;
     const interval = window.setInterval(() => {
@@ -48,25 +104,47 @@ export default function AntigravityUsagePanel({ scope }: { scope: string }) {
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [scope]);
+
   useEffect(() => {
-    if (!scope || scope !== recoveryScope()) return;
+    if (!scope || scope !== recoveryScope() || !connectionsLoaded) return;
     const controller = new AbortController();
-    const update = (usage?: AntigravityUsage | null, quotaGuard?: AntigravityQuotaGuardSnapshot) => {
-      if (!controller.signal.aborted && scope === recoveryScope()) {
-        setResult({ generation, usage, quotaGuard });
+    const targetConnection = selectedConnection;
+    const update = (
+      usage?: AntigravityUsage | null,
+      quotaGuard?: AntigravityQuotaGuardSnapshot,
+      unsupported = false,
+    ) => {
+      if (!controller.signal.aborted && epoch === recoveryEpoch() && scope === recoveryScope()) {
+        setResult({ generation, connection: targetConnection, usage, quotaGuard, unsupported });
         if (quotaGuard && !guardDirty) {
           setDraftReserve(quotaGuard.policy.reservePercent);
           setDraftAction(quotaGuard.policy.action);
         }
       }
     };
-    void api.antigravityUsage(controller.signal).then(response => update(response.usage, response.quotaGuard), () => update());
+    const request = targetConnection
+      ? api.connectionAntigravityUsage(targetConnection, controller.signal)
+      : api.antigravityUsage(controller.signal);
+    void request.then(
+      response => update(response.usage, response.quotaGuard),
+      error => {
+        if (targetConnection && error instanceof ApiResponseError && error.status === 404) {
+          update(undefined, undefined, true);
+          return;
+        }
+        update();
+      },
+    );
     return () => controller.abort();
-  }, [scope, generation, guardDirty]);
+  }, [scope, epoch, connectionsLoaded, selectedConnection, generation, guardDirty]);
+
   if (!scope || scope !== recoveryScope()) return null;
-  const busy = result?.generation !== generation;
-  const usage = result?.usage;
-  const quotaGuard = result?.quotaGuard;
+  const activeConnObj = connections.find(conn => conn.id === selectedConnection);
+  const busy = !connectionsLoaded || result?.generation !== generation || result?.connection !== selectedConnection;
+  const currentResult = result?.connection === selectedConnection ? result : undefined;
+  const usage = currentResult?.usage;
+  const quotaGuard = currentResult?.quotaGuard;
+  const unsupported = currentResult?.unsupported === true;
   const policyChanged = Boolean(
     quotaGuard
     && (draftReserve !== quotaGuard.policy.reservePercent || draftAction !== quotaGuard.policy.action),
@@ -75,11 +153,14 @@ export default function AntigravityUsagePanel({ scope }: { scope: string }) {
     if (savingGuard || scope !== recoveryScope()) return;
     setSavingGuard(true);
     setGuardError(false);
+    const policy = {
+      reservePercent: Math.max(0, Math.min(100, Math.round(draftReserve))),
+      action: draftAction,
+    };
     try {
-      const response = await api.updateAntigravityQuotaGuard({
-        reservePercent: Math.max(0, Math.min(100, Math.round(draftReserve))),
-        action: draftAction,
-      });
+      const response = selectedConnection
+        ? await api.updateConnectionAntigravityQuotaGuard(selectedConnection, policy)
+        : await api.updateAntigravityQuotaGuard(policy);
       if (scope !== recoveryScope()) return;
       setResult(current => current ? { ...current, quotaGuard: response.quotaGuard } : current);
       setDraftReserve(response.quotaGuard.policy.reservePercent);
@@ -89,6 +170,16 @@ export default function AntigravityUsagePanel({ scope }: { scope: string }) {
       if (scope === recoveryScope()) setGuardError(true);
     } finally {
       if (scope === recoveryScope()) setSavingGuard(false);
+    }
+  };
+  const handleSelectConnection = (nextId: string) => {
+    if (nextId === selectedConnection) return;
+    setSelectedConnection(nextId);
+    setGuardDirty(false);
+    setGuardError(false);
+    setGuardSettingsOpen(false);
+    if (scope === recoveryScope()) {
+      saveSourceSelection(scope, selectionKey, { connection: nextId, source: 'antigravity-quota' });
     }
   };
   const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
@@ -101,9 +192,27 @@ export default function AntigravityUsagePanel({ scope }: { scope: string }) {
         ? t('Armed ({percent}%)', { percent: quotaGuard.policy.reservePercent })
         : t('Off')
     : undefined;
-  return <section className="antigravity-quota-card" aria-label={t('Antigravity account quota')} aria-busy={busy}>
-    <ResourceTitle>{t('Antigravity account quota')}</ResourceTitle>
+  const cardTitle = connections.length > 1 && activeConnObj
+    ? `${t('Antigravity account quota')} · ${activeConnObj.label}`
+    : t('Antigravity account quota');
+  return <section className="antigravity-quota-card" aria-label={cardTitle} aria-busy={busy} data-connector-id={selectedConnection || undefined}>
+    <ResourceTitle>{cardTitle}</ResourceTitle>
     <ResourceToolbar>
+      {connections.length > 0 ? (
+        <select
+          className="antigravity-quota-connector-select"
+          aria-label={t('Connector')}
+          data-antigravity-connector-select
+          value={selectedConnection}
+          onChange={event => handleSelectConnection(event.target.value)}
+        >
+          {connections.map(conn => (
+            <option key={conn.id} value={conn.id}>
+              {conn.label}{conn.status !== 'enabled' ? ` (${conn.status})` : ''}
+            </option>
+          ))}
+        </select>
+      ) : null}
       {quotaGuard ? (
         <ResourceAction
           label={`${t('Weekly quota reserve')} · ${guardStatusLabel}`}
@@ -127,13 +236,14 @@ export default function AntigravityUsagePanel({ scope }: { scope: string }) {
       >
         <Sparkles size={14} className={fxEnabled ? (reducedMotion ? 'antigravity-quota-fx-paused' : 'antigravity-quota-fx-on') : 'antigravity-quota-fx-off'} />
       </ResourceAction>
-      <ResourceAction label={t('Refresh')} disabled={busy || usage === null} onClick={() => setGeneration(value => value + 1)}><RefreshCw size={15} className={busy ? 'antigravity-quota-refreshing' : undefined} /></ResourceAction>
+      <ResourceAction label={t('Refresh')} disabled={busy} onClick={() => setGeneration(value => value + 1)}><RefreshCw size={15} className={busy ? 'antigravity-quota-refreshing' : undefined} /></ResourceAction>
     </ResourceToolbar>
     <div className="antigravity-quota-body">
       {fxEnabled && reducedMotion ? <p className="antigravity-quota-motion-notice" role="status">{t('System "Reduce motion" (prefers-reduced-motion) is on, so quota flow particles and dial pulse are paused. Re-enable OS animations (see Browser settings → Session completion attention) and refresh.')}</p> : null}
       {busy && usage === undefined && <p role="status">{t('Loading…')}</p>}
-      {!busy && usage === undefined && <p role="alert">{t('Antigravity quota unavailable. Try refreshing.')}</p>}
-      {usage === null && <p>{t('Antigravity is not configured on this server.')}</p>}
+      {!busy && unsupported && <p role="alert">{t('This connector does not report Antigravity quota yet. Update the connector to enable it.')}</p>}
+      {!busy && !unsupported && usage === undefined && <p role="alert">{t('Antigravity quota unavailable. Try refreshing.')}</p>}
+      {usage === null && <p>{activeConnObj ? t('Antigravity is not configured on this connector.') : t('Antigravity is not configured on this server.')}</p>}
       {usage && <>
         {quotaGuard && quotaGuard.status.active && !guardSettingsOpen && (
           <button
