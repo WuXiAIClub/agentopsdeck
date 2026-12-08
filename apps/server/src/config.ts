@@ -177,6 +177,8 @@ export type ServerConfig = {
     currentSymlink: string | undefined;
     systemdUnit: string | undefined;
     stateFile: string;
+    resumeLedgerFile?: string;
+    drainTimeoutMs?: number;
     ignoreScripts: boolean;
     autoCheckIntervalMs: number;
   };
@@ -476,6 +478,7 @@ export function redactedConfig(config: ServerConfig) {
       hasReleasesDir: Boolean(config.selfUpdate.releasesDir),
       hasCurrentSymlink: Boolean(config.selfUpdate.currentSymlink),
       ...(config.selfUpdate.systemdUnit ? { systemdUnit: config.selfUpdate.systemdUnit } : {}),
+      drainTimeoutMs: config.selfUpdate.drainTimeoutMs ?? 10 * 60_000,
       ignoreScripts: config.selfUpdate.ignoreScripts,
       autoCheckIntervalMs: config.selfUpdate.autoCheckIntervalMs,
     },
@@ -528,6 +531,19 @@ function parseSelfUpdateConfig(
   }
   const rawStateFile = emptyToUndefined(env.AOD_SELF_UPDATE_STATE_FILE);
   const stateFile = rawStateFile ? resolve(rawStateFile) : join(stateDirectory, '.agentopsdeck-self-update.json');
+  const rawResumeLedgerFile = emptyToUndefined(env.AOD_SELF_UPDATE_RESUME_LEDGER_FILE);
+  const resumeLedgerFile = rawResumeLedgerFile
+    ? resolve(rawResumeLedgerFile)
+    : join(dirname(stateFile), '.agentopsdeck-restart-resume.json');
+  const rawDrainTimeoutMs = emptyToUndefined(env.AOD_SELF_UPDATE_DRAIN_TIMEOUT_MS);
+  let drainTimeoutMs = 10 * 60_000;
+  if (rawDrainTimeoutMs !== undefined) {
+    const parsedDrainMs = Number(rawDrainTimeoutMs);
+    if (!Number.isFinite(parsedDrainMs) || parsedDrainMs < 0 || parsedDrainMs > 3_600_000) {
+      throw new Error('AOD_SELF_UPDATE_DRAIN_TIMEOUT_MS must be a number between 0 and 3600000');
+    }
+    drainTimeoutMs = Math.round(parsedDrainMs);
+  }
   const rawAutoCheckMinutes = emptyToUndefined(env.AOD_SELF_UPDATE_AUTO_CHECK_MINUTES);
   let autoCheckIntervalMs = 30 * 60_000;
   if (rawAutoCheckMinutes !== undefined) {
@@ -547,6 +563,8 @@ function parseSelfUpdateConfig(
     currentSymlink,
     systemdUnit: rawUnit,
     stateFile,
+    resumeLedgerFile,
+    drainTimeoutMs,
     ignoreScripts: env.AOD_SELF_UPDATE_IGNORE_SCRIPTS === 'true',
     autoCheckIntervalMs,
   };

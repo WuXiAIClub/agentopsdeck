@@ -16,6 +16,7 @@ export type AodSelfUpdatePhase =
   | 'installing'
   | 'building'
   | 'staging'
+  | 'draining'
   | 'restarting'
   | 'succeeded'
   | 'failed';
@@ -59,6 +60,10 @@ export type AodSelfUpdateSnapshot = {
   lastCheckedAt?: number;
   targetCommit?: string;
   stagedReleaseDir?: string;
+  drainingActiveRuns?: number;
+  drainStartedAt?: number;
+  drainTimeoutMs?: number;
+  resumedSessions?: string[];
   error?: string;
   logs: string[];
 };
@@ -69,6 +74,9 @@ export type AodSelfUpdateApplyRequest = {
   skipInstall?: boolean;
   dryRun?: boolean;
   restart?: boolean;
+  forceRestart?: boolean;
+  drainTimeoutMs?: number;
+  autoResumeOnTimeout?: boolean;
 };
 
 export type AodSelfUpdateCheckRequest = {
@@ -82,6 +90,7 @@ export const AOD_SELF_UPDATE_ACTIVE_PHASES: readonly AodSelfUpdatePhase[] = [
   'installing',
   'building',
   'staging',
+  'draining',
   'restarting',
 ];
 
@@ -227,7 +236,16 @@ export function parseAodSelfUpdateApplyRequest(raw: unknown): AodSelfUpdateApply
   if (raw === undefined || raw === null) return {};
   if (typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const obj = raw as Record<string, unknown>;
-  const allowed = new Set(['channel', 'branch', 'skipInstall', 'dryRun', 'restart']);
+  const allowed = new Set([
+    'channel',
+    'branch',
+    'skipInstall',
+    'dryRun',
+    'restart',
+    'forceRestart',
+    'drainTimeoutMs',
+    'autoResumeOnTimeout',
+  ]);
   for (const key of Object.keys(obj)) {
     if (!allowed.has(key)) return undefined;
   }
@@ -251,6 +269,20 @@ export function parseAodSelfUpdateApplyRequest(raw: unknown): AodSelfUpdateApply
   if (obj.restart !== undefined) {
     if (typeof obj.restart !== 'boolean') return undefined;
     out.restart = obj.restart;
+  }
+  if (obj.forceRestart !== undefined) {
+    if (typeof obj.forceRestart !== 'boolean') return undefined;
+    out.forceRestart = obj.forceRestart;
+  }
+  if (obj.drainTimeoutMs !== undefined) {
+    if (typeof obj.drainTimeoutMs !== 'number' || !Number.isFinite(obj.drainTimeoutMs) || obj.drainTimeoutMs < 0 || obj.drainTimeoutMs > 3_600_000) {
+      return undefined;
+    }
+    out.drainTimeoutMs = Math.round(obj.drainTimeoutMs);
+  }
+  if (obj.autoResumeOnTimeout !== undefined) {
+    if (typeof obj.autoResumeOnTimeout !== 'boolean') return undefined;
+    out.autoResumeOnTimeout = obj.autoResumeOnTimeout;
   }
   return out;
 }

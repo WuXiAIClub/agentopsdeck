@@ -114,6 +114,7 @@ function selfUpdatePhaseText(phase: AodSelfUpdatePhase | undefined, tr: ReturnTy
     case 'installing': return tr('Installing dependencies…');
     case 'building': return tr('Building AgentOpsDeck…');
     case 'staging': return tr('Staging candidate release…');
+    case 'draining': return tr('Draining active agent runs…');
     case 'restarting': return tr('Restarting AgentOpsDeck…');
     case 'succeeded': return tr('Update complete');
     case 'failed': return tr('Update failed');

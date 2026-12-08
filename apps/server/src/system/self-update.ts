@@ -30,8 +30,35 @@ const MAX_LOG_LINE_CHARS = 320;
 const MAX_ERROR_CHARS = 500;
 const DEFAULT_GIT_TIMEOUT_MS = 60_000;
 const DEFAULT_BUILD_TIMEOUT_MS = 10 * 60_000;
+const DEFAULT_DRAIN_TIMEOUT_MS = 10 * 60_000;
+const DEFAULT_DRAIN_POLL_INTERVAL_MS = 2_000;
+const DEFAULT_RESUME_STARTUP_DELAY_MS = 4_000;
+const DEFAULT_RESUME_PROMPT = '服务已完成升级重启，请从刚才中断的地方继续执行未完成的任务。';
 const INITIAL_AUTO_CHECK_DELAY_MS = 15_000;
 const MIN_BUILD_OLD_SPACE_MB = 2048;
+
+export type SelfUpdateActiveSession = {
+  sessionKey: string;
+  runtime?: string;
+  title?: string;
+};
+
+export type RestartResumeLedgerEntry = {
+  sessionKey: string;
+  runtime?: string;
+  title?: string;
+  interruptedAt: number;
+  jobId?: string;
+  targetCommit?: string;
+};
+
+type RestartResumeLedgerFile = {
+  version: 1;
+  createdAt: number;
+  jobId?: string;
+  targetCommit?: string;
+  entries: RestartResumeLedgerEntry[];
+};
 
 export class AodSelfUpdateError extends Error {
   constructor(
@@ -74,6 +101,11 @@ export type SelfUpdateDependencies = {
   scheduleRestart?: (unit: string) => void;
   verifyRepoDir?: (repoDir: string) => boolean;
   initialAutoCheckDelayMs?: number;
+  getActiveSessions?: () => Promise<SelfUpdateActiveSession[]> | SelfUpdateActiveSession[];
+  resumeSession?: (entry: RestartResumeLedgerEntry, prompt: string) => Promise<boolean>;
+  drainPollIntervalMs?: number;
+  resumeStartupDelayMs?: number;
+  resumePrompt?: string;
 };
 
 type PersistedSelfUpdateState = {
@@ -97,6 +129,10 @@ type PersistedSelfUpdateState = {
   workingTreeDirty?: boolean;
   targetCommit?: string;
   stagedReleaseDir?: string;
+  drainingActiveRuns?: number;
+  drainStartedAt?: number;
+  drainTimeoutMs?: number;
+  resumedSessions?: string[];
   error?: string;
   logs: string[];
 };
@@ -330,12 +366,21 @@ export class AodSelfUpdateService {
   private readonly swapSymlink: (targetDir: string, symlinkPath: string) => void;
   private readonly scheduleRestart: (unit: string) => void;
   private readonly verifyRepoDir: (repoDir: string) => boolean;
+  private readonly getActiveSessions: (() => Promise<SelfUpdateActiveSession[]> | SelfUpdateActiveSession[]) | undefined;
+  private readonly resumeSession: ((entry: RestartResumeLedgerEntry, prompt: string) => Promise<boolean>) | undefined;
+  private readonly drainPollIntervalMs: number;
+  private readonly resumeStartupDelayMs: number;
+  private readonly resumePrompt: string;
   private state: PersistedSelfUpdateState;
   private activeJob: Promise<void> | undefined;
   private activeCheck: Promise<AodSelfUpdateSnapshot> | undefined;
   private activeTagCheck: Promise<AodSelfUpdateSnapshot> | undefined;
   private autoCheckInitialTimer: NodeJS.Timeout | undefined;
   private autoCheckTimer: NodeJS.Timeout | undefined;
+  private resumeStartupTimer: NodeJS.Timeout | undefined;
+  private activeResumePass: Promise<string[]> | undefined;
+  private forceRestartRequested = false;
+  private drainWakeup: (() => void) | undefined;
   private pendingPersist: Promise<void> = Promise.resolve();
   private closed = false;
 
@@ -350,9 +395,145 @@ export class AodSelfUpdateService {
     this.swapSymlink = deps.swapSymlink ?? defaultSwapSymlink;
     this.scheduleRestart = deps.scheduleRestart ?? defaultScheduleRestart;
     this.verifyRepoDir = deps.verifyRepoDir ?? (dir => existsSync(join(dir, '.git')));
+    this.getActiveSessions = deps.getActiveSessions;
+    this.resumeSession = deps.resumeSession;
+    this.drainPollIntervalMs = Math.max(10, deps.drainPollIntervalMs ?? DEFAULT_DRAIN_POLL_INTERVAL_MS);
+    this.resumeStartupDelayMs = Math.max(0, deps.resumeStartupDelayMs ?? DEFAULT_RESUME_STARTUP_DELAY_MS);
+    this.resumePrompt = deps.resumePrompt ?? DEFAULT_RESUME_PROMPT;
     this.state = this.loadState();
     this.reconcileOnStartup();
     this.startAutoCheckScheduler(deps.initialAutoCheckDelayMs ?? INITIAL_AUTO_CHECK_DELAY_MS);
+    this.scheduleStartupResumePass();
+  }
+
+  private resolveResumeLedgerFile(): string {
+    return this.config.resumeLedgerFile ?? join(dirname(this.config.stateFile), '.agentopsdeck-restart-resume.json');
+  }
+
+  private readResumeLedger(): RestartResumeLedgerFile | undefined {
+    const file = this.resolveResumeLedgerFile();
+    try {
+      if (!existsSync(file)) return undefined;
+      const parsed = JSON.parse(readFileSync(file, 'utf8')) as Partial<RestartResumeLedgerFile>;
+      if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.entries)) return undefined;
+      const entries: RestartResumeLedgerEntry[] = [];
+      for (const rawEntry of parsed.entries) {
+        if (!rawEntry || typeof rawEntry !== 'object') continue;
+        const sessionKey = typeof rawEntry.sessionKey === 'string' ? rawEntry.sessionKey.trim() : '';
+        if (!sessionKey) continue;
+        entries.push({
+          sessionKey,
+          ...(typeof rawEntry.runtime === 'string' && rawEntry.runtime ? { runtime: rawEntry.runtime } : {}),
+          ...(typeof rawEntry.title === 'string' && rawEntry.title ? { title: rawEntry.title } : {}),
+          interruptedAt: typeof rawEntry.interruptedAt === 'number' ? rawEntry.interruptedAt : this.now(),
+          ...(typeof rawEntry.jobId === 'string' ? { jobId: rawEntry.jobId } : {}),
+          ...(typeof rawEntry.targetCommit === 'string' ? { targetCommit: rawEntry.targetCommit } : {}),
+        });
+      }
+      if (entries.length === 0) return undefined;
+      return {
+        version: 1,
+        createdAt: typeof parsed.createdAt === 'number' ? parsed.createdAt : this.now(),
+        ...(typeof parsed.jobId === 'string' ? { jobId: parsed.jobId } : {}),
+        ...(typeof parsed.targetCommit === 'string' ? { targetCommit: parsed.targetCommit } : {}),
+        entries,
+      };
+    } catch {
+      return undefined;
+    }
+  }
+
+  private async writeResumeLedger(entries: RestartResumeLedgerEntry[], jobId?: string, targetCommit?: string): Promise<void> {
+    const file = this.resolveResumeLedgerFile();
+    if (entries.length === 0) {
+      await rm(file, { force: true }).catch(() => {});
+      return;
+    }
+    const payload: RestartResumeLedgerFile = {
+      version: 1,
+      createdAt: this.now(),
+      ...(jobId ? { jobId } : {}),
+      ...(targetCommit ? { targetCommit } : {}),
+      entries,
+    };
+    const tmp = `${file}.${randomUUID()}.tmp`;
+    try {
+      await mkdir(dirname(file), { recursive: true, mode: 0o700 });
+      await writeFile(tmp, JSON.stringify(payload, null, 2), { mode: 0o600 });
+      await rename(tmp, file);
+    } catch {
+      await rm(tmp, { force: true }).catch(() => {});
+    }
+  }
+
+  private scheduleStartupResumePass(): void {
+    if (!this.resumeSession) return;
+    const ledger = this.readResumeLedger();
+    if (!ledger || ledger.entries.length === 0) return;
+    if (this.resumeStartupDelayMs === 0) {
+      void this.processPendingResumes();
+      return;
+    }
+    this.resumeStartupTimer = setTimeout(() => {
+      this.resumeStartupTimer = undefined;
+      if (this.closed) return;
+      void this.processPendingResumes();
+    }, this.resumeStartupDelayMs);
+    this.resumeStartupTimer.unref?.();
+  }
+
+  async processPendingResumes(): Promise<string[]> {
+    if (this.closed || !this.resumeSession) return [];
+    if (this.activeResumePass) return this.activeResumePass;
+    const run = (async () => {
+      const ledger = this.readResumeLedger();
+      if (!ledger || ledger.entries.length === 0) return [];
+      const resumed: string[] = [];
+      const remaining: RestartResumeLedgerEntry[] = [];
+      // Clear/update ledger per entry so each resumed session never double-fires even if a later entry throws.
+      for (let index = 0; index < ledger.entries.length; index += 1) {
+        const entry = ledger.entries[index]!;
+        if (this.closed) {
+          remaining.push(...ledger.entries.slice(index));
+          break;
+        }
+        try {
+          const ok = await this.resumeSession!(entry, this.resumePrompt);
+          if (ok) {
+            resumed.push(entry.sessionKey);
+            this.appendLog(`Auto-resumed interrupted session ${entry.title ?? entry.sessionKey} after restart.`);
+          } else {
+            remaining.push(entry);
+            this.appendLog(`Deferred auto-resume for session ${entry.title ?? entry.sessionKey}.`);
+          }
+        } catch (error) {
+          remaining.push(entry);
+          this.appendLog(`Auto-resume failed for ${entry.title ?? entry.sessionKey}: ${extractCommandFailureMessage(error)}`);
+        }
+        await this.writeResumeLedger([...remaining, ...ledger.entries.slice(index + 1)], ledger.jobId, ledger.targetCommit);
+      }
+      if (resumed.length > 0) {
+        const existing = this.state.resumedSessions ?? [];
+        this.state.resumedSessions = [...new Set([...existing, ...resumed])];
+        this.persistState();
+      }
+      return resumed;
+    })().finally(() => {
+      if (this.activeResumePass === run) this.activeResumePass = undefined;
+    });
+    this.activeResumePass = run;
+    return run;
+  }
+
+  requestForceRestart(): { accepted: boolean; update: AodSelfUpdateSnapshot } {
+    if (this.state.phase !== 'draining') {
+      return { accepted: false, update: this.snapshot() };
+    }
+    this.forceRestartRequested = true;
+    this.appendLog('Force restart requested during graceful drain.');
+    this.persistState();
+    this.drainWakeup?.();
+    return { accepted: true, update: this.snapshot() };
   }
 
   private startAutoCheckScheduler(initialDelayMs: number): void {
@@ -404,6 +585,10 @@ export class AodSelfUpdateService {
         ...(typeof raw.workingTreeDirty === 'boolean' ? { workingTreeDirty: raw.workingTreeDirty } : {}),
         ...(typeof raw.targetCommit === 'string' ? { targetCommit: raw.targetCommit } : {}),
         ...(typeof raw.stagedReleaseDir === 'string' ? { stagedReleaseDir: raw.stagedReleaseDir } : {}),
+        ...(typeof raw.drainingActiveRuns === 'number' ? { drainingActiveRuns: raw.drainingActiveRuns } : {}),
+        ...(typeof raw.drainStartedAt === 'number' ? { drainStartedAt: raw.drainStartedAt } : {}),
+        ...(typeof raw.drainTimeoutMs === 'number' ? { drainTimeoutMs: raw.drainTimeoutMs } : {}),
+        ...(Array.isArray(raw.resumedSessions) ? { resumedSessions: raw.resumedSessions.filter((s): s is string => typeof s === 'string') } : {}),
         ...(typeof raw.error === 'string' ? { error: raw.error } : {}),
         logs: Array.isArray(raw.logs) ? raw.logs.filter((line): line is string => typeof line === 'string').slice(-MAX_LOG_LINES) : [],
       };
@@ -559,6 +744,10 @@ export class AodSelfUpdateService {
       ...(this.state.lastCheckedAt !== undefined ? { lastCheckedAt: this.state.lastCheckedAt } : {}),
       ...(this.state.targetCommit !== undefined ? { targetCommit: this.state.targetCommit } : {}),
       ...(this.state.stagedReleaseDir !== undefined ? { stagedReleaseDir: this.state.stagedReleaseDir } : {}),
+      ...(this.state.drainingActiveRuns !== undefined ? { drainingActiveRuns: this.state.drainingActiveRuns } : {}),
+      ...(this.state.drainStartedAt !== undefined ? { drainStartedAt: this.state.drainStartedAt } : {}),
+      ...(this.state.drainTimeoutMs !== undefined ? { drainTimeoutMs: this.state.drainTimeoutMs } : {}),
+      ...(this.state.resumedSessions !== undefined && this.state.resumedSessions.length > 0 ? { resumedSessions: [...this.state.resumedSessions] } : {}),
       ...(this.state.error !== undefined ? { error: this.state.error } : {}),
       logs: [...this.state.logs],
     };
@@ -725,6 +914,10 @@ export class AodSelfUpdateService {
       throw new AodSelfUpdateError(409, 'self_update_not_configured', cfg.reason ?? 'Self-update is not configured');
     }
     if (this.activeJob || this.activeCheck) {
+      if (this.state.phase === 'draining' && options.forceRestart === true) {
+        this.requestForceRestart();
+        return { accepted: true, jobId: this.state.jobId ?? randomUUID(), update: this.snapshot() };
+      }
       throw new AodSelfUpdateError(409, 'update_already_running', 'An update or check is already in progress');
     }
     const channel = this.activeChannel(options.channel);
@@ -747,6 +940,11 @@ export class AodSelfUpdateService {
     delete this.state.error;
     delete this.state.targetCommit;
     delete this.state.stagedReleaseDir;
+    delete this.state.drainingActiveRuns;
+    delete this.state.drainStartedAt;
+    delete this.state.drainTimeoutMs;
+    delete this.state.resumedSessions;
+    this.forceRestartRequested = false;
     this.appendLog(`Starting AOD update (${channel}) from ${this.config.remote}/${branch} (job ${jobId.slice(0, 8)}).`);
     this.persistState();
 
@@ -860,6 +1058,23 @@ export class AodSelfUpdateService {
       }
 
       if (this.config.systemdUnit && options.restart !== false && !options.dryRun) {
+        const remainingActive = await this.waitForGracefulDrain(options);
+        if (remainingActive.length > 0 && options.autoResumeOnTimeout !== false) {
+          const interruptedAt = this.now();
+          const ledgerEntries: RestartResumeLedgerEntry[] = remainingActive.map(session => ({
+            sessionKey: session.sessionKey,
+            ...(session.runtime ? { runtime: session.runtime } : {}),
+            ...(session.title ? { title: session.title } : {}),
+            interruptedAt,
+            ...(this.state.jobId ? { jobId: this.state.jobId } : {}),
+            ...(targetCommit ? { targetCommit } : {}),
+          }));
+          await this.writeResumeLedger(ledgerEntries, this.state.jobId, targetCommit);
+          this.appendLog(`Saved ${ledgerEntries.length} active session(s) to post-restart auto-resume ledger.`);
+        }
+        delete this.state.drainingActiveRuns;
+        delete this.state.drainStartedAt;
+        delete this.state.drainTimeoutMs;
         this.state.phase = 'restarting';
         this.appendLog(`Scheduling restart of ${this.config.systemdUnit}…`);
         this.persistState();
@@ -887,8 +1102,93 @@ export class AodSelfUpdateService {
     }
   }
 
+  private async queryActiveSessionsSafe(): Promise<SelfUpdateActiveSession[]> {
+    if (!this.getActiveSessions) return [];
+    try {
+      const list = await this.getActiveSessions();
+      if (!Array.isArray(list)) return [];
+      const seen = new Set<string>();
+      const deduped: SelfUpdateActiveSession[] = [];
+      for (const item of list) {
+        if (!item || typeof item.sessionKey !== 'string' || !item.sessionKey.trim()) continue;
+        if (seen.has(item.sessionKey)) continue;
+        seen.add(item.sessionKey);
+        deduped.push(item);
+      }
+      return deduped;
+    } catch {
+      return [];
+    }
+  }
+
+  private waitForDrainStep(ms: number): Promise<void> {
+    return new Promise(resolve => {
+      const timer = setTimeout(() => {
+        this.drainWakeup = undefined;
+        resolve();
+      }, ms);
+      this.drainWakeup = () => {
+        clearTimeout(timer);
+        this.drainWakeup = undefined;
+        resolve();
+      };
+    });
+  }
+
+  private async waitForGracefulDrain(options: AodSelfUpdateApplyRequest): Promise<SelfUpdateActiveSession[]> {
+    if (!this.getActiveSessions) return [];
+    const initialActive = await this.queryActiveSessionsSafe();
+    if (initialActive.length === 0) return [];
+    if (options.forceRestart === true) {
+      this.appendLog(`Force restart enabled with ${initialActive.length} active session(s); skipping graceful drain.`);
+      return initialActive;
+    }
+    const drainTimeoutMs = options.drainTimeoutMs ?? this.config.drainTimeoutMs ?? DEFAULT_DRAIN_TIMEOUT_MS;
+    if (drainTimeoutMs <= 0) {
+      this.appendLog(`Drain timeout is 0ms with ${initialActive.length} active session(s); proceeding to restart.`);
+      return initialActive;
+    }
+    const startedAt = this.now();
+    this.state.phase = 'draining';
+    this.state.drainingActiveRuns = initialActive.length;
+    this.state.drainStartedAt = startedAt;
+    this.state.drainTimeoutMs = drainTimeoutMs;
+    this.appendLog(`Waiting for ${initialActive.length} active agent run(s) to finish before restart (timeout ${Math.round(drainTimeoutMs / 1000)}s)…`);
+    this.persistState();
+
+    let currentActive = initialActive;
+    while (!this.closed && !this.forceRestartRequested) {
+      const elapsed = this.now() - startedAt;
+      if (elapsed >= drainTimeoutMs) {
+        this.appendLog(`Graceful drain timed out after ${Math.round(elapsed / 1000)}s with ${currentActive.length} active run(s) remaining.`);
+        return currentActive;
+      }
+      const remainingMs = Math.max(10, Math.min(this.drainPollIntervalMs, drainTimeoutMs - elapsed));
+      await this.waitForDrainStep(remainingMs);
+      if (this.closed) return currentActive;
+      currentActive = await this.queryActiveSessionsSafe();
+      if (currentActive.length === 0) {
+        this.state.drainingActiveRuns = 0;
+        this.appendLog('All active agent runs completed cleanly; proceeding to restart.');
+        this.persistState();
+        return [];
+      }
+      if (currentActive.length !== this.state.drainingActiveRuns) {
+        this.state.drainingActiveRuns = currentActive.length;
+        this.appendLog(`Graceful drain: ${currentActive.length} active agent run(s) remaining…`);
+        this.persistState();
+      }
+    }
+    if (this.forceRestartRequested) {
+      currentActive = await this.queryActiveSessionsSafe();
+      this.appendLog(`Proceeding with force restart (${currentActive.length} active run(s) remaining).`);
+    }
+    return currentActive;
+  }
+
   close(): void {
     this.closed = true;
+    this.drainWakeup?.();
     if (this.autoCheckInitialTimer) {
       clearTimeout(this.autoCheckInitialTimer);
       this.autoCheckInitialTimer = undefined;
@@ -896,6 +1196,10 @@ export class AodSelfUpdateService {
     if (this.autoCheckTimer) {
       clearInterval(this.autoCheckTimer);
       this.autoCheckTimer = undefined;
+    }
+    if (this.resumeStartupTimer) {
+      clearTimeout(this.resumeStartupTimer);
+      this.resumeStartupTimer = undefined;
     }
   }
 }
