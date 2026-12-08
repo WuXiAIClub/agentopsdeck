@@ -3697,6 +3697,23 @@ export const chinese = {
   "No worker sessions in this orchestration group": "该编排组暂无执行者会话",
   "Add worker, reviewer, or observer sessions to this group and they will appear here automatically when active.": "向该编排组添加执行者、审阅者或观察者会话后，活动时会自动展示在此。",
   "Manage group members": "管理编排组成员",
+  "Worker report": "执行者回报",
+  "Task dispatch": "任务派发",
+  "Role context": "角色上下文",
+  "Task instructions": "任务指令",
+  "Hide raw payload": "收起原始报文",
+  "Show raw payload": "查看原始报文",
+  "Task report": "任务回报",
+  "Assigned role": "分配角色",
+  "Active peers": "协同成员",
+  "Task ID": "任务 ID",
+  "Dispatch": "派发任务",
+  "Reported": "已回报",
+  "Blocked": "已阻断",
+  "Dispatched": "已派发",
+  "From": "来自",
+  "Hop": "跳数",
+  "tasks": "项任务",
 } as const;
 
 export type TranslationKey = keyof typeof chinese;
