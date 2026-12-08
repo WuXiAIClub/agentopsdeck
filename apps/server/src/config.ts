@@ -23,6 +23,7 @@ import { ahpConfig, type AhpConfig } from './ahp/config.js';
 import { antigravityConfig, type AntigravityConfig } from './antigravity/config.js';
 import { parseGitStatusAccounts, type GitStatusAccountConfig } from './git-status/config.js';
 import { AGENTOPSDECK_VERSION } from '@agentopsdeck/shared';
+import { parseCodexDaemonEndpoint } from './codex/daemon-bridge.js';
 import { parseLifecycleEndpoints, type LifecycleEndpoint } from './hub/lifecycle-client.js';
 import { rolloutCachePolicyFromEnv, type RolloutCachePolicy } from './codex/rollout-cache-policy.js';
 
@@ -166,6 +167,8 @@ export type ServerConfig = {
     approvalPolicy: 'never' | 'on-request' | 'untrusted';
     queueFile: string;
     runtimeOverridesFile: string;
+    daemonSocket?: string | undefined;
+    daemonUrl?: string | undefined;
   };
   selfUpdate: {
     enabled: boolean;
@@ -244,6 +247,9 @@ export function loadConfig(env = process.env): ServerConfig {
   const compatUpstream = env.AOD_CODEX_GEMINI_TOOL_IMAGE_UPSTREAM?.trim()
     || env.AOD_CODEX_RESPONSES_COMPAT_UPSTREAM?.trim();
   const retryStale = env.AOD_CODEX_RETRY_STALE_CONNECTION_ITEMS === 'true';
+  const codexDaemonSocket = emptyToUndefined(env.AOD_CODEX_DAEMON_SOCKET);
+  const codexDaemonUrl = emptyToUndefined(env.AOD_CODEX_DAEMON_URL);
+  parseCodexDaemonEndpoint(codexDaemonSocket, codexDaemonUrl);
   if (websiteGateway && (websiteGateway.port === Number(env.AOD_PORT ?? env.PORT ?? 8890)
     || parseServerRole(env.AOD_SERVER_ROLE) === 'connector' || env.AOD_HUB_ENABLED === 'false')) {
     throw new Error('Website gateway requires an enabled Hub and a separate listening port');
@@ -393,6 +399,8 @@ export function loadConfig(env = process.env): ServerConfig {
       approvalPolicy: parseCodexApprovalPolicy(env.AOD_CODEX_APPROVAL_POLICY),
       queueFile: env.AOD_CODEX_QUEUE_FILE ?? join(dirname(env.AOD_QUEUE_FILE ?? join(stateDirectory, '.agentopsdeck-queue.json')), '.agentopsdeck-codex-queue.json'),
       runtimeOverridesFile: env.AOD_CODEX_RUNTIME_OVERRIDES_FILE ?? join(dirname(env.AOD_QUEUE_FILE ?? join(stateDirectory, '.agentopsdeck-queue.json')), '.agentopsdeck-codex-runtime-overrides.json'),
+      ...(codexDaemonSocket ? { daemonSocket: codexDaemonSocket } : {}),
+      ...(codexDaemonUrl ? { daemonUrl: codexDaemonUrl } : {}),
     },
     selfUpdate: parseSelfUpdateConfig(env, stateDirectory, emptyToUndefined(env.AOD_CURRENT_SYMLINK)),
 };
