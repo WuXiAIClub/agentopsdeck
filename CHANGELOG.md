@@ -6,6 +6,40 @@ All notable changes to AgentOpsDeck are documented in this file following the we
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-08
+
+### Upgrade Notes
+
+- Backward-compatible weekly release. Replace the release archive and restart the service; retain the previous directory for instant rollback.
+
+### Features
+
+- **web**: add floating focus lightbox for chat images (#116) (`ae23142`)
+- **web**: compress image uploads, extend media timeout, and retry un-admitted timeouts (#114) (`8c6d36f`)
+- **web**: make plain-message command recovery quiet and unobtrusive (#113) (`040c071`)
+- **release**: add stable/preview release channels (main vs dev) with CI/CD, Web UI and CLI selector (#111) (`ca67d4f`)
+- **hub,connector,web**: add remote Connector host info and Hub-controlled self-update (#110) (`8676c35`)
+- **web**: unify right-click context menu UI and add release-aware NEW badges (#109) (`7693c01`)
+
+### Improvements & UI Polish
+
+- **web**: preload markdown renderer to eliminate raw markdown flash on refresh (#112) (`df6b317`)
+
+### Bug Fixes
+
+- **web,server**: optimize >500k px image compression, body buffering, and upload deadlines (#118) (`9a94365`)
+- **web**: unify right-click context menu item styling (#117) (`1ea890d`)
+- **antigravity**: support Linux, macOS, and Windows runtimes (#115) (`27a4bcd`)
+- **release**: constrain SHARED_IMPORT_RE to single import block (#108) (`12bcbd6`)
+- **orchestration**: auto-inject moderator role context and deduplicate replays across restarts (#107) (`0c006f8`)
+- **web**: prioritize full session title width before action icons in caption overflow (#106) (`0d5d1ca`)
+
+### Documentation & Maintenance
+
+- run lightweight fast-check on dev and full matrix only on main (#119) (`2faa61b`)
+
+**Full Changelog**: [v1.0.3...v1.0.4](https://github.com/WuXiAIClub/agentopsdeck/compare/v1.0.3...v1.0.4)
+
 ## [1.0.3] - 2026-12-06
 
 ### Upgrade Notes
