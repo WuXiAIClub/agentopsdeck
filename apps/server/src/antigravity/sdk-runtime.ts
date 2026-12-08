@@ -28,6 +28,7 @@ import { AntigravitySessionProjection } from '../copilot/session-projection.js';
 import type { CopilotTextStream } from '../copilot/stream-projection.js';
 import type { CopilotToolDetail } from '../copilot/tool-details.js';
 import type { SdkMetricSample } from '../connector/sdk-metrics.js';
+import { assertWindowsPrivatePath } from '../connector/windows-private-worker.js';
 import { AntigravityAcpDisconnectError, AntigravityAcpError, type AntigravityPromptBlock, type AntigravityPromptUsage, type AntigravitySessionUpdate } from './acp-client.js';
 import type { AntigravityConfig } from './config.js';
 import { verifyAntigravityEnvironment } from './environment.js';
@@ -111,12 +112,21 @@ export type AntigravityWorkerFactory = (options: {
 
 const defaultWorkerFactory: AntigravityWorkerFactory = options => new AntigravityProcessWorker(options);
 
+function assertPrivateModeOrAcl(path: string, mode: number): void {
+  if (process.platform === 'win32') {
+    assertWindowsPrivatePath(path);
+    return;
+  }
+  if ((mode & 0o077) !== 0) throw failure();
+}
+
 function sessionBindingsDirectory(config: AntigravityConfig): string {
   verifyAntigravityEnvironment(config);
   const directory = join(config.homeDirectory, 'data', 'session-bindings');
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const stats = lstatSync(directory);
-  if (stats.isSymbolicLink() || !stats.isDirectory() || (stats.mode & 0o077) !== 0) throw failure();
+  if (stats.isSymbolicLink() || !stats.isDirectory()) throw failure();
+  assertPrivateModeOrAcl(directory, stats.mode);
   return directory;
 }
 
@@ -130,7 +140,8 @@ async function sessionBindingsDirectoryAsync(config: AntigravityConfig): Promise
   const directory = join(config.homeDirectory, 'data', 'session-bindings');
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const stats = await lstat(directory);
-  if (stats.isSymbolicLink() || !stats.isDirectory() || (stats.mode & 0o077) !== 0) throw failure();
+  if (stats.isSymbolicLink() || !stats.isDirectory()) throw failure();
+  assertPrivateModeOrAcl(directory, stats.mode);
   return directory;
 }
 
@@ -170,7 +181,8 @@ export async function readAntigravitySessionBindingAsync(config: AntigravityConf
     if (isMissingFileError(error)) return undefined;
     throw error;
   }
-  if (stats.isSymbolicLink() || !stats.isFile() || (stats.mode & 0o077) !== 0 || stats.size > 4096) throw failure();
+  if (stats.isSymbolicLink() || !stats.isFile() || stats.size > 4096) throw failure();
+  assertPrivateModeOrAcl(target, stats.mode);
   const parsed = JSON.parse(await readFile(target, 'utf8')) as { nativeSessionId?: unknown; agySessionId?: unknown };
   if (!parsed || typeof parsed !== 'object' || parsed.nativeSessionId !== nativeSessionId || !identity(parsed.agySessionId)) {
     throw failure();
@@ -208,7 +220,8 @@ export function readAntigravitySessionBinding(config: AntigravityConfig, nativeS
   const target = sessionBindingPath(config, nativeSessionId);
   if (!existsSync(target)) return undefined;
   const stats = lstatSync(target);
-  if (stats.isSymbolicLink() || !stats.isFile() || (stats.mode & 0o077) !== 0 || stats.size > 4096) throw failure();
+  if (stats.isSymbolicLink() || !stats.isFile() || stats.size > 4096) throw failure();
+  assertPrivateModeOrAcl(target, stats.mode);
   const parsed = JSON.parse(readFileSync(target, 'utf8')) as { nativeSessionId?: unknown; agySessionId?: unknown };
   if (!parsed || typeof parsed !== 'object' || parsed.nativeSessionId !== nativeSessionId || !identity(parsed.agySessionId)) {
     throw failure();

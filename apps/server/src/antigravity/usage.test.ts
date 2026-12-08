@@ -21,7 +21,9 @@ test('projects only structured quota fields and preserves exhausted and unknown 
   }
 });
 
-test('quota queries run in the verified private home and share one bounded cached result', { skip: process.platform !== 'linux' }, async context => {
+const supportedPosix = { skip: process.platform !== 'linux' && process.platform !== 'darwin' };
+
+test('quota queries run in the verified private home and share one bounded cached result', supportedPosix, async context => {
   const homeDirectory = await mkdtemp(join(tmpdir(), 'aod-agy-usage-'));
   context.after(() => rm(homeDirectory, { recursive: true, force: true }));
   const command = join(homeDirectory, 'agy-fixture'), workspace = join(homeDirectory, 'workspace');
@@ -39,7 +41,7 @@ test('quota queries run in the verified private home and share one bounded cache
     { message: 'antigravity_usage_unavailable' });
 });
 
-test('quota reader serves last known cached usage on transient refresh failure after TTL', { skip: process.platform !== 'linux' }, async context => {
+test('quota reader serves last known cached usage on transient refresh failure after TTL', supportedPosix, async context => {
   const homeDirectory = await mkdtemp(join(tmpdir(), 'aod-agy-usage-stale-'));
   context.after(() => rm(homeDirectory, { recursive: true, force: true }));
   const command = join(homeDirectory, 'agy-fixture'), workspace = join(homeDirectory, 'workspace');

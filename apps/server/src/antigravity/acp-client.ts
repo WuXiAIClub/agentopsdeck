@@ -1,4 +1,4 @@
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { TextDecoder } from 'node:util';
 import { parseAntigravityQuotaWait, type AntigravityQuotaWaitState } from '@agentopsdeck/shared';
 import type { AntigravityConfig } from './config.js';
@@ -103,11 +103,13 @@ export class AntigravityAcpClient {
     const args = options.config.permissionMode === 'deny'
       ? ['acp', '--sandbox', '--disable-telemetry']
       : ['acp', '--disable-telemetry'];
+    const isWindows = process.platform === 'win32';
     this.child = spawn(options.config.command, args, {
       cwd: options.config.workspace,
       env: antigravityEnvironment(options.config),
       shell: false,
-      detached: true,
+      detached: !isWindows,
+      windowsHide: isWindows,
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     this.finished = new Promise(resolve => {
@@ -350,6 +352,10 @@ export class AntigravityAcpClient {
   inspectProcessGroupEmpty(): boolean {
     if (!this.exited || !this.transportClosed) return false;
     if (!this.child.pid) return true;
+    if (process.platform === 'win32') {
+      try { process.kill(this.child.pid, 0); return false; }
+      catch (error) { return (error as NodeJS.ErrnoException).code === 'ESRCH'; }
+    }
     try { process.kill(-this.child.pid, 0); return false; }
     catch (error) { return (error as NodeJS.ErrnoException).code === 'ESRCH'; }
   }
@@ -363,6 +369,14 @@ export class AntigravityAcpClient {
     this.child.stdin.destroy();
     if (this.child.pid) {
       this.terminationRequested = true;
+      if (process.platform === 'win32') {
+        try {
+          spawnSync('taskkill', ['/T', '/F', '/PID', String(this.child.pid)], { windowsHide: true, stdio: 'ignore', timeout: 5_000 });
+        } catch { /* fall through to process.kill */ }
+        try { process.kill(this.child.pid, 'SIGKILL'); }
+        catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw failure(); }
+        return;
+      }
       try { process.kill(-this.child.pid, 'SIGKILL'); }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw failure(); }
     }

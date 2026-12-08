@@ -60,7 +60,7 @@ export function createAntigravityUsageReader(config: AntigravityConfig, now: () 
         verifyAntigravityEnvironment(config);
         const { stdout } = await run(config.command, ['--output-format', 'json', '-p', '/usage'], {
           cwd: config.homeDirectory, env: antigravityEnvironment(config), timeout: 15_000,
-          maxBuffer: 128 * 1024, killSignal: 'SIGKILL',
+          maxBuffer: 128 * 1024, killSignal: 'SIGKILL', windowsHide: process.platform === 'win32',
         });
         const value = parseAntigravityUsage(stdout, Date.now());
         cached = { value, expiresAt: now() + ANTIGRAVITY_USAGE_CACHE_TTL_MS };

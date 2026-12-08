@@ -9,7 +9,7 @@ import type { AntigravitySessionUpdate } from './acp-client.js';
 import { AntigravityOwnedExecution, type AntigravityExecutionResult, type AntigravityExecutionWorker,
   type AntigravityOwnedExecutionOptions } from './owned-execution.js';
 
-const supported = { skip: process.platform !== 'linux' };
+const supported = { skip: process.platform !== 'linux' && process.platform !== 'darwin' };
 const nativeSessionId = 'synthetic-provider-session';
 const identity = { key: 'antigravity:synthetic-session', executionId: 'synthetic-execution', ownerEpoch: 'synthetic-epoch' };
 const update: AntigravitySessionUpdate = { sessionId: nativeSessionId,

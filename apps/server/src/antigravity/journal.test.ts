@@ -12,7 +12,7 @@ import { connectionRecoverySnapshot, recoverableConnection, StorageConnectionUna
 import { AntigravityJournal } from './journal.js';
 import { AntigravityOwnedExecution, type AntigravityExecutionIdentity } from './owned-execution.js';
 
-const supported = { skip: process.platform !== 'linux' };
+const supported = { skip: process.platform !== 'linux' && process.platform !== 'darwin' };
 const sessionKey = 'antigravity:synthetic-session';
 const nativeSessionId = 'synthetic-provider-session';
 
