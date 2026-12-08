@@ -33,6 +33,7 @@ import { useVisibleSessions } from '../lib/visible-sessions';
 import { sessionRuntimeUi } from '../lib/session-runtime-ui';
 import { handleContextMenuKeyDown, useContextMenuPosition } from '../lib/context-menu-position';
 import { beginSessionCardDrag, endSessionCardDrag, sessionCardDragType } from '../lib/session-card-drag';
+import { ConnectorMark } from './ConnectorMark';
 import { moveWorkspaceGroup, moveWorkspaceSession, removeWorkspaceGroup } from '../lib/workspace-organization';
 import {
   buildHubSessionGroups,
@@ -934,6 +935,7 @@ export default function WorkspaceSessionHub({
                   <div className="workspace-session-hub-stage-bar">
                     <div className="workspace-session-hub-stage-title">
                       {titleSlot}
+                      <ConnectorMark session={activeSession} compact />
                       <span className="workspace-session-hub-stage-runtime">
                         {activeSession.sessionRef?.runtimeId || activeSession.agentId || activeSession.source || t('Session')}
                       </span>
