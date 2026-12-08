@@ -4057,10 +4057,12 @@ article:has(> .message-delivery[data-delivery="submitting"]) { background: #304b
   position: fixed;
   top: 14px;
   right: 18px;
+  left: auto;
   z-index: 12650;
   display: flex;
   align-items: center;
   gap: 11px;
+  width: max-content;
   max-width: min(460px, calc(100vw - 24px));
   padding: 11px 14px;
   border-radius: 14px;
