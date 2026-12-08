@@ -18,6 +18,7 @@ import { readModelCatalog, type ModelChoice } from './model-catalog.js';
 import { configuredModelProvider, ProviderModelCatalog } from './provider-model-catalog.js';
 import { resolveCodexReasoningParams } from './reasoning-compat.js';
 import { createToolImageCompatibilityRelay, toolImageCompatibilityArguments, type ToolImageCompatibilityOptions } from './tool-image-compat.js';
+import { connectCodexDaemon, parseCodexDaemonEndpoint, type CodexDaemonClientHandle } from './daemon-bridge.js';
 import { goalSnapshot, goalMutation, goalAcknowledged, GoalControlConflict } from './goal-control.js';
 import { GoalDiagnostics, type GoalDiagnosticTrace } from './goal-diagnostics.js';
 import { RuntimeDiagnostics, type RuntimeDiagnosticSource } from './runtime-diagnostics.js';
@@ -237,6 +238,8 @@ type CodexAppServerCommonOptions = {
   requestTimeoutMs?: number;
   queueFile?: string;
   runtimeOverridesFile?: string;
+  daemonSocket?: string | undefined;
+  daemonUrl?: string | undefined;
 };
 
 /** A complete worker-owned executor has no synchronous database handles.
@@ -293,9 +296,9 @@ export class CodexAppServer {
   private nativeActivityVersions = new Map<string, number>();
   private nativeUnscopedActivityEpoch = 0;
   private readonly terminalHistoryObservers = new Set<(method: string, params: any) => void>();
-  private child: ChildProcessWithoutNullStreams | undefined;
+  private child: (ChildProcessWithoutNullStreams | CodexDaemonClientHandle) | undefined;
   private toolImageRelay: Awaited<ReturnType<typeof createToolImageCompatibilityRelay>> | undefined;
-  private childLifetimes = new Map<ChildProcessWithoutNullStreams, { closed: Promise<void>; stopRequested: boolean; job?: WindowsProcessJob; sigkillTimer?: NodeJS.Timeout | undefined }>();
+  private childLifetimes = new Map<ChildProcessWithoutNullStreams | CodexDaemonClientHandle, { closed: Promise<void>; stopRequested: boolean; job?: WindowsProcessJob; sigkillTimer?: NodeJS.Timeout | undefined }>();
   private starting: Promise<void> | undefined;
   private initializing: Promise<void> | undefined;
   private initializationDrain: Promise<void> | undefined;
@@ -4291,6 +4294,46 @@ export class CodexAppServer {
     }
     if (this.closed) throw new Error('Codex App Server closed');
     if (this.maintenanceRecovery.getStore()) await this.authorizeMaintenanceRecovery();
+    const daemonEndpoint = parseCodexDaemonEndpoint(this.options.daemonSocket, this.options.daemonUrl);
+    if (daemonEndpoint) {
+      const daemonClient = await connectCodexDaemon(daemonEndpoint);
+      let stdoutDrain = Promise.resolve();
+      const closed = new Promise<void>(resolve => daemonClient.once('close', () => {
+        void stdoutDrain.then(() => { this.childLifetimes.delete(daemonClient); resolve(); });
+      }));
+      this.childLifetimes.set(daemonClient, { closed, stopRequested: false });
+      this.child = daemonClient;
+      const connectionId = nanoid();
+      this.setConnection(connectionId);
+      daemonClient.on('error', (error) => this.recycleChild(daemonClient, error));
+      daemonClient.once('exit', (code) => {
+        if (this.child !== daemonClient) return;
+        this.child = undefined;
+        this.setConnection(undefined);
+        this.markDisconnected(new Error(`Codex daemon connection closed${code === null ? '' : ` (${code})`}`));
+        this.loadedThreadIds.clear();
+        this.activeTurnIds.clear();
+        this.clearTransientBuffers();
+        this.rejectAll(new Error(`Codex daemon connection closed${code === null ? '' : ` (${code})`}`));
+      });
+      daemonClient.stdin.on('error', (error) => this.recycleChild(daemonClient, error));
+      daemonClient.stdout.on('error', (error) => this.recycleChild(daemonClient, error));
+      stdoutDrain = consumeCodexOutput(daemonClient.stdout, {
+        receive: line => { if (this.child === daemonClient) this.receive(line); },
+        holdIngress: () => this.nativeObservations.holdIngress(),
+        pressure: () => this.nativeObservations.pressure(),
+      }).catch(error => { this.recycleChild(daemonClient, error); });
+      try {
+        await this.request('initialize', { clientInfo: { name: 'agentopsdeck', title: AGENTOPSDECK_PRODUCT_NAME, version: AGENTOPSDECK_VERSION }, capabilities: { experimentalApi: true } });
+        if (this.closed || this.child !== daemonClient || this.connectionId !== connectionId) throw new Error('Codex initialization connection changed');
+        this.notify('initialized', {});
+        this.turnWorker.wake();
+      } catch (error) {
+        this.recycleChild(daemonClient, error instanceof Error ? error : new Error('Codex daemon initialization failed'));
+        throw error;
+      }
+      return;
+    }
     if (!this.options.homeDirectory) throw new Error('Native execution private configuration could not be verified');
     const baseEnv = prepareExecutionHome(this.options.homeDirectory, [this.options.defaultCwd, this.options.command]);
     const providerEnv = this.effectiveModelProviderEnvironment();
@@ -6539,7 +6582,7 @@ export class CodexAppServer {
   private session(sessionKey: string, values: Partial<SessionSummary>): SessionSummary {
     return { sessionKey, agentId: 'codex', title: 'Codex task', status: 'idle', source: 'codex', ...values };
   }
-  private recycleChild(child: ChildProcessWithoutNullStreams | undefined, error: Error) {
+  private recycleChild(child: (ChildProcessWithoutNullStreams | CodexDaemonClientHandle) | undefined, error: Error) {
     if (child && this.child !== child) return;
     if (child) this.child = undefined;
     this.setConnection(undefined);
@@ -6550,9 +6593,15 @@ export class CodexAppServer {
     this.rejectAll(error);
     if (child) this.stopChild(child);
   }
-  private stopChild(child: ChildProcessWithoutNullStreams) {
+  private stopChild(child: ChildProcessWithoutNullStreams | CodexDaemonClientHandle) {
     const lifetime = this.childLifetimes.get(child);
-    if (!lifetime || lifetime.stopRequested || !child.pid) return;
+    if (!lifetime || lifetime.stopRequested) return;
+    if ('isDaemonClient' in child && child.isDaemonClient) {
+      lifetime.stopRequested = true;
+      child.disconnect();
+      return;
+    }
+    if (!child.pid) return;
     if (process.platform !== 'linux' && process.platform !== 'win32' && (child.killed || child.exitCode != null || child.signalCode != null)) return;
     lifetime.stopRequested = true;
     // Signal/helper success is not termination evidence. Only the owned
