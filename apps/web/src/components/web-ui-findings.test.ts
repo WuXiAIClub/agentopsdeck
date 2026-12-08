@@ -300,6 +300,46 @@ test('WEB-PENDING-003 identical Markdown does not reuse another message attachme
   assert.equal(descendants(imageIn(approved), ChatImage).length, 1);
 });
 
+test('ChatImage opens floating focus lightbox on click and closes when clicking outside', () => {
+  let failed = false;
+  let focused = false;
+  let hookIndex = 0;
+  const ChatImageLightbox = 'chat-image-lightbox';
+  const render = evaluate<(props: Record<string, unknown>) => Tree>(declaration(messages, 'ChatImage'), 'ChatImage', {
+    mediaUrl,
+    cn: (...values: unknown[]) => values.filter(Boolean).join(' '),
+    ChatImageLightbox,
+    ImageOff: 'image-off',
+    useState: (initial: boolean) => {
+      const slot = hookIndex++;
+      if (slot === 0) return [failed, (next: boolean) => { failed = next; }];
+      return [focused, (next: boolean) => { focused = next; }];
+    },
+  });
+  const renderImage = () => {
+    hookIndex = 0;
+    return render({ item: { type: 'image', url: '/api/media/inbound/photo.png', name: 'photo.png' }, className: 'max-h-80', onLoad: undefined });
+  };
+  const initial = renderImage();
+  assert.equal(descendants(initial, ChatImageLightbox).length, 0);
+  const img = descendants(initial, 'img')[0]!;
+  let prevented = false;
+  let stopped = false;
+  img.props.onClick({
+    button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false,
+    preventDefault: () => { prevented = true; },
+    stopPropagation: () => { stopped = true; },
+  });
+  assert.equal(prevented, true);
+  assert.equal(stopped, true);
+  const opened = renderImage();
+  const lightbox = descendants(opened, ChatImageLightbox)[0]!;
+  assert.equal(lightbox.props.src, 'https://api.example/api/media/inbound/photo.png');
+  assert.equal(lightbox.props.name, 'photo.png');
+  lightbox.props.onClose();
+  assert.equal(descendants(renderImage(), ChatImageLightbox).length, 0);
+});
+
 const fileDownloadUrl = (scope: typeof target, path: string, inline = false) => `https://api.example/api/hub/connections/${scope.connectionId}/agents/${scope.agentId}/files/download?path=${encodeURIComponent(path)}${inline ? '&inline=1' : ''}`;
 const validPdf = evaluate<(value: unknown, scope: typeof target, path: string) => boolean>(declaration(files, 'validPdfPreview'), 'validPdfPreview', {
   api: { fileDownloadUrl }, window: windowStub, mediaUrl,

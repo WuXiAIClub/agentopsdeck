@@ -2134,6 +2134,7 @@ export const chinese = {
   'Latest messages temporarily unavailable': '最新消息暂时不可用',
   'Older messages unavailable': '较早消息读取失败',
   'Focus message': '专注阅读',
+  'Image preview': '图片预览',
   'Copy failed. Select text to copy manually.': '复制失败，请选中文字手动复制。',
   "Compacting…": "正在压缩…",
   "Compaction accepted; waiting for native completion.": "压缩已受理；等待原生执行完成。",

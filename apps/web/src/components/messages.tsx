@@ -2,6 +2,8 @@ import React, { lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useR
 import { useI18n } from '../lib/i18n';
 const LazyResendMessage = lazy(() => import('./ResendMessage').then(module => ({ default: module.ResendMessage })));
 const ResendMessage = (props: React.ComponentProps<typeof LazyResendMessage>) => <Suspense fallback={null}><LazyResendMessage {...props} /></Suspense>;
+const LazyChatImageLightbox = lazy(() => import('./ChatImageLightbox'));
+export const ChatImageLightbox = (props: React.ComponentProps<typeof LazyChatImageLightbox>) => <Suspense fallback={null}><LazyChatImageLightbox {...props} /></Suspense>;
 import { createPortal } from 'react-dom';
 import { Copy, X, Check, ImageOff, Terminal, Cpu, FileCode2, Image as ImageIcon, GitBranch, Globe, Server, Bot, MessageSquareShare, Wrench } from 'lucide-react';
 import { MessageFocusIcon } from './ui/message-focus-icon';
@@ -884,10 +886,30 @@ export function MessageTimestamp({ createdAt, isUser, variant = 'legacy' }: { cr
 
 function ChatImage({ item, className, onLoad }: { item: NonNullable<ChatMessage['media']>[number]; className?: string; onLoad: (() => void) | undefined }) {
   const [failed, setFailed] = useState(false);
-  return failed
-    ? <span className="flex min-h-24 items-center justify-center gap-2 p-3" title={item.name}><ImageOff size={20} aria-hidden="true" /><span className="min-w-0 break-all">{item.name}</span></span>
-    : <img className={className} src={mediaUrl(item.url)} alt={item.name} loading="lazy" decoding="async" referrerPolicy="no-referrer"
-      onLoad={onLoad} onError={() => { setFailed(true); onLoad?.(); }} />;
+  const [focused, setFocused] = useState(false);
+  const resolvedUrl = mediaUrl(item.url);
+  if (failed) {
+    return <span className="flex min-h-24 items-center justify-center gap-2 p-3" title={item.name}><ImageOff size={20} aria-hidden="true" /><span className="min-w-0 break-all">{item.name}</span></span>;
+  }
+  return <>
+    <img
+      className={cn('chat-image-zoomable', className)}
+      src={resolvedUrl}
+      alt={item.name}
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onLoad={onLoad}
+      onError={() => { setFailed(true); onLoad?.(); }}
+      onClick={event => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setFocused(true);
+      }}
+    />
+    {focused ? <ChatImageLightbox src={resolvedUrl} name={item.name} onClose={() => setFocused(false)} /> : null}
+  </>;
 }
 
 function DesktopMessageMedia({ media: allMedia, onLoad }: { media: ChatMessage['media']; onLoad: (() => void) | undefined }) {
@@ -895,7 +917,7 @@ function DesktopMessageMedia({ media: allMedia, onLoad }: { media: ChatMessage['
   if (!media?.length) return null;
   return <div className="grid max-w-full gap-2">
     {media.map((item) => item.type === 'image'
-      ? <a className="block max-w-full overflow-hidden rounded-2xl border border-white/50 bg-white/20" href={mediaUrl(item.url)} target="_blank" rel="noreferrer" key={item.url}><ChatImage item={item} className="max-h-80 w-full object-contain" onLoad={onLoad} /></a>
+      ? <a className="chat-image-trigger block max-w-full overflow-hidden rounded-2xl border border-white/50 bg-white/20" href={mediaUrl(item.url)} target="_blank" rel="noreferrer" key={item.url}><ChatImage item={item} className="max-h-80 w-full object-contain" onLoad={onLoad} /></a>
       : isVideoAttachment(item) ? <MessageVideoPreview item={item} key={item.url} />
       : <FileAttachmentCard item={item} variant="desktop" key={item.url} />)}
   </div>;
