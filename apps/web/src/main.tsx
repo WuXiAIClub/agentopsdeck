@@ -513,7 +513,6 @@ import { defaultCreationAgent, isLocalCreationConnection } from './lib/creation-
 import { updateSettingsWithRecovery } from './lib/session-settings';
 import { compactSessionWithRecovery } from './lib/session-compact';
 import { sendMessageWithRecovery } from './lib/message-submission';
-import { compressImageUpload } from './lib/image-upload-compress';
 import { useMessageRetryUpdates } from './lib/use-message-retry';
 import { applyMessageAdmission } from './lib/message-admission';
 import { useAdmissionHistory } from './lib/use-admission-history';
@@ -6198,6 +6197,7 @@ async function filesToUploads(files: File[]): Promise<SendMessageUpload[]> {
     const type = mimeType.startsWith('image/') ? 'image' as const : 'file' as const;
     const defaultName = file.name || (type === 'image' ? `pasted-image-${Date.now()}-${index}.png` : `attachment-${Date.now()}-${index}.${extensionForMimeType(mimeType)}`);
     if (type === 'image') {
+      const { compressImageUpload } = await import('./lib/image-upload-compress');
       const prepared = await compressImageUpload(file, defaultName, mimeType);
       return {
         type,
