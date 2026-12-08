@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom';
 import type { BoardSummary, OrchestrationEvent, OrchestrationGroup, OrchestrationGroupSummary, OrchestrationTask, SessionSummary } from '@agentopsdeck/shared';
 import { Bot, Link2, Lock, LockOpen, Columns2, Rows2, Grid2X2, PanelsTopLeft, PictureInPicture2, PanelBottom, GripHorizontal, ChevronDown, ChevronUp, X, StickyNote, Maximize2, Minimize2, Expand, Monitor, Network, Share2, Sun, Moon } from 'lucide-react';
 import { OrchestrationRoleBadge, WorkspaceOrchestrationDrawer } from './WorkspaceOrchestrationDrawer';
+import { ConnectorMark } from './ConnectorMark';
 import { PaneToolbarScope } from './PaneToolbar';
 import { RunningPaneBorder } from './RunningPaneBorder';
 import WorkspaceFileCardScope from './WorkspaceFileCardScope';
@@ -1752,7 +1753,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
             {pane.session ? <span className="session-pane-drag-title" onPointerDown={rect ? event => {
               if (!(event.target instanceof Element) || !event.target.closest('h2')) return;
               beginPlacement(event, pane.id, pane.sessionKey, rect);
-            } : undefined} {...placementHandlers}>{titleSlot}{(() => {
+            } : undefined} {...placementHandlers}>{titleSlot}<ConnectorMark session={pane.session} compact />{(() => {
               const orchMember = orchestrationMemberBySession.get(pane.session.sessionKey);
               return orchMember ? <OrchestrationRoleBadge role={orchMember.role} {...(orchMember.displayLabel ? { label: orchMember.displayLabel } : {})} compact /> : null;
             })()}</span> : <span className="session-pane-drag-title" onPointerDown={rect ? event => {

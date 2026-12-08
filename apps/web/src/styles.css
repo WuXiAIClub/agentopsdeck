@@ -3169,6 +3169,36 @@ article:has(> .message-delivery[data-delivery="submitting"]) { background: #304b
 .connector-mark { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0; padding: 1px 5px 1px 1px; border-radius: 6px; background: #ffffffed; font-size: 10px; font-weight: 650; color: #334155; }
 .connector-mark-icon { display: inline-grid; place-items: center; flex-shrink: 0; padding: 3px; border-radius: 5px; }
 .connector-mark > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.connector-mark.is-pane-badge {
+  flex: 0 1 auto;
+  max-width: 112px;
+  gap: 5px;
+  padding: 1px 7px 1px 6px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--connector-accent, #475569) 28%, transparent);
+  background: color-mix(in srgb, var(--connector-accent, #475569) 10%, rgba(255, 255, 255, 0.82));
+  color: color-mix(in srgb, var(--connector-accent, #334155) 82%, #0f172a);
+  font-size: 10.5px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+.connector-mark.is-pane-badge .connector-mark-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--connector-accent, #475569);
+}
+.connector-mark.is-pane-badge .connector-mark-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-color-mode="dark"] .connector-mark.is-pane-badge {
+  border-color: color-mix(in srgb, var(--connector-accent, #94a3b8) 42%, transparent);
+  background: color-mix(in srgb, var(--connector-accent, #94a3b8) 18%, rgba(15, 23, 42, 0.72));
+  color: color-mix(in srgb, var(--connector-accent, #e2e8f0) 35%, #f1f5f9);
+}
 .session-identity-row { display: flex; width: 100%; min-width: 0; align-items: center; justify-content: space-between; gap: 1rem; color: #64748b; }
 .session-identity-row > .connector-mark { flex: 0 1 auto; padding: 0; background: transparent; color: inherit; font-size: 11px; font-weight: 500; }
 .session-runtime-label { flex: 0 0 auto; margin-left: auto; padding: 1px 6px; border: 1px solid #cbd5e1; border-radius: 6px; background: #f1f5f9; color: #475569; font-size: 10px; font-weight: 750; line-height: 1.4; white-space: nowrap; }
