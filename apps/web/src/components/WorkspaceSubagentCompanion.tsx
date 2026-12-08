@@ -18,6 +18,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { translate, useI18n } from '../lib/i18n';
 import { formatElapsedDuration } from '../lib/live-session';
 import { displayTitle } from '../lib/session-utils';
+import { ConnectorMark } from './ConnectorMark';
 import {
   resolveSessionSubagentCompanion,
   type CompanionSubagentChild,
@@ -266,6 +267,7 @@ export default function WorkspaceSubagentCompanion({
             <span className={`subagent-runtime-badge is-${state.runtimeKind}`}>
               {runtimeBadgeLabel}
             </span>
+            <ConnectorMark session={session} compact />
             <strong className="subagent-companion-parent-title" title={displayTitle(session)}>
               {displayTitle(session)}
             </strong>

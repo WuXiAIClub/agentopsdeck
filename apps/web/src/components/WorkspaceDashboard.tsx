@@ -13,6 +13,7 @@ import { parseSavedLayouts, savedLayoutKey } from '../lib/saved-layouts';
 import { recoveryScope } from '../api';
 import type { WorkspaceFileCard } from '@agentopsdeck/shared';
 import { ResourceTitle, ResourceToolbar } from './ResourceToolbar';
+import { ConnectorMark, connectorIdentity } from './ConnectorMark';
 
 const states: OverviewState[] = ['run', 'completed', 'attention', 'idle'];
 const labels = { run: 'Run', completed: 'Done', attention: 'Needs attention', idle: 'Idle' } as const;
@@ -24,6 +25,7 @@ export const WorkspaceDashboard = memo(function WorkspaceDashboard({ sessions, o
   const { t } = useI18n();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<OverviewState | null>(null);
+  const [connectorFilter, setConnectorFilter] = useState('');
   const [page, setPage] = useState(0);
   const [dimension, setDimension] = useState<DashboardTokenDimension>('agent');
   const { value: preferences, change: updatePreferences } = useWorkspacePreferences();
@@ -75,21 +77,55 @@ export const WorkspaceDashboard = memo(function WorkspaceDashboard({ sessions, o
   const [fileContent, setFileContent] = useState<Extract<WorkspaceFileCard, { kind: 'dashboard' }>['content']>({ title: t('Workspace overview'), description: '', items: [] });
   useFileCardSettings('dashboard', fileContent, setFileContent);
   const tokenSummary = useMemo(() => summarizeDashboardTokens(sessions, { dimension, preferences, savedLayouts }), [sessions, dimension, preferences, savedLayouts]);
+  const connectorOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const session of sessions) {
+      const { identity, label } = connectorIdentity(session);
+      if (!map.has(identity)) map.set(identity, label);
+    }
+    return Array.from(map.entries()).map(([id, label]) => ({ id, label }));
+  }, [sessions]);
+  const activeConnectorFilter = connectorFilter && connectorOptions.some(item => item.id === connectorFilter) ? connectorFilter : '';
   const { overview, counts } = useMemo(() => {
     const counts = { run: 0, completed: 0, attention: 0, idle: 0 };
     const overview = overviewSessions(sessions).map(session => {
       const title = displayTitle(session), state = overviewState(session);
-      counts[state]++;
-      return { session, title, state, metrics: sessionTokenMetrics(session), search: `${title} ${session.agentId ?? ''}`.toLocaleLowerCase() };
+      const connector = connectorIdentity(session);
+      if (!activeConnectorFilter || connector.identity === activeConnectorFilter) counts[state]++;
+      return {
+        session,
+        title,
+        state,
+        connectorId: connector.identity,
+        metrics: sessionTokenMetrics(session),
+        search: `${title} ${session.agentId ?? ''} ${connector.label} ${connector.identity}`.toLocaleLowerCase(),
+      };
     });
     return { overview, counts };
-  }, [sessions]);
+  }, [sessions, activeConnectorFilter]);
   const needle = query.trim().toLocaleLowerCase();
-  const filtered = useMemo(() => overview.filter(item => (!filter || item.state === filter) && (!needle || item.search.includes(needle))), [overview, filter, needle]);
+  const filtered = useMemo(
+    () => overview.filter(item => (!activeConnectorFilter || item.connectorId === activeConnectorFilter) && (!filter || item.state === filter) && (!needle || item.search.includes(needle))),
+    [overview, activeConnectorFilter, filter, needle],
+  );
   const currentPage = Math.min(page, Math.max(0, Math.ceil(filtered.length / PAGE_SIZE) - 1));
   return <section className="workspace-dashboard" aria-label={t('Workspace overview')}>
     <ResourceTitle>{fileContent.title}</ResourceTitle>
-    <ResourceToolbar><label className="workspace-dashboard-search"><Search size={15} aria-hidden="true" /><input name="workspacedashboard-input-1" type="search" value={query} placeholder={t('Search sessions')} aria-label={t('Search sessions')} onChange={event => { setQuery(event.target.value); setPage(0); }} /></label></ResourceToolbar>
+    <ResourceToolbar>
+      <label className="workspace-dashboard-search"><Search size={15} aria-hidden="true" /><input name="workspacedashboard-input-1" type="search" value={query} placeholder={t('Search sessions')} aria-label={t('Search sessions')} onChange={event => { setQuery(event.target.value); setPage(0); }} /></label>
+      {connectorOptions.length > 1 && (
+        <select
+          name="workspacedashboard-connector-filter"
+          className="workspace-dashboard-connector-filter"
+          aria-label={t('Target environment')}
+          value={activeConnectorFilter}
+          onChange={event => { setConnectorFilter(event.target.value); setPage(0); }}
+        >
+          <option value="">{t('All environments')}</option>
+          {connectorOptions.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+        </select>
+      )}
+    </ResourceToolbar>
     {(fileContent.description || fileContent.items.length > 0) && <section className="workspace-dashboard-file-content"><p>{fileContent.description}</p><dl>{fileContent.items.map((item, index) => <div key={index}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl></section>}
     <div className="workspace-dashboard-counts" aria-label={t('Filter sessions by status')}>
       {states.map(state => <button type="button" key={state} data-state={state} aria-pressed={filter === state} onClick={() => { setFilter(value => value === state ? null : state); setPage(0); }}><strong>{counts[state]}</strong><span>{t(labels[state])}</span></button>)}
@@ -143,7 +179,7 @@ export const WorkspaceDashboard = memo(function WorkspaceDashboard({ sessions, o
             });
           }}
         >
-          <span className="workspace-dashboard-dot" data-state={state} aria-hidden="true" /><span className="workspace-dashboard-name"><strong>{isFavorite ? '★ ' : ''}{title}</strong><small>{session.agentId ?? session.sessionRef?.runtimeId ?? t('Agent')}{(metrics.input !== '—' || metrics.output !== '—') ? ` · ${t('In {input} · Out {output}', { input: metrics.input, output: metrics.output })}` : ''}</small></span><span className="workspace-dashboard-state">{t(overviewLabel(session))}</span><ArrowUpRight size={14} aria-hidden="true" />
+          <span className="workspace-dashboard-dot" data-state={state} aria-hidden="true" /><span className="workspace-dashboard-name"><strong>{isFavorite ? '★ ' : ''}{title}</strong><small className="workspace-dashboard-meta"><ConnectorMark session={session} compact /><span>{session.agentId ?? session.sessionRef?.runtimeId ?? t('Agent')}{(metrics.input !== '—' || metrics.output !== '—') ? ` · ${t('In {input} · Out {output}', { input: metrics.input, output: metrics.output })}` : ''}</span></small></span><span className="workspace-dashboard-state">{t(overviewLabel(session))}</span><ArrowUpRight size={14} aria-hidden="true" />
         </button>;
       })}
       {!filtered.length && <p className="workspace-dashboard-empty">{t('No sessions match this view.')}</p>}

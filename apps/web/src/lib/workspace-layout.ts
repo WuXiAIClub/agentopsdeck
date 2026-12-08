@@ -31,7 +31,7 @@ export type DrawingPane = { id: string; kind: 'drawing' | 'native-drawio'; resou
 export type MediaPane = { id: string; kind: 'media'; resourceId: 'library'; sessionKey?: never; dockSize?: DockSize };
 export type WebsitePane = { id: string; kind: 'website'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
 export type ResearchPane = { id: string; kind: 'research'; resourceId: 'search'; sessionKey?: never; dockSize?: DockSize };
-export type TerminalPane = { id: string; kind: 'terminal'; resourceId: 'catalog'; sessionKey?: never; dockSize?: DockSize };
+export type TerminalPane = { id: string; kind: 'terminal'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
 export type BrowserPane = { id: string; kind: 'browser'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
 export type MetricCardPane = { id: string; kind: 'metric-card'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
 export type ReportPane = { id: string; kind: 'report'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
@@ -69,7 +69,8 @@ export function validPane(value: unknown): value is Pane {
   if (pane.kind === 'subagents') return pane.resourceId === 'follow' && pane.sessionKey === undefined;
   if (pane.kind === 'media') return pane.resourceId === 'library' && pane.sessionKey === undefined;
   if (pane.kind === 'research') return pane.resourceId === 'search' && pane.sessionKey === undefined;
-  if (pane.kind === 'terminal') return pane.resourceId === 'catalog' && pane.sessionKey === undefined;
+  if (pane.kind === 'terminal') return pane.sessionKey === undefined
+    && typeof pane.resourceId === 'string' && /^(catalog|[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/.test(pane.resourceId);
   if (pane.kind === 'browser') return pane.sessionKey === undefined && typeof pane.resourceId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(pane.resourceId);
   if (pane.kind === 'metric-card') return pane.sessionKey === undefined && typeof pane.resourceId === 'string' && /^(catalog|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.test(pane.resourceId);
   if (pane.kind === 'report') return pane.sessionKey === undefined && typeof pane.resourceId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(pane.resourceId);
@@ -749,7 +750,7 @@ export function restoreWorkspace(value: unknown, allowed: ReadonlySet<string>): 
       : pane.kind === 'subagents' ? { ...base, kind: 'subagents' as const, resourceId: 'follow' as const }
       : pane.kind === 'media' ? { ...base, kind: 'media' as const, resourceId: 'library' as const }
       : pane.kind === 'research' ? { ...base, kind: 'research' as const, resourceId: 'search' as const }
-      : pane.kind === 'terminal' ? { ...base, kind: 'terminal' as const, resourceId: 'catalog' as const }
+      : pane.kind === 'terminal' ? { ...base, kind: 'terminal' as const, resourceId: pane.resourceId }
       : pane.kind === 'browser' ? { ...base, kind: 'browser' as const, resourceId: pane.resourceId }
       : pane.kind === 'file-browser' || pane.kind === 'file-editor' || pane.kind === 'image-viewer' || pane.kind === 'git-tree' || pane.kind === 'issue-source' ? { ...base, kind: pane.kind, resourceId: pane.resourceId }
       : pane.kind === 'taskboard' || pane.kind === 'statuscard' || pane.kind === 'drawing' || pane.kind === 'native-drawio' || pane.kind === 'website' || pane.kind === 'metric-card' || pane.kind === 'report' ? { ...base, kind: pane.kind, resourceId: pane.resourceId }

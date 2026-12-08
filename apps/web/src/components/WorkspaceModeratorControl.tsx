@@ -4,6 +4,7 @@ import { workspaceFileCardResource, type BoardSummary, type SessionSummary } fro
 import { api, recoveryEpoch, recoveryScope } from '../api';
 import { sendMessageWithRecovery } from '../lib/message-submission';
 import { secureRandomHex } from '../lib/random-id';
+import { connectorIdentity } from './ConnectorMark';
 import {
   DEFAULT_STT_CONFIG,
   loadModeratorSttConfig,
@@ -484,6 +485,16 @@ export function WorkspaceModeratorControl({
     () => sessions.find(item => item.sessionKey === orchConfig.scoutSessionKey),
     [sessions, orchConfig.scoutSessionKey],
   );
+  const hasMultipleConnectors = useMemo(() => {
+    const ids = new Set<string>();
+    for (const session of sessions) {
+      ids.add(connectorIdentity(session).identity);
+      if (ids.size > 1) return true;
+    }
+    return false;
+  }, [sessions]);
+  const formatSessionOptionLabel = (session: SessionSummary) =>
+    hasMultipleConnectors ? `${displayTitle(session)} · ${connectorIdentity(session).label}` : displayTitle(session);
 
   const meterPercent = Math.min(100, Math.round(audioLevel * 320));
 
@@ -694,7 +705,7 @@ export function WorkspaceModeratorControl({
           >
             <option value="">{t('Select Moderator session…')}</option>
             {sessions.map(session => (
-              <option key={session.sessionKey} value={session.sessionKey}>{displayTitle(session)}</option>
+              <option key={session.sessionKey} value={session.sessionKey}>{formatSessionOptionLabel(session)}</option>
             ))}
           </select>
           <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
@@ -720,7 +731,7 @@ export function WorkspaceModeratorControl({
           >
             <option value="">{t('None / Select Scout session…')}</option>
             {sessions.filter(s => s.sessionKey !== orchConfig.moderatorSessionKey).map(session => (
-              <option key={session.sessionKey} value={session.sessionKey}>{displayTitle(session)}</option>
+              <option key={session.sessionKey} value={session.sessionKey}>{formatSessionOptionLabel(session)}</option>
             ))}
           </select>
           {scoutSession && onSelectSession && (

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Play, Square, RefreshCw, TerminalSquare, ShieldAlert, LoaderCircle, Minus, Plus } from 'lucide-react';
-import { ResourceAction, ResourceToolbar } from './ResourceToolbar';
+import { ResourceAction, ResourceTitle, ResourceToolbar } from './ResourceToolbar';
 import { Terminal as XTerminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
@@ -240,14 +240,17 @@ export default function WorkspaceTerminal({ scope, cardId }: { scope: string; ca
     if (pending && !error && pending.connection === connection && pending.target === target) void start();
   }, [busy, catalogReady, connection, target, error]);
   const selected = targets.find(item => item.id === target);
+  const selectedConnection = connections.find(c => c.id === connection);
+  const selectedConnectionLabel = selectedConnection ? (selectedConnection.environmentLabel || selectedConnection.label) : '';
   const errorMessage = error === 'access' ? 'Terminal access is not enabled for this connection. The Connector operator must allow local shell access; SSH is not required.'
     : error === 'catalog' ? 'Could not load Connector terminals. Check the connection and retry; no terminal was started.'
       : error === 'start' ? 'Terminal startup was not confirmed. It was not retried automatically.'
         : 'Terminal disconnected. Input was not retried; reconnect explicitly.';
   return <section className="workspace-terminal" aria-label={t('Connector terminal')}>
+    <ResourceTitle>{selectedConnectionLabel ? `${t('Connector terminal')} · ${selectedConnectionLabel}` : t('Connector terminal')}</ResourceTitle>
     <ResourceToolbar>
       {!running ? <select name="workspaceterminal-select-1" aria-label={t('Choose a Connector')} value={connection} disabled={busy} onChange={e => { autoResume.current = undefined; resolvedConnection.current = ''; setConnection(e.target.value); }}><option value="">{t('Choose a Connector')}</option>{connections.map(c => <option key={c.id} value={c.id}>{c.environmentLabel || c.label}</option>)}</select>
-        : <strong title={selected?.label}>{connections.find(c => c.id === connection)?.environmentLabel || connections.find(c => c.id === connection)?.label}</strong>}
+        : <strong title={selected?.label}>{selectedConnectionLabel}</strong>}
       {!running && targets.length > 0 && (targets.length > 1 || targets[0]?.kind !== 'local') && <select name="workspaceterminal-select-2" aria-label={t('Execution location')} value={target} disabled={busy} onChange={e => { autoResume.current = undefined; setTarget(e.target.value); setError(''); }}><option value="">{t('Choose a target')}</option>{targets.map(item => <option key={item.id} value={item.id}>{item.kind === 'local' ? t('On this Connector') : 'SSH'} · {item.label}</option>)}</select>}
       <span role="status">{running ? t('Connected') : busy ? t('Loading…') : error || (connection && !targets.length) ? t('Unavailable') : connectedBefore ? t('Disconnected') : t('Not started')}</span>
       {running && oscStatus && <span className={`workspace-terminal-osc-badge is-${oscStatus.state}`} data-osc-status={oscStatus.state} title={oscStatus.detail || t(terminalOscStatusLabelKey(oscStatus.state))}><span className="workspace-terminal-osc-dot" aria-hidden="true" />{t(terminalOscStatusLabelKey(oscStatus.state))}</span>}
