@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { antigravityConfig } from '../antigravity/config.js';
+import { loadConfig } from '../config.js';
 import { parsePosixProcessGroupTable } from '../connector/private-worker-supervision.js';
 import { AodSelfUpdateService } from '../system/self-update.js';
 import {
@@ -123,6 +124,7 @@ test('RuntimeDaemonBridge buffers bidirectional server requests & responses acro
 
     // Non-disruptive status probe must NOT displace active client1
     const probeWhileAttached = await probeRuntimeDaemonStatus({ kind: 'unix', socketPath });
+    assert.ok(probeWhileAttached);
     assert.equal(probeWhileAttached.ok, true);
     assert.equal(probeWhileAttached.runtime, 'antigravity');
     assert.equal(probeWhileAttached.childAlive, true);
@@ -136,6 +138,7 @@ test('RuntimeDaemonBridge buffers bidirectional server requests & responses acro
     await new Promise((resolve) => setTimeout(resolve, 100));
 
     const probeWhileDetached = await probeRuntimeDaemonStatus({ kind: 'unix', socketPath });
+    assert.ok(probeWhileDetached);
     assert.equal(probeWhileDetached.ok, true);
     assert.equal(probeWhileDetached.clientAttached, false);
     assert.ok(probeWhileDetached.bufferedServerRequests >= 1);
@@ -214,17 +217,9 @@ test('parsePosixProcessGroupTable parses ps pid/pgid rows accurately', () => {
 test('AodSelfUpdateService snapshot includes daemonStatus when getDaemonStatus is provided', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'aod-self-update-daemon-'));
   try {
+    const baseConfig = loadConfig({ HOME: dir });
     const svc = new AodSelfUpdateService({
-      config: {
-        enabled: false,
-        repoDir: dir,
-        remote: 'origin',
-        branch: 'dev',
-        channel: 'preview',
-        ignoreScripts: true,
-        drainTimeoutMs: 5_000,
-        resumeAfterRestart: true,
-      },
+      config: { ...baseConfig.selfUpdate, enabled: false, repoDir: dir },
       getDaemonStatus: () => [
         { runtime: 'codex', enabled: true, mode: 'daemon', autoStart: true, endpoint: '/tmp/codex.sock' },
         { runtime: 'antigravity', enabled: true, mode: 'daemon', endpoint: '/tmp/ag.sock' },

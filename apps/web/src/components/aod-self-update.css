@@ -406,3 +406,31 @@
   background: color-mix(in srgb, #2563eb 12%, transparent);
   color: #1d4ed8;
 }
+
+.aod-self-update-daemons-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.aod-self-update-daemon-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: color-mix(in srgb, var(--ink, #334155) 8%, transparent);
+  color: var(--muted, #64748b);
+}
+
+.aod-self-update-daemon-badge.is-connected {
+  background: color-mix(in srgb, #16a34a 14%, transparent);
+  color: #15803d;
+}
+
+.aod-self-update-daemon-badge.is-configured {
+  background: color-mix(in srgb, #d97706 16%, transparent);
+  color: #b45309;
+}

@@ -351,6 +351,43 @@ export default function AodSelfUpdatePanel({
               </div>
             </div>
           )}
+          {snapshot.detachedRuntimes && (snapshot.detachedRuntimes.codex || snapshot.detachedRuntimes.antigravity) && (
+            <div className="aod-self-update-daemons" data-detached-runtimes>
+              <span className="aod-self-update-daemons-label">{t('Zero-interruption daemons')}</span>
+              <div className="aod-self-update-daemons-badges">
+                {snapshot.detachedRuntimes.codex && (
+                  <span
+                    className={`aod-self-update-daemon-badge ${snapshot.detachedRuntimes.codex.connected ? 'is-connected' : snapshot.detachedRuntimes.codex.configured ? 'is-configured' : 'is-standard'}`}
+                    data-detached-runtime="codex"
+                  >
+                    <span>{t('Codex')}</span>
+                    <strong>
+                      {snapshot.detachedRuntimes.codex.connected
+                        ? t('Detached')
+                        : snapshot.detachedRuntimes.codex.configured
+                          ? t('Reconnecting')
+                          : t('In-process')}
+                    </strong>
+                  </span>
+                )}
+                {snapshot.detachedRuntimes.antigravity && (
+                  <span
+                    className={`aod-self-update-daemon-badge ${snapshot.detachedRuntimes.antigravity.connected ? 'is-connected' : snapshot.detachedRuntimes.antigravity.configured ? 'is-configured' : 'is-standard'}`}
+                    data-detached-runtime="antigravity"
+                  >
+                    <span>{t('Antigravity')}</span>
+                    <strong>
+                      {snapshot.detachedRuntimes.antigravity.connected
+                        ? t('Detached')
+                        : snapshot.detachedRuntimes.antigravity.configured
+                          ? t('Reconnecting')
+                          : t('In-process')}
+                    </strong>
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
 
           {hasNewReleaseTag && (
             <div className="aod-self-update-notice is-release" role="status" data-new-release-tag={snapshot.latestTag}>

@@ -4,6 +4,8 @@
   --quota-meta: var(--aod-glass-muted);
   height: 100%;
   overflow: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
   color: var(--aod-ctx-ink);
   color-scheme: inherit;
   background: var(--aod-glass-light), var(--aod-glass-base);
@@ -52,7 +54,7 @@
 
 .antigravity-quota-card .antigravity-quota-group ul {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, clamp(11.25rem, calc(9rem + 7 * var(--quota-unit)), 16rem)), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, clamp(8.25rem, calc(6.75rem + 5 * var(--quota-unit)), 14.5rem)), 1fr));
   gap: var(--quota-space);
   margin: 0;
   padding: 0;

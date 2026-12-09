@@ -14,6 +14,7 @@ import {
   isSafeGitBranchName,
   parseReleaseTag,
   selectLatestReleaseTagForChannel,
+  type AodDetachedRuntimesStatus,
   type AodReleaseChannel,
   type AodRuntimeDaemonStatus,
   type AodSelfUpdateApplyRequest,
@@ -103,6 +104,7 @@ export type SelfUpdateDependencies = {
   verifyRepoDir?: (repoDir: string) => boolean;
   initialAutoCheckDelayMs?: number;
   getActiveSessions?: () => Promise<SelfUpdateActiveSession[]> | SelfUpdateActiveSession[];
+  getDetachedRuntimes?: () => AodDetachedRuntimesStatus | undefined;
   resumeSession?: (entry: RestartResumeLedgerEntry, prompt: string) => Promise<boolean>;
   getDaemonStatus?: () => AodRuntimeDaemonStatus[];
   drainPollIntervalMs?: number;
@@ -385,6 +387,7 @@ export class AodSelfUpdateService {
   private readonly scheduleRestart: (unit: string) => void;
   private readonly verifyRepoDir: (repoDir: string) => boolean;
   private readonly getActiveSessions: (() => Promise<SelfUpdateActiveSession[]> | SelfUpdateActiveSession[]) | undefined;
+  private readonly getDetachedRuntimes: (() => AodDetachedRuntimesStatus | undefined) | undefined;
   private readonly resumeSession: ((entry: RestartResumeLedgerEntry, prompt: string) => Promise<boolean>) | undefined;
   private readonly getDaemonStatus: (() => AodRuntimeDaemonStatus[]) | undefined;
   private readonly drainPollIntervalMs: number;
@@ -415,6 +418,7 @@ export class AodSelfUpdateService {
     this.scheduleRestart = deps.scheduleRestart ?? defaultScheduleRestart;
     this.verifyRepoDir = deps.verifyRepoDir ?? (dir => existsSync(join(dir, '.git')));
     this.getActiveSessions = deps.getActiveSessions;
+    this.getDetachedRuntimes = deps.getDetachedRuntimes;
     this.resumeSession = deps.resumeSession;
     this.getDaemonStatus = deps.getDaemonStatus;
     this.drainPollIntervalMs = Math.max(10, deps.drainPollIntervalMs ?? DEFAULT_DRAIN_POLL_INTERVAL_MS);
@@ -732,6 +736,7 @@ export class AodSelfUpdateService {
     const check = this.isConfigured();
     const channel = this.activeChannel();
     const branch = this.resolveBranchForChannel(channel);
+    const detachedRuntimes = this.readDetachedRuntimesSafe();
     return {
       enabled: this.config.enabled,
       configured: check.configured,
@@ -769,6 +774,7 @@ export class AodSelfUpdateService {
       ...(this.state.drainTimeoutMs !== undefined ? { drainTimeoutMs: this.state.drainTimeoutMs } : {}),
       ...(this.state.resumedSessions !== undefined && this.state.resumedSessions.length > 0 ? { resumedSessions: [...this.state.resumedSessions] } : {}),
       ...(this.getDaemonStatus ? { daemonStatus: this.getDaemonStatus() } : {}),
+      ...(detachedRuntimes ? { detachedRuntimes } : {}),
       ...(this.state.error !== undefined ? { error: this.state.error } : {}),
       logs: [...this.state.logs],
     };
@@ -1123,6 +1129,49 @@ export class AodSelfUpdateService {
     }
   }
 
+  private readDetachedRuntimesSafe(): AodDetachedRuntimesStatus | undefined {
+    if (!this.getDetachedRuntimes) return undefined;
+    try {
+      const raw = this.getDetachedRuntimes();
+      if (!raw || typeof raw !== 'object') return undefined;
+      const out: AodDetachedRuntimesStatus = {};
+      if (raw.codex && typeof raw.codex === 'object') {
+        out.codex = { configured: Boolean(raw.codex.configured), connected: Boolean(raw.codex.connected) };
+      }
+      if (raw.antigravity && typeof raw.antigravity === 'object') {
+        out.antigravity = { configured: Boolean(raw.antigravity.configured), connected: Boolean(raw.antigravity.connected) };
+      }
+      return out.codex || out.antigravity ? out : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private isSessionDetached(session: SelfUpdateActiveSession, detached: AodDetachedRuntimesStatus | undefined): boolean {
+    if (!detached) return false;
+    const runtime = (session.runtime ?? '').trim().toLowerCase();
+    if (runtime === 'codex') return Boolean(detached.codex?.configured && detached.codex?.connected);
+    if (runtime === 'antigravity') return Boolean(detached.antigravity?.configured && detached.antigravity?.connected);
+    return false;
+  }
+
+  private async queryDrainableSessionsSafe(): Promise<{ drainable: SelfUpdateActiveSession[]; detachedCount: number }> {
+    const all = await this.queryActiveSessionsSafe();
+    if (all.length === 0) return { drainable: [], detachedCount: 0 };
+    const detached = this.readDetachedRuntimesSafe();
+    if (!detached) return { drainable: all, detachedCount: 0 };
+    const drainable: SelfUpdateActiveSession[] = [];
+    let detachedCount = 0;
+    for (const session of all) {
+      if (this.isSessionDetached(session, detached)) {
+        detachedCount += 1;
+      } else {
+        drainable.push(session);
+      }
+    }
+    return { drainable, detachedCount };
+  }
+
   private async queryActiveSessionsSafe(): Promise<SelfUpdateActiveSession[]> {
     if (!this.getActiveSessions) return [];
     try {
@@ -1158,7 +1207,11 @@ export class AodSelfUpdateService {
 
   private async waitForGracefulDrain(options: AodSelfUpdateApplyRequest): Promise<SelfUpdateActiveSession[]> {
     if (!this.getActiveSessions) return [];
-    const initialActive = await this.queryActiveSessionsSafe();
+    const initial = await this.queryDrainableSessionsSafe();
+    if (initial.detachedCount > 0) {
+      this.appendLog(`Skipping drain for ${initial.detachedCount} active session(s) running on detached daemon(s); they will continue uninterrupted across restart.`);
+    }
+    const initialActive = initial.drainable;
     if (initialActive.length === 0) return [];
     if (options.forceRestart === true) {
       this.appendLog(`Force restart enabled with ${initialActive.length} active session(s); skipping graceful drain.`);
@@ -1187,7 +1240,7 @@ export class AodSelfUpdateService {
       const remainingMs = Math.max(10, Math.min(this.drainPollIntervalMs, drainTimeoutMs - elapsed));
       await this.waitForDrainStep(remainingMs);
       if (this.closed) return currentActive;
-      currentActive = await this.queryActiveSessionsSafe();
+      currentActive = (await this.queryDrainableSessionsSafe()).drainable;
       if (currentActive.length === 0) {
         this.state.drainingActiveRuns = 0;
         this.appendLog('All active agent runs completed cleanly; proceeding to restart.');
@@ -1201,7 +1254,7 @@ export class AodSelfUpdateService {
       }
     }
     if (this.forceRestartRequested) {
-      currentActive = await this.queryActiveSessionsSafe();
+      currentActive = (await this.queryDrainableSessionsSafe()).drainable;
       this.appendLog(`Proceeding with force restart (${currentActive.length} active run(s) remaining).`);
     }
     return currentActive;

@@ -706,3 +706,69 @@ test('graceful drain timeout / forceRestart writes resume ledger and new instanc
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('AodSelfUpdateService skips drain and resume ledger for active sessions on connected detached daemons', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'aod-self-update-detached-'));
+  const stateFile = join(dir, 'state.json');
+  const resumeLedgerFile = join(dir, 'resume-ledger.json');
+  try {
+    let restartScheduled = false;
+    const service = new AodSelfUpdateService({
+      config: {
+        enabled: true,
+        repoDir: dir,
+        channel: 'preview',
+        remote: 'origin',
+        branch: 'dev',
+        releasesDir: undefined,
+        currentSymlink: undefined,
+        systemdUnit: 'agentopsdeck.service',
+        stateFile,
+        resumeLedgerFile,
+        drainTimeoutMs: 120,
+        ignoreScripts: true,
+        autoCheckIntervalMs: 0,
+      },
+      currentVersion: '1.0.4',
+      currentRevision: '1111111',
+      verifyRepoDir: () => true,
+      drainPollIntervalMs: 15,
+      getDetachedRuntimes: () => ({
+        codex: { configured: true, connected: true },
+        antigravity: { configured: true, connected: true },
+      }),
+      getActiveSessions: () => [
+        { sessionKey: 'codex:detached-1', runtime: 'codex', title: 'Detached Codex' },
+        { sessionKey: 'antigravity:detached-2', runtime: 'antigravity', title: 'Detached Antigravity' },
+        { sessionKey: 'claude:inproc-3', runtime: 'claude', title: 'In-process Claude' },
+      ],
+      scheduleRestart: () => {
+        restartScheduled = true;
+      },
+      runCommand: async ({ args }) => {
+        const joined = args.join(' ');
+        if (joined.includes('status --porcelain')) return { stdout: '', stderr: '' };
+        if (joined.includes('rev-parse --abbrev-ref HEAD')) return { stdout: 'dev\n', stderr: '' };
+        if (joined.includes('rev-parse HEAD')) return { stdout: '4444444444444444444444444444444444444444\n', stderr: '' };
+        return { stdout: '', stderr: '' };
+      },
+    });
+
+    const initialSnap = service.snapshot();
+    assert.deepEqual(initialSnap.detachedRuntimes, {
+      codex: { configured: true, connected: true },
+      antigravity: { configured: true, connected: true },
+    });
+
+    service.startUpdate({ skipInstall: true, restart: true });
+    await service.waitForIdle();
+    assert.equal(restartScheduled, true);
+    assert.equal(existsSync(resumeLedgerFile), true);
+    const ledgerRaw = JSON.parse(readFileSync(resumeLedgerFile, 'utf8')) as { entries: Array<{ sessionKey: string }> };
+    assert.deepEqual(ledgerRaw.entries.map(e => e.sessionKey), ['claude:inproc-3']);
+    assert.ok(service.snapshot().logs.some(line => line.includes('Skipping drain for 2 active session(s) running on detached daemon(s)')));
+    service.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -103,6 +103,10 @@ export class AntigravityAcpClient {
   readonly finished: Promise<void>;
   private resolveFinished!: () => void;
 
+  get isUsingDaemon(): boolean {
+    return Boolean(this.daemonEndpoint);
+  }
+
   constructor(private readonly options: {
     config: AntigravityConfig;
     assertOwnership: () => void;
@@ -149,7 +153,9 @@ export class AntigravityAcpClient {
     transport.stdin.on('error', () => this.fail());
     transport.stdout.on('error', () => this.fail());
     transport.stderr.on('error', () => this.fail());
-    transport.stderr.resume();
+    if (typeof (transport.stderr as { resume?: () => void }).resume === 'function') {
+      (transport.stderr as { resume: () => void }).resume();
+    }
     transport.stdout.on('data', (bytes: Buffer) => this.consume(bytes));
   }
 

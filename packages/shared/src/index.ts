@@ -42,6 +42,8 @@ export {
   parseReleaseTag,
   selectLatestReleaseTag,
   selectLatestReleaseTagForChannel,
+  type AodDetachedRuntimeStatus,
+  type AodDetachedRuntimesStatus,
   type AodReleaseChannel,
   type AodRuntimeDaemonStatus,
   type AodSelfUpdateApplyRequest,

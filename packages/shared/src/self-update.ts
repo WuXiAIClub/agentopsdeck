@@ -36,6 +36,16 @@ export type AodRuntimeDaemonStatus = {
   endpoint?: string;
 };
 
+export type AodDetachedRuntimeStatus = {
+  configured: boolean;
+  connected: boolean;
+};
+
+export type AodDetachedRuntimesStatus = {
+  codex?: AodDetachedRuntimeStatus;
+  antigravity?: AodDetachedRuntimeStatus;
+};
+
 export type AodSelfUpdateSnapshot = {
   enabled: boolean;
   configured: boolean;
@@ -73,6 +83,7 @@ export type AodSelfUpdateSnapshot = {
   drainTimeoutMs?: number;
   resumedSessions?: string[];
   daemonStatus?: AodRuntimeDaemonStatus[];
+  detachedRuntimes?: AodDetachedRuntimesStatus;
   error?: string;
   logs: string[];
 };
