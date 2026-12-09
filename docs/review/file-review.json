@@ -70312,7 +70312,7 @@
     {
       "path": "scripts/web-bundle-budget.mjs",
       "size": 2973,
-      "sha256": "58168be9323f3a713e9f3c3d2bfa1d7a3d002b9566bac3639659359c08e44f17",
+      "sha256": "5a3ea806ef14e2c6219c0ca8a32afbf5b170d1eff25e8872cac226e672510f33",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",
@@ -70329,7 +70329,7 @@
     {
       "path": "scripts/web-bundle-budget.test.mjs",
       "size": 3533,
-      "sha256": "21e5a5a12d6ddc6b97fd086f421ff83ca58cf0ba537ba5eb7d1ee4e952834f41",
+      "sha256": "1b8a40fcf492343a4e3c7aecc4ccda83347f12154820a8ce6dd58bca0db4754b",
       "module": "governance",
       "kind": "test",
       "depth": "semantic",
