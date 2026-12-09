@@ -1246,6 +1246,13 @@ const DesktopSessionPane = memo(function DesktopSessionPane({ session, active, r
 function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
   const { t: tr } = useI18n();
   const workspace = useWorkspacePreferences();
+  const [viewportHeight, setViewportHeight] = useState(() => (typeof window === 'undefined' ? 900 : window.innerHeight));
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => setViewportHeight(window.innerHeight);
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   const [tab, setTabState] = useState<Tab>(() => {
     const routeTab = readHashRoute().tab;
     return routeTab && routeTab !== 'settings' ? routeTab : 'sessions';
@@ -1709,7 +1716,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
   const hideRailForFocusedPage = (!LEGACY_SESSION_RAIL_ENABLED && tab === 'sessions') || tab === 'dashboard' || tab === 'notebooks' || tab === 'agents' || tab === 'media' || tab === 'gateway' || tab === 'users' || tab === 'channels' || tab === 'settings';
   const railCollapsedForLayout = (LEGACY_SESSION_RAIL_ENABLED && tab === 'sessions' && sessionRail.collapsed) || hideRailForFocusedPage;
   const railHidden = railCollapsedForLayout && !railReveal.open;
-  const navWidth = sessionRail.navigationCollapsed ? 28 : navigationRailWidth(viewportWidth);
+  const navWidth = sessionRail.navigationCollapsed ? 28 : navigationRailWidth(viewportWidth, viewportHeight);
 
   return <div className={cn(
     'desktop-workspace-shell fixed inset-0 grid min-w-0 overflow-hidden bg-slate-950 text-slate-950 xl:grid-cols-[80px_minmax(270px,330px)_minmax(0,1fr)]',
@@ -1911,7 +1918,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
     {quickMessageSession ? <QuickSessionMessage key={`${recoveryScope()}:${quickMessageSession.sessionKey}`} session={quickMessageSession} onClose={closeQuickMessage} onAccepted={() => { void refresh().catch(() => {}); }} /> : null}
     {allSessions.filter(session => session.sessionKey === modelSessionKey).map(session => <SessionModelDialog key={`${recoveryScope()}:${session.sessionKey}`} session={session} onClose={closeModelSession} onUpdated={applyRenamedSession} />)}
 
-    <main style={{ gridColumn: 3, gridRow: 1 }} className={`relative z-10 flex min-h-0 min-w-0 flex-col overflow-hidden ${tab === 'sessions' ? 'desktop-session-main' : 'p-2 md:p-3 xl:p-5'}`}>
+    <main style={{ gridColumn: 3, gridRow: 1 }} className={`relative z-10 flex min-h-0 min-w-0 flex-col overflow-hidden ${tab === 'sessions' ? 'desktop-session-main' : 'desktop-tab-main p-2 md:p-3 xl:p-5'}`}>
       <div className="max-h-[35%] shrink-0 overflow-auto">
         <CommandRecoveryNotice onRecovered={async () => { await refresh(); }} onCreated={(key, target) => {
           if (target.ownerUserId) {

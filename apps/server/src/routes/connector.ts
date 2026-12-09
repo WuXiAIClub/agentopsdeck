@@ -418,7 +418,19 @@ export function registerConnectorRoutes(app: Hono, deps: {
       ...(deps.probeMaintenanceAsync ? { probe: deps.probeMaintenanceAsync } : {}) })
     : registerMaintenanceReadiness(app, { nodeId: deps.connectorUsers.nodeId, tokens: deps.tokens, updateService,
       ...(deps.probeMaintenance ? { probe: deps.probeMaintenance } : {}) });
-  const selfUpdateService = new AodSelfUpdateService({ config: deps.config.selfUpdate });
+  const selfUpdateService = new AodSelfUpdateService({
+    config: deps.config.selfUpdate,
+    getDetachedRuntimes: () => ({
+      codex: {
+        configured: Boolean(deps.config.codex.daemonSocket || deps.config.codex.daemonUrl),
+        connected: Boolean(deps.config.codex.daemonSocket || deps.config.codex.daemonUrl) && Boolean(deps.codex?.enabled && deps.codex.isSessionListReady()),
+      },
+      antigravity: {
+        configured: Boolean(deps.config.antigravity?.daemonSocket || deps.config.antigravity?.daemonUrl),
+        connected: Boolean(deps.config.antigravity?.daemonSocket || deps.config.antigravity?.daemonUrl) && Boolean(deps.antigravity?.ready),
+      },
+    }),
+  });
 
   app.get(`${base}/info`, (c) => {
     const hostInfo = collectConnectorHostInfo(selfUpdateService.snapshot());

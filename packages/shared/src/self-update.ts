@@ -28,6 +28,16 @@ export type AodSelfUpdateCommit = {
   authoredAt?: string;
 };
 
+export type AodDetachedRuntimeStatus = {
+  configured: boolean;
+  connected: boolean;
+};
+
+export type AodDetachedRuntimesStatus = {
+  codex?: AodDetachedRuntimeStatus;
+  antigravity?: AodDetachedRuntimeStatus;
+};
+
 export type AodSelfUpdateSnapshot = {
   enabled: boolean;
   configured: boolean;
@@ -64,6 +74,7 @@ export type AodSelfUpdateSnapshot = {
   drainStartedAt?: number;
   drainTimeoutMs?: number;
   resumedSessions?: string[];
+  detachedRuntimes?: AodDetachedRuntimesStatus;
   error?: string;
   logs: string[];
 };

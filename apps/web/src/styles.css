@@ -19465,6 +19465,324 @@ html[data-color-mode="dark"] .aod-orch-card:not(.is-on-user) .aod-orch-chip-stat
 }
 
 /* ==========================================================================
+   Compact High-DPI Laptop Optimizations (<15", e.g. 13"-14" @ 150%-200% scale)
+   Logical viewports typically fall in 1024px-1536px width x 640px-920px height.
+   ========================================================================== */
+@media (min-width: 768px) and (max-width: 1536px), (min-width: 768px) and (max-height: 920px) {
+  .desktop-session-main {
+    --workspace-content-inset: 5px;
+  }
+
+  .desktop-tab-main {
+    padding: 0.65rem 0.85rem;
+  }
+
+  .primary-navigation:not([data-minimized="true"]) {
+    padding-inline: 4px;
+    padding-block: 8px;
+    gap: 6px;
+  }
+
+  .primary-navigation-content {
+    gap: 6px;
+  }
+
+  .primary-navigation-content > button:first-child {
+    width: 34px;
+    height: 34px;
+    border-radius: 11px;
+  }
+
+  .primary-navigation-content > nav {
+    gap: 4px;
+  }
+
+  .primary-navigation-content > nav > button,
+  .primary-navigation-content > button:not(:first-child) {
+    width: 36px;
+    height: 36px;
+    border-radius: 0.9rem;
+  }
+
+  .saved-layouts-strip-host,
+  .saved-layouts-strip {
+    min-height: 28px;
+    height: 28px;
+  }
+
+  .saved-layouts-strip {
+    padding-inline: 6px;
+    gap: 5px;
+  }
+
+  .saved-layouts-shortcuts button {
+    min-height: 24px;
+    max-width: 164px;
+    padding: 0 7px;
+    font-size: 11px;
+    line-height: 18px;
+  }
+
+  .desktop-session-frame {
+    border-radius: 1.05rem;
+  }
+
+  .session-pane-caption {
+    min-height: 29px;
+    height: 29px;
+    flex: 0 0 29px;
+    padding-inline: 6px;
+  }
+
+  .session-pane-caption > .session-pane-drag-title,
+  .session-pane-title-slot h2 {
+    font-size: 13px;
+  }
+
+  .message-selection-surface {
+    padding: 0.45rem 0.85rem;
+  }
+
+  .desktop-message-form {
+    padding: 0.375rem 0.65rem max(0.375rem, env(safe-area-inset-bottom));
+    gap: 0.35rem;
+  }
+
+  .desktop-message-form > div {
+    border-radius: 1rem;
+    padding: 0.25rem;
+  }
+
+  .desktop-composer-textarea {
+    min-height: 54px;
+    max-height: 144px;
+    padding: 0.45rem 0.65rem;
+    line-height: 1.35;
+  }
+
+  .desktop-composer-toolbar {
+    gap: 0.35rem;
+    padding: 0.25rem 0.4rem 0.1rem;
+  }
+
+  .composer-action {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+  }
+
+  .composer-send {
+    height: 32px;
+    min-width: 68px;
+    border-radius: 9px;
+    padding-inline: 11px;
+    font-size: 12px;
+  }
+
+  .desktop-tool-chip {
+    min-height: 26px;
+    padding: 3px 7px 3px 5px;
+    gap: 5px;
+    font-size: 0.66rem;
+  }
+
+  .session-watermark-banner {
+    margin: 4px 8px 2px;
+    padding: 6px 9px;
+    border-radius: 10px;
+  }
+
+  /* Settings liquid-glass overlay fit on 13"-14" screens */
+  .settings-glass-backdrop {
+    padding: 12px;
+  }
+
+  .settings-glass-panel {
+    width: min(980px, calc(100vw - 24px));
+    height: min(720px, calc(100vh - 24px));
+    max-height: calc(100dvh - 24px);
+    padding: 12px;
+    border-radius: 22px;
+  }
+
+  .settings-page {
+    gap: 0.65rem;
+  }
+
+  .settings-page-header {
+    padding: 0.85rem 1rem;
+  }
+
+  .settings-page-header h2 {
+    font-size: 1.25rem;
+  }
+
+  .settings-page-nav {
+    padding: 0.5rem;
+  }
+
+  .settings-page-content {
+    padding: 0.85rem 1rem;
+  }
+
+  /* Secondary full-page tabs: Dashboard, Management, Notebooks */
+  .aod-dashboard-page {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+
+  .aod-dashboard-page > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 0;
+  }
+
+  .aod-dashboard-hero,
+  .aod-management-header,
+  .notebooks-page-header {
+    padding: 0.85rem 1rem;
+  }
+
+  .aod-dashboard-hero h2,
+  .aod-management-header h2,
+  .notebooks-page-header h2 {
+    font-size: 1.35rem;
+    line-height: 1.2;
+  }
+
+  .aod-kpi-card {
+    padding: 0.8rem 0.9rem;
+  }
+
+  .aod-kpi-card strong {
+    font-size: 1.55rem;
+    line-height: 1.15;
+  }
+
+  .aod-chart-card {
+    padding: 0.85rem 1rem;
+  }
+
+  .aod-management-page,
+  .notebooks-page {
+    gap: 0.75rem;
+  }
+
+  .aod-management-tabs {
+    margin-top: 0.75rem;
+    padding-top: 0.65rem;
+    gap: 0.4rem;
+  }
+
+  .aod-management-tab {
+    padding: 0.375rem 0.7rem;
+    border-radius: 0.65rem;
+  }
+
+  .notebooks-page-list-card {
+    padding: 0.7rem;
+  }
+
+  .notebooks-page-editor-body .session-notebook--embedded .notebook-body {
+    padding: 10px 14px;
+  }
+
+  .notebooks-page-editor-body .session-notebook--embedded .notebook-footer {
+    padding: 6px 14px;
+  }
+}
+
+/* Extra-short laptop viewports (e.g. 1280x720 / 1366x768 / 1440x780 browser innerHeight) */
+@media (min-width: 768px) and (max-height: 780px) {
+  .desktop-session-main {
+    --workspace-content-inset: 4px;
+  }
+
+  .session-pane-caption {
+    min-height: 27px;
+    height: 27px;
+    flex: 0 0 27px;
+  }
+
+  .desktop-composer-textarea {
+    min-height: 44px;
+    max-height: 112px;
+    padding: 0.35rem 0.6rem;
+  }
+
+  .desktop-message-form {
+    padding-block: 0.25rem;
+  }
+
+  .composer-action {
+    width: 30px;
+    height: 30px;
+  }
+
+  .composer-send {
+    height: 30px;
+    min-width: 64px;
+  }
+
+  .settings-glass-backdrop {
+    padding: 8px;
+  }
+
+  .settings-glass-panel {
+    width: min(960px, calc(100vw - 16px));
+    height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+    border-radius: 18px;
+  }
+}
+
+/* Pane-width-aware reading comfort for split layouts on 13"-14" screens */
+@container sessionpane (max-width: 680px) {
+  .message-selection-surface {
+    padding-inline: 0.65rem;
+  }
+
+  [data-message-bubble] {
+    max-width: calc(100% - 0.5rem);
+    border-radius: 0.9rem;
+    padding: 0.45rem 0.7rem;
+  }
+}
+
+@container sessionpane (max-width: 480px) {
+  .message-selection-surface {
+    padding-inline: 0.5rem;
+  }
+
+  [data-message-bubble] {
+    max-width: 100%;
+    padding: 0.4rem 0.6rem;
+  }
+
+  .desktop-composer-toolbar > div:first-child > span:first-child {
+    display: none;
+  }
+}
+
+/* High-DPI crispness on Retina / 150%-200% Windows/macOS displays */
+@media (min-resolution: 1.5dppx) {
+  .desktop-workspace-shell {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  .desktop-session-frame,
+  .settings-glass-panel,
+  .aod-kpi-card,
+  .aod-chart-card,
+  .aod-management-header,
+  .notebooks-page-header,
+  .notebooks-page-list-card,
+  .notebooks-page-editor-card {
+    border-width: 1px;
+  }
+}
+
+/* ==========================================================================
    Compact & Small-Screen UI Polish (Tool Chain, Hover Actions, Composer)
    ========================================================================== */
 

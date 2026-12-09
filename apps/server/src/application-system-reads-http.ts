@@ -10,6 +10,7 @@ import {
   parseAntigravityWeeklyQuotaGuardPolicy,
   parseAodSelfUpdateApplyRequest,
   parseAodSelfUpdateCheckRequest,
+  type AodDetachedRuntimesStatus,
 } from '@agentopsdeck/shared';
 import { AntigravityWeeklyQuotaGuard } from './antigravity/quota-guard.js';
 import { publicGitAccountOptions } from './git-status/config.js';
@@ -25,13 +26,26 @@ export function registerApplicationSystemReadsHttp(app: Hono, deps: SystemReadDe
   commands?: Pick<ReturnType<typeof createApplicationCommandScopes>, 'run'>;
   antigravityQuotaGuard?: AntigravityWeeklyQuotaGuard;
   selfUpdate?: AodSelfUpdateService;
+  getDetachedRuntimes?: () => AodDetachedRuntimesStatus;
 }) {
   let closed = false;
   const ownsQuotaGuard = !deps.antigravityQuotaGuard && Boolean(deps.config.antigravity);
   const quotaGuard = deps.antigravityQuotaGuard
     ?? (deps.config.antigravity ? new AntigravityWeeklyQuotaGuard({ config: deps.config.antigravity }) : undefined);
   const ownsSelfUpdate = !deps.selfUpdate;
-  const selfUpdate = deps.selfUpdate ?? new AodSelfUpdateService({ config: deps.config.selfUpdate });
+  const selfUpdate = deps.selfUpdate ?? new AodSelfUpdateService({
+    config: deps.config.selfUpdate,
+    getDetachedRuntimes: deps.getDetachedRuntimes ?? (() => ({
+      codex: {
+        configured: Boolean(deps.config.codex.daemonSocket || deps.config.codex.daemonUrl),
+        connected: false,
+      },
+      antigravity: {
+        configured: Boolean(deps.config.antigravity?.daemonSocket || deps.config.antigravity?.daemonUrl),
+        connected: false,
+      },
+    })),
+  });
   const gitAccounts = deps.config.gitStatusAccounts ?? [];
   const readGitRepoStatus = createGitRepoStatusReader(gitAccounts);
   const available = () => !closed && deps.available();
