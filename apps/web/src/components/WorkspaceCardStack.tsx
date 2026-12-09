@@ -109,6 +109,9 @@ export default function WorkspaceCardStack({
   const [config, setConfig] = useState<CardStackConfig>(() => readStoredConfig(storageKey));
   const [pageOffset, setPageOffset] = useState(0);
   const [focusedItemId, setFocusedItemId] = useState<string | undefined>(undefined);
+  const [pointerInside, setPointerInside] = useState(false);
+  const [focusInside, setFocusInside] = useState(false);
+  const interactionPaused = pointerInside || focusInside;
   const [addSelection, setAddSelection] = useState('');
   const [boxSize, setBoxSize] = useState<{ width: number; height: number }>({ width: 720, height: 520 });
   const containerRef = useRef<HTMLDivElement>(null);
@@ -174,9 +177,9 @@ export default function WorkspaceCardStack({
 
   const visibleIdSet = useMemo(() => new Set(visibleEntries.map(entry => entry.item.id)), [visibleEntries]);
 
-  // Auto-rotate / re-prioritize on the configured interval when visible.
+  // Auto-rotate / re-prioritize on the configured interval when visible and not hovered/focused.
   useEffect(() => {
-    if (!visible || !config.autoRotate || ranked.length <= gridPlan.capacity) return;
+    if (!visible || !config.autoRotate || interactionPaused || ranked.length <= gridPlan.capacity) return;
     const ms = Math.max(3, config.intervalSec) * 1000;
     const timer = window.setInterval(() => {
       if (document.hidden) return;
@@ -184,7 +187,7 @@ export default function WorkspaceCardStack({
       setPageOffset(prev => (prev + Math.max(1, gridPlan.capacity)) % Math.max(1, ranked.length));
     }, ms);
     return () => window.clearInterval(timer);
-  }, [visible, config.autoRotate, config.intervalSec, ranked.length, gridPlan.capacity]);
+  }, [visible, config.autoRotate, interactionPaused, config.intervalSec, ranked.length, gridPlan.capacity]);
 
   // Report visible session keys before child DesktopSessionPane mounts live refresh.
   const visibleKeysSignature = visibleEntries
@@ -332,7 +335,16 @@ export default function WorkspaceCardStack({
   };
 
   return (
-    <section className="card-stack-root" data-card-stack-id={cardId}>
+    <section
+      className="card-stack-root"
+      data-card-stack-id={cardId}
+      onMouseEnter={() => setPointerInside(true)}
+      onMouseLeave={() => setPointerInside(false)}
+      onFocusCapture={() => setFocusInside(true)}
+      onBlurCapture={e => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusInside(false);
+      }}
+    >
       <div className="card-stack-header">
         <div className="card-stack-header-group">
           <Plus size={13} aria-hidden="true" />
@@ -370,7 +382,7 @@ export default function WorkspaceCardStack({
             title={config.autoRotate ? t('Pause auto-switch') : t('Enable auto-switch')}
           >
             {config.autoRotate ? <Pause size={12} /> : <Play size={12} />}
-            <span>{config.autoRotate ? t('Auto') : t('Paused')}</span>
+            <span>{!config.autoRotate ? t('Paused') : interactionPaused ? t('Hover paused') : t('Auto')}</span>
           </button>
           <select
             className="card-stack-select"

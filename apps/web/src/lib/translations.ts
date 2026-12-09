@@ -3694,6 +3694,7 @@ export const chinese = {
   "Antigravity Quota": "Antigravity 额度",
   "Git Status": "Git 状态",
   "Pause auto-switch": "暂停自动切换",
+  "Hover paused": "悬停已暂停",
   "Enable auto-switch": "开启自动切换",
   "Switch interval": "自动切换间隔",
   "Toggle photo wall / single stack": "切换照片墙 / 单卡堆叠",
