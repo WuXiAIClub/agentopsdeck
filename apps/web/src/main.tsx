@@ -2379,13 +2379,41 @@ function RunProgressNotice({ session, messages, syncError, refreshing = false, o
   const detailLabels = !streamRecovering && !compactLabel
     ? notice.detailLabels.filter(detail => detail !== label)
     : [];
+  const recentTerminalTools = useMemo(() => {
+    if (!notice.backgroundLabel) return [];
+    const items: Array<{ id: string; label: string; preview: string }> = [];
+    for (let index = messages.length - 1; index >= 0 && items.length < 3; index -= 1) {
+      const message = messages[index];
+      if (!message || message.role !== 'tool') continue;
+      const toolName = (message.toolName ?? '').toLowerCase();
+      if (!toolName.includes('exec') && !toolName.includes('shell') && !toolName.includes('stdin') && !toolName.includes('terminal')) continue;
+      const raw = (message.text ?? '').replace(/\s+/g, ' ').trim();
+      items.push({
+        id: message.id,
+        label: message.toolName || 'terminal',
+        preview: raw.length > 96 ? `${raw.slice(0, 95)}…` : raw,
+      });
+    }
+    return items;
+  }, [notice.backgroundLabel, messages]);
   return <div data-run-outcome={!streamRecovering ? outcome : undefined} data-output-integrity={invalidOutput ? 'invalid' : undefined} className={cn('mx-auto flex max-w-full w-fit items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium shadow-sm', invalidOutput || notice.incomplete || sessionPresentation(session).state === 'error' || sessionPresentation(session).state === 'warning' ? 'border-amber-200/80 bg-amber-50/90 text-amber-800' : outcome === 'interrupted' && !streamRecovering ? 'border-slate-200 bg-slate-50 text-slate-600' : outcome === 'completed' && !streamRecovering ? 'border-emerald-200/80 bg-emerald-50/90 text-emerald-700' : 'border-blue-200/80 bg-blue-50/90 text-blue-700')} role="status" title={runtime?.reason}>
     {outcome === 'completed' && !streamRecovering && !invalidOutput ? <Check size={13} aria-hidden="true" /> : <Sparkles size={13} className={!streamRecovering && notice.animate ? 'animate-pulse' : undefined} aria-hidden="true" />}
     <span>{displayLabel}{!streamRecovering && notice.elapsed ? ` · ${notice.elapsed}` : ''}</span>
     {detailLabels.map(detail => <span key={detail}>{' · '}{translate(detail, locale)}</span>)}
     {notice.backgroundLabel && !streamRecovering ? <details className="goal-pause-notice">
       <summary><Clock3 size={12} aria-hidden="true" />{translate(notice.backgroundLabel, locale)}</summary>
-      <p>{translate('The turn has ended, but background terminals are still active. Queued messages remain protected. Confirm terminal ownership and cleanup permission before stopping temporary work; keep intended long-running services. Messages continue through the existing queue after terminal exit and runtime verification. Do not resend them.', locale)}</p>
+      <div className="space-y-1.5 text-left">
+        <p>{translate('The turn has ended, but background terminals are still active. Queued messages remain protected. Confirm terminal ownership and cleanup permission before stopping temporary work; keep intended long-running services. Messages continue through the existing queue after terminal exit and runtime verification. Do not resend them.', locale)}</p>
+        <div className="rounded-lg border border-amber-200/70 bg-white/75 px-2.5 py-1.5 font-mono text-[11px] text-slate-700">
+          <div>{`phase=${runtime?.phase ?? 'unknown'} · sync=${runtime?.sync ?? 'unknown'}${runtime?.turnId ? ` · run=${runtime.turnId.slice(0, 8)}` : ''}`}</div>
+          {runtime?.reason ? <div className="truncate text-amber-800">{runtime.reason}</div> : null}
+          {recentTerminalTools.length > 0 ? <ul className="mt-1 space-y-0.5 border-t border-amber-100 pt-1">
+            {recentTerminalTools.map((item) => <li key={item.id} className="truncate">
+              <strong>{item.label}</strong>{item.preview ? `: ${item.preview}` : ''}
+            </li>)}
+          </ul> : null}
+        </div>
+      </div>
     </details> : null}
     {visibleGoal ? <SessionGoal goal={visibleGoal} /> : null}
     {showCodexSubagentBar ? <SessionSubagents session={session} messages={messages} stale={streamRecovering || !!syncError} now={now} /> : null}
