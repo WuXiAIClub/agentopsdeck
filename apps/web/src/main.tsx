@@ -2388,16 +2388,33 @@ function RunProgressNotice({ session, messages, syncError, refreshing = false, o
     }
     return items;
   }, [notice.backgroundLabel, messages]);
+  const waitingForWorkerReport = useMemo(() => {
+    if (outcome !== 'completed' || busy || streamRecovering || syncError) return false;
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      const message = messages[index];
+      if (!message) continue;
+      if (message.role === 'user') {
+        if ((message.text ?? '').includes('[AgentOpsDeck Orchestration · Worker Report]')) return false;
+        return false;
+      }
+      if (message.role === 'assistant') {
+        return /```aod-dispatch\b/i.test(message.text ?? '');
+      }
+    }
+    return false;
+  }, [outcome, busy, streamRecovering, syncError, messages]);
   if (refreshing && messages.length === 0 && !syncError && !visibleGoal && !showCodexSubagentBar && !ghcpCompanion && !busy && !streamRecovering && runtime?.sync !== 'error' && runtime?.connection !== 'disconnected') return <LatestMessagesNotice active />;
   if (!syncError && !visibleGoal && !showCodexSubagentBar && !ghcpCompanion && !compactLabel && !streamRecovering && !outcome && !busy && !runtime?.reason && !notice.executionLabel && !notice.backgroundWorkLabel && !notice.syncLabel && runtime?.sync !== 'error' && runtime?.connection !== 'disconnected') return null;
   const displayLabel = activeTool
     ? `${translate(activeTool.kind === 'command' ? 'Running command' : 'Running tool', locale)}: ${activeTool.detail}`
-    : label ? translate(label, locale) : '';
+    : waitingForWorkerReport
+      ? translate('Waiting for worker report…', locale)
+      : label ? translate(label, locale) : '';
   const detailLabels = !streamRecovering && !compactLabel
     ? notice.detailLabels.filter(detail => detail !== label)
     : [];
-  return <div data-run-outcome={!streamRecovering ? outcome : undefined} data-output-integrity={invalidOutput ? 'invalid' : undefined} className={cn('mx-auto flex max-w-full w-fit items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium shadow-sm', invalidOutput || notice.incomplete || sessionPresentation(session).state === 'error' || sessionPresentation(session).state === 'warning' ? 'border-amber-200/80 bg-amber-50/90 text-amber-800' : outcome === 'interrupted' && !streamRecovering ? 'border-slate-200 bg-slate-50 text-slate-600' : outcome === 'completed' && !streamRecovering ? 'border-emerald-200/80 bg-emerald-50/90 text-emerald-700' : 'border-blue-200/80 bg-blue-50/90 text-blue-700')} role="status" title={runtime?.reason}>
-    {outcome === 'completed' && !streamRecovering && !invalidOutput ? <Check size={13} aria-hidden="true" /> : <Sparkles size={13} className={!streamRecovering && notice.animate ? 'animate-pulse' : undefined} aria-hidden="true" />}
+  return <div data-run-outcome={!streamRecovering ? outcome : undefined} data-output-integrity={invalidOutput ? 'invalid' : undefined} className={cn('mx-auto flex max-w-full w-fit items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium shadow-sm', invalidOutput || notice.incomplete || sessionPresentation(session).state === 'error' || sessionPresentation(session).state === 'warning' ? 'border-amber-200/80 bg-amber-50/90 text-amber-800' : outcome === 'interrupted' && !streamRecovering ? 'border-slate-200 bg-slate-50 text-slate-600' : outcome === 'completed' && !streamRecovering && !waitingForWorkerReport ? 'border-emerald-200/80 bg-emerald-50/90 text-emerald-700' : 'border-blue-200/80 bg-blue-50/90 text-blue-700')} role="status" title={runtime?.reason}>
+    {outcome === 'completed' && !streamRecovering && !invalidOutput && !waitingForWorkerReport ? <Check size={13} aria-hidden="true" /> : <Sparkles size={13} className={(!streamRecovering && (notice.animate || waitingForWorkerReport)) ? 'animate-pulse' : undefined} aria-hidden="true" />}
     <span>{displayLabel}{!streamRecovering && notice.elapsed ? ` · ${notice.elapsed}` : ''}</span>
     {detailLabels.map(detail => <span key={detail}>{' · '}{translate(detail, locale)}</span>)}
     {notice.backgroundLabel && !streamRecovering ? <details className="goal-pause-notice">
@@ -3496,7 +3513,7 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
       <SessionHandoffButton caption key={`handoff:${recoveryScope()}:${session.sessionKey}`} session={session} messages={conversationMessages} deliveryMode={deliveryMode} maxMessageChars={COMPOSER_MAX_MESSAGE_CHARS} onError={setSendError} />
       <button type="button" data-caption-priority={30} className="pane-compact-control" disabled={compacting || isSessionBusy(session) || !sessionRuntimeUi(session).compact}
         onClick={() => void compactSession()} aria-label={tr('Compact session')}
-        title={tr(!sessionRuntimeUi(session).compact ? 'This Agent does not support manual compaction' : 'Compact session')}><Sparkles size={13} /></button>
+        title={tr(!sessionRuntimeUi(session).compact ? 'This Agent does not support manual compaction' : isSessionBusy(session) ? 'Wait for the current run or background terminals to finish before compacting' : compacting ? 'Compacting…' : 'Compact session')}><Sparkles size={13} /></button>
       <CaptionPanel priority={80} label={tr('Session model')} icon={<Bot size={13} />} openEvent="agentopsdeck:session-model">
         {(_close, open) => <>
           <h3 className="mb-2 font-semibold">{tr('Session model')}</h3>

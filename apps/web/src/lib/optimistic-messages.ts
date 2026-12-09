@@ -110,7 +110,7 @@ function findMatchingRealMessageId<T extends OptimisticMessage>(
       if (
         message.role === optimistic.role
         && message.text.trim() === optimistic.text.trim()
-        && Math.abs(message.createdAt - optimistic.createdAt) < 120_000
+        && (message.createdAt >= optimistic.createdAt - 600_000 || Math.abs(message.createdAt - optimistic.createdAt) < 900_000)
       ) {
         return message.id;
       }

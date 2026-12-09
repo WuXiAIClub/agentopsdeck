@@ -569,6 +569,8 @@ export const chinese = {
   'Copy summary and cited text': '复制摘要及引用原文',
   'Run finished · background terminals still active': '回合已结束 · 后台终端仍在运行',
   'Queue waiting for terminal cleanup': '队列等待终端收尾',
+  'Waiting for worker report…': '等待执行者回报…',
+  'Wait for the current run or background terminals to finish before compacting': '请等待当前执行或后台终端收尾后再压缩上下文',
   'The turn has ended, but background terminals are still active. Queued messages remain protected. Confirm terminal ownership and cleanup permission before stopping temporary work; keep intended long-running services. Messages continue through the existing queue after terminal exit and runtime verification. Do not resend them.': '回合已结束，但后台终端仍在运行，排队消息继续受保护。停止临时任务前须确认终端归属及清理授权；保留需要长期运行的服务。终端退出并通过运行状态验证后，由原队列继续处理，无需重新发送消息。',
   "Estimated credits": "预估 credit",
   "Non-cached input": "非缓存读取的输入",
