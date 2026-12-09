@@ -6,6 +6,8 @@
   min-width: 0;
   background: var(--surface, var(--bg, #ffffff));
   color: var(--ink, var(--fg, #0f172a));
+  overflow-x: hidden;
+  container-type: inline-size;
 }
 
 .orch-stage-dashboard {
@@ -58,7 +60,8 @@
   color: var(--ink, inherit);
   font-size: 12px;
   font-weight: 600;
-  min-width: 160px;
+  min-width: min(130px, 100%);
+  width: 100%;
 }
 
 .orch-stage-state-pill {
@@ -259,6 +262,7 @@
   border-bottom: 1px solid var(--line, rgba(148, 163, 184, 0.24));
   background: var(--surface, #ffffff);
   overflow-x: auto;
+  scrollbar-width: none;
   flex-shrink: 0;
 }
 

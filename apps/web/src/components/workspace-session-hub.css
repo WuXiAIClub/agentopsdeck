@@ -6,6 +6,7 @@
   color: var(--aod-ctx-ink, var(--ink));
   background: var(--surface-solid, #ffffff);
   overflow: hidden;
+  container-type: inline-size;
 }
 
 .workspace-session-hub-body {
@@ -19,8 +20,8 @@
 .workspace-session-hub-list {
   display: flex;
   flex-direction: column;
-  flex: 0 0 clamp(176px, 27%, 248px);
-  min-width: 168px;
+  flex: 0 0 clamp(132px, 26%, 240px);
+  min-width: min(132px, 38%);
   max-width: 264px;
   min-height: 0;
   border-right: 1px solid color-mix(in srgb, var(--ink, #334155) 11%, transparent);

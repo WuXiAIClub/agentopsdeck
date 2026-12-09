@@ -12,6 +12,8 @@
   --git-warn-bg: var(--aod-ctx-warn-hover-bg);
   height: 100%;
   overflow: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
   color: var(--aod-ctx-ink);
   color-scheme: inherit;
   background: var(--aod-glass-light), var(--aod-glass-base);

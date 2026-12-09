@@ -60,3 +60,108 @@
   .caption-overflow-content:popover-open .resource-card-tools :is(button[data-caption-hidden], [data-caption-hidden] button) { min-width: 44px; min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { .resource-card-tools * { transition: none !important; } }
+
+/* Responsive card scaling in narrow or compact workspace panes to avoid scrollbars */
+[data-resource-card] .session-pane-content {
+  container-type: size;
+  container-name: resourcecard;
+  overflow-x: hidden;
+}
+
+[data-resource-card] .session-pane-content > section,
+[data-resource-card] .session-pane-content > div {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+}
+
+@container resourcecard (max-width: 460px) {
+  [data-resource-card] .session-pane-content > :is(.workspace-taskboard,.workspace-status-card,.workspace-metric-card,.workspace-report,.workspace-research,.workspace-website,.workspace-browser,.workspace-terminal,.workspace-native-drawio,.workspace-files) {
+    padding: 8px;
+    gap: 6px;
+    font-size: 11.5px;
+  }
+  .workspace-board-columns {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 6px;
+  }
+  .workspace-status-card .workspace-board-counts {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .workspace-status-card .workspace-board-counts strong {
+    font-size: 18px;
+  }
+  .workspace-dashboard-counts {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 6px;
+  }
+  .workspace-dashboard-counts button {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+  .workspace-dashboard-counts strong {
+    font-size: 17px;
+  }
+  .workspace-dashboard-search {
+    margin: 8px 0 4px;
+    padding: 4px 8px;
+  }
+  .workspace-dashboard-session {
+    padding: 6px 2px;
+    gap: 6px;
+  }
+  .workspace-metric-card header,
+  .workspace-metric-card footer {
+    margin-bottom: 6px;
+    gap: 5px;
+  }
+  .workspace-metric-card button {
+    padding: 3px 7px;
+    font-size: 11px;
+  }
+  .orch-stage-dashboard {
+    padding: 6px 8px;
+    gap: 5px;
+  }
+  .orch-stage-binding {
+    flex-basis: 100%;
+    gap: 5px;
+  }
+  .orch-stage-select-wrap {
+    max-width: 100%;
+    flex: 1 1 120px;
+  }
+  .antigravity-quota-body {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+  .git-repo-body {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+}
+
+@container resourcecard (max-height: 300px) {
+  [data-resource-card] .session-pane-content > :is(.workspace-taskboard,.workspace-status-card,.workspace-metric-card,.workspace-report,.workspace-research,.workspace-website,.workspace-browser,.workspace-terminal,.workspace-native-drawio,.workspace-files) {
+    padding: 6px 8px;
+    gap: 5px;
+  }
+  .antigravity-quota-body,
+  .git-repo-body {
+    padding: 5px 8px;
+    gap: 5px;
+  }
+  .antigravity-quota-group h3 {
+    font-size: 12px;
+  }
+  .workspace-status-card .workspace-board-counts strong,
+  .workspace-dashboard-counts strong {
+    font-size: 16px;
+  }
+  .workspace-dashboard-tokens {
+    padding: 4px 8px;
+    margin: 0 6px 4px;
+  }
+}
