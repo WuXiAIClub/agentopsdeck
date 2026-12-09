@@ -133,6 +133,7 @@ export interface CodexDaemonBridgeOptions {
   cwd: string;
   env?: NodeJS.ProcessEnv;
   maxBufferedNotifications?: number;
+  maxBufferedServerRequests?: number;
   logger?: (message: string) => void;
 }
 
@@ -146,12 +147,19 @@ export class CodexDaemonBridge {
   private pendingInitializeIds = new Map<string | number, net.Socket>();
   private readonly bufferedNotifications: string[] = [];
   private readonly maxBufferedNotifications: number;
+  private readonly pendingServerRequests = new Map<string, string>();
+  private readonly maxBufferedServerRequests: number;
   private closed = false;
   private readonly log: (message: string) => void;
 
   constructor(private readonly options: CodexDaemonBridgeOptions) {
     this.maxBufferedNotifications = Math.max(0, options.maxBufferedNotifications ?? 256);
+    this.maxBufferedServerRequests = Math.max(1, options.maxBufferedServerRequests ?? 64);
     this.log = options.logger ?? ((msg) => console.log(`[codex-daemon] ${msg}`));
+  }
+
+  private static rpcIdKey(id: string | number): string {
+    return `${typeof id}:${String(id)}`;
   }
 
   get childPid(): number | undefined {
@@ -209,6 +217,7 @@ export class CodexDaemonBridge {
     this.initialized = false;
     this.cachedInitializeResult = undefined;
     this.pendingInitializeIds.clear();
+    this.pendingServerRequests.clear();
     this.stdoutBuffer = '';
     const child = spawn(this.options.command, this.options.args, {
       cwd: this.options.cwd,
@@ -234,6 +243,7 @@ export class CodexDaemonBridge {
         this.initialized = false;
         this.cachedInitializeResult = undefined;
         this.pendingInitializeIds.clear();
+        this.pendingServerRequests.clear();
       }
       if (this.activeClient && !this.activeClient.destroyed) {
         this.activeClient.end();
@@ -276,6 +286,21 @@ export class CodexDaemonBridge {
           initSocket.write(`${line}\n`);
         }
         return;
+      }
+    }
+
+    const isServerRequest = Boolean(
+      parsed
+      && typeof parsed.method === 'string'
+      && (typeof parsed.id === 'number' || typeof parsed.id === 'string'),
+    );
+    if (isServerRequest) {
+      const idKey = CodexDaemonBridge.rpcIdKey(parsed!.id as string | number);
+      this.pendingServerRequests.set(idKey, line);
+      while (this.pendingServerRequests.size > this.maxBufferedServerRequests) {
+        const oldestKey = this.pendingServerRequests.keys().next().value;
+        if (oldestKey === undefined) break;
+        this.pendingServerRequests.delete(oldestKey);
       }
     }
 
@@ -343,9 +368,13 @@ export class CodexDaemonBridge {
 
     if (parsed && parsed.method === 'initialized' && !('id' in parsed)) {
       if (this.initialized) {
-        this.flushBufferedNotifications(socket);
+        this.flushBufferedMessages(socket);
         return;
       }
+    }
+
+    if (parsed && !('method' in parsed) && (typeof parsed.id === 'number' || typeof parsed.id === 'string')) {
+      this.pendingServerRequests.delete(CodexDaemonBridge.rpcIdKey(parsed.id));
     }
 
     if (child.stdin.writable) {
@@ -353,12 +382,19 @@ export class CodexDaemonBridge {
     }
   }
 
-  private flushBufferedNotifications(socket: net.Socket): void {
-    if (this.bufferedNotifications.length === 0) return;
-    const pending = this.bufferedNotifications.splice(0, this.bufferedNotifications.length);
-    for (const line of pending) {
-      if (socket.destroyed || !socket.writable) break;
-      socket.write(`${line}\n`);
+  private flushBufferedMessages(socket: net.Socket): void {
+    if (this.bufferedNotifications.length > 0) {
+      const pending = this.bufferedNotifications.splice(0, this.bufferedNotifications.length);
+      for (const line of pending) {
+        if (socket.destroyed || !socket.writable) break;
+        socket.write(`${line}\n`);
+      }
+    }
+    if (this.pendingServerRequests.size > 0) {
+      for (const line of this.pendingServerRequests.values()) {
+        if (socket.destroyed || !socket.writable) break;
+        socket.write(`${line}\n`);
+      }
     }
   }
 
