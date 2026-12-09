@@ -104,27 +104,37 @@ export default function AodSelfUpdatePanel({
   useEffect(() => {
     if (!snapshot || !isAodSelfUpdateActivePhase(snapshot.phase)) return;
     let cancelled = false;
+    let inFlight = false;
+    let timerId: number | undefined;
     const expectedRevision = snapshot.targetCommit;
     const wasRestarting = snapshot.phase === 'restarting';
-    const timer = window.setInterval(() => {
+    const scheduleNext = () => {
       if (cancelled) return;
-      void api.systemUpdateStatus().then(res => {
-        if (cancelled || !mounted.current) return;
-        setSnapshot(res.update);
-        if (
-          wasRestarting
-          && (res.update.phase === 'succeeded'
-            || (expectedRevision && res.update.currentRevision && expectedRevision.startsWith(res.update.currentRevision)))
-        ) {
-          setReconnected(true);
-        }
-      }).catch(() => {
-        /* Expected transiently while the server restarts */
-      });
-    }, 2000);
+      timerId = window.setTimeout(() => {
+        if (cancelled || inFlight) return;
+        inFlight = true;
+        void api.systemUpdateStatus().then(res => {
+          if (cancelled || !mounted.current) return;
+          setSnapshot(res.update);
+          if (
+            wasRestarting
+            && (res.update.phase === 'succeeded'
+              || (expectedRevision && res.update.currentRevision && expectedRevision.startsWith(res.update.currentRevision)))
+          ) {
+            setReconnected(true);
+          }
+        }).catch(() => {
+          /* Expected transiently while the server restarts */
+        }).finally(() => {
+          inFlight = false;
+          scheduleNext();
+        });
+      }, 2000);
+    };
+    scheduleNext();
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      if (timerId !== undefined) window.clearTimeout(timerId);
     };
   }, [snapshot?.phase, snapshot?.targetCommit]);
 
@@ -351,7 +361,7 @@ export default function AodSelfUpdatePanel({
               </div>
             </div>
           )}
-          {snapshot.detachedRuntimes && (snapshot.detachedRuntimes.codex || snapshot.detachedRuntimes.antigravity) && (
+          {(!snapshot.daemonStatus || snapshot.daemonStatus.length === 0) && snapshot.detachedRuntimes && (snapshot.detachedRuntimes.codex || snapshot.detachedRuntimes.antigravity) && (
             <div className="aod-self-update-daemons" data-detached-runtimes>
               <span className="aod-self-update-daemons-label">{t('Zero-interruption daemons')}</span>
               <div className="aod-self-update-daemons-badges">

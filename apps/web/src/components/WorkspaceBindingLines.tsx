@@ -221,7 +221,7 @@ export const WorkspaceBindingLines = memo(function WorkspaceBindingLines({ surfa
     host.addEventListener('dragstart', start, true); host.addEventListener('dragover', over, true); host.addEventListener('drop', drop, true);
     document.addEventListener('dragend', clear); document.addEventListener('keydown', key); document.addEventListener('visibilitychange', clear);
     return () => { clear(); host.removeEventListener('dragstart', start, true); host.removeEventListener('dragover', over, true); host.removeEventListener('drop', drop, true);
-      document.removeEventListener('dragend', clear); document.removeEventListener('keydown', key); document.addEventListener('visibilitychange', clear); };
+      document.removeEventListener('dragend', clear); document.removeEventListener('keydown', key); document.removeEventListener('visibilitychange', clear); };
   }, [surface, stablePanes, scope]);
   const cardIdentity = JSON.stringify(stablePanes.filter(p => !isSessionPane(p)));
   const stableCards = useMemo(() => JSON.parse(cardIdentity) as Pane[], [cardIdentity]);

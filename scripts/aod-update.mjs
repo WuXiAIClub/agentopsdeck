@@ -58,11 +58,11 @@ export function parseCliArgs(argv) {
       options.withDaemons = true;
     } else if (arg === '--remote') {
       const value = argv[++i];
-      if (!value || value.startsWith('-')) throw new Error('Missing value for --remote');
+      if (!value || value.startsWith('-') || !/^[A-Za-z0-9._-]+$/.test(value)) throw new Error('Invalid value for --remote');
       options.remote = value;
     } else if (arg.startsWith('--remote=')) {
       const value = arg.slice('--remote='.length);
-      if (!value || value.startsWith('-')) throw new Error('Invalid value for --remote');
+      if (!value || value.startsWith('-') || !/^[A-Za-z0-9._-]+$/.test(value)) throw new Error('Invalid value for --remote');
       options.remote = value;
     } else if (arg === '--repo') {
       const value = argv[++i];
@@ -117,16 +117,26 @@ export function parseLsRemoteTags(stdout) {
 }
 
 function defaultRun(file, args, cwd) {
+  if (process.platform === 'win32' && file === 'pnpm') {
+    return execFileSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', 'pnpm.cmd', ...args], {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+  }
   return execFileSync(file, args, {
     cwd,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
   });
 }
 
 export function runAodUpdate(options, deps = {}) {
   const run = deps.run ?? defaultRun;
-  const git = (args) => String(run('git', ['-c', 'core.hooksPath=/dev/null', ...args], options.repoDir) ?? '').trim();
+  const nullHooksPath = process.platform === 'win32' ? 'NUL' : '/dev/null';
+  const git = (args) => String(run('git', ['-c', `core.hooksPath=${nullHooksPath}`, ...args], options.repoDir) ?? '').trim();
   const branch = channelToBranch(options.channel);
   const remote = options.remote;
 

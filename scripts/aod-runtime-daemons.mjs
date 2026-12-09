@@ -100,11 +100,11 @@ export function parseCliArgs(argv) {
       options.releaseRoot = resolve(val);
     } else if (arg === '--service-unit') {
       const val = argv[++idx];
-      if (!val) throw new Error('Missing value for --service-unit');
+      if (!val || !/^[A-Za-z0-9@._-]+$/.test(val) || val.includes('..')) throw new Error('Invalid value for --service-unit');
       options.serviceUnit = val;
     } else if (arg.startsWith('--service-unit=')) {
       const val = arg.slice('--service-unit='.length);
-      if (!val) throw new Error('Invalid value for --service-unit');
+      if (!val || !/^[A-Za-z0-9@._-]+$/.test(val) || val.includes('..')) throw new Error('Invalid value for --service-unit');
       options.serviceUnit = val;
     } else if (arg === '--node') {
       const val = argv[++idx];
@@ -122,7 +122,7 @@ export function parseCliArgs(argv) {
     options.runtimes = ['codex', 'antigravity'];
   }
   if (!options.platform) {
-    options.platform = osPlatform() === 'darwin' ? 'macos' : 'linux';
+    options.platform = detectPlatform();
   }
   if (!options.runtimeDir) {
     options.runtimeDir = options.platform === 'macos'
@@ -324,6 +324,9 @@ export function installDaemons(options, deps = {}) {
   const artifacts = renderArtifacts(options, deps);
   const writtenFiles = [];
   mkdirSync(options.runtimeDir, { recursive: true, mode: 0o700 });
+  if (options.platform === 'macos') {
+    mkdirSync(join(dirname(options.runtimeDir), 'logs'), { recursive: true, mode: 0o700 });
+  }
   for (const file of artifacts.files) {
     mkdirSync(dirname(file.path), { recursive: true });
     writeFileSync(file.path, file.content, 'utf8');

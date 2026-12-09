@@ -22,6 +22,9 @@ export type OrchestrationDispatchTransport = {
   connectorClient?: ConnectorClientResolver;
 };
 
+const MAX_TRACKED_HARVEST_GROUPS = 512;
+const MAX_TRACKED_ROLE_REVISIONS = 4096;
+
 export type OrchestrationLiveNotification = {
   type: 'group.updated' | 'task.updated' | 'task.dispatched' | 'report.delivered' | 'state.changed';
   groupId: string;
@@ -287,6 +290,14 @@ export class WorkspaceOrchestrationEngine {
     if (!seen) {
       seen = new Set<string>();
       this.harvestedMessages.set(groupKey, seen);
+      while (this.harvestedMessages.size > MAX_TRACKED_HARVEST_GROUPS) {
+        const oldestGroup = this.harvestedMessages.keys().next().value;
+        if (typeof oldestGroup !== 'string') break;
+        this.harvestedMessages.delete(oldestGroup);
+      }
+    } else {
+      this.harvestedMessages.delete(groupKey);
+      this.harvestedMessages.set(groupKey, seen);
     }
     const compositeKey = `${sessionId}::${messageKey}`;
     if (seen.has(compositeKey)) return false;
@@ -296,6 +307,28 @@ export class WorkspaceOrchestrationEngine {
       if (typeof oldest === 'string') seen.delete(oldest);
     }
     return true;
+  }
+
+  private recordInjectedRoleRevision(cacheKey: string, fingerprint: string): void {
+    this.injectedRoleRevisions.delete(cacheKey);
+    this.injectedRoleRevisions.set(cacheKey, fingerprint);
+    while (this.injectedRoleRevisions.size > MAX_TRACKED_ROLE_REVISIONS) {
+      const oldestKey = this.injectedRoleRevisions.keys().next().value;
+      if (typeof oldestKey !== 'string') break;
+      this.injectedRoleRevisions.delete(oldestKey);
+    }
+  }
+
+  clearGroup(userId: string, groupId: string): void {
+    const groupKey = `${userId}:${groupId}`;
+    this.harvestedMessages.delete(groupKey);
+    this.listeners.delete(groupKey);
+    const rolePrefix = `${groupKey}:`;
+    for (const key of this.injectedRoleRevisions.keys()) {
+      if (key.startsWith(rolePrefix)) {
+        this.injectedRoleRevisions.delete(key);
+      }
+    }
   }
 
   async harvestGroupDirectives(
@@ -336,20 +369,22 @@ export class WorkspaceOrchestrationEngine {
         }
       }
 
-      for (const member of group.members) {
-        if (!member.enabled || member.role === 'observer') continue;
-        let messages: Array<{ key: string; text: string }>;
-        try {
-          messages = await this.fetchRecentAssistantMessages(
+      const activeMembers = group.members.filter(member => member.enabled && member.role !== 'observer');
+      const fetchedResults = await Promise.allSettled(
+        activeMembers.map(async member => ({
+          member,
+          messages: await this.fetchRecentAssistantMessages(
             userId,
             member.sessionId,
             limit,
             options?.request,
             options?.signal,
-          );
-        } catch {
-          continue;
-        }
+          ),
+        })),
+      );
+      for (const fetched of fetchedResults) {
+        if (fetched.status !== 'fulfilled') continue;
+        const { member, messages } = fetched.value;
         for (const msg of messages) {
           if (!msg.text.includes('aod-dispatch') && !msg.text.includes('aod-report') && !msg.text.includes('[[aod:')) {
             continue;
@@ -580,10 +615,20 @@ export class WorkspaceOrchestrationEngine {
 
     const interruptedSessionIds: string[] = [];
     if (action === 'stop' && this.hasTransport()) {
-      for (const sessionId of activeSessionsBeforeStop) {
-        const ok = await this.interruptSessionBestEffort(userId, sessionId, options?.request, options?.signal);
-        if (ok) interruptedSessionIds.push(sessionId);
+      const interruptResults = await Promise.allSettled(
+        activeSessionsBeforeStop.map(async sessionId => ({
+          sessionId,
+          ok: await this.interruptSessionBestEffort(userId, sessionId, options?.request, options?.signal),
+        })),
+      );
+      for (const res of interruptResults) {
+        if (res.status === 'fulfilled' && res.value.ok) {
+          interruptedSessionIds.push(res.value.sessionId);
+        }
       }
+    }
+    if (action === 'stop') {
+      this.harvestedMessages.delete(`${userId}:${groupId}`);
     }
 
     const dispatchedTaskIds: string[] = [];
@@ -655,13 +700,11 @@ export class WorkspaceOrchestrationEngine {
       member.enabled && (!sessionIds || sessionIds.includes(member.sessionId)),
     );
     const missingSessionIds: string[] = [];
-    for (const member of targets) {
-      const cacheKey = `${userId}:${group.id}:${member.sessionId}`;
-      if (this.injectedRoleRevisions.get(cacheKey) === fingerprint) {
-        continue;
-      }
-      let alreadyInHistory = false;
-      try {
+    const uncachedTargets = targets.filter(
+      member => this.injectedRoleRevisions.get(`${userId}:${group.id}:${member.sessionId}`) !== fingerprint,
+    );
+    const historyChecks = await Promise.allSettled(
+      uncachedTargets.map(async member => {
         const recent = await this.fetchRecentSessionMessages(
           userId,
           member.sessionId,
@@ -669,19 +712,20 @@ export class WorkspaceOrchestrationEngine {
           options?.request,
           options?.signal,
         );
-        if (recent === null) {
-          continue;
-        }
-        alreadyInHistory = recent.some(entry =>
-          typeof entry.text === 'string'
-          && entry.text.includes('[AgentOpsDeck Orchestration · Role Context]')
-          && entry.text.includes(marker),
-        );
-      } catch {
-        continue;
-      }
+        return { member, recent };
+      }),
+    );
+    for (const check of historyChecks) {
+      if (check.status !== 'fulfilled' || check.value.recent === null) continue;
+      const { member, recent } = check.value;
+      const cacheKey = `${userId}:${group.id}:${member.sessionId}`;
+      const alreadyInHistory = recent.some(entry =>
+        typeof entry.text === 'string'
+        && entry.text.includes('[AgentOpsDeck Orchestration · Role Context]')
+        && entry.text.includes(marker),
+      );
       if (alreadyInHistory) {
-        this.injectedRoleRevisions.set(cacheKey, fingerprint);
+        this.recordInjectedRoleRevision(cacheKey, fingerprint);
         continue;
       }
       missingSessionIds.push(member.sessionId);
@@ -691,7 +735,7 @@ export class WorkspaceOrchestrationEngine {
     }
     const result = await this.injectRoleContext(userId, groupId, missingSessionIds, options);
     for (const sessionId of result.injectedSessionIds) {
-      this.injectedRoleRevisions.set(`${userId}:${group.id}:${sessionId}`, fingerprint);
+      this.recordInjectedRoleRevision(`${userId}:${group.id}:${sessionId}`, fingerprint);
     }
     return result;
   }
@@ -720,7 +764,7 @@ export class WorkspaceOrchestrationEngine {
           options?.request,
           options?.signal,
         );
-        this.injectedRoleRevisions.set(`${userId}:${group.id}:${member.sessionId}`, this.roleContextFingerprint(group));
+        this.recordInjectedRoleRevision(`${userId}:${group.id}:${member.sessionId}`, this.roleContextFingerprint(group));
         injectedSessionIds.push(member.sessionId);
       } catch {
         failedSessionIds.push(member.sessionId);
@@ -834,6 +878,14 @@ export class WorkspaceOrchestrationEngine {
           continue;
         }
         const matchedTask = existingTasks.find(entry => entry.id === targetTaskId);
+        if (!matchedTask) {
+          skippedReasons.push('no_matching_active_task');
+          continue;
+        }
+        if (matchedTask.toSessionId !== fromSessionId && sender.role !== 'moderator') {
+          skippedReasons.push('unauthorized_report_target');
+          continue;
+        }
         if (matchedTask?.reportedAt !== undefined) {
           skippedReasons.push(`already_reported:${targetTaskId}`);
           continue;

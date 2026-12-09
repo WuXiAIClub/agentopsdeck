@@ -320,8 +320,10 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
 
   useEffect(() => {
     if (!orchestrationOpen && activeOrchestrationGroup?.state !== 'running') return;
-    const interval = window.setInterval(() => { void refreshOrchestration(); }, orchestrationOpen ? 4_000 : 12_000);
-    return () => window.clearInterval(interval);
+    const tick = () => { if (!document.hidden) void refreshOrchestration(); };
+    const interval = window.setInterval(tick, orchestrationOpen ? 4_000 : 12_000);
+    document.addEventListener('visibilitychange', tick);
+    return () => { window.clearInterval(interval); document.removeEventListener('visibilitychange', tick); };
   }, [orchestrationOpen, activeOrchestrationGroup?.state, refreshOrchestration]);
 
   const orchestrationMemberBySession = useMemo(() => {

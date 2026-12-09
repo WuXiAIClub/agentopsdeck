@@ -1,5 +1,6 @@
 import { loadConfig } from '../config.js';
 import { prepareExecutionHome } from '../execution/private-environment.js';
+import { readPrivateCodexHomeEnv } from './app-server.js';
 import { CodexDaemonBridge, parseCodexDaemonEndpoint } from './daemon-bridge.js';
 
 async function main(): Promise<void> {
@@ -15,10 +16,11 @@ async function main(): Promise<void> {
     throw new Error('AOD_CODEX_HOME must be configured for the Codex daemon.');
   }
   const baseEnv = prepareExecutionHome(config.codex.homeDirectory, [config.codex.defaultCwd, config.codex.command]);
+  const homeEnv = readPrivateCodexHomeEnv(config.codex.homeDirectory);
   const env: NodeJS.ProcessEnv = {
     ...baseEnv,
     ...(config.codex.modelProviderEnvironment ?? {}),
-    ...baseEnv,
+    ...(homeEnv ?? {}),
     CODEX_HOME: config.codex.homeDirectory,
     NO_PROXY: 'localhost,127.0.0.1,::1',
   };

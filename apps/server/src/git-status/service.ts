@@ -253,6 +253,16 @@ export function createGitRepoStatusReader(
     }
   }
 
+  function rememberBackoff(key: string, entry: { until: number; code: GitStatusErrorCode; status: 429 | 503; retryAfterSeconds?: number }) {
+    backoff.delete(key);
+    backoff.set(key, entry);
+    while (backoff.size > MAX_CACHE_ENTRIES) {
+      const oldest = backoff.keys().next().value;
+      if (oldest === undefined) break;
+      backoff.delete(oldest);
+    }
+  }
+
   async function githubGet(account: GitStatusAccountConfig, pathAndQuery: string, signal?: AbortSignal): Promise<Response> {
     const url = new URL(pathAndQuery, account.apiOrigin);
     if (url.origin !== account.apiOrigin) {
@@ -300,6 +310,9 @@ export function createGitRepoStatusReader(
     if (pending) return pending;
 
     const retryBlock = backoff.get(cacheKey);
+    if (retryBlock && current >= retryBlock.until) {
+      backoff.delete(cacheKey);
+    }
     if (!refreshAllowed && retryBlock && current < retryBlock.until) {
       if (existing) return existing.value;
       const remainingSec = Math.max(1, Math.ceil((retryBlock.until - current) / 1000));
@@ -411,7 +424,7 @@ export function createGitRepoStatusReader(
             RATE_LIMIT_MAX_BACKOFF_MS,
             Math.max(RATE_LIMIT_DEFAULT_BACKOFF_MS, (error.retryAfterSeconds ?? 60) * 1000),
           );
-          backoff.set(cacheKey, {
+          rememberBackoff(cacheKey, {
             until: now() + waitMs,
             code: 'git_rate_limited',
             status: 429,
@@ -419,7 +432,7 @@ export function createGitRepoStatusReader(
           });
           if (existing && !params.refresh) return existing.value;
         } else if (error instanceof GitRepoStatusError && error.status === 503) {
-          backoff.set(cacheKey, { until: now() + FAILURE_BACKOFF_MS, code: 'git_repo_status_unavailable', status: 503 });
+          rememberBackoff(cacheKey, { until: now() + FAILURE_BACKOFF_MS, code: 'git_repo_status_unavailable', status: 503 });
           if (existing) return existing.value;
         }
         throw error;

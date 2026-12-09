@@ -236,3 +236,59 @@ test('AodSelfUpdateService snapshot includes daemonStatus when getDaemonStatus i
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('RuntimeDaemonBridge rejects oversized client frames without unbounded memory growth', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'aod-runtime-oversized-'));
+  const socketPath = path.join(dir, 'oversized.sock');
+  const bridge = new RuntimeDaemonBridge({
+    runtime: 'codex',
+    endpoint: { kind: 'unix', socketPath },
+    command: process.execPath,
+    args: ['-e', MOCK_BIDIR_SCRIPT],
+    cwd: dir,
+    logger: () => {},
+  });
+
+  try {
+    await bridge.start();
+    const client = await connectRuntimeDaemon({ kind: 'unix', socketPath });
+    let closed = false;
+    client.on('error', () => { closed = true; });
+    client.on('exit', () => { closed = true; });
+    client.stdout.resume();
+    const chunk = Buffer.alloc(1024 * 1024, 'a');
+    for (let i = 0; i < 34; i += 1) {
+      if (closed) break;
+      if (!client.stdin.write(chunk)) {
+        await new Promise<void>((resolve) => {
+          const onDone = () => {
+            client.stdin.off('drain', onDone);
+            client.off('exit', onDone);
+            client.off('error', onDone);
+            resolve();
+          };
+          client.stdin.once('drain', onDone);
+          client.once('exit', onDone);
+          client.once('error', onDone);
+        });
+      }
+    }
+    await new Promise<void>((resolve) => {
+      const timer = setInterval(() => {
+        if (closed) {
+          clearInterval(timer);
+          resolve();
+        }
+      }, 20);
+      setTimeout(() => {
+        clearInterval(timer);
+        resolve();
+      }, 3_000);
+    });
+    assert.equal(closed, true, 'Expected daemon bridge to close client on oversized frame');
+    client.disconnect();
+  } finally {
+    await bridge.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -8,9 +8,13 @@ import { parseHermesEvent, readyEpoch, record, type HermesEvent } from './protoc
 // tools on resume. Do not rewrite the user's config or echo its content/errors.
 const bootstrap = `import os,sys,runpy
 try:
- import fcntl
  lock_fd=os.open(os.path.join(os.environ['HERMES_HOME'],'agentopsdeck-connector.lock'),os.O_CREAT|os.O_RDWR,0o600)
- fcntl.flock(lock_fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+ if os.name=='nt':
+  import msvcrt
+  msvcrt.locking(lock_fd,msvcrt.LK_NBLCK,1)
+ else:
+  import fcntl
+  fcntl.flock(lock_fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
  import yaml
  with open(os.path.join(os.environ['HERMES_HOME'],'config.yaml')) as f: c=yaml.safe_load(f)
  assert c['desktop']['auto_continue']['enabled'] is False

@@ -3726,9 +3726,12 @@ export default function WorkspaceOsDesktop({
                       </strong>
                     </div>
                     <div className="os-desktop-file-attachment-grid">
-                      {editingDesktopFile.attachments.map((att) => (
+                      {editingDesktopFile.attachments.map((att) => {
+                        const safeImageDataUrl = /^data:image\/(?:png|jpeg|jpg|gif|webp);base64,/i.test(att.dataUrl);
+                        const safeDownloadDataUrl = /^data:(?!text\/html\b|image\/svg\+xml\b|application\/xhtml\+xml\b)/i.test(att.dataUrl);
+                        return (
                         <figure key={att.id} className="os-desktop-attachment-card">
-                          {att.mimeType.startsWith('image/') ? (
+                          {att.mimeType.startsWith('image/') && safeImageDataUrl ? (
                             <img src={att.dataUrl} alt={att.name} loading="lazy" />
                           ) : (
                             <div className="os-desktop-attachment-placeholder">
@@ -3738,9 +3741,11 @@ export default function WorkspaceOsDesktop({
                           <figcaption>
                             <span title={att.name}>{att.name}</span>
                             <div className="os-desktop-attachment-actions">
-                              <a href={att.dataUrl} download={att.name} title={t('Download')}>
-                                <Upload size={11} />
-                              </a>
+                              {safeDownloadDataUrl && (
+                                <a href={att.dataUrl} download={att.name} title={t('Download')}>
+                                  <Upload size={11} />
+                                </a>
+                              )}
                               <button
                                 type="button"
                                 title={t('Remove')}
@@ -3763,7 +3768,8 @@ export default function WorkspaceOsDesktop({
                             </div>
                           </figcaption>
                         </figure>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 ) : null}
@@ -8635,7 +8641,14 @@ export default function WorkspaceOsDesktop({
                     ? browserStreamFrame.url
                     : activeTab?.url;
                 if (targetUrl && targetUrl !== 'about:home') {
-                  window.open(targetUrl, '_blank', 'noopener,noreferrer');
+                  try {
+                    const parsed = new URL(targetUrl);
+                    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+                      window.open(parsed.toString(), '_blank', 'noopener,noreferrer');
+                    }
+                  } catch {
+                    // Ignore invalid or unsupported URL protocols.
+                  }
                 }
               }}
             >

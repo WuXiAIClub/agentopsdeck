@@ -151,6 +151,16 @@ const SAFE_ENV_KEYS = new Set([
   'TMPDIR',
   'TEMP',
   'TMP',
+  'SystemRoot',
+  'WINDIR',
+  'COMSPEC',
+  'ComSpec',
+  'PATHEXT',
+  'USERPROFILE',
+  'APPDATA',
+  'LOCALAPPDATA',
+  'ProgramFiles',
+  'ProgramFiles(x86)',
   'SSH_AUTH_SOCK',
   'GIT_SSH_COMMAND',
   'GIT_CONFIG_GLOBAL',
@@ -162,6 +172,8 @@ const SAFE_ENV_KEYS = new Set([
   'PNPM_HOME',
 ]);
 
+const SAFE_RESTART_UNIT_RE = /^[A-Za-z0-9_.@-]{1,128}$/;
+
 function filteredCommandEnv(envOverrides?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
     GIT_TERMINAL_PROMPT: '0',
@@ -170,6 +182,14 @@ function filteredCommandEnv(envOverrides?: NodeJS.ProcessEnv): NodeJS.ProcessEnv
   for (const key of SAFE_ENV_KEYS) {
     const value = process.env[key];
     if (value !== undefined) env[key] = value;
+  }
+  if (process.platform === 'win32' && !env.PATH) {
+    for (const [key, value] of Object.entries(process.env)) {
+      if (key.toUpperCase() === 'PATH' && value !== undefined) {
+        env.PATH = value;
+        break;
+      }
+    }
   }
   if (envOverrides) {
     for (const [key, value] of Object.entries(envOverrides)) {
@@ -220,11 +240,20 @@ async function defaultRunCommand(options: {
   signal?: AbortSignal | undefined;
   envOverrides?: NodeJS.ProcessEnv | undefined;
 }): Promise<SelfUpdateCommandResult> {
-  const { stdout, stderr } = await execFileAsync(options.file, options.args, {
+  const isWin = process.platform === 'win32';
+  let file = options.file;
+  let args = options.args;
+  if (isWin && (file === 'pnpm' || file.toLowerCase().endsWith('.cmd') || file.toLowerCase().endsWith('.bat'))) {
+    const cmdTarget = file === 'pnpm' ? 'pnpm.cmd' : file;
+    file = process.env.ComSpec || process.env.COMSPEC || 'cmd.exe';
+    args = ['/d', '/s', '/c', cmdTarget, ...options.args];
+  }
+  const { stdout, stderr } = await execFileAsync(file, args, {
     cwd: options.cwd,
     env: filteredCommandEnv(options.envOverrides),
     timeout: options.timeoutMs,
     maxBuffer: 8 * 1024 * 1024,
+    windowsHide: isWin,
     ...(options.signal ? { signal: options.signal } : {}),
   });
   return { stdout: String(stdout ?? ''), stderr: String(stderr ?? '') };
@@ -258,10 +287,15 @@ function defaultSwapSymlink(targetDir: string, symlinkPath: string): void {
   if (process.platform === 'win32') {
     symlinkSync(targetDir, tempLink, 'junction');
     try {
-      if (existsSync(symlinkPath) || lstatSync(symlinkPath)) {
-        rmSync(symlinkPath, { recursive: true, force: true });
+      const existing = lstatSync(symlinkPath);
+      if (!existing.isSymbolicLink()) {
+        rmSync(tempLink, { recursive: true, force: true });
+        throw new Error(`Refusing to overwrite non-symlink path: ${symlinkPath}`);
       }
-    } catch { /* symlinkPath did not exist */ }
+      rmSync(symlinkPath, { recursive: true, force: true });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code !== 'ENOENT') throw error;
+    }
     renameSync(tempLink, symlinkPath);
     return;
   }
@@ -270,12 +304,15 @@ function defaultSwapSymlink(targetDir: string, symlinkPath: string): void {
 }
 
 function defaultScheduleRestart(unit: string): void {
+  if (!SAFE_RESTART_UNIT_RE.test(unit)) {
+    throw new Error('Invalid service unit name for restart');
+  }
   // Spawn a detached Node one-liner with shell: false so the HTTP response
   // finishes cleanly (~1.5s) before the OS service manager restarts the host.
   const restartScript = process.platform === 'darwin'
     ? 'const { execFileSync } = require("node:child_process"); const label = process.argv[1]; const uid = process.getuid ? process.getuid() : ""; setTimeout(() => { try { execFileSync("launchctl", ["kickstart", "-k", `gui/${uid}/${label}`], { stdio: "ignore" }); } catch {} }, 1500);'
     : process.platform === 'win32'
-      ? 'const { execFileSync } = require("node:child_process"); const name = process.argv[1]; setTimeout(() => { try { execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `Restart-Service -Name "${name.replace(/"/g, "")}" -Force`], { stdio: "ignore", windowsHide: true }); } catch { try { execFileSync("schtasks.exe", ["/Run", "/TN", name], { stdio: "ignore", windowsHide: true }); } catch {} } }, 1500);'
+      ? 'const { execFileSync } = require("node:child_process"); const name = process.argv[1]; const escaped = name.replace(/\'/g, "\'\'"); setTimeout(() => { try { execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `Restart-Service -Name \'${escaped}\' -Force`], { stdio: "ignore", windowsHide: true }); } catch { try { execFileSync("schtasks.exe", ["/Run", "/TN", name], { stdio: "ignore", windowsHide: true }); } catch {} } }, 1500);'
       : 'const { execFileSync } = require("node:child_process"); const unit = process.argv[1]; setTimeout(() => { try { execFileSync("systemctl", ["--user", "restart", unit], { stdio: "ignore" }); } catch {} }, 1500);';
   const child = spawn(
     process.execPath,

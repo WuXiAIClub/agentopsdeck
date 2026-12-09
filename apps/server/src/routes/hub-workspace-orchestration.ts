@@ -175,8 +175,10 @@ export function registerHubOrchestrationRoutes(
 
   app.delete(`${base}/:groupId`, c => {
     const user = scope(c).user;
-    const deleted = store.deleteGroup(user, c.req.param('groupId'));
+    const groupId = c.req.param('groupId');
+    const deleted = store.deleteGroup(user, groupId);
     if (!deleted) return c.json({ error: 'orchestration_not_found' }, 404);
+    engine.clearGroup(user, groupId);
     return c.json({ ok: true });
   });
 

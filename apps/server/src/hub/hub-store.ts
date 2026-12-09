@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createAdministratorKeyGuard } from '../auth/access-key.js';
 import { readHubConnectionControl, settleHubConnectionControl, type ConnectionControlSettlement, type HubConnectionControlCommand } from './member-connection-control-domain.js';
-import { closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, statSync, unlinkSync, writeSync } from 'node:fs';
+import { chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, statSync, unlinkSync, writeSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { migrateSessionPreferenceVersions } from './session-preference-version.js';
@@ -256,6 +256,7 @@ export class HubStore {
   private deliveryRetryAt = 0;
   private readonly workspaceRevisionReads = new Map<string, Promise<WorkspaceRevisions>>();
   private workspaceRevisionWaiters = 0;
+  private readonly hubEventPruneCounters = new Map<string, number>();
   readonly weixin: WeixinStore;
   readonly weixinAdministratorKeyId: string | undefined;
   readonly weixinAdministratorAuthority: (request: Request) => boolean;
@@ -264,7 +265,7 @@ export class HubStore {
     legacyCommandAuthority?: (request: Request) => boolean, localMaintenanceConnectionId?: string,
     weixinAdministratorAuthority?: (request: Request) => boolean) {
     this.weixinAdministratorAuthority = weixinAdministratorAuthority ?? createAdministratorKeyGuard(administratorKey);
-    mkdirSync(dirname(file), { recursive: true });
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
     // Bind an existing file before opening the writer, not at the first replay.
     // A replacement during open cannot authorize a reader of another database.
     const beforeOpen = file !== ':memory:' && existsSync(file) ? (() => {
@@ -274,6 +275,7 @@ export class HubStore {
     this.db = startupDatabaseOwners.open(file);
     try {
     if (file !== ':memory:') {
+      try { chmodSync(file, 0o600); } catch { /* best-effort on non-POSIX filesystems */ }
       const absolute = realpathSync(file), stat = statSync(absolute);
       if (beforeOpen && (absolute !== beforeOpen.file || stat.dev !== beforeOpen.dev || stat.ino !== beforeOpen.ino)) {
         throw deliveryReadUnavailable();
@@ -1022,11 +1024,17 @@ export class HubStore {
       // up to 8 MiB of retained JSON on every incoming event. INDEXED BY is a
       // regression guard: an unrelated lookup index must not bring body scans
       // back into this synchronous transaction. The bounded integer sort stays.
-      this.db.prepare(`DELETE FROM hub_events WHERE owner_user_id = ? AND rowid IN (
-        SELECT rowid FROM (SELECT rowid, ROW_NUMBER() OVER (ORDER BY rowid DESC) AS n,
-          SUM(length(CAST(payload_json AS BLOB))) OVER (ORDER BY rowid DESC) AS bytes
-          FROM hub_events INDEXED BY hub_event_retention_bytes WHERE owner_user_id = ?) WHERE n > 2048 OR bytes > 8388608
-      )`).run(ownerUserId, ownerUserId);
+      const nextPruneCount = (this.hubEventPruneCounters.get(ownerUserId) ?? 0) + 1;
+      if (nextPruneCount >= 64 || Buffer.byteLength(body) >= 32 * 1024) {
+        this.hubEventPruneCounters.set(ownerUserId, 0);
+        this.db.prepare(`DELETE FROM hub_events WHERE owner_user_id = ? AND rowid IN (
+          SELECT rowid FROM (SELECT rowid, ROW_NUMBER() OVER (ORDER BY rowid DESC) AS n,
+            SUM(length(CAST(payload_json AS BLOB))) OVER (ORDER BY rowid DESC) AS bytes
+            FROM hub_events INDEXED BY hub_event_retention_bytes WHERE owner_user_id = ?) WHERE n > 2048 OR bytes > 8388608
+        )`).run(ownerUserId, ownerUserId);
+      } else {
+        this.hubEventPruneCounters.set(ownerUserId, nextPruneCount);
+      }
       checkParticipant(authorize?.());
       commit();
       return !duplicate;

@@ -1,4 +1,4 @@
-import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { TextDecoder } from 'node:util';
 import { parseAntigravityQuotaWait, type AntigravityQuotaWaitState } from '@agentopsdeck/shared';
@@ -439,10 +439,11 @@ export class AntigravityAcpClient {
     if (this.child.pid) {
       this.terminationRequested = true;
       if (process.platform === 'win32') {
+        const pid = this.child.pid;
         try {
-          spawnSync('taskkill', ['/T', '/F', '/PID', String(this.child.pid)], { windowsHide: true, stdio: 'ignore', timeout: 5_000 });
+          execFile('taskkill', ['/T', '/F', '/PID', String(pid)], { windowsHide: true, timeout: 5_000 }, () => {});
         } catch { /* fall through to process.kill */ }
-        try { process.kill(this.child.pid, 'SIGKILL'); }
+        try { process.kill(pid, 'SIGKILL'); }
         catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw failure(); }
         return;
       }
