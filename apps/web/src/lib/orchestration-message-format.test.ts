@@ -119,3 +119,36 @@ test('leaves normal markdown untouched', () => {
   assert.equal(parsed.segments.length, 1);
   assert.equal(parsed.segments[0]?.text, normal);
 });
+
+test('handles case-insensitive, spaced, tilde, and 4-backtick orchestration fences and flexible envelope separators', () => {
+  const spacedDispatch = `安排任务\n\n\`\`\` aod-dispatch\n{"to":"IP站点","title":"更新访客趋势","prompt":"查询并回报"}\n\`\`\``;
+  assert.equal(hasOrchestrationMarkup(spacedDispatch), true);
+  const parsedSpaced = parseOrchestrationMessage(spacedDispatch);
+  assert.equal(parsedSpaced.hasOrchestrationContent, true);
+  assert.equal(parsedSpaced.segments[1]?.directive?.kind, 'dispatch');
+
+  const tildeReport = `完成\n\n~~~AOD-REPORT\n{"taskId":"t-1","status":"completed","summary":"done"}\n~~~`;
+  assert.equal(hasOrchestrationMarkup(tildeReport), true);
+  const parsedTilde = parseOrchestrationMessage(tildeReport);
+  assert.equal(parsedTilde.hasOrchestrationContent, true);
+  assert.equal(parsedTilde.segments[1]?.directive?.kind, 'report');
+
+  const fourBackticks = `说明\n\n\`\`\`\`aod-dispatch\n{"to":"桌游","title":"检查状态","prompt":"只读检查"}\n\`\`\`\``;
+  assert.equal(hasOrchestrationMarkup(fourBackticks), true);
+  const parsedFour = parseOrchestrationMessage(fourBackticks);
+  assert.equal(parsedFour.hasOrchestrationContent, true);
+  assert.equal(parsedFour.segments[1]?.directive?.kind, 'dispatch');
+
+  const dashHeader = `[AgentOpsDeck Orchestration - Worker Report]
+Group: 多项目协同编排演示 (g-1)
+
+### Task: 更新访客趋势 (t-2)
+- Worker: IP站点 (worker)
+- Status: completed
+- Summary: 完成`;
+  assert.equal(hasOrchestrationMarkup(dashHeader), true);
+  const parsedDash = parseOrchestrationMessage(dashHeader);
+  assert.equal(parsedDash.hasOrchestrationContent, true);
+  assert.equal(parsedDash.envelope?.kind, 'worker-report');
+  assert.equal(parsedDash.envelope?.reports?.[0]?.taskId, 't-2');
+});

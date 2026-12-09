@@ -71,9 +71,25 @@ import { createIdleToolDetailCache } from '../lib/idle-tool-detail-cache';
 import { memoizeMessageClassification } from '../lib/message-classification-cache';
 import { isPlainTextMarkdown } from '../lib/markdown-fast-path';
 import { assistantDisplayText, hasInvalidAssistantOutput, INVALID_ASSISTANT_OUTPUT_TEXT } from '../lib/assistant-output';
-const LazyOrchestrationMessageRenderer = React.lazy(() => import('./OrchestrationMessageRenderer'));
+type OrchestrationMessageRendererComponent = typeof import('./OrchestrationMessageRenderer').default;
+let loadedOrchestrationMessageRenderer: OrchestrationMessageRendererComponent | undefined;
+let orchestrationMessageRendererPreload: Promise<typeof import('./OrchestrationMessageRenderer')> | undefined;
+export function preloadOrchestrationMessageRenderer(): Promise<typeof import('./OrchestrationMessageRenderer')> {
+  if (!orchestrationMessageRendererPreload) {
+    orchestrationMessageRendererPreload = import('./OrchestrationMessageRenderer').then(module => {
+      loadedOrchestrationMessageRenderer = module.default;
+      return module;
+    });
+  }
+  return orchestrationMessageRendererPreload;
+}
+if (typeof window !== 'undefined') {
+  void preloadOrchestrationMessageRenderer().catch(() => undefined);
+}
+const LazyOrchestrationMessageRenderer = React.lazy(() => preloadOrchestrationMessageRenderer());
+const ORCHESTRATION_MARKUP_RE = /\[AgentOpsDeck\s+Orchestration\b|(?:`{3,}|~{3,})\s*aod-(?:dispatch|report)\b/i;
 function looksLikeOrchestrationMessage(text: string): boolean {
-  return text.includes('[AgentOpsDeck Orchestration') || text.includes('```aod-dispatch') || text.includes('```aod-report');
+  return ORCHESTRATION_MARKUP_RE.test(text);
 }
 
 export const ToolDetailCacheContext = React.createContext<ReturnType<typeof createIdleToolDetailCache> | null>(null);
@@ -966,7 +982,7 @@ function MessageReadingActions({ text, media }: { text: string; media: ChatMessa
       <section ref={dialog} role="dialog" aria-modal="false" aria-labelledby={titleId} tabIndex={-1} className="message-focus-panel">
         <header><span id={titleId}>{t('Focus message')}</span><div className="message-reading-actions">{copyButton(snapshot.text)}<button type="button" title={t('Close')} aria-label={t('Close')} onClick={() => setSnapshot(null)}><X size={16} /></button></div></header>
         <div className="message-focus-content">
-          <MarkdownTextContent text={snapshot.text} media={snapshot.media} />
+          <MarkdownText text={snapshot.text} media={snapshot.media} />
           <DesktopMessageMedia media={snapshot.media} onLoad={undefined} />
         </div>
         <span className="sr-only" role="status">{copyState === 'copied' ? t('Copied') : copyState === 'failed' ? t('Copy failed. Select text to copy manually.') : ''}</span>
@@ -1113,16 +1129,27 @@ function MarkdownLink({ children, href, isUser }: { children?: React.ReactNode; 
 // or streaming appends text. Otherwise React remounts every code preview.
 const MarkdownText = React.memo(function MarkdownText({ text, tone = 'default', className, media }: { text: string; tone?: 'default' | 'user'; className?: string; media?: ChatMessage['media'] }) {
   if (looksLikeOrchestrationMessage(text)) {
-    const fallback = <MarkdownTextContent text={text} tone={tone} {...(className ? { className } : {})} media={media} />;
+    const renderMarkdown = (segmentText: string, key: string) => (
+      <MarkdownTextContent key={key} text={segmentText} tone={tone} media={media} />
+    );
+    if (loadedOrchestrationMessageRenderer) {
+      const SyncOrchestrationMessageRenderer = loadedOrchestrationMessageRenderer;
+      return (
+        <SyncOrchestrationMessageRenderer
+          text={text}
+          tone={tone}
+          {...(className ? { className } : {})}
+          renderMarkdown={renderMarkdown}
+        />
+      );
+    }
     return (
-      <React.Suspense fallback={fallback}>
+      <React.Suspense fallback={<RichMarkdownLoadingFallback text={text} />}>
         <LazyOrchestrationMessageRenderer
           text={text}
           tone={tone}
           {...(className ? { className } : {})}
-          renderMarkdown={(segmentText, key) => (
-            <MarkdownTextContent key={key} text={segmentText} tone={tone} media={media} />
-          )}
+          renderMarkdown={renderMarkdown}
         />
       </React.Suspense>
     );

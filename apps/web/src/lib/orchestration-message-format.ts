@@ -66,9 +66,8 @@ export interface ParsedOrchestrationMessage {
   hasOrchestrationContent: boolean;
 }
 
-const ENVELOPE_HEADER_RE = /^\[AgentOpsDeck Orchestration · ([^\]]+)\]\s*$/;
-const FENCE_OPEN_RE = /^```(aod-dispatch|aod-report)\s*$/i;
-const FENCE_CLOSE_RE = /^```\s*$/;
+const ENVELOPE_HEADER_RE = /^\[AgentOpsDeck\s+Orchestration\s*[·\-–—:]\s*([^\]]+)\]\s*$/i;
+const FENCE_OPEN_RE = /^(`{3,}|~{3,})\s*(aod-dispatch|aod-report)\s*$/i;
 const FOOTER_PROMPT_LINE_RE = /^Review the reported result\(s\) and decide the next step or dispatch follow-up tasks as needed\.?\s*$/;
 
 function parseGroupLine(line: string): { name: string; id?: string } {
@@ -307,15 +306,11 @@ function parseDirectiveBlock(
   }
 }
 
+const QUICK_MARKUP_RE = /\[AgentOpsDeck\s+Orchestration\b|(?:`{3,}|~{3,})\s*aod-(?:dispatch|report)\b/i;
+
 export function hasOrchestrationMarkup(text: string): boolean {
   if (!text) return false;
-  return (
-    text.includes('[AgentOpsDeck Orchestration ·')
-    || text.includes('```aod-dispatch')
-    || text.includes('```aod-report')
-    || text.includes('```AOD-DISPATCH')
-    || text.includes('```AOD-REPORT')
-  );
+  return QUICK_MARKUP_RE.test(text);
 }
 
 export function parseOrchestrationMessage(text: string): ParsedOrchestrationMessage {
@@ -391,10 +386,14 @@ function parseInlineDirectives(text: string): ParsedOrchestrationMessage {
     const trimmed = lines[i]!.trim();
     const openMatch = trimmed.match(FENCE_OPEN_RE);
     if (openMatch) {
-      const tag = openMatch[1]!.toLowerCase() as 'aod-dispatch' | 'aod-report';
+      const fenceMarker = openMatch[1]!;
+      const fenceChar = fenceMarker[0]!;
+      const fenceLen = fenceMarker.length;
+      const tag = openMatch[2]!.toLowerCase() as 'aod-dispatch' | 'aod-report';
       let closeIdx = -1;
       for (let j = i + 1; j < lines.length; j++) {
-        if (FENCE_CLOSE_RE.test(lines[j]!.trim())) {
+        const candidate = lines[j]!.trim();
+        if (candidate.length >= fenceLen && [...candidate].every(ch => ch === fenceChar)) {
           closeIdx = j;
           break;
         }
