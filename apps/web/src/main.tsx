@@ -2371,14 +2371,6 @@ function RunProgressNotice({ session, messages, syncError, refreshing = false, o
     () => (label === 'Agent is working…' && !streamRecovering && !syncError ? activeToolProgressSummary(session, messages) : undefined),
     [label, streamRecovering, syncError, session, messages],
   );
-  if (refreshing && messages.length === 0 && !syncError && !visibleGoal && !showCodexSubagentBar && !ghcpCompanion && !busy && !streamRecovering && runtime?.sync !== 'error' && runtime?.connection !== 'disconnected') return <LatestMessagesNotice active />;
-  if (!syncError && !visibleGoal && !showCodexSubagentBar && !ghcpCompanion && !compactLabel && !streamRecovering && !outcome && !busy && !runtime?.reason && !notice.executionLabel && !notice.backgroundWorkLabel && !notice.syncLabel && runtime?.sync !== 'error' && runtime?.connection !== 'disconnected') return null;
-  const displayLabel = activeTool
-    ? `${translate(activeTool.kind === 'command' ? 'Running command' : 'Running tool', locale)}: ${activeTool.detail}`
-    : label ? translate(label, locale) : '';
-  const detailLabels = !streamRecovering && !compactLabel
-    ? notice.detailLabels.filter(detail => detail !== label)
-    : [];
   const recentTerminalTools = useMemo(() => {
     if (!notice.backgroundLabel) return [];
     const items: Array<{ id: string; label: string; preview: string }> = [];
@@ -2396,6 +2388,14 @@ function RunProgressNotice({ session, messages, syncError, refreshing = false, o
     }
     return items;
   }, [notice.backgroundLabel, messages]);
+  if (refreshing && messages.length === 0 && !syncError && !visibleGoal && !showCodexSubagentBar && !ghcpCompanion && !busy && !streamRecovering && runtime?.sync !== 'error' && runtime?.connection !== 'disconnected') return <LatestMessagesNotice active />;
+  if (!syncError && !visibleGoal && !showCodexSubagentBar && !ghcpCompanion && !compactLabel && !streamRecovering && !outcome && !busy && !runtime?.reason && !notice.executionLabel && !notice.backgroundWorkLabel && !notice.syncLabel && runtime?.sync !== 'error' && runtime?.connection !== 'disconnected') return null;
+  const displayLabel = activeTool
+    ? `${translate(activeTool.kind === 'command' ? 'Running command' : 'Running tool', locale)}: ${activeTool.detail}`
+    : label ? translate(label, locale) : '';
+  const detailLabels = !streamRecovering && !compactLabel
+    ? notice.detailLabels.filter(detail => detail !== label)
+    : [];
   return <div data-run-outcome={!streamRecovering ? outcome : undefined} data-output-integrity={invalidOutput ? 'invalid' : undefined} className={cn('mx-auto flex max-w-full w-fit items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium shadow-sm', invalidOutput || notice.incomplete || sessionPresentation(session).state === 'error' || sessionPresentation(session).state === 'warning' ? 'border-amber-200/80 bg-amber-50/90 text-amber-800' : outcome === 'interrupted' && !streamRecovering ? 'border-slate-200 bg-slate-50 text-slate-600' : outcome === 'completed' && !streamRecovering ? 'border-emerald-200/80 bg-emerald-50/90 text-emerald-700' : 'border-blue-200/80 bg-blue-50/90 text-blue-700')} role="status" title={runtime?.reason}>
     {outcome === 'completed' && !streamRecovering && !invalidOutput ? <Check size={13} aria-hidden="true" /> : <Sparkles size={13} className={!streamRecovering && notice.animate ? 'animate-pulse' : undefined} aria-hidden="true" />}
     <span>{displayLabel}{!streamRecovering && notice.elapsed ? ` · ${notice.elapsed}` : ''}</span>

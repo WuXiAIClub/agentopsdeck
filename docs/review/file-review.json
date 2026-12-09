@@ -56632,7 +56632,7 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "ec807e9cad277973404fba1b4f228b8e257e7f7348573ceb49869db8dab1f46a",
+      "sha256": "999f0f05f6e747d9c425f35f9ed2dbd86445f2e1eb69be6cf6102c9ac3232815",
       "size": 424965,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
