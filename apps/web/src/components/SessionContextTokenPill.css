@@ -260,9 +260,7 @@
   }
 
   .session-context-token-pill {
-    height: 22px;
-    padding: 0 0.42rem;
-    font-size: 0.65rem;
+    display: none;
   }
 
   .session-context-token-pill__bar {

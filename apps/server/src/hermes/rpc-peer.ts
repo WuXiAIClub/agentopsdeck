@@ -117,7 +117,10 @@ export class HermesRpcPeer {
           this.fail('async_notification_handler');
         }
       }
-      catch { this.fail('notification_handler_error'); }
+      catch (error) {
+        void error;
+        this.fail('notification_handler_error');
+      }
     } else if (frame.kind === 'request') {
       // Never echo the request method, params, secret or command into error text.
       this.write(JSON.stringify({ jsonrpc: '2.0', id: frame.id,

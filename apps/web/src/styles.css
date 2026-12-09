@@ -1794,10 +1794,12 @@ h1 {
   position: absolute;
   left: 0;
   bottom: calc(100% + 10px);
-  z-index: 12000;
+  z-index: 1100;
   width: max-content;
   min-width: 230px;
   max-width: min(380px, 76vw);
+  max-height: min(320px, 55vh);
+  overflow-y: auto;
   padding: 10px 12px;
   border-radius: 12px;
   border: 1px solid rgba(15, 23, 42, 0.1);
@@ -3609,10 +3611,6 @@ html[data-color-mode="dark"] .connector-mark.is-pane-badge {
 .subagent-notice summary { flex-wrap: wrap; gap: 6px 8px; max-width: 100%; box-sizing: border-box; }
 .subagent-notice[open] > p { max-width: 560px; }
 [role="status"]:has(> .goal-pause-notice) { flex-wrap: wrap; justify-content: center; gap: 4px 8px; }
-.global-refresh-button { display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 8px; color: #64748b; }
-.global-refresh-button:hover { color: #2563eb; background: #ffffffb3; }
-.global-refresh-button:disabled { opacity: .5; }
-.primary-navigation[data-minimized="true"] .global-refresh-button { width: 24px; height: 28px; }
 .global-refresh-blocked { position: fixed; left: 36px; top: 70px; z-index: 100; width: min(300px, calc(100vw - 48px)); padding: 14px; border: 1px solid #cbd5e1; border-radius: 12px; background: #f8fafc; color: #334155; box-shadow: 0 8px 24px #0f172a22; font-size: 13px; }
 .global-refresh-blocked button { margin-top: 8px; color: #2563eb; }
 .font-preferences legend output { margin-left: 10px; color: #2563eb; font-variant-numeric: tabular-nums; }
@@ -3832,7 +3830,7 @@ html[data-color-mode="dark"] .connector-mark.is-pane-badge {
 .message-reading-actions button:is(:hover, :focus-visible) { opacity: 1; background: #94a3b826; outline: 1px solid currentColor; outline-offset: -2px; }
 .message-reading-actions button:disabled { opacity: .25; cursor: default; }
 /* Below notebooks (65), above all session panes. No filtering of a notebook ancestor. */
-.message-focus-scrim { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: clamp(12px, 3vw, 48px); background: #0f172a45; -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
+.message-focus-scrim { position: fixed; inset: 0; z-index: 12100; display: grid; place-items: center; padding: clamp(12px, 3vw, 48px); background: #0f172a45; -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
 .message-focus-panel { --agentopsdeck-font-scale: var(--agentopsdeck-chat-font-scale, 1); display: flex; flex-direction: column; width: min(100%, 1100px); max-height: 90dvh; min-height: 180px; min-width: 0; border: 1px solid #ffffffb3; border-radius: 18px; background: #f8fafc; color: #1e293b; box-shadow: 0 24px 90px #0f172a40; overflow: hidden; outline: none; }
 .message-focus-panel > header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 18px; border-bottom: 1px solid #e2e8f0; color: #475569; font-size: 12px; }
 .message-focus-content { overflow: auto; overscroll-behavior: contain; padding: clamp(16px, 3vw, 36px); min-height: 0; line-height: 1.65; overflow-wrap: anywhere; }
@@ -4087,11 +4085,12 @@ html[data-color-mode="dark"] .connector-mark.is-pane-badge {
 }
 .aod-update-floating-banner {
   position: fixed;
-  top: 14px;
+  top: calc(14px + env(safe-area-inset-top, 0px));
   right: 18px;
   left: auto;
   z-index: 12650;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 11px;
   width: max-content;
@@ -11775,14 +11774,12 @@ html[data-color-mode="dark"] .primary-navigation .bg-slate-200\/80 {
 }
 
 html[data-color-mode="dark"] .primary-navigation-content > nav > button:not(.aod-blue-gradient),
-html[data-color-mode="dark"] .primary-navigation-content > button:not(:first-child):not(.aod-blue-gradient),
-html[data-color-mode="dark"] .primary-navigation .global-refresh-button {
+html[data-color-mode="dark"] .primary-navigation-content > button:not(:first-child):not(.aod-blue-gradient) {
   color: #94a3b8;
 }
 
 html[data-color-mode="dark"] .primary-navigation-content > nav > button:not(.aod-blue-gradient):hover,
-html[data-color-mode="dark"] .primary-navigation-content > button:not(:first-child):not(.aod-blue-gradient):hover,
-html[data-color-mode="dark"] .primary-navigation .global-refresh-button:hover {
+html[data-color-mode="dark"] .primary-navigation-content > button:not(:first-child):not(.aod-blue-gradient):hover {
   background-color: rgba(51, 65, 85, 0.65);
   color: #f8fafc;
 }
@@ -17915,7 +17912,7 @@ html[data-color-mode="dark"] .aod-metric-row dt {
 .settings-glass-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 1200;
+  z-index: 12200;
   display: grid;
   place-items: center;
   padding: clamp(14px, 3vw, 32px);
@@ -19893,7 +19890,7 @@ html[data-color-mode="dark"] .desktop-tool-ellipsis-btn:focus-visible {
   .session-workspace-pane [data-message-bubble] > .message-footer {
     position: absolute;
     right: 6px;
-    bottom: 4px;
+    bottom: -10px;
     margin-top: 0;
     padding: 1px 5px;
     border-radius: 999px;
@@ -19902,6 +19899,7 @@ html[data-color-mode="dark"] .desktop-tool-ellipsis-btn:focus-visible {
     -webkit-backdrop-filter: blur(6px);
     backdrop-filter: blur(6px);
     opacity: 0;
+    pointer-events: none;
     transition: opacity 120ms ease;
     z-index: 2;
     gap: 3px;
@@ -19912,6 +19910,7 @@ html[data-color-mode="dark"] .desktop-tool-ellipsis-btn:focus-visible {
   }
   .session-workspace-pane [data-message-bubble]:is(:hover, :focus-within) > .message-footer {
     opacity: 1;
+    pointer-events: auto;
   }
   .session-workspace-pane [data-message-bubble] > .message-footer > time {
     font-size: 10px;
@@ -19930,6 +19929,13 @@ html[data-color-mode="dark"] .desktop-tool-ellipsis-btn:focus-visible {
   .session-workspace-pane:is([data-dense="true"], [data-compact-pane="true"]) [data-message-bubble] > .message-footer .message-reading-actions button {
     width: 18px;
     height: 18px;
+  }
+  @media (pointer: coarse) {
+    .session-workspace-pane [data-message-bubble] > .message-footer .message-reading-actions button,
+    .session-workspace-pane:is([data-dense="true"], [data-compact-pane="true"]) [data-message-bubble] > .message-footer .message-reading-actions button {
+      width: 34px;
+      height: 34px;
+    }
   }
 }
 

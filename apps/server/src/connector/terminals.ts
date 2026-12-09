@@ -253,6 +253,8 @@ export function spawnPythonFallbackTerminal(target: TerminalTarget, cols: number
     let settled = false;
     let exited = false;
     const ctrlStream = child.stdio[3] as NodeJS.WritableStream | null;
+    child.stdin?.on('error', () => { /* ignore EPIPE when PTY exits mid-write */ });
+    ctrlStream?.on('error', () => { /* ignore EPIPE on control pipe */ });
     const emitExit = (exitCode: number) => {
       if (exited) return;
       exited = true;
@@ -278,13 +280,13 @@ export function spawnPythonFallbackTerminal(target: TerminalTarget, cols: number
       });
       resolve({
         write(data: string) {
-          if (!exited && child.stdin && !child.stdin.destroyed) {
-            child.stdin.write(data);
+          if (!exited && child.stdin && child.stdin.writable && !child.stdin.destroyed) {
+            try { child.stdin.write(data); } catch {}
           }
         },
         resize(nextCols: number, nextRows: number) {
           if (!exited && ctrlStream && 'writable' in ctrlStream && ctrlStream.writable) {
-            ctrlStream.write(`${JSON.stringify({ type: 'resize', cols: nextCols, rows: nextRows })}\n`);
+            try { ctrlStream.write(`${JSON.stringify({ type: 'resize', cols: nextCols, rows: nextRows })}\n`); } catch {}
           }
         },
         kill() {

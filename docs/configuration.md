@@ -181,6 +181,15 @@ Only configuration is regression-tested; browser execution is not validated.
 Restrict OS access to command/frame directories; do not expose the raw helper to
 untrusted users. Its browser flags and navigation are not a security sandbox.
 
+## Connector SSRF & network guardrails
+
+- `AOD_CONNECTOR_DENY_PRIVATE_NETS=true` (default `false`): opt-in guardrail that
+  rejects Hub→Connector outbound targets resolving to link-local, cloud-metadata
+  (`169.254.169.254`), or private RFC1918/ULA addresses. Leave unset/false in LAN
+  or homelab deployments where Connectors run on private IPs; enable on public or
+  multi-tenant Hubs.
+- `AOD_COOKIE_DOMAIN`: optional cookie domain override when serving across subdomains.
+  Host-only cookies remain the default for single-host deployments.
 ## 中文
 
 AOD 的端口、数据目录和原生 HOME 均与其他实例分离。只使用 `AOD_*`

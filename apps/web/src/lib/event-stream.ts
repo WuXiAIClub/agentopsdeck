@@ -37,10 +37,14 @@ export function createReconnectingEventStream(options: {
   let attempts = 0;
   let cursor = '';
   let lastSeen = 0;
+  let lastWallClock = Date.now();
   let healthySince: number | undefined;
+  let consecutiveUnopenedErrors = 0;
+  let authProbeInFlight = false;
   let generation = 0, connecting = false;
   const now = options.now ?? (() => performance.now());
-  const isSilent = (thresholdMs = 45_000) => now() - lastSeen >= thresholdMs;
+  const wallNow = options.now ? () => now() : () => Date.now();
+  const isSilent = (thresholdMs = 45_000) => (now() - lastSeen >= thresholdMs) || (wallNow() - lastWallClock >= thresholdMs);
   let retry: ReturnType<typeof setTimeout> | undefined;
   let warning: ReturnType<typeof setTimeout> | undefined;
   let watchdog: ReturnType<typeof setTimeout> | undefined;
@@ -64,8 +68,37 @@ export function createReconnectingEventStream(options: {
   };
   const fail = (reason: RecoveryReason) => {
     if (!active) return;
+    const wasHealthy = healthySince !== undefined;
     disposeSource();
     const ticket = generation;
+    if (reason === 'error' && !wasHealthy) {
+      consecutiveUnopenedErrors++;
+      if (
+        consecutiveUnopenedErrors >= 2
+        && !authProbeInFlight
+        && !options.createSource
+        && typeof window !== 'undefined'
+        && typeof fetch === 'function'
+      ) {
+        authProbeInFlight = true;
+        void fetch('/api/auth/status', { credentials: 'include', cache: 'no-store' })
+          .then(res => (res.ok ? res.json() : null))
+          .then((payload: { authenticated?: boolean; authRequired?: boolean } | null) => {
+            if (!active || generation !== ticket) return;
+            if (payload && payload.authRequired && payload.authenticated === false) {
+              active = false;
+              clearTimeout(retry); retry = undefined;
+              clearWarning();
+              setConnection('disconnected');
+              window.dispatchEvent(new CustomEvent('agentopsdeck:auth-required'));
+            }
+          })
+          .catch(() => {})
+          .finally(() => { authProbeInFlight = false; });
+      }
+    } else if (wasHealthy) {
+      consecutiveUnopenedErrors = 0;
+    }
     if (connection !== 'disconnected') setConnection('reconnecting');
     if (!active || generation !== ticket) return;
     warning ??= setTimeout(() => { warning = undefined; if (active) setConnection('disconnected'); }, 10_000);
@@ -107,10 +140,13 @@ export function createReconnectingEventStream(options: {
     }
     source = current;
     lastSeen = now();
+    lastWallClock = wallNow();
     const live = () => active && source === current;
     const markConnected = () => {
       if (!live()) return;
       lastSeen = now();
+      lastWallClock = wallNow();
+      consecutiveUnopenedErrors = 0;
       healthySince ??= lastSeen;
       // A 200/open/first heartbeat is not proof of a stable connection. Keep
       // exponential backoff for open-then-drop loops until healthy traffic.

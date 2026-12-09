@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { sessionTokenFromRequest } from './passkeys.js';
+import { isForwardedProtoTrusted } from './request-source.js';
 import { synchronousAuthorizationCall } from './synchronous-authorization.js';
 
 export const ACCESS_COOKIE_NAME = 'agentopsdeck_access';
@@ -58,8 +59,16 @@ export function accessCookieHeader(value: string, request: Request, maxAgeSecond
   ].filter(Boolean).join('; ');
 }
 
-export function clearAccessCookieHeader() {
-  return `${ACCESS_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+export function clearAccessCookieHeader(request?: Request) {
+  const secure = request ? requestIsSecure(request) : false;
+  return [
+    `${ACCESS_COOKIE_NAME}=`,
+    'Path=/',
+    'HttpOnly',
+    secure ? 'SameSite=None' : 'SameSite=Lax',
+    'Max-Age=0',
+    secure ? 'Secure' : undefined,
+  ].filter(Boolean).join('; ');
 }
 
 function cookieValue(cookieHeader: string | null, name: string) {
@@ -74,7 +83,9 @@ function cookieValue(cookieHeader: string | null, name: string) {
 }
 
 function requestIsSecure(request: Request) {
-  const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase();
+  const forwardedProto = isForwardedProtoTrusted(request)
+    ? request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase()
+    : undefined;
   return forwardedProto === 'https' || new URL(request.url).protocol === 'https:';
 }
 

@@ -71,6 +71,16 @@ AOD_CONFIG_FILE=/etc/agentopsdeck/server.env node apps/server/dist/index.js
 - 失败后不盲目重跑一次性控制器，不用旧状态覆盖新工作。授权回退前证明
   数据兼容与执行结果，必要时恢复匹配的代码／数据组合。
 
+### 从 `1.0.0` 或 `1.0.2` 升级
+
+- **数据库与配置兼容**：SQLite 表结构（`hub.db`、`connector.db`、工作区与笔记本库）
+  在启动时幂等向前迁移，不会覆盖已有密钥、Passkey 或持久化队列；`1.0.0` / `1.0.2`
+  的 `AOD_*` 外部配置文件可直接沿用，无需强制改名。
+- **协议兼容**：Hub↔Connector `v1` 协议保持线缆级向下兼容；混合版本集群对新增可选
+  能力（如远端自更新、SSE 快路径）会自动优雅降级。
+- **发布包一致性**：务必将同一提交/标签编译出的 `@agentopsdeck/shared`、
+  `@agentopsdeck/server` 与 `@agentopsdeck/web` 产物成套替换，避免共享事件常量失配。
+
 ### 网页一键自更新（显式启用）
 
 显式启用 `AOD_SELF_UPDATE_ENABLED=true` 并配置 `AOD_SELF_UPDATE_REPO_DIR` 后，

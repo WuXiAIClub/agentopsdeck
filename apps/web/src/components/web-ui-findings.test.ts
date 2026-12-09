@@ -310,6 +310,7 @@ test('ChatImage opens floating focus lightbox on click and closes when clicking 
     cn: (...values: unknown[]) => values.filter(Boolean).join(' '),
     ChatImageLightbox,
     ImageOff: 'image-off',
+    useEffect: () => {},
     useState: (initial: boolean) => {
       const slot = hookIndex++;
       if (slot === 0) return [failed, (next: boolean) => { failed = next; }];

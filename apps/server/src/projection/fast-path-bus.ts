@@ -137,20 +137,26 @@ export class EphemeralFastPathBus {
           && incoming.kind === 'delta'
           && prev.sessionKey === incoming.sessionKey
           && prev.id === incoming.id
-          && prev.baseLength + prev.delta.length === incoming.baseLength
-          && prev.delta.length + incoming.delta.length <= FAST_MESSAGE_MAX_DELTA_CHARS
+          && incoming.baseLength >= prev.baseLength
+          && incoming.baseLength <= prev.baseLength + prev.delta.length
         ) {
-          last.seq = nextSeq;
-          last.event = {
-            ...event,
-            payload: {
-              ...incoming,
-              baseLength: prev.baseLength,
-              delta: prev.delta + incoming.delta,
-            },
-          };
-          this.changes.notify();
-          return;
+          const overlap = prev.baseLength + prev.delta.length - incoming.baseLength;
+          const mergedDelta = overlap === 0
+            ? prev.delta + incoming.delta
+            : (prev.delta.endsWith(incoming.delta.slice(0, overlap)) ? prev.delta + incoming.delta.slice(overlap) : undefined);
+          if (mergedDelta !== undefined && mergedDelta.length <= FAST_MESSAGE_MAX_DELTA_CHARS) {
+            last.seq = nextSeq;
+            last.event = {
+              ...event,
+              payload: {
+                ...incoming,
+                baseLength: prev.baseLength,
+                delta: mergedDelta,
+              },
+            };
+            this.changes.notify();
+            return;
+          }
         }
       }
     }

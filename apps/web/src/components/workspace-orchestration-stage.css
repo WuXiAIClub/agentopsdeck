@@ -491,16 +491,16 @@
   line-height: 1.5;
 }
 
-:root[data-theme="dark"] .orch-stage-state-pill.state-running,
-:root[data-theme="dark"] .orch-stage-slot-pill.is-active {
+html[data-color-mode="dark"] .orch-stage-state-pill.state-running,
+html[data-color-mode="dark"] .orch-stage-slot-pill.is-active {
   color: #4ade80;
 }
 
-:root[data-theme="dark"] .orch-stage-state-pill.state-paused,
-:root[data-theme="dark"] .orch-stage-slot-pill.is-pinned {
+html[data-color-mode="dark"] .orch-stage-state-pill.state-paused,
+html[data-color-mode="dark"] .orch-stage-slot-pill.is-pinned {
   color: #fbbf24;
 }
 
-:root[data-theme="dark"] .orch-stage-state-pill.state-stopped {
+html[data-color-mode="dark"] .orch-stage-state-pill.state-stopped {
   color: #f87171;
 }

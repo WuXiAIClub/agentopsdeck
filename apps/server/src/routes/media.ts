@@ -1,10 +1,15 @@
-import { stat } from 'node:fs/promises';
+import { lstat } from 'node:fs/promises';
 import path from 'node:path';
-import { fileResponse } from '../utils/file-response.js';
+import { verifiedFileResponse } from '../utils/file-response.js';
 import type { Hono } from 'hono';
-import { inboundMediaReadDirectory, persistMediaPayloads, type PersistMediaPayload } from '../messages/send-message.js';
+import { HTTPException } from 'hono/http-exception';
+import { inboundMediaReadDirectory, MAX_MEDIA_BYTES, persistMediaPayloads, type PersistMediaPayload } from '../messages/send-message.js';
 import type { ArtifactReceiverConfig, ArtifactRegistryAccess } from '../messages/artifact-receiver.js';
 import { mimeTypeFor } from '../utils/mime.js';
+import { readJsonBody } from '../utils/http-body.js';
+
+const MAX_MEDIA_PUBLISH_BODY_BYTES = Math.ceil((MAX_MEDIA_BYTES * 4) / 3) + 64 * 1024;
+const MEDIA_PUBLISH_BODY_TIMEOUT_MS = 30_000;
 
 export type MediaRoutesOptions = {
   publicBaseUrl?: string | undefined;
@@ -29,8 +34,10 @@ export function registerMediaRoutes(app: Hono, options: MediaRoutesOptions = {})
   app.post('/api/media/publish', async (c) => {
     let body: PublishMediaRequest;
     try {
-      body = await c.req.json();
-    } catch {
+      body = await readJsonBody(c.req.raw, MAX_MEDIA_PUBLISH_BODY_BYTES, MEDIA_PUBLISH_BODY_TIMEOUT_MS) as PublishMediaRequest;
+    } catch (error) {
+      if (error instanceof HTTPException && error.status === 413) return c.json({ error: 'media payload is too large' }, 413);
+      if (error instanceof HTTPException && error.status === 408) return c.json({ error: 'request body timed out' }, 408);
       return c.json({ error: 'request body must be JSON' }, 400);
     }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return c.json({ error: 'request body must be an object' }, 400);
@@ -65,9 +72,9 @@ export function registerMediaRoutes(app: Hono, options: MediaRoutesOptions = {})
     if (!/^[\w.-]+$/.test(name)) return c.json({ error: 'invalid media name' }, 400);
     const mediaPath = path.join(options.inboundDir ?? inboundMediaReadDirectory(name), name);
     try {
-      const info = await stat(mediaPath);
-      if (!info.isFile()) return c.json({ error: 'media not found' }, 404);
-      return fileResponse({ filePath: mediaPath, name, mimeType: mimeTypeFor(name), size: info.size, request: c.req.raw });
+      const info = await lstat(mediaPath);
+      if (info.isSymbolicLink() || !info.isFile()) return c.json({ error: 'media not found' }, 404);
+      return await verifiedFileResponse({ filePath: mediaPath, name, mimeType: mimeTypeFor(name), size: info.size, info, request: c.req.raw });
     } catch {
       return c.json({ error: 'media not found' }, 404);
     }

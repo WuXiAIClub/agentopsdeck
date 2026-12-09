@@ -6,6 +6,13 @@
 
 ## [Unreleased]
 
+### 安全与可靠性加固
+
+- **auth,hub**：加固 Cookie 与 Origin 校验，新增可选 `AOD_CONNECTOR_DENY_PRIVATE_NETS` SSRF 防护开关，并完善单会话/单 Agent 异常隔离与自动恢复，避免单个底层进程异常影响整个 Hub 或阻塞其他会话。
+- **media,web**：为消息与媒体接口增加请求体上限与超时控制（明确返回 413/408）、图片魔数校验（拦截伪装成图片的 SVG/HTML/XML）与 7 天过期入站媒体定时清理；前端放宽压缩前原图上限至 48 MiB、支持拖拽上传与入队前 502/503/504/网络瞬断重试，并为图片灯箱补齐背景滚动锁定、适应窗口 / 1:1 缩放切换与加载失败兜底。
+- **sse,web**：在 SSE 事件代理与流式推送中拆分持久化与临时修订以减少无效 SQLite 回放，前端接入 rAF 批处理的快路径消息/会话增量更新与重叠前缀恢复，合并工作区面板 `ResizeObserver`，修复暗黑模式编排徽章对比度与弹窗 z-index 层级，并清理无引用的遗留模块。
+- **ci**：修复 `scripts/run-source-tests.mjs` 中 `AOD_TEST_RETRY_FLAKY=1` 的重试次数放大问题，为 GitHub Actions 启用 pnpm 缓存，在 `dev-fast-check` 中补充脚本与前端单测，并在 `release.yml` 中加入 `pnpm check:security`。
+
 ## [1.0.4] - 2026-12-08
 
 ### 升级说明

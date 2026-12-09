@@ -328,6 +328,9 @@ function defaultScheduleRestart(unit: string): void {
       env: filteredCommandEnv(),
     },
   );
+  child.on('error', (error) => {
+    console.error(`[self-update] Detached restart helper failed: ${error.message}`);
+  });
   child.unref();
 }
 

@@ -64,14 +64,18 @@ export function normalizeAntigravityTurnUsage(usage: AntigravityPromptUsage): {
   cacheWriteTokens?: number;
 } {
   let inputTokens = usage.inputTokens;
-  if (usage.cachedReadTokens !== undefined && usage.cachedReadTokens > inputTokens) {
-    const combinedInput = inputTokens + usage.cachedReadTokens;
-    if (Number.isSafeInteger(combinedInput)) inputTokens = combinedInput;
+  if (usage.cachedReadTokens !== undefined && usage.cachedReadTokens > 0) {
+    const cacheExcludedByTotal = usage.totalTokens !== undefined
+      && usage.totalTokens >= usage.inputTokens + usage.cachedReadTokens + usage.outputTokens;
+    if (usage.cachedReadTokens > inputTokens || cacheExcludedByTotal) {
+      const combinedInput = inputTokens + usage.cachedReadTokens;
+      if (Number.isSafeInteger(combinedInput)) inputTokens = combinedInput;
+    }
   }
   let outputTokens = usage.outputTokens;
   if (usage.thoughtTokens !== undefined && usage.thoughtTokens > 0) {
     const separateThoughts = (usage.totalTokens !== undefined
-      && usage.totalTokens >= usage.inputTokens + usage.outputTokens + usage.thoughtTokens)
+      && usage.totalTokens >= inputTokens + usage.outputTokens + usage.thoughtTokens)
       || usage.outputTokens === 0;
     if (separateThoughts) {
       const combinedOutput = outputTokens + usage.thoughtTokens;

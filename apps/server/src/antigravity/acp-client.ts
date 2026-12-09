@@ -6,6 +6,7 @@ import type { AntigravityConfig } from './config.js';
 import { antigravityEnvironment, verifyAntigravityEnvironment } from './environment.js';
 import { projectAntigravityUpdate, type AntigravityProjectedUpdate } from './message-projection.js';
 import {
+  buildChildSpawnSpec,
   connectRuntimeDaemon,
   ensureDetachedRuntimeDaemon,
   parseRuntimeDaemonEndpoint,
@@ -129,12 +130,14 @@ export class AntigravityAcpClient {
       ? ['acp', '--sandbox', '--disable-telemetry']
       : ['acp', '--disable-telemetry'];
     const isWindows = process.platform === 'win32';
-    const spawned = spawn(options.config.command, args, {
+    const spec = buildChildSpawnSpec(options.config.command, args, process.platform);
+    const spawned = spawn(spec.command, spec.args, {
       cwd: options.config.workspace,
       env: antigravityEnvironment(options.config),
       shell: false,
       detached: !isWindows,
       windowsHide: isWindows,
+      ...(spec.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     this.attachTransport(spawned);
@@ -162,10 +165,12 @@ export class AntigravityAcpClient {
   private async ensureConnected(): Promise<void> {
     if (this.child || !this.daemonEndpoint) return;
     if (this.options.config.daemonAutoStart) {
-      const entryScript = fileURLToPath(new URL('./daemon-entry.js', import.meta.url));
+      const isTsSource = import.meta.url.endsWith('.ts');
+      const entryScript = fileURLToPath(new URL(isTsSource ? './daemon-entry.ts' : './daemon-entry.js', import.meta.url));
       await ensureDetachedRuntimeDaemon({
         endpoint: this.daemonEndpoint,
         entryScript,
+        ...(isTsSource ? { execArgv: [...process.execArgv] } : {}),
         cwd: this.options.config.workspace,
         env: {
           ...process.env,

@@ -1,5 +1,6 @@
 import { agentOpsDeckDataDirectory } from '../config.js';
 import { openPrivateMediaDirectory } from './private-media-file.js';
+import { readdir, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { nanoid } from 'nanoid';
 import type { ChatMessageMedia, SendMessageRequest } from '@agentopsdeck/shared';
@@ -15,6 +16,9 @@ export type NormalizedSendMessageRequest = {
 export const MAX_MEDIA_ITEMS = 8;
 export const MAX_MEDIA_BYTES = 12 * 1024 * 1024;
 export const MAX_TOTAL_MEDIA_BYTES = 24 * 1024 * 1024;
+const INBOUND_MEDIA_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
+const INBOUND_MEDIA_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const lastInboundSweepByDir = new Map<string, number>();
 export const ALLOWED_MEDIA_MIME_TYPES = new Set([
   'image/png',
   'image/jpeg',
@@ -126,20 +130,25 @@ export async function persistMediaPayloads(items: PersistMediaPayload[] = [], op
     const mimeType = item.mimeType || 'application/octet-stream';
     if (!ALLOWED_MEDIA_MIME_TYPES.has(mimeType)) throw new Error(`unsupported media type: ${mimeType}`);
     const base64 = normalizeBase64(item.contentBase64, item.name);
-    const size = Buffer.byteLength(base64, 'base64');
+    const bytes = Buffer.from(base64, 'base64');
+    const size = bytes.byteLength;
+    if (size > MAX_MEDIA_BYTES) throw new Error('media item is too large');
+    validateImagePayloadSignature(mimeType, bytes, item.name);
     totalBytes += size;
     if (totalBytes > MAX_TOTAL_MEDIA_BYTES) throw new Error('media payload is too large');
     const safeName = sanitizeUploadName(item.name || `upload.${extensionForMime(mimeType)}`);
     if (Buffer.byteLength(safeName) > 200) throw new Error('media name is too long');
-    return { mimeType, base64, size, safeName };
+    return { mimeType, base64, bytes, size, safeName };
   });
   await options.check?.();
   const directory = await openPrivateMediaDirectory(mediaDir);
+  const writtenNames = new Set<string>();
   try {
-    for (const { mimeType, base64, size, safeName } of prepared) {
+    for (const { mimeType, base64, bytes, size, safeName } of prepared) {
       const filename = `agentopsdeck-${Date.now()}-${nanoid(8)}-${safeName}`;
+      writtenNames.add(filename);
       await options.check?.();
-      const filePath = await directory.write(filename, Buffer.from(base64, 'base64'));
+      const filePath = await directory.write(filename, bytes);
       result.push({
         filePath,
         media: {
@@ -157,7 +166,38 @@ export async function persistMediaPayloads(items: PersistMediaPayload[] = [], op
       });
     }
   } finally { await directory.close(); }
+  scheduleInboundMediaSweep(mediaDir, writtenNames);
   return result;
+}
+
+function validateImagePayloadSignature(mimeType: string, bytes: Buffer, name?: string) {
+  if (!mimeType.startsWith('image/')) return;
+  // Reject obvious active-content / markup smuggling disguised as an image.
+  const head = bytes.subarray(0, 64).toString('utf8').trimStart().toLowerCase();
+  if (head.startsWith('<svg') || head.startsWith('<?xml') || head.startsWith('<!doctype html') || head.startsWith('<html') || head.startsWith('<script')) {
+    throw new Error(`invalid image payload: ${name || mimeType}`);
+  }
+}
+
+function scheduleInboundMediaSweep(mediaDir: string, preserveNames: Set<string>) {
+  const now = Date.now();
+  const lastSweep = lastInboundSweepByDir.get(mediaDir) ?? 0;
+  if (now - lastSweep < INBOUND_MEDIA_SWEEP_INTERVAL_MS) return;
+  lastInboundSweepByDir.set(mediaDir, now);
+  void (async () => {
+    try {
+      const entries = await readdir(mediaDir);
+      const cutoff = now - INBOUND_MEDIA_MAX_AGE_MS;
+      for (const entry of entries) {
+        if (!entry.startsWith('agentopsdeck-') || preserveNames.has(entry)) continue;
+        const entryPath = path.join(mediaDir, entry);
+        try {
+          const info = await stat(entryPath);
+          if (info.isFile() && info.mtimeMs < cutoff) await unlink(entryPath);
+        } catch {}
+      }
+    } catch {}
+  })();
 }
 
 export function gatewayAttachmentsForMedia(media: PersistedUpload[]) {

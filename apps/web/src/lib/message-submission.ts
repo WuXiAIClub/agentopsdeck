@@ -27,6 +27,13 @@ function isClientUploadTimeoutError(error: unknown): boolean {
   return error instanceof Error && /Request timed out/i.test(error.message);
 }
 
+function isTransientPreAdmissionUploadError(error: unknown): boolean {
+  if (isClientUploadTimeoutError(error)) return true;
+  if (error instanceof ApiResponseError) return error.status === 502 || error.status === 503 || error.status === 504;
+  if (error instanceof Error && /Failed to fetch|NetworkError|Load failed|network/i.test(error.message)) return true;
+  return false;
+}
+
 async function isConfirmedNotAdmitted(sessionKey: string, commandKey: string, scope: string): Promise<boolean> {
   try {
     await api.messageCommand(sessionKey, commandKey, scope);
@@ -52,7 +59,7 @@ async function sendMediaWithConfirmedNotAdmittedRetry(
     } catch (error) {
       const canRetry = mediaPayload.length > 0
         && attempt < MEDIA_UPLOAD_MAX_RETRIES
-        && isClientUploadTimeoutError(error)
+        && isTransientPreAdmissionUploadError(error)
         && recoveryScope() === scope;
       if (!canRetry) throw error;
       const confirmedMissing = await isConfirmedNotAdmitted(sessionKey, commandKey, scope);
