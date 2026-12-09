@@ -55034,8 +55034,8 @@
     },
     {
       "path": "apps/web/src/lib/tool-detail-format.ts",
-      "size": 30416,
-      "sha256": "6705ffe1139eec97ed79c676d660952b9fab3cbaa10e59c45c03838d1fbb0384",
+      "size": 30981,
+      "sha256": "ca02550b770cc1347b77a10451ce9aaf294a5d4d03f2ebb3bc58fbbf10452c4d",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -56652,7 +56652,7 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "c1b7c22339c6aa0f039a2043d84f14997f223c9f7af1bb58ed2832c211cd5bb1",
+      "sha256": "e6c7b8fc2ab5986ce49617d117b50b1305c70268c7fda423eefbaca96ebb7ca3",
       "size": 664475,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [

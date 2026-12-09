@@ -732,8 +732,23 @@ function truncateHoverText(value: string, maxLen: number): string {
   return `${clean.slice(0, Math.max(1, maxLen - 1)).trimEnd()}…`;
 }
 
+function unescapeHoverString(value: string): string {
+  const trimmed = value.trim();
+  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (typeof parsed === 'string') return parsed;
+    } catch {
+      // fall through to manual unescape
+    }
+  }
+  return trimmed.includes('\\n') || trimmed.includes('\\t') || trimmed.includes('\\"')
+    ? trimmed.replace(/\\r\\n/g, '\n').replace(/\\n/g, '\n').replace(/\\t/g, '  ').replace(/\\"/g, '"')
+    : value;
+}
+
 function compactMultiline(value: string, maxLines: number, maxLen: number): string {
-  const lines = value
+  const lines = unescapeHoverString(value)
     .replace(/\r\n/g, '\n')
     .split('\n')
     .map((line) => line.trim())
