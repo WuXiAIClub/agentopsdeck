@@ -365,23 +365,21 @@ export class WorkspaceOrchestrationEngine {
     }
 
     const run = (async (): Promise<OrchestrationDirectiveProcessingResult> => {
-      const limit = options?.limitPerSession ?? 12;
+      const limit = options?.limitPerSession ?? 8;
       const dispatchedTaskIds: string[] = [];
       const reportedTaskIds: string[] = [];
       const skippedReasons: string[] = [];
 
-      if (group.policy.autoInjectRoleContext) {
-        const moderators = group.members
-          .filter(member => member.enabled && member.role === 'moderator')
-          .map(member => member.sessionId);
-        if (moderators.length > 0) {
-          try {
-            await this.ensureRoleContextInjected(userId, groupId, moderators, options);
-          } catch {
-            // Best-effort auto-injection must not block directive harvesting.
-          }
-        }
-      }
+      const roleInjectPromise = group.policy.autoInjectRoleContext
+        ? (() => {
+            const moderators = group.members
+              .filter(member => member.enabled && member.role === 'moderator')
+              .map(member => member.sessionId);
+            if (moderators.length === 0) return Promise.resolve();
+            return this.ensureRoleContextInjected(userId, groupId, moderators, options)
+              .then(() => undefined, () => undefined);
+          })()
+        : Promise.resolve();
 
       const activeMembers = group.members.filter(member => member.enabled && member.role !== 'observer');
       const fetchedResults = await Promise.allSettled(
@@ -430,6 +428,7 @@ export class WorkspaceOrchestrationEngine {
         }
       }
 
+      await roleInjectPromise;
       return {
         processed: dispatchedTaskIds.length + reportedTaskIds.length,
         dispatchedTaskIds,
@@ -734,14 +733,23 @@ export class WorkspaceOrchestrationEngine {
     const uncachedTargets = targets.filter(
       member => this.injectedRoleRevisions.get(`${userId}:${group.id}:${member.sessionId}`) !== fingerprint,
     );
+    if (uncachedTargets.length === 0) {
+      return { injectedSessionIds: [], failedSessionIds: [] };
+    }
+    const existingTasks = this.store.listTasks(userId, groupId, { limit: 1 });
+    const groupAlreadyActive = existingTasks.length > 0;
     const historyChecks = await Promise.allSettled(
       uncachedTargets.map(async member => {
+        const timeoutSignal = AbortSignal.timeout(HARVEST_MEMBER_TIMEOUT_MS);
+        const memberSignal = options?.signal
+          ? AbortSignal.any([options.signal, timeoutSignal])
+          : timeoutSignal;
         const recent = await this.fetchRecentSessionMessages(
           userId,
           member.sessionId,
           24,
           options?.request,
-          options?.signal,
+          memberSignal,
         );
         return { member, recent };
       }),
@@ -752,8 +760,10 @@ export class WorkspaceOrchestrationEngine {
       const cacheKey = `${userId}:${group.id}:${member.sessionId}`;
       const alreadyInHistory = recent.some(entry =>
         typeof entry.text === 'string'
-        && entry.text.includes('[AgentOpsDeck Orchestration · Role Context]')
-        && entry.text.includes(marker),
+        && (
+          (entry.text.includes('[AgentOpsDeck Orchestration · Role Context]') && entry.text.includes(marker))
+          || (groupAlreadyActive && (entry.text.includes('aod-dispatch') || entry.text.includes('aod-report') || entry.text.includes(marker)))
+        ),
       );
       if (alreadyInHistory) {
         this.recordInjectedRoleRevision(cacheKey, fingerprint);
@@ -783,24 +793,31 @@ export class WorkspaceOrchestrationEngine {
     );
     const injectedSessionIds: string[] = [];
     const failedSessionIds: string[] = [];
-    for (const member of targets) {
-      const preamble = buildRoleContextPreamble(group, member);
-      const key = `aod-orch-role-${group.id}-${group.revision}-${randomUUID().slice(0, 8)}`;
-      try {
-        await this.sendMessageToSession(
-          userId,
-          member.sessionId,
-          preamble,
-          key,
-          options?.request,
-          options?.signal,
-        );
-        this.recordInjectedRoleRevision(`${userId}:${group.id}:${member.sessionId}`, this.roleContextFingerprint(group));
-        injectedSessionIds.push(member.sessionId);
-      } catch {
-        failedSessionIds.push(member.sessionId);
-      }
-    }
+    const fingerprint = this.roleContextFingerprint(group);
+    await Promise.allSettled(
+      targets.map(async member => {
+        const preamble = buildRoleContextPreamble(group, member);
+        const key = `aod-orch-role-${group.id}-${group.revision}-${randomUUID().slice(0, 8)}`;
+        const timeoutSignal = AbortSignal.timeout(HARVEST_MEMBER_TIMEOUT_MS);
+        const memberSignal = options?.signal
+          ? AbortSignal.any([options.signal, timeoutSignal])
+          : timeoutSignal;
+        try {
+          await this.sendMessageToSession(
+            userId,
+            member.sessionId,
+            preamble,
+            key,
+            options?.request,
+            memberSignal,
+          );
+          this.recordInjectedRoleRevision(`${userId}:${group.id}:${member.sessionId}`, fingerprint);
+          injectedSessionIds.push(member.sessionId);
+        } catch {
+          failedSessionIds.push(member.sessionId);
+        }
+      }),
+    );
     return { injectedSessionIds, failedSessionIds };
   }
 
