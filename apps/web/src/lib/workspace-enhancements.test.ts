@@ -267,6 +267,11 @@ test('Left session selector panel is deprecated and hidden; co-bound sessions in
   const selfUpdatePanelSrc = readFileSync(new URL('src/components/AodSelfUpdatePanel.tsx', baseUrl), 'utf8');
   assert.equal(selfUpdatePanelSrc.includes('hasNewReleaseTag'), true);
   assert.equal(selfUpdatePanelSrc.includes('data-new-release-tag'), true);
+  assert.equal(selfUpdatePanelSrc.includes('createPortal(dialogNode, document.body)'), true);
+
+  const selfUpdateCssSrc = readFileSync(new URL('src/components/aod-self-update.css', baseUrl), 'utf8');
+  assert.equal(selfUpdateCssSrc.includes('margin: auto;'), true);
+  assert.equal(selfUpdateCssSrc.includes('max-height: calc(100dvh - 32px);'), true);
 
   const stylesSrc = readFileSync(new URL('src/styles.css', baseUrl), 'utf8');
   assert.equal(stylesSrc.includes(':not(.workspace-cobound-pill):not(.workspace-cobound-manage-btn)'), true);

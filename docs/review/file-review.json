@@ -45798,8 +45798,8 @@
     },
     {
       "path": "apps/web/src/components/AodSelfUpdatePanel.tsx",
-      "size": 21668,
-      "sha256": "ae5baa47c05f8659875c0d98ade909e2d1d7c3818fd58e5219a8bfed6c5a4447",
+      "size": 22008,
+      "sha256": "16a5621add3ecc3bc02948086cf0da844287797e7eb362f481699c50b68882f3",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -48595,8 +48595,8 @@
     },
     {
       "path": "apps/web/src/components/aod-self-update.css",
-      "size": 8921,
-      "sha256": "db5ae7857ef93632bd388ee5f93d878565d6e9fe15a5ea8f22dc203208625de1",
+      "size": 9016,
+      "sha256": "7069b7e460eb2c6fa07402c9325b17f03802289ba547e1d5741d778acd247751",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -56002,8 +56002,8 @@
     },
     {
       "path": "apps/web/src/lib/workspace-enhancements.test.ts",
-      "size": 15311,
-      "sha256": "d75cdab0a2cd06ec1a892f0cd05315f902a3ed1c9be4e4e196eb3447f6a63c6e",
+      "size": 15662,
+      "sha256": "11a714fd89b242155658efb0bd480e1e3f63565a072f908e921b8ba421d6c3be",
       "module": "web",
       "kind": "test",
       "depth": "semantic",

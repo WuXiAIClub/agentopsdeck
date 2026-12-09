@@ -1,6 +1,10 @@
 .aod-self-update-dialog {
+  margin: auto;
   width: min(560px, calc(100vw - 24px));
   max-width: 100%;
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  box-sizing: border-box;
   padding: 0;
   border: 1px solid color-mix(in srgb, var(--ink, #334155) 14%, transparent);
   border-radius: 18px;
