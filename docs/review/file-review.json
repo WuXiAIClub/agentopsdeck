@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3734,
+    "totalFiles": 3738,
     "byKind": {
       "config": 62,
       "docs": 65,
       "asset": 8,
-      "test": 1796,
-      "runtime": 1789,
+      "test": 1797,
+      "runtime": 1792,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 56,
+      "web": 60,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3680,
+      "semantic": 3684,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3699,
+      "no-finding": 3703,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -45937,8 +45937,8 @@
     },
     {
       "path": "apps/web/src/components/CardKindIcon.tsx",
-      "size": 1368,
-      "sha256": "e1b97e1f0a04a28f95e2fa37f81666ae9a106d0e89a1fbb8f360feee6c2c5804",
+      "size": 1409,
+      "sha256": "a46ad6d19465f875b5f8139183dbd90361121bf45fe2b5d93aa3992dc0be4d03",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -47312,8 +47312,8 @@
     },
     {
       "path": "apps/web/src/components/SessionWorkspaceView.tsx",
-      "size": 143411,
-      "sha256": "1710525c5f9e3867349645ce3d32c5ac214c88085caf281ea37086e414e153cd",
+      "size": 144948,
+      "sha256": "4cb14b02aec80e4dd166052a8fed32091deb2f4d19f0d4077bdb055accdb4fff",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -47702,8 +47702,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceBindingLines.tsx",
-      "size": 14724,
-      "sha256": "8e3f4bdf7949bf0908c05042f19ac819e2e87bc8c62092e43fe546604697659b",
+      "size": 14754,
+      "sha256": "b5c8fc3c6382f83a716602228660646670f6f48eb59dfd68fe2ad881abc6d74b",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -47818,6 +47818,20 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/components/WorkspaceBrowser.tsx (web-ui/runtime); all historical findings and license/security/correctness checks are verified.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/components/WorkspaceCardStack.tsx",
+      "size": 20482,
+      "sha256": "d1c7cc09a9773d028b16bb8eef1c935159c9dd8815358efb486df3c9187c4351",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -49063,6 +49077,20 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/components/workspace-card-stack.css",
+      "size": 6279,
+      "sha256": "e5ef1cfd3ed9c32ce11912e323d8b61169e237e61ac8152bad7c5f11581aa9f2",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/components/workspace-file-card.css",
       "size": 2518,
       "sha256": "787406363e8d5c32750bb0ce33315b7b5b393963b14296bbbe90e50fb33cda66",
@@ -49540,6 +49568,34 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "仅自动结构检查，未据此宣称完整语义：27行；语法诊断0；导出2个（captionTitleBudget:2、captionSelection:8）；导入0个；test/it调用点0个；AST未识别直接网络/存储/计时器调用（不含间接调用）。完整人工阅读或相关契约未完成；语义审查待续。",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/card-stack.test.ts",
+      "size": 4283,
+      "sha256": "993c91765025f93d4a291840ab56a283dd2ff3fa516e7cb0c45e607a0c16de18",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/card-stack.ts",
+      "size": 8104,
+      "sha256": "4314052bfd6db0e85a93291341d4e5e1490fbcef88869ae52ac61534d0118831",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -53065,8 +53121,8 @@
     },
     {
       "path": "apps/web/src/lib/release-feature-badges.ts",
-      "size": 2359,
-      "sha256": "55d44dc627f46bd608543ad17b1e7bd947018dc6033c7df04d4bf40450e44928",
+      "size": 2419,
+      "sha256": "88727f26b27e8fdfd252a48cb736fa17c951ace905a6cdd39405de45792273b2",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -55088,8 +55144,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 326733,
-      "sha256": "a325971201ffb6002cb6021725f392b6c992a0bb3680554ce66486b7012fcd96",
+      "size": 327916,
+      "sha256": "a877de41c63856b3430ee1ed1c386c9f53f0173c6d98243f08a045f7f5abc4ab",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -56070,8 +56126,8 @@
     },
     {
       "path": "apps/web/src/lib/workspace-file-card-pane.ts",
-      "size": 4637,
-      "sha256": "2f58dcd7d4a9f662cf55bc40f3cf57edef32fb2604656596983ed23963cb96ac",
+      "size": 4697,
+      "sha256": "2adbd03a8bd280223abe41421959cc761c5972cee4c1fa64ceb8fa1f4839eb92",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -56226,8 +56282,8 @@
     },
     {
       "path": "apps/web/src/lib/workspace-layout.ts",
-      "size": 57753,
-      "sha256": "85c6711d5282992d20389962956675796c6d25e88efd9e6c2f50d624d5bb233b",
+      "size": 57956,
+      "sha256": "7899f28ff4a8009e2776b9e86b885df55476de1a52df7b7954f6efc0194c30b3",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
