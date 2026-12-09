@@ -1110,6 +1110,8 @@ export class CodexAppServer {
   }
 
   private modelCatalogCache: { at: number; models: ModelChoice[] } | undefined;
+  private lastKnownModelCatalog: ModelChoice[] | undefined;
+  private modelCatalogErrorUntil = 0;
   private readonly providerModelCatalog = new ProviderModelCatalog();
   private readonly skillsCache = new SessionSkillsCache();
   async listSessionSkills(sessionKey: string) {
@@ -1137,20 +1139,40 @@ export class CodexAppServer {
   private modelCatalogInflight: Promise<ModelChoice[]> | undefined;
   async listModels(): Promise<ModelChoice[]> {
     if (this.closed) throw new Error('Codex App Server closed');
+    const now = Date.now();
+    if (!this.options.modelProvider && this.modelCatalogCache && now - this.modelCatalogCache.at < 60_000) {
+      return structuredClone(this.modelCatalogCache.models);
+    }
+    if (now < this.modelCatalogErrorUntil) {
+      if (this.lastKnownModelCatalog) return structuredClone(this.lastKnownModelCatalog);
+      throw new Error('Codex model catalog temporarily unavailable');
+    }
     if (this.modelCatalogInflight) return this.modelCatalogInflight;
     this.modelCatalogInflight = (async () => {
-      await this.ensureStarted();
-      const connection = this.connectionId;
-      const config = await this.request('config/read', { includeLayers: false, cwd: null });
-      const provider = configuredModelProvider(config, this.options.modelProvider, this.effectiveModelProviderEnvironment());
-      const check = () => { if (this.closed || connection !== this.connectionId) throw new Error('Codex model catalog changed'); };
-      check();
-      if (provider) { const models = await this.providerModelCatalog.read(provider); check(); return models; }
-      if (this.modelCatalogCache && Date.now() - this.modelCatalogCache.at < 60_000) return structuredClone(this.modelCatalogCache.models);
-      const models = await readModelCatalog(params => this.request('model/list', params));
-      check();
-      this.modelCatalogCache = { at: Date.now(), models };
-      return models;
+      try {
+        await this.ensureStarted();
+        const connection = this.connectionId;
+        const config = await this.request('config/read', { includeLayers: false, cwd: null });
+        const provider = configuredModelProvider(config, this.options.modelProvider, this.effectiveModelProviderEnvironment());
+        const check = () => { if (this.closed || connection !== this.connectionId) throw new Error('Codex model catalog changed'); };
+        check();
+        if (provider) {
+          const models = await this.providerModelCatalog.read(provider);
+          check();
+          this.lastKnownModelCatalog = structuredClone(models);
+          return models;
+        }
+        if (this.modelCatalogCache && Date.now() - this.modelCatalogCache.at < 60_000) return structuredClone(this.modelCatalogCache.models);
+        const models = await readModelCatalog(params => this.request('model/list', params));
+        check();
+        this.modelCatalogCache = { at: Date.now(), models };
+        this.lastKnownModelCatalog = structuredClone(models);
+        return models;
+      } catch (error) {
+        this.modelCatalogErrorUntil = Date.now() + 5_000;
+        if (this.lastKnownModelCatalog) return structuredClone(this.lastKnownModelCatalog);
+        throw error;
+      }
     })().finally(() => { this.modelCatalogInflight = undefined; });
     return this.modelCatalogInflight;
   }
@@ -3586,6 +3608,7 @@ export class CodexAppServer {
   }
 
   private markDisconnected(error: Error) {
+    this.modelCatalogCache = undefined;
     if (this.executionUnavailable) return;
     for (const sessionKey of this.projectionVersions.keys()) {
       const current = this.options.store.getSession(sessionKey);
@@ -4302,10 +4325,12 @@ export class CodexAppServer {
     const daemonEndpoint = parseCodexDaemonEndpoint(this.options.daemonSocket, this.options.daemonUrl);
     if (daemonEndpoint) {
       if (this.options.daemonAutoStart) {
-        const entryPath = fileURLToPath(new URL('./daemon-entry.js', import.meta.url));
+        const isTsSource = import.meta.url.endsWith('.ts');
+        const entryPath = fileURLToPath(new URL(isTsSource ? './daemon-entry.ts' : './daemon-entry.js', import.meta.url));
         await ensureCodexDaemon({
           endpoint: daemonEndpoint,
           entryScript: entryPath,
+          ...(isTsSource ? { execArgv: [...process.execArgv] } : {}),
           cwd: this.options.defaultCwd,
           env: {
             ...process.env,
@@ -4358,7 +4383,6 @@ export class CodexAppServer {
     const env = {
       ...baseEnv,
       ...providerEnv,
-      ...baseEnv,
       CODEX_HOME: this.options.homeDirectory,
       NO_PROXY: 'localhost,127.0.0.1,::1',
     };

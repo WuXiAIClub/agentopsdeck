@@ -112,7 +112,7 @@ export async function runSourceTests(target, requested = []) {
     assertTestCommandResult(result);
   };
   const runWithRetry = (arguments_, timeout) => {
-    let attempt = 0;
+    let attempt = 1;
     while (true) {
       try {
         run(arguments_, timeout);

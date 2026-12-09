@@ -514,15 +514,30 @@ export function storedToWebAuthnCredential(credential: StoredPasskey): WebAuthnC
   };
 }
 
+import { isForwardedProtoTrusted } from './request-source.js';
+
 export function relyingParty(request: Request) {
-  const origin = request.headers.get('origin') ?? new URL(request.url).origin;
-  const host = new URL(origin).hostname;
-  return { origin, rpId: host };
+  const fallback = new URL(request.url).origin;
+  const rawOrigin = request.headers.get('origin')?.trim();
+  if (rawOrigin) {
+    try {
+      const parsed = new URL(rawOrigin);
+      if ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.origin === rawOrigin) {
+        return { origin: parsed.origin, rpId: parsed.hostname };
+      }
+    } catch {
+      // Fall back to request URL origin on malformed Origin header.
+    }
+  }
+  return { origin: fallback, rpId: new URL(fallback).hostname };
 }
 
 function isSecureRequest(request: Request) {
   const url = new URL(request.url);
-  return url.protocol === 'https:' || request.headers.get('x-forwarded-proto') === 'https' || request.headers.get('origin')?.startsWith('https://');
+  const forwardedProto = isForwardedProtoTrusted(request)
+    ? request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase()
+    : undefined;
+  return url.protocol === 'https:' || forwardedProto === 'https' || request.headers.get('origin')?.startsWith('https://');
 }
 
 function cookieValue(request: Request, name: string) {

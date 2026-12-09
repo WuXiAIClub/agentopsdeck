@@ -5,6 +5,7 @@ import type { MiddlewareHandler } from 'hono';
 // retaining requests, leaking raw addresses into audit records, or forging an
 // internal header at the public boundary.
 const sources = new WeakMap<Request, string>();
+const forwardedProtoTrusted = new WeakMap<Request, boolean>();
 export function normalizeAuthAddress(value: unknown): string | undefined {
   if (typeof value !== 'string' || value.length > 64 || value.includes('%')) return;
   const address = value.trim();
@@ -54,10 +55,18 @@ export function authRequestSource(proxies: readonly string[] = []): MiddlewareHa
   }));
   if (trusted.size > 32) throw Error('Too many authentication trusted proxies');
   return async (context, next) => {
-    const source = resolveAuthSource(context.req.raw, context.env?.incoming?.socket?.remoteAddress, trusted);
+    const peer = normalizeAuthAddress(context.env?.incoming?.socket?.remoteAddress);
+    const source = resolveAuthSource(context.req.raw, peer, trusted);
     if (source) sources.set(context.req.raw, source);
+    if (trusted.size > 0) {
+      forwardedProtoTrusted.set(context.req.raw, Boolean(peer && trusted.has(peer)));
+    }
     await next();
   };
 }
 
 export function authSource(request: Request): string | undefined { return sources.get(request); }
+
+export function isForwardedProtoTrusted(request: Request): boolean {
+  return forwardedProtoTrusted.get(request) ?? true;
+}

@@ -82,6 +82,7 @@ jobs:
               throw new Error('protocol.ts AGENTOPSDECK_VERSION mismatch');
             }
           "
+      - run: pnpm check:security
       - run: pnpm check:i18n
       - run: pnpm check:api
       - run: pnpm check:review

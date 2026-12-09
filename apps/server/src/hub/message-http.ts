@@ -11,6 +11,11 @@ import { StorageAdmissionDeferred } from '../storage/work-admission.js';
 import { performanceDiagnostics } from '../diagnostics/performance.js';
 import { guardedTrace } from '../diagnostics/guarded-trace.js';
 import { weixinOriginalAction } from './weixin-bridge.js';
+import { MAX_TOTAL_MEDIA_BYTES } from '../messages/send-message.js';
+import { readJsonBody } from '../utils/http-body.js';
+
+const MAX_MESSAGE_REQUEST_BYTES = Math.ceil((MAX_TOTAL_MEDIA_BYTES * 4) / 3) + 512 * 1024;
+const MESSAGE_REQUEST_BODY_TIMEOUT_MS = 60_000;
 
 /** The ordinary owner message boundary, including the private Weixin /stop
  * bridge. The database port owns receipts; this module owns only transport.
@@ -40,7 +45,13 @@ export function registerHubMessageRoutes(app: Hono, path: string, deps: OwnerCon
     try {
       // Pin current identity/connection BEFORE waiting for the request body.
       const target = await requestOwnerControl(c, deps, 'message');
-      const raw: unknown = await c.req.json().catch(() => undefined);
+      let raw: unknown;
+      try {
+        raw = await readJsonBody(c.req.raw, MAX_MESSAGE_REQUEST_BYTES, MESSAGE_REQUEST_BODY_TIMEOUT_MS);
+      } catch (error) {
+        if (error instanceof HTTPException && (error.status === 413 || error.status === 408)) throw error;
+        raw = undefined;
+      }
       await target.check(); c.req.raw.signal.throwIfAborted();
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return c.json({ error: 'JSON object required' }, 400);
       const { idempotencyKey, ...payload } = raw as Record<string, unknown>, header = c.req.header('idempotency-key');

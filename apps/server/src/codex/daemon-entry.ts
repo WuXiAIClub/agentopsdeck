@@ -50,6 +50,12 @@ async function main(): Promise<void> {
   };
   process.on('SIGTERM', () => { void shutdown('SIGTERM'); });
   process.on('SIGINT', () => { void shutdown('SIGINT'); });
+  process.on('unhandledRejection', (reason) => {
+    console.error(`[codex-daemon] Unhandled rejection: ${reason instanceof Error ? reason.message : String(reason)}`);
+  });
+  process.on('uncaughtException', (error) => {
+    console.error(`[codex-daemon] Uncaught exception: ${error instanceof Error ? error.message : String(error)}`);
+  });
 }
 
 main().catch((error) => {

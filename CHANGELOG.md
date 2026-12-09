@@ -6,6 +6,13 @@ All notable changes to AgentOpsDeck are documented in this file following the we
 
 ## [Unreleased]
 
+### Security & Reliability Hardening
+
+- **auth,hub**: Harden cookie/origin handling, add opt-in `AOD_CONNECTOR_DENY_PRIVATE_NETS` SSRF guardrail for Hub→Connector traffic, and tighten error/fault isolation so single-agent or malformed RPC failures recover cleanly without taking down the Hub or blocking unrelated sessions.
+- **media,web**: Bound message and media HTTP request bodies with explicit 413/408 responses, verify image payload signatures (rejecting SVG/HTML/XML smuggling), sweep stale inbound media automatically, allow up to 48 MiB raw images before client compression, add drag-and-drop composer uploads, retry transient pre-admission 502/503/504/network upload errors, and add scroll lock + fit/1:1 zoom + load-failure fallback to `ChatImageLightbox`.
+- **sse,web**: Separate durable vs. ephemeral revisions in the SSE event broker/stream to skip redundant SQLite replays on ephemeral ticks, wire rAF-batched `FAST_MESSAGE_EVENT_TYPE` / `FAST_SESSION_EVENT_TYPE` updates with overlap-prefix delta recovery, share a single `ResizeObserver` per workspace pane, fix dark-mode orchestration pill contrast and modal z-index layering, and remove dead server/web modules.
+- **ci**: Fix `AOD_TEST_RETRY_FLAKY=1` retry multiplier in `scripts/run-source-tests.mjs`, enable pnpm store caching, run script and web unit tests in `dev-fast-check`, and run `pnpm check:security` in `release.yml`.
+
 ## [1.0.4] - 2026-12-08
 
 ### Upgrade Notes

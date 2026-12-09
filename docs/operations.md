@@ -86,6 +86,19 @@ them to public issues or ship them with source.
   old state. Prove data compatibility and execution outcomes before an authorized
   rollback; restore matching code/data when required.
 
+### Upgrading from `1.0.0` or `1.0.2`
+
+- **Database & config compatibility**: SQLite schemas (`hub.db`, `connector.db`,
+  workspace/notebook stores) migrate forward idempotently on startup without
+  overwriting existing keys, passkeys, or durable queues. Existing `AOD_*` env
+  files from `1.0.0` / `1.0.2` continue to work without mandatory renames.
+- **Protocol compatibility**: Hub↔Connector `v1` protocol remains wire-compatible;
+  mixed-version Hub/Connector fleets degrade gracefully for newer optional
+  capabilities (such as remote self-update or fast-path SSE).
+- **Release package parity**: Always deploy matching `@agentopsdeck/shared`,
+  `@agentopsdeck/server`, and `@agentopsdeck/web` build artifacts together from
+  the same commit/tag so shared event constants stay synchronized.
+
 ### Web one-click self-update (opt-in)
 
 When explicitly enabled (`AOD_SELF_UPDATE_ENABLED=true` and `AOD_SELF_UPDATE_REPO_DIR`),

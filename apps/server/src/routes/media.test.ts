@@ -200,3 +200,29 @@ test('Windows media reads user-profile uploads and legacy cwd files without HOME
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('media publish rejects SVG or HTML payloads disguised with an image/png MIME type', async () => {
+  const app = new Hono();
+  registerMediaRoutes(app);
+  const svgAsPng = await app.request('/api/media/publish', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      name: 'spoof.png',
+      mimeType: 'image/png',
+      contentBase64: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>').toString('base64'),
+    }),
+  });
+  assert.equal(svgAsPng.status, 400);
+
+  const htmlAsJpeg = await app.request('/api/media/publish', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      name: 'spoof.jpg',
+      mimeType: 'image/jpeg',
+      contentBase64: Buffer.from('<!doctype html><html><body>x</body></html>').toString('base64'),
+    }),
+  });
+  assert.equal(htmlAsJpeg.status, 400);
+});

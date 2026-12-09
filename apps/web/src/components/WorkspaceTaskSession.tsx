@@ -15,6 +15,7 @@ export default function WorkspaceTaskSession({scope,resourceId,taskIds,detail,mi
   const [pending,setPending]=useState<string|undefined>(()=>{try{return parseBindingReceipt(sessionStorage.getItem(key));}catch{return;}});
   const [receipt,setReceipt]=useState<TaskSessionReceipt>(),[busy,setBusy]=useState(false),[error,setError]=useState(false);
   const [models,setModels]=useState<Array<{id:string;label:string}>>([]),[model,setModel]=useState('');
+  const [catalogError,setCatalogError]=useState(false);
   const current=(abort:AbortController)=>controller.current===abort&&!abort.signal.aborted&&scope===recoveryScope();
   const accept=(r:TaskSessionReceipt,id:string)=>{if(!validTaskSessionReceipt(r,id,resourceId))throw Error('Invalid receipt');setReceipt(r);};
   const remember=(id?:string)=>{try{if(id)sessionStorage.setItem(key,id);else sessionStorage.removeItem(key);setPending(id);return true;}catch{setError(true);return false;}};
@@ -34,12 +35,12 @@ export default function WorkspaceTaskSession({scope,resourceId,taskIds,detail,mi
     return()=>abort.abort();
   },[scope,resourceId]);
   useEffect(()=>{
-    const abort=new AbortController();setModels([]);setModel('');
+    const abort=new AbortController();setModels([]);setModel('');setCatalogError(false);
     if(connection&&!pending)void api.runtimeModels(connection,runtime,abort.signal).then(result=>{
       if(abort.signal.aborted||scope!==recoveryScope())return;
       if(!Array.isArray(result.models)||result.models.length>512||result.models.some(m=>!m||typeof m.id!=='string'||!m.id.trim()||m.id!==m.id.trim()||m.id.length>256||/[\x00-\x1f\x7f]/.test(m.id)||typeof m.label!=='string'||m.label.length>512))throw Error('Invalid model catalog');
       setModels(result.models);
-    }).catch(()=>{if(!abort.signal.aborted&&scope===recoveryScope())setError(true);});
+    }).catch(()=>{if(!abort.signal.aborted&&scope===recoveryScope())setCatalogError(true);});
     return()=>abort.abort();
   },[scope,connection,runtime,pending]);
   const prepare=async()=>{
@@ -52,6 +53,7 @@ export default function WorkspaceTaskSession({scope,resourceId,taskIds,detail,mi
   return <section aria-label={t('Create session for selected tasks')}>
     <p>{t('Preview the frozen tasks, create once, then confirm binding separately. No message is sent. A failed binding keeps the created session.')}</p>
     {error&&<p role="alert">{t('Task session outcome unavailable. Inspect the original request; do not create another session.')}</p>}
+    {catalogError&&!error&&<p role="alert">{t('Model catalog unavailable.')}</p>}
     {busy&&<p role="status">{t('Working…')}</p>}
     {!pending&&<fieldset disabled={busy||!selectionReady}>
       <label>{t('Target environment')}<select name="workspacetasksession-select-1" value={connection} onChange={e=>setConnection(e.target.value)}><option value="">{t('Choose environment')}</option>{connections.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</select></label>

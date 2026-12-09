@@ -47,6 +47,8 @@ export class HubEventBroker {
   private readonly ownerWork = new Set<Promise<unknown>>();
   private initialGap: Promise<void> | undefined;
   revision = 0;
+  durableRevision = 0;
+  ephemeralRevision = 0;
   get isClosed() { return this.closed; }
   get closedSignal() { return this.shutdown.signal; }
   get ephemeralHead() { return this.ephemeralSeq; }
@@ -293,7 +295,17 @@ export class HubEventBroker {
     });
   }
 
-  private changed() { this.revision++; for (const listener of [...this.listeners]) listener(); }
+  private changed() {
+    this.durableRevision++;
+    this.revision++;
+    for (const listener of [...this.listeners]) listener();
+  }
+
+  private changedEphemeral() {
+    this.ephemeralRevision++;
+    this.revision++;
+    for (const listener of [...this.listeners]) listener();
+  }
 
   ephemeralSince(afterSeq: number): { cursor: number; events: EphemeralHubEvent[] } {
     if (afterSeq >= this.ephemeralSeq || this.ephemeralBuffer.length === 0) {
@@ -316,7 +328,7 @@ export class HubEventBroker {
         last.seq = nextSeq;
         last.domain = upstream.domain;
         last.event = event;
-        this.changed();
+        this.changedEphemeral();
         return;
       }
     }
@@ -324,7 +336,7 @@ export class HubEventBroker {
     if (this.ephemeralBuffer.length > 128) {
       this.ephemeralBuffer.splice(0, this.ephemeralBuffer.length - 128);
     }
-    this.changed();
+    this.changedEphemeral();
   }
 
   /** Rotation/removal is not a cancellation ACK. Observe the ORIGINAL pump,

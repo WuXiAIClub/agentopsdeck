@@ -41,6 +41,9 @@ export class SdkExecutionDriver<T extends SdkOwnedTurn> {
   private readonly compactJobs = new Set<Promise<void>>();
   private readonly pumps = new Map<string, Promise<void>>();
   private readonly requested = new Set<string>();
+  private readonly faultedSessions = new Set<string>();
+  private readonly sessionRetryTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly sessionFaultCounts = new Map<string, number>();
   private readonly workers = new Set<T>();
   private readonly intents = new Map<string, { ref: SdkExecutionRef; cleaned: boolean }>();
   private paused = false;
@@ -174,21 +177,35 @@ export class SdkExecutionDriver<T extends SdkOwnedTurn> {
           else await this.dispatch.settle(current);
         }
         if (!this.paused && !this.closed && !this.cleanupUnconfirmed
+          && !this.faultedSessions.has(key)
           && this.options.admissionReady?.() !== false) {
           const allowed = this.options.canDispatch ? await this.options.canDispatch(key) === true : true;
           if (allowed) await this.dispatch.dispatch(key);
         }
+        this.sessionFaultCounts.delete(key);
         this.notify(key);
       }
     }).catch(() => {
-      // A journal/observer failure must not turn into automatic retry. Keep
-      // the entire driver's admission fence closed until explicit recovery.
-      this.faulted = true; this.paused = true; this.dispatch.pause();
+      // Isolate the fault to this sessionKey instead of pausing the entire
+      // driver and blocking unrelated healthy sessions.
+      const attempts = (this.sessionFaultCounts.get(key) ?? 0) + 1;
+      this.sessionFaultCounts.set(key, attempts);
+      this.faultedSessions.add(key);
       try {
         const current = this.options.journal.current(key);
         if (current) this.options.journal.markUnknown(current, this.options.turns);
       } catch { /* keep fenced */ }
       this.notify(key);
+      if (!this.closed && attempts <= 3 && !this.sessionRetryTimers.has(key)) {
+        const delayMs = Math.min(15_000, 1_500 * attempts);
+        const timer = setTimeout(() => {
+          this.sessionRetryTimers.delete(key);
+          this.faultedSessions.delete(key);
+          if (!this.closed) void this.wake(key);
+        }, delayMs);
+        timer.unref?.();
+        this.sessionRetryTimers.set(key, timer);
+      }
     }).finally(() => {
       this.pumps.delete(key);
       // A drain notification can arrive after the loop exits but before this
@@ -261,6 +278,9 @@ export class SdkExecutionDriver<T extends SdkOwnedTurn> {
   close(): Promise<void> {
     if (this.closing) return this.closing;
     this.closed = true; this.paused = true; this.dispatch.pause(); this.requested.clear();
+    for (const timer of this.sessionRetryTimers.values()) clearTimeout(timer);
+    this.sessionRetryTimers.clear();
+    this.faultedSessions.clear();
     this.compactDispatch.pause();
     for (const worker of this.compactWorkers.values()) worker.close();
     this.adapter.close();

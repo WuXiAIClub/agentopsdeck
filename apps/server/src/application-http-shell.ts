@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { isLoopbackListenHost, type ServerConfig } from './config.js';
-import { authRequestSource } from './auth/request-source.js';
+import { authRequestSource, isForwardedProtoTrusted } from './auth/request-source.js';
 import { registerRequestDrain } from './lifecycle/request-drain.js';
 import { historyTransfer } from './messages/history-transfer.js';
 import { registerVoiceMessages } from './voice-messages.js';
@@ -13,6 +13,13 @@ export function createApplicationHttpShell(config: ServerConfig, voiceOptions: P
     throw new Error('Non-loopback AOD_LISTEN_HOST requires AOD_ACCESS_KEY');
   }
   const app = new Hono();
+  app.onError((error, c) => {
+    if (error && typeof error === 'object' && 'getResponse' in error && typeof (error as { getResponse: unknown }).getResponse === 'function') {
+      return (error as { getResponse: () => Response }).getResponse();
+    }
+    console.error(`[http] Unhandled route error on ${c.req.method} ${c.req.path}: ${error instanceof Error ? error.message : String(error)}`);
+    return c.json({ error: 'internal server error' }, 500);
+  });
   app.use('/api/*', authRequestSource(config.authTrustedProxies));
   const stopAdmissions = registerRequestDrain(app);
   app.use('/api/*', historyTransfer);
@@ -26,7 +33,9 @@ export function createApplicationHttpShell(config: ServerConfig, voiceOptions: P
       if (config.allowedOrigins.includes(origin) || (config.publicBaseUrl && new URL(config.publicBaseUrl).origin === origin)) return true;
       const target = new URL(request.url);
       if (target.origin === origin) return true;
-      const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
+      const forwardedProto = isForwardedProtoTrusted(request)
+        ? request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase()
+        : undefined;
       return forwardedProto === 'https' && target.host === url.host && url.protocol === 'https:';
     } catch { return false; }
   }

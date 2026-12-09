@@ -40,6 +40,16 @@ export function registerApplicationAuthorization(app: Hono, deps: {
       const origin = c.req.header('origin');
       if ((origin && !deps.allowedBrowserOrigin(origin, c.req.raw))
         || (!origin && c.req.header('sec-fetch-site') === 'cross-site')) return c.json({ error: 'untrusted request origin' }, 403);
+      if (!origin && c.req.header('cookie')) {
+        const referer = c.req.header('referer');
+        if (referer) {
+          let refererOrigin: string | undefined;
+          try { refererOrigin = new URL(referer).origin; } catch { refererOrigin = undefined; }
+          if (!refererOrigin || !deps.allowedBrowserOrigin(refererOrigin, c.req.raw)) {
+            return c.json({ error: 'untrusted request origin' }, 403);
+          }
+        }
+      }
     }
     // Capability endpoints retain origin/drain protection and their own
     // original machine authority. Never reinterpret them as Hub membership.

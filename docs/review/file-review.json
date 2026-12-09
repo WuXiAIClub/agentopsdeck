@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3717,
+    "totalFiles": 3734,
     "byKind": {
       "config": 62,
-      "docs": 62,
+      "docs": 65,
       "asset": 8,
-      "test": 1791,
-      "runtime": 1780,
+      "test": 1796,
+      "runtime": 1789,
       "generated": 14
     },
     "byModule": {
@@ -33,37 +33,37 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 35,
+      "server": 43,
       "antigravity": 17,
-      "execution": 471,
+      "execution": 470,
       "api-auth": 392,
       "hub-notebook": 22,
       "codex": 4,
       "connector": 586,
       "api-completion": 7,
       "hub": 552,
-      "web-ui": 409,
-      "web": 48,
-      "web-state": 383,
+      "web-ui": 408,
+      "web": 56,
+      "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
       "web-style-entry-completion": 5,
       "web-notebook-integration": 1,
+      "docs": 8,
       "final-docs": 3,
-      "docs": 5,
       "integration": 1,
       "shared": 10,
-      "scripts": 16,
+      "scripts": 18,
       "web-css-fixture": 1,
       "external": 2
     },
     "byDepth": {
-      "semantic": 3663,
+      "semantic": 3680,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3682,
+      "no-finding": 3699,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -163,8 +163,8 @@
     },
     {
       "path": ".github/workflows/ci.yml",
-      "size": 3450,
-      "sha256": "1d6790b366382d871bf4f3de5d6dbc87d4e543390e51913ee30bea3dc3231f19",
+      "size": 3582,
+      "sha256": "b78bdde447213704b168958eb51c3c4d89206abab257fe7a689d42c127317016",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -209,8 +209,8 @@
     },
     {
       "path": ".github/workflows/release.yml",
-      "size": 5628,
-      "sha256": "048b5a014aca852618d6e759d22a9acffebfdd7c95d5ddf32093a34fe8e6c6f9",
+      "size": 5661,
+      "sha256": "a0888bb7a1d3d106739b332d8c32fcf7239b059abf8fd98bdccd8ac3673cd5ce",
       "module": "governance",
       "kind": "config",
       "depth": "semantic",
@@ -287,8 +287,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size": 18430,
-      "sha256": "ba863684042955cbd64018e08a3ac8ae27f9a22cd7025b57005a23b0e5e0604c",
+      "size": 19831,
+      "sha256": "46ead4a6aa152b0edcaa8cca05a56d6c478a41dbdd881ab48143776bdd16026f",
       "module": "governance",
       "kind": "docs",
       "depth": "semantic",
@@ -301,8 +301,8 @@
     },
     {
       "path": "CHANGELOG.zh-CN.md",
-      "size": 18601,
-      "sha256": "1b26462674735bbbea800089d2537e914479ac07f282c84ea50371d3071d074f",
+      "size": 19907,
+      "sha256": "fb0a0227f679e71d7881c59c7991b6e48dc08623382e5a1ce379d27ae82cff55",
       "module": "governance",
       "kind": "docs",
       "depth": "semantic",
@@ -408,8 +408,8 @@
     },
     {
       "path": "README.md",
-      "size": 7806,
-      "sha256": "d8b940ae22446e245d25cb0a46b976370737c0efc0651034be9ca92c2a5f7741",
+      "size": 8060,
+      "sha256": "a9605e73ee187f7dceceeeb2f3f1257cab9d9f6dc9f39a749c681805a6bc02bf",
       "module": "main",
       "kind": "docs",
       "depth": "semantic",
@@ -455,8 +455,8 @@
     },
     {
       "path": "README.zh-CN.md",
-      "size": 7146,
-      "sha256": "743eb0623e7e9fb612c4837d21ab33f643cffe365977680b5eb9a59e30c19881",
+      "size": 7464,
+      "sha256": "f9618018b72bce218a6bd1aab0c4d10c61e7543710b42ef05178885e976dca52",
       "module": "main",
       "kind": "docs",
       "depth": "semantic",
@@ -2525,8 +2525,8 @@
     },
     {
       "path": "apps/server/package.json",
-      "size": 1078,
-      "sha256": "3625c3804abce87dde793f7c2464792bfb147ae74036ebf951b752b2a6da0c89",
+      "size": 1276,
+      "sha256": "69c7caaa6d172ae7a77473d521b6e2923d08ca7c598007abcc75470537e894cc",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -2853,8 +2853,8 @@
     },
     {
       "path": "apps/server/src/antigravity/acp-client.ts",
-      "size": 18895,
-      "sha256": "b7ab9786664a758f9d7120f1a86441d3eea9fca3f26c8677ca4fd884759b9c6e",
+      "size": 21557,
+      "sha256": "02477ae25c8bf05a279fd612dfd2a4f3693fc925c5e34a0d0e0d163108c0ae9a",
       "module": "antigravity",
       "kind": "runtime",
       "depth": "semantic",
@@ -2901,8 +2901,8 @@
     },
     {
       "path": "apps/server/src/antigravity/config.ts",
-      "size": 5880,
-      "sha256": "97f0a92d3965a76130c8b30c33a45d3ead7d7cac1d6ec1bccc99255c54530be6",
+      "size": 6567,
+      "sha256": "03157c466459860c4ce288b41b99041f51bb69d0beae7c4f971f63ec19c15f00",
       "module": "antigravity",
       "kind": "runtime",
       "depth": "semantic",
@@ -2913,6 +2913,20 @@
         "typecheck-and-targeted-tests"
       ],
       "notes": "Reviewed Antigravity ACP transport, isolated config/env, owned execution, Connector SDK runtime adapter, and synthetic E2E tests. Enforces AOD 1.0.0, dedicated HOME lease, Linux-only execution, capability rejections (409 for attachments/compact/modelOverride/interactions), and no auto-replay.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/antigravity/daemon-entry.ts",
+      "size": 2238,
+      "sha256": "0d99269f9fac0dd7635380015a65b932ad28deaac9323ab3ecfee0a6b63690ec",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -3059,8 +3073,8 @@
     },
     {
       "path": "apps/server/src/antigravity/models.ts",
-      "size": 4095,
-      "sha256": "cc293038c903209284317772b7bd8b95b01407b3f6da8902b8147e6af3bc8a7c",
+      "size": 4094,
+      "sha256": "267bbb1a4e80f09c623a9a88398d17a4b9656488ac903be78b7fa04db803fdbd",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -3177,8 +3191,8 @@
     },
     {
       "path": "apps/server/src/antigravity/sdk-runtime.ts",
-      "size": 60890,
-      "sha256": "f6ab71822f2234d544660ef3decec4909c02c1aabda3a857754c3b71ae4200d9",
+      "size": 61116,
+      "sha256": "208cf654e69ef7b3617fcb927313a39d5baad613aeb314a2d1d6e70a5fd8e7b3",
       "module": "antigravity",
       "kind": "runtime",
       "depth": "semantic",
@@ -3459,8 +3473,8 @@
     },
     {
       "path": "apps/server/src/application-combined-async.ts",
-      "size": 17015,
-      "sha256": "1ce32d02d97f9443b8253b75a0574b502e50c4560932cbc6329386168d75db3d",
+      "size": 17108,
+      "sha256": "78431eee725777331dfad5288818aec9331bb0279527fcfa4d24f801a0205081",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -3837,8 +3851,8 @@
     },
     {
       "path": "apps/server/src/application-http-shell.ts",
-      "size": 2905,
-      "sha256": "91d4e3309aa16dbc72e5143735911e19294290f96a0b8d5280fa0ce7054a0789",
+      "size": 3446,
+      "sha256": "eb68edb8cad6d9590b7c765d6b2c18110c9bbfbde70c937de06ef39296122709",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -4511,8 +4525,8 @@
     },
     {
       "path": "apps/server/src/application-standalone-connector-async.ts",
-      "size": 15703,
-      "sha256": "bdcb84911bac73a75c0157e6a7401684d189bf75b93e45820b688b752cc784ef",
+      "size": 15792,
+      "sha256": "92c3104fe940514b8a2ab5e4321e91cd6797de18704a7b584f11d0a6c69ace32",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -4658,8 +4672,8 @@
     },
     {
       "path": "apps/server/src/application-system-reads-http.ts",
-      "size": 13135,
-      "sha256": "2f9ee401ea9e5fe3078db3b6dbfaeed3b71bedf16f50071b1f00ce3685cee351",
+      "size": 13609,
+      "sha256": "8ec2c29a863ee2fd7942a718e1a18668e635c1103afce70b0d07bf69112768a3",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "structural",
@@ -4820,8 +4834,8 @@
     },
     {
       "path": "apps/server/src/auth/access-key.ts",
-      "size": 3556,
-      "sha256": "ec0415cb3d9bc567c2014f83747d317ae2fa407cd88628d26514dd013ddb9e88",
+      "size": 3876,
+      "sha256": "8f09a1ecc4147874f1a86619334224bdd813ab993872b33625bf8a701cf6a4ff",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -4895,8 +4909,8 @@
     },
     {
       "path": "apps/server/src/auth/application-authorization.ts",
-      "size": 5791,
-      "sha256": "4929bd110b9908fbcb3b9d7046029bc4ef229f2215cc7d6b71e536704cbec242",
+      "size": 6244,
+      "sha256": "7bbe8b689b217e101373e4d0f124c6280bb6dffc401b9de6a0fc1e3e72ed0cf4",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -5636,8 +5650,8 @@
     },
     {
       "path": "apps/server/src/auth/passkeys.ts",
-      "size": 24230,
-      "sha256": "bea6018fc30e4afdf3b894c542ca36ead6d40b40aa96558007103132fe0a3d53",
+      "size": 24788,
+      "sha256": "924941b23a05e4c96e8db9a90f4ddf4934f4edae1cf2be3103cd9aaf83128190",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -5782,8 +5796,8 @@
     },
     {
       "path": "apps/server/src/auth/request-source.ts",
-      "size": 3003,
-      "sha256": "46f373def20095bd8ad83437f66f952d5534acaaf569464620d5e0f8f03f3e09",
+      "size": 3356,
+      "sha256": "ab355dd95f63bc4052134c043199679f2e17d7ed011fe3c59f3b43b47278e015",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -6618,26 +6632,6 @@
       "findings": []
     },
     {
-      "path": "apps/server/src/claude/commands.ts",
-      "size": 332,
-      "sha256": "26f37fde606566d7c3e556dfa44588b0a20195ca721444de60ff17770ae719d5",
-      "module": "execution",
-      "kind": "runtime",
-      "depth": "semantic",
-      "disposition": "no-finding",
-      "checks": [
-        "inventory-sha256-size-recomputed",
-        "typescript-full-text-ast-structure",
-        "imports-and-declarations-indexed",
-        "sensitive-pattern-categories-only",
-        "subprocess-filesystem-environment-request-stop-log-sites-indexed",
-        "final-open-source-1.0.0-review",
-        "line-by-line-semantic-audit"
-      ],
-      "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/server/src/claude/commands.ts (execution/runtime); all historical findings and license/security/correctness checks are verified.",
-      "findings": []
-    },
-    {
       "path": "apps/server/src/claude/compact-evidence.ts",
       "size": 1826,
       "sha256": "4344c007afaa86a9cb446660f6659240f678a8a95c4033dd4c38132578219cfd",
@@ -7402,8 +7396,8 @@
     },
     {
       "path": "apps/server/src/claude/worker-environment.ts",
-      "size": 5746,
-      "sha256": "d0c14b49337bd08406b8fbfb98e08b82400a34025d458051307cac1e5aaa4128",
+      "size": 5756,
+      "sha256": "3dfc5cc9c7c0e6cdbba6989e87ac7f40f9b27fb43513d7324ee8492338ae238a",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -7625,8 +7619,8 @@
     },
     {
       "path": "apps/server/src/claude/worker-turn.ts",
-      "size": 13480,
-      "sha256": "b278aba4222b72dd55363cc66576f1813c4746bd7e8b6fdc457a7add3ef5da07",
+      "size": 13498,
+      "sha256": "cca6c16715ffb00c2c9ac67ef762d1a13b1a66dd8dc97eeeb190523c4c1c63ed",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -7728,8 +7722,8 @@
     },
     {
       "path": "apps/server/src/codex/app-server.ts",
-      "sha256": "8807a0c8dd91793b0041b84b94e41402d0fa039e38526be251fb1fff604c9c6c",
-      "size": 443573,
+      "sha256": "075629550b7569ec99ade6c6cad4ae73a4651aa9ea9feace344844f080695073",
+      "size": 447654,
       "module": "codex",
       "kind": "runtime",
       "depth": "semantic",
@@ -8055,6 +8049,48 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/server/src/codex/creations.ts (execution/runtime); all historical findings and license/security/correctness checks are verified.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/codex/daemon-bridge.test.ts",
+      "size": 9647,
+      "sha256": "4fe1575c92499172d12aab8f3d392dcb54c6d77c49451e0ab62d8c875279eb93",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/codex/daemon-bridge.ts",
+      "size": 1247,
+      "sha256": "6bc457beb360d63e2eb2d4914f41cc5bf2c46686659a68ed5cbe1deee6a261c9",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/codex/daemon-entry.ts",
+      "size": 2638,
+      "sha256": "f02df5be7ca80fa09ede2b8cdee243c473034c2f21a9d3f5e11cb6e7a5fb88c3",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -8440,6 +8476,20 @@
       "findings": []
     },
     {
+      "path": "apps/server/src/codex/history-batch-images.test.ts",
+      "size": 5311,
+      "sha256": "debc93554aa0c7ffeee1621184407479b1941b84146a4b0adc6d11a7854ba413",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/server/src/codex/history-diagnostics.test.ts",
       "size": 6118,
       "sha256": "cd7f6386ed338c148a5f213341c5e17cee528fc3e06696bbeac6fcf828e79686",
@@ -8461,8 +8511,8 @@
     },
     {
       "path": "apps/server/src/codex/history-diagnostics.ts",
-      "size": 4869,
-      "sha256": "4476d89c3c0bb4368b44f9672946b55662f1e7cc2a01387ee2a2c7fcd235547d",
+      "size": 4924,
+      "sha256": "6bbc1cd178e0382e8fceca0b22d13345c6b57fe4bbc0eb09c8155c962dc75324",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -8563,8 +8613,8 @@
     },
     {
       "path": "apps/server/src/codex/history-plan.ts",
-      "size": 2214,
-      "sha256": "57d5e7b3d65297e91e7603498be571b429beaf3ca71014288294090a181bff05",
+      "size": 2273,
+      "sha256": "3ac98145c7d19ef0345d8d203ece8357a4bf23df652c7b547dd72c411f5e48f1",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -8662,6 +8712,20 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/server/src/codex/history-successor.test.ts (execution/test); all historical findings and license/security/correctness checks are verified.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/codex/history-user-images.ts",
+      "size": 1505,
+      "sha256": "e7f43058c6a176b1ae4e9852c5f2d615cc87ecbf1cdac48f83e11819f2e18725",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -9643,8 +9707,8 @@
     },
     {
       "path": "apps/server/src/codex/queued-batch.ts",
-      "size": 3469,
-      "sha256": "87d19e121004c4002090cfeabfc77d49e61a4befffe39fda4e350c9f45c7fa7b",
+      "size": 3868,
+      "sha256": "da6195fd0007caf9e5c07c9a28e0a76ce3eee1460adce92faea7558dd05c96d9",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -12305,8 +12369,8 @@
     },
     {
       "path": "apps/server/src/config.ts",
-      "size": 36458,
-      "sha256": "6a97ac2b0235b8413a8048b1b6a4b4bdcf59ed89dd8bf6b2d9788ccc71ec38cc",
+      "size": 38309,
+      "sha256": "610ec1726c6de81ca80ff30b9741466448cb7b831858244f6254733e788cdf4e",
       "module": "api-auth",
       "kind": "config",
       "depth": "semantic",
@@ -13414,8 +13478,8 @@
     },
     {
       "path": "apps/server/src/connector/async-connector-surface.ts",
-      "sha256": "e275ff331106a886abf0bb06a7b6482be78a79ce13b59330c6ac9c9b8f15359b",
-      "size": 40598,
+      "sha256": "a174449bc6d4fa6682d0eb9996b261a45417e8c82dbdb445cd939c8bf846a09e",
+      "size": 47385,
       "module": "api-completion",
       "kind": "runtime",
       "depth": "semantic",
@@ -15508,8 +15572,8 @@
     },
     {
       "path": "apps/server/src/connector/board-bindings.ts",
-      "size": 16378,
-      "sha256": "0de158c45c3f40e65f15cbb46c41c492436c092c91f9f2593514453217ec6293",
+      "size": 16388,
+      "sha256": "c5e03215a691b6e16a59c4745b4e6f9d9ed79299a1a7f9c907fda5196e00bb98",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -19485,8 +19549,8 @@
     },
     {
       "path": "apps/server/src/connector/private-worker-credential.ts",
-      "size": 2078,
-      "sha256": "c07698ffd570316e3ab04f6e2321527756cfc0a5186de7e74704e380f4f16be7",
+      "size": 2088,
+      "sha256": "1e90b31aa58928f2b7e946a9c1efac45ebcf9cb92f5b6858ca4519f24cac0e4a",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -19539,8 +19603,8 @@
     },
     {
       "path": "apps/server/src/connector/private-worker-preflight.ts",
-      "size": 5284,
-      "sha256": "25640f78329d1237b7218e226478a28f85770d114cc823f5dd578aea0adcfbfb",
+      "size": 5302,
+      "sha256": "f8f296913cbcaff851665d89a5d1fb58c06d9a21b4e5328860fee1c972b1e87c",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -19591,8 +19655,8 @@
     },
     {
       "path": "apps/server/src/connector/private-worker-supervision.ts",
-      "size": 2709,
-      "sha256": "c9adde626934aca1a01c64d8a8329d480a92cb6dd172044d05d2a7c7d35825f0",
+      "size": 4059,
+      "sha256": "b295793b8c43a8edcf5fa698e29cc8e07e7e01cfbfe9bbfcc743f0a12daa1388",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -20159,8 +20223,8 @@
     },
     {
       "path": "apps/server/src/connector/sdk-compact-worker.ts",
-      "size": 7894,
-      "sha256": "1da26647e210079a7767c8af9aa7b8fa359f329ffe2f7b20bf1a69ac4691176f",
+      "size": 7904,
+      "sha256": "20ead205b83a8440abbb6ace8a38e3801f48742d37938c8a1446135c26f7cd0b",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -20261,8 +20325,8 @@
     },
     {
       "path": "apps/server/src/connector/sdk-execution-driver.ts",
-      "size": 15413,
-      "sha256": "f6143392b89ebb33101967faff2d51b4ec979f6ae387e63ada33dadd3648ce93",
+      "size": 16353,
+      "sha256": "488036dad3dcafc3d2e75936274e58ab878cdbc7a6cdfa12cafa61d0ffdb84b3",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -21210,8 +21274,8 @@
     },
     {
       "path": "apps/server/src/connector/terminals.ts",
-      "size": 23798,
-      "sha256": "467e793a86a87774d92e17dfef95bce0d5adfdc2ddb3380d69bf4d82318f031e",
+      "size": 24117,
+      "sha256": "634c57c02eca4739ce5dbdef228954cb8e5c7f3e1a07105e558c7f31cbd70bc0",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -22860,8 +22924,8 @@
     },
     {
       "path": "apps/server/src/copilot/history-reader.ts",
-      "size": 5235,
-      "sha256": "de7fcda3b1735d134fa9a555addc06670d69926b4162bfb323b7587d3d46d0ff",
+      "size": 5245,
+      "sha256": "417c30fe7b7b5aa5273638fbd62a94449589f57b4102c2df2e9f493fc3364965",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -23344,8 +23408,8 @@
     },
     {
       "path": "apps/server/src/copilot/worker-environment.ts",
-      "size": 6506,
-      "sha256": "e1ed73c259fa984748a43b4d73442fa2360ac37a97287b25cda577e9bd6c6cda",
+      "size": 6516,
+      "sha256": "dfa4e92dab9380834341ba77906796908bbd9013cc0411d83e453fabe8864ce7",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -23467,8 +23531,8 @@
     },
     {
       "path": "apps/server/src/copilot/worker-turn.ts",
-      "size": 12363,
-      "sha256": "16b7b6afb21d6796c3f273b3866cce0dbf30a1264ef1695b243d60ba36208772",
+      "size": 12381,
+      "sha256": "a44073c397544c4bcd978f0d621f4ff50b0b374675cec5161d4e05bb17a1b311",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -23931,8 +23995,8 @@
     },
     {
       "path": "apps/server/src/git-status/service.ts",
-      "size": 17388,
-      "sha256": "f6f9b7f817d659a94b9aac86fb31506852508422a3a087844a0b1f1394fafc5d",
+      "size": 17859,
+      "sha256": "da0b6ec591435e2b7b3f2d0146d04508dc8cf402fdfe45f4a7af881a76ad276c",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -24153,8 +24217,8 @@
     },
     {
       "path": "apps/server/src/hermes/process.ts",
-      "size": 4743,
-      "sha256": "b51552967c58b3436f58b4f982314e8b7815403e362041dd7a33844ee1a41a51",
+      "size": 4831,
+      "sha256": "d0c24dbaa909d54577ce710b20591af4b192fdf0170e0df7bd9231dbc1025012",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -24299,8 +24363,8 @@
     },
     {
       "path": "apps/server/src/hermes/rpc-peer.ts",
-      "size": 6879,
-      "sha256": "e8a754b34ca6d93640462ed955641b05f2dd310782a28c49bcc9a0ee1e034d15",
+      "size": 6921,
+      "sha256": "4718cbdbca6b0bc11bdcea166b700c7dec929bac87d666434d037e3b8eeeeb1c",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -24339,8 +24403,8 @@
     },
     {
       "path": "apps/server/src/hermes/runtime.ts",
-      "size": 30981,
-      "sha256": "2fb0e901a9a60ad8be43e177ea807ac5de9c8a00fa73d485987b20cfb9fc44e2",
+      "size": 31472,
+      "sha256": "d51a8acda5efc3deba6c098d5f0240ba825b7d30b006ef0bed2eb3f92d0e9534",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -27226,8 +27290,8 @@
     },
     {
       "path": "apps/server/src/hub/connector-client.ts",
-      "size": 40966,
-      "sha256": "79675fdeb0e6e47699d48a785d09ec09d368c71b687533a6330d0453c11fc43c",
+      "size": 41198,
+      "sha256": "d804ebf766e71c6a9c4612901a2cf47c0f20a5e9c324546349e8ce4fcff79c35",
       "module": "hub",
       "kind": "runtime",
       "depth": "semantic",
@@ -27783,8 +27847,8 @@
     },
     {
       "path": "apps/server/src/hub/event-broker.test.ts",
-      "size": 17763,
-      "sha256": "b4d72d7f452fe9a97f356de8d65e7c369ee8208deb00ac1a898f147a6d5981c4",
+      "size": 18468,
+      "sha256": "c8e304442ee295320e1405e123a379995cdaa63b47b55d9feb9bc4d2ec86f4ff",
       "module": "hub",
       "kind": "test",
       "depth": "semantic",
@@ -27801,8 +27865,8 @@
     },
     {
       "path": "apps/server/src/hub/event-broker.ts",
-      "size": 33053,
-      "sha256": "5719db18bdd5a386321e21d45c8f75529f9e3b481984e1402dba7fd0e69b9b6b",
+      "size": 33304,
+      "sha256": "45d1d7baa167bca8b3039cd2aaa40e55f100c55373e0a79c0442911070f7b856",
       "module": "hub",
       "kind": "runtime",
       "depth": "semantic",
@@ -27909,8 +27973,8 @@
     },
     {
       "path": "apps/server/src/hub/event-stream.ts",
-      "size": 12087,
-      "sha256": "19a364ef30203e538fb8c08ab01333a15a38ed636ce5314db811d6adf10d21c0",
+      "size": 12970,
+      "sha256": "22a862a4a5ede7e8cecba7d138702fa57e038c3122eafbe766052215f6d9a7b3",
       "module": "hub",
       "kind": "runtime",
       "depth": "semantic",
@@ -28411,8 +28475,8 @@
     },
     {
       "path": "apps/server/src/hub/hub-store.ts",
-      "size": 84485,
-      "sha256": "ac16c49c322e04184e71f5ad02681de297f612421ad9a708fddb4e541f868264",
+      "size": 87126,
+      "sha256": "26198dcc21b0b6e3c67476973ff0fcf41ea3f711c725566f372ba9022d8833fb",
       "module": "hub",
       "kind": "runtime",
       "depth": "semantic",
@@ -31804,8 +31868,8 @@
     },
     {
       "path": "apps/server/src/hub/message-http.ts",
-      "size": 7072,
-      "sha256": "87387e1e3f272525973ce03f6cc98c6cf40d8f9aa46b444ed18542c7021ea2ef",
+      "size": 7570,
+      "sha256": "134a482d123bb353e1d4f1648dc6e332af6dd8c1df8fdb3cad0ced49b0ecd2d0",
       "module": "hub",
       "kind": "runtime",
       "depth": "semantic",
@@ -34725,8 +34789,8 @@
     },
     {
       "path": "apps/server/src/hub/workspace-orchestration-engine.test.ts",
-      "size": 20466,
-      "sha256": "62fa4345b15c7abf71f757fd0b76b2cb323fbbe180f9d952df37cc68e918eff2",
+      "size": 23130,
+      "sha256": "57eb1356937d7e7c184e2dacbb4eb63cd7387d6b1c47aef4697774f8435ffa36",
       "module": "server",
       "kind": "test",
       "depth": "semantic",
@@ -34739,8 +34803,8 @@
     },
     {
       "path": "apps/server/src/hub/workspace-orchestration-engine.ts",
-      "size": 31511,
-      "sha256": "484de06e766126e484c53e94e81d14d2acff701b8357d058c0ce0beba763f01f",
+      "size": 33753,
+      "sha256": "167202186979d4df36d68718374972458c8c3702cd5107bb4e0a4df34485216e",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -35141,8 +35205,8 @@
     },
     {
       "path": "apps/server/src/index.ts",
-      "size": 2266,
-      "sha256": "0e5528279cb3ca76d9909a0b1abb6e5c10e89e0d85e3ab29bc0235d925cfe56a",
+      "size": 2641,
+      "sha256": "150b8fd2e339fed287333639d77396986abf4f50ea29d14e403d20ede0cc86bb",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -37210,8 +37274,8 @@
     },
     {
       "path": "apps/server/src/messages/send-message.ts",
-      "size": 10156,
-      "sha256": "fa51c12e320fb4da27b9390f01bd2bbdcdd03f62ae3229e83b966c5835b87c21",
+      "size": 11977,
+      "sha256": "122002d479104e867307fc60fcd8b6199543e0ceb33c89f5876fa4f8571346ea",
       "module": "storage",
       "kind": "runtime",
       "depth": "semantic",
@@ -37426,8 +37490,8 @@
     },
     {
       "path": "apps/server/src/messages/tool-summary.ts",
-      "size": 1119,
-      "sha256": "f9532dd9f58b85529153f520cf66f3cd81b37610986087e58993e5fe4462d0b7",
+      "size": 1273,
+      "sha256": "c05e19980916ef1f5fe33b4127f4383c49fce46490d90a3f0f8b7089ecd1e373",
       "module": "storage",
       "kind": "runtime",
       "depth": "semantic",
@@ -38254,8 +38318,8 @@
     },
     {
       "path": "apps/server/src/projection/deck-store.test.ts",
-      "size": 53945,
-      "sha256": "cfab391d50e980ad2eac7a114c30e9e4064f1c3a03cb5d5e303c1234b64b4a15",
+      "size": 55055,
+      "sha256": "52d39c966397649436e69a0b93be72c2ae7b1180aa13a92cbea23b90c919f815",
       "module": "storage",
       "kind": "test",
       "depth": "semantic",
@@ -38272,8 +38336,8 @@
     },
     {
       "path": "apps/server/src/projection/deck-store.ts",
-      "size": 99554,
-      "sha256": "913b04d98f154220e87138f71756c0145f10426933d334b05f6f6d693a1166be",
+      "size": 99966,
+      "sha256": "5f19831303da0ae8683142f562e2af5f5e692c98acbf6557195524e38718c634",
       "module": "storage",
       "kind": "runtime",
       "depth": "semantic",
@@ -38306,8 +38370,8 @@
     },
     {
       "path": "apps/server/src/projection/fast-path-bus.ts",
-      "size": 6693,
-      "sha256": "4d7d7a6d93208ca5690ae5f99359eed7b1186f9865e3930d759cfae2fb3c4ae3",
+      "size": 7071,
+      "sha256": "198e49f8e4f48467dd5c9a23e0fcc4e2a1cbd0c4d629e17206b41ba8bc9339df",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -38910,8 +38974,8 @@
     },
     {
       "path": "apps/server/src/routes/auth.ts",
-      "size": 26946,
-      "sha256": "d7dfcecd512504d07320055c401650704e0dd99f68b1e39bec6a5449c4375689",
+      "size": 26955,
+      "sha256": "a3dd972fff15572f8a23984a85b3b9087706ad233451d7d0aac49a177bfc5a13",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -38979,8 +39043,8 @@
     },
     {
       "path": "apps/server/src/routes/connector.ts",
-      "sha256": "38b4f21786d131e262935e1852299f05aa2e5a5548a23beca8ee79f4647c0e36",
-      "size": 97386,
+      "sha256": "e3a9daf9b3182402368626a31dd132d7e0dc12db23fdeb2e772543caf17814ea",
+      "size": 101157,
       "module": "api-completion",
       "kind": "runtime",
       "depth": "semantic",
@@ -39106,8 +39170,8 @@
     },
     {
       "path": "apps/server/src/routes/files.ts",
-      "size": 45463,
-      "sha256": "f1436352a55435d1716579b1731c8e318fbaec85d0b825ccad19233942d67634",
+      "size": 45620,
+      "sha256": "40fe906ae462db53053e310aab884a7174080163fe45e09e4053ede5f086a306",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -39569,8 +39633,8 @@
     },
     {
       "path": "apps/server/src/routes/hub-connection-files.ts",
-      "size": 13122,
-      "sha256": "1699cf0198415a0e6f280e6f071fd2c3f58c395856b7ad97ba02fedd31117ebd",
+      "size": 13832,
+      "sha256": "aca27e11d63d1f5ae24751243b396a8aad6b7e07e85785a2114d1f40fde59b2e",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -39691,8 +39755,8 @@
     },
     {
       "path": "apps/server/src/routes/hub-connection-proxy-composition.test.ts",
-      "size": 5384,
-      "sha256": "db25d3a460525d3f20055cf5f82d49f6285b0a81580e5b437df52cff0fbab124",
+      "size": 8681,
+      "sha256": "123a154d112a4aa6eec9bdd434cba91d0fd5263422202126fa9ac8073a30225a",
       "module": "api-auth",
       "kind": "test",
       "depth": "semantic",
@@ -41974,8 +42038,8 @@
     },
     {
       "path": "apps/server/src/routes/hub-workspace-orchestration.ts",
-      "size": 14207,
-      "sha256": "1b764c70d28735c2da81f9f70febdd8605b27d72af0a42364adc003c64baf485",
+      "size": 14274,
+      "sha256": "d0850b3d17a574514064db044be317d2163c1b0723b9e6b756315a17f7d27408",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -42338,8 +42402,8 @@
     },
     {
       "path": "apps/server/src/routes/media.test.ts",
-      "size": 8895,
-      "sha256": "bb1fc97a1300bd7ee2450ea23c2cda6bf717e5ab90a514947943a7ee5737a46b",
+      "size": 9824,
+      "sha256": "5670f650c962869b025fb4f87307c4b927737b4d9bd3a7313cd9acfffa930e63",
       "module": "api-auth",
       "kind": "test",
       "depth": "semantic",
@@ -42356,8 +42420,8 @@
     },
     {
       "path": "apps/server/src/routes/media.ts",
-      "size": 4867,
-      "sha256": "714f1f82b45f6d3f215289fc35b6c7f297547bc24c9f69f74ce107337c4f33e1",
+      "size": 5533,
+      "sha256": "08a6ea4a255dd758e4835ca8f468d6a0b9267216ab683e798eae9915f59447be",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -42680,8 +42744,8 @@
     },
     {
       "path": "apps/server/src/routes/sessions.ts",
-      "sha256": "629cdb13965cce7b11c802f913d6420d464b5779aa6e94c8a52d48f721bcadfb",
-      "size": 19555,
+      "sha256": "270866d34724f41d78ae0c37b780b44c0ae9042783edc562aac8e2b3d4361430",
+      "size": 19862,
       "module": "api-completion",
       "kind": "runtime",
       "depth": "semantic",
@@ -42853,6 +42917,34 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "本文件 85 行；声明 WorkspaceBoardMachinePort@14, machineResponse@19, PATH@30, isWorkspaceAgentRequest@33, path@34, hasBoardCapabilityCredential@39, registerWorkspaceAgentRoutes@43, buckets@46；直接依赖 hono, hono/http-exception, node:crypto, @agentopsdeck/shared, apps/server/src/hub/workspace-board-capabilities.ts, apps/server/src/utils/http-body.ts。HTTP 注册位置 app.on@48；FS/worker/timer 等静态资源位置 未检出该类静态调用。上述导入及注册的 current actor、await 后最终 effect、owner/cleanup/secret/input 分支尚未全链路核对；以结构记录留待后续人工审查，不声称安全通过。",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/runtime/daemon-bridge.test.ts",
+      "size": 12084,
+      "sha256": "2165036ec222e6a4733899d5bd249e0989e0bca1a17a5cdd74887b59c1056e85",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/runtime/daemon-bridge.ts",
+      "size": 31071,
+      "sha256": "1f2fc2fad163de8ce8370dca5be260e08df03043155c212893e90fa59025a53c",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -44897,8 +44989,8 @@
     },
     {
       "path": "apps/server/src/system/self-update.test.ts",
-      "size": 22593,
-      "sha256": "24f0c33b4850cf72e402f6f391efebd8e5b8226e1a0b4224e6aa9f79c66d6871",
+      "size": 32914,
+      "sha256": "3a022dec56459eacd42ab8860d20fd48779e4b5e60e0c0b36a30a9c46f71148c",
       "module": "server",
       "kind": "test",
       "depth": "semantic",
@@ -44911,8 +45003,8 @@
     },
     {
       "path": "apps/server/src/system/self-update.ts",
-      "size": 37922,
-      "sha256": "0c086d19af0995014f51c51ddfa9bf03205814cea295cddd6d6e37ad95841c66",
+      "size": 56910,
+      "sha256": "8e3b3c0803aa3d45c43f42ff9f649f047b5a9f06ced91d0c4bf53c22dab064a9",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -45179,8 +45271,8 @@
     },
     {
       "path": "apps/server/src/voice-messages.ts",
-      "size": 8943,
-      "sha256": "82bdd84fb8d87016a0700180c08c5b2e17e6f28e8356fbec6423df7810ca9721",
+      "size": 8988,
+      "sha256": "a0b1d0b3040485d566c0b2f2169f1011b0d2aad2f059eefd04e3e08379231a36",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -45533,8 +45625,8 @@
     },
     {
       "path": "apps/web/src/api.ts",
-      "size": 126220,
-      "sha256": "a6e4cd6dc6629da8daccc22512c15ebd1acf25067184f71e0b338a5d5657992b",
+      "size": 129457,
+      "sha256": "7fae5bebaa6a9b9fbf51109b6ba2ecc894b8eaf05090b8de74defc78b6e32f1d",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -45643,8 +45735,8 @@
     },
     {
       "path": "apps/web/src/components/AntigravityQuotaFlowOverlay.tsx",
-      "size": 4988,
-      "sha256": "9dae7fbb809dec553ea56b9ea24995ad0cd596b2e84c02459e5f72722abbe603",
+      "size": 5410,
+      "sha256": "ae3d0a6d0ea79592e4cf81c41592cc25755e44cb704999efede0abe7dde562fb",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -45671,8 +45763,8 @@
     },
     {
       "path": "apps/web/src/components/AntigravityUsagePanel.tsx",
-      "size": 15801,
-      "sha256": "97fe05e276b871162cd99e7303c24ba03ec642e063c3524519d21503dd040fef",
+      "size": 20674,
+      "sha256": "77c19a6c8085cf934dc3d5860ea93f1eee35ad7087b32ac7dafb828418a5e103",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -45706,8 +45798,8 @@
     },
     {
       "path": "apps/web/src/components/AodSelfUpdatePanel.tsx",
-      "size": 15971,
-      "sha256": "5bab21360c9e8c1ee1151a540f60b88c856960e87d999725d5929d7283a4bb32",
+      "size": 21668,
+      "sha256": "ae5baa47c05f8659875c0d98ade909e2d1d7c3818fd58e5219a8bfed6c5a4447",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -45808,8 +45900,8 @@
     },
     {
       "path": "apps/web/src/components/CaptionOverflow.tsx",
-      "size": 14846,
-      "sha256": "f42078be5e1ac6ab68a38b76b108b180093de32a11e0b8ca7e23740fcc703a01",
+      "size": 14931,
+      "sha256": "4c97de9951fe5c68e88345091c9e894622c94c807acf3b99610d672914e8245f",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -45845,8 +45937,8 @@
     },
     {
       "path": "apps/web/src/components/CardKindIcon.tsx",
-      "size": 1334,
-      "sha256": "882db8f659d5e5d5039e1f5b107318d566b3e1aae65cec0b0103b2834495e85d",
+      "size": 1368,
+      "sha256": "e1b97e1f0a04a28f95e2fa37f81666ae9a106d0e89a1fbb8f360feee6c2c5804",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -45894,8 +45986,8 @@
     },
     {
       "path": "apps/web/src/components/ChatImageLightbox.tsx",
-      "size": 2924,
-      "sha256": "40eb5129f4299fbd2adc10724d5d4229ba68f765f76382d99aa28e097fd44260",
+      "size": 4610,
+      "sha256": "accae46d8e2c46195f89c9e1d160594574f1d0be4e001f9fe26e18cfb3c5eae8",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -45945,8 +46037,8 @@
     },
     {
       "path": "apps/web/src/components/ConnectorMark.tsx",
-      "size": 1476,
-      "sha256": "e1eab2ba1a5a28aeba914a77413b1ca0c570881aeb2c08c9336996966e3689df",
+      "size": 2204,
+      "sha256": "bcc746f1f24ad8ecdfd224de4e7feabe01b98a1bd23a3705d811c3d57d775806",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -46120,26 +46212,6 @@
       "findings": []
     },
     {
-      "path": "apps/web/src/components/GlobalRefreshButton.tsx",
-      "size": 1770,
-      "sha256": "96666cb66a83fb92f169a4f17ba3c57d74cefe670927a8c9e1ce2c2c3cdfde19",
-      "module": "web-ui",
-      "kind": "runtime",
-      "depth": "semantic",
-      "disposition": "no-finding",
-      "checks": [
-        "inventory-sha256-size",
-        "typescript-ast-structure-not-semantic",
-        "complete-file-source-read",
-        "manual-control-flow-and-rendering-review",
-        "manual-i18n-non-jsx-and-ui-semantics-review",
-        "final-open-source-1.0.0-review",
-        "line-by-line-semantic-audit"
-      ],
-      "notes": "[\"全文检查 pageRefreshGate 在打开 confirm 前及 confirm 后都检查 ready；只明确用户 reload，不 restart Agent、不主动重发。\",\"pageRefreshGate 实现在清单外；真实 unknown journal 与 unload 交互仍需对应模块/浏览器验证。\"]",
-      "findings": []
-    },
-    {
       "path": "apps/web/src/components/HistorySyncIssue.tsx",
       "size": 1309,
       "sha256": "8e83955cfb599cc331e190055d2619ca739af5e9ab2f223839d4935a726aa4ab",
@@ -46211,8 +46283,8 @@
     },
     {
       "path": "apps/web/src/components/LayoutSyncStatus.tsx",
-      "size": 9727,
-      "sha256": "35d7adcb27f49e2a49dd29e7c301180987754762f620e673d134680a1e8ec5cc",
+      "size": 10286,
+      "sha256": "efcaab5fd2394c8f2646bd3fb8b361cde29ce7005ee2e1e69272bf4f66a0782a",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -46452,8 +46524,8 @@
     },
     {
       "path": "apps/web/src/components/NotebookEditor.tsx",
-      "size": 32252,
-      "sha256": "e3a3a0d7ca8b9ad4344e2f5786ab218ee5a4732571f3d7b7f1b4b040189c9ad7",
+      "size": 32266,
+      "sha256": "e6e55780597ed9458c23033a51c700255d23161e394d1ce081112f27415a05c3",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -46528,6 +46600,34 @@
       "path": "apps/web/src/components/NotebooksPage.tsx",
       "size": 37237,
       "sha256": "7e014fdcc3906bb6655a09d325b372b18bba9a6e1056ce3bf5afb466c9c1b0b3",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/components/OrchestrationMessageCard.tsx",
+      "size": 17964,
+      "sha256": "0183fd6ef2d92dd7cdaa3966b2388f427ee062a54d8859d250637107562bac6f",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/components/OrchestrationMessageRenderer.tsx",
+      "size": 1340,
+      "sha256": "2a95c4c559c22198525f4d535a35f00ba87dfe2e64c26504ab9644a66c94e1d0",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -46786,8 +46886,8 @@
     },
     {
       "path": "apps/web/src/components/SessionContextTokenPill.css",
-      "size": 6279,
-      "sha256": "b4ea61997b423e984f1a54011a973d9dbc6358fb754ab435a0e624083d9794f5",
+      "size": 7034,
+      "sha256": "83a88284e71d82768285ab2f969f482218ec0c7ff2bdf9951f1e9241bee8ba34",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -46800,8 +46900,8 @@
     },
     {
       "path": "apps/web/src/components/SessionContextTokenPill.tsx",
-      "size": 9963,
-      "sha256": "281ac963c4dc300ab331f738e51c1de7b2deb7932b668426f5b70d0990154008",
+      "size": 10062,
+      "sha256": "065b9d998ae7ffcacd344ec73dd2d8f3a655bbeaab3413ede7ce33efb4c519d7",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -47212,8 +47312,8 @@
     },
     {
       "path": "apps/web/src/components/SessionWorkspaceView.tsx",
-      "size": 140179,
-      "sha256": "c4c2a9abdf283383c7d7765e9b19327fa0baaf23be1f2c9a59d0253244bdb55a",
+      "size": 143411,
+      "sha256": "1710525c5f9e3867349645ce3d32c5ac214c88085caf281ea37086e414e153cd",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -47602,8 +47702,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceBindingLines.tsx",
-      "size": 14682,
-      "sha256": "30f060dee9cf924de944ebf7084a1a43d7303e13d538f1ea3571628e08fa8428",
+      "size": 14724,
+      "sha256": "8e3f4bdf7949bf0908c05042f19ac819e2e87bc8c62092e43fe546604697659b",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -47742,8 +47842,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceDashboard.tsx",
-      "size": 14595,
-      "sha256": "9a0c6ecb755f667fb29b70ef5bfa0d3429ee7ff4bf5e7392324d94f5a1580dff",
+      "size": 16244,
+      "sha256": "931fab00154e417366a92c0ca50523666e41375ffeca04dbaf0df0c0a90e2af1",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -47878,8 +47978,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceFiles.tsx",
-      "size": 37772,
-      "sha256": "5fbd3d52871b3e7740288a576297cdda1b73ea1e48da029a4c02c6585184ec01",
+      "size": 37877,
+      "sha256": "aacb038a016a2d2d36c2b1b21c4ffaed3565236b2c1b1b911ef4e50c3b0f5228",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -47946,8 +48046,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceModeratorControl.tsx",
-      "size": 40027,
-      "sha256": "c19f57a224b392aa8f363245b17fb3c587968ffc57a85db12a363b04f08cc48b",
+      "size": 40539,
+      "sha256": "9b606d118396c37820ef7043b1b9b3cc98c0bab6c6d42f8d6ca2454088f67ea2",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -48056,9 +48156,23 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/components/WorkspaceOrchestrationStage.tsx",
+      "size": 24971,
+      "sha256": "2dc55718cf0c6154f24ae2bc516d7421602d3d5ef3f35182c376b5e68f292640",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/components/WorkspaceOsDesktop.tsx",
-      "size": 412658,
-      "sha256": "2b3caa8d8553212973830b42d6aa72df29139cc7f91d02d857599b3eee0ca82e",
+      "size": 413408,
+      "sha256": "932e2337b53bc0153c779ce1bf3cd8d58cb958bcb17cb04580497da3a0447365",
       "lineCount": 9609,
       "module": "web-ui",
       "kind": "runtime",
@@ -48208,8 +48322,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceSessionHub.tsx",
-      "size": 41026,
-      "sha256": "b124a3881cf187b6e887c0dd862ce6408d1dc4ee7859d374847c863d5c2e68ac",
+      "size": 42600,
+      "sha256": "6fa1e1287e2bf5345f0aa306ccb5ed89f39da542b4f68577b64d824df95dd4dd",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -48254,8 +48368,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceSubagentCompanion.tsx",
-      "size": 18458,
-      "sha256": "16794d945da2968d59e10dde6df86daa173c739a9b8dc43b93109818bc1b1b7c",
+      "size": 18563,
+      "sha256": "ed9d5548daf2f0aa7c9e2cb99da3841b835ebe392cb3c7807a7fdde5fe2bc3bd",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -48288,8 +48402,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceTaskSession.tsx",
-      "size": 8009,
-      "sha256": "eb93c3d698c68df30264c4cb4a4b8cb4ee1788d5e07589e16da313634b63bfed",
+      "size": 8177,
+      "sha256": "430f8e843fa5e459e17061d442239d7878d99699c4db25a3097a74ea7fc6e9c1",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -48321,8 +48435,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceTerminal.tsx",
-      "size": 22780,
-      "sha256": "cc30d9e669e99c3e73b9300d1eff2ee7ab5e0fba96b04c43deec9f17be676b31",
+      "size": 23053,
+      "sha256": "78429fedd52838fa68ce53330c9d5540ec5b61d08c97c19b333894a8f19c39de",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -48438,8 +48552,8 @@
     },
     {
       "path": "apps/web/src/components/antigravity-quota-card.css",
-      "size": 11169,
-      "sha256": "abf465c0cb144537be80daf2b2b1286c49c62fc61a0210ddd360472830a3272e",
+      "size": 11526,
+      "sha256": "68d29e1d9c752c47930277eb9f6f526ff3ba57f4cb5904c8144a2ab7f49e7927",
       "module": "web",
       "kind": "runtime",
       "depth": "structural",
@@ -48481,8 +48595,8 @@
     },
     {
       "path": "apps/web/src/components/aod-self-update.css",
-      "size": 7415,
-      "sha256": "44aa1a0c5083fcc57531299953b71aa73f1aee9df38b90367e030abd7360bf4d",
+      "size": 8921,
+      "sha256": "db5ae7857ef93632bd388ee5f93d878565d6e9fe15a5ea8f22dc203208625de1",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -48535,8 +48649,8 @@
     },
     {
       "path": "apps/web/src/components/git-repo-status-card.css",
-      "size": 15623,
-      "sha256": "c1ecba0e285416d1f27758e88379fe051b4133ee2e85a711605f0c157e5628e1",
+      "size": 15670,
+      "sha256": "119c3bd79527c1541325384b2decf68ab68bbf1b7b6c3c9bd797d6f61da23e9c",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -48549,8 +48663,8 @@
     },
     {
       "path": "apps/web/src/components/hub-connections.tsx",
-      "size": 113019,
-      "sha256": "870bf8c857d2c07f77afb88989d4c4d2a23af2e9860a275c77bf25e5bcff3fa5",
+      "size": 113084,
+      "sha256": "632eca93f46e35e09349d32820254f3f1a53f61ab9f243d1c2a5fa5819846e29",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -48603,8 +48717,8 @@
     },
     {
       "path": "apps/web/src/components/messages.tsx",
-      "size": 84379,
-      "sha256": "fb9ce3ab2896e04e5a15283a92722fd0e9a3dca293406de970de1b34e7382929",
+      "size": 90153,
+      "sha256": "07d48900080f84827e69dd5274709f6613642d1f1895321ce121a1e941a5dc91",
       "lineCount": 1281,
       "module": "web-ui",
       "kind": "runtime",
@@ -48685,8 +48799,8 @@
     },
     {
       "path": "apps/web/src/components/resource-cards.css",
-      "size": 7688,
-      "sha256": "aab55c54fd9e65e69d4ce193422076efed1de05ff76ce034f302d2ef71481cae",
+      "size": 10357,
+      "sha256": "499fc07d22464c2505f1db553558bd87c396c4fde4ed79b3350127a2e7112289",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -48908,8 +49022,8 @@
     },
     {
       "path": "apps/web/src/components/web-ui-findings.test.ts",
-      "size": 52714,
-      "sha256": "bb7da326dd70f709b8d0be6f57a519a5000991bbbbae0b5f7e25f95e4a9cf5c1",
+      "size": 52739,
+      "sha256": "8fd90dc89559f74a55d1e6d4bd481c6cac6e6e95dbaf401a5a2afefc7e83df14",
       "module": "main-integration",
       "kind": "test",
       "depth": "semantic",
@@ -48967,8 +49081,8 @@
     },
     {
       "path": "apps/web/src/components/workspace-files.css",
-      "size": 20803,
-      "sha256": "ccd3bba840b286dc8dbbed446f2b71ed083c0536377359f930fbb9fba224336a",
+      "size": 20814,
+      "sha256": "c8e09f534dd2b7bbc6206c8976fdacf43ae55df057c8392e63d3c9561e5e5cc6",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -48983,9 +49097,23 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/components/workspace-orchestration-stage.css",
+      "size": 10262,
+      "sha256": "26dcabec829480921443b8475b98a0a3075a2b2c33a4b7a76fb1cec97005e34b",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/components/workspace-session-hub.css",
-      "size": 9127,
-      "sha256": "7226c3fa0d118fb9a231cfd34a8e63a88b08e39902eb36ba0fc98ab788e60aae",
+      "size": 9549,
+      "sha256": "9d8fb3c15a080cbf18ad76259f598d5d3db348ca094958ed74270804ee8a02f1",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -50412,8 +50540,8 @@
     },
     {
       "path": "apps/web/src/lib/event-stream.ts",
-      "size": 7409,
-      "sha256": "e271fd680981a4341067c22df45a982b30c8bb302fcfe0befece5e32d68d101c",
+      "size": 8902,
+      "sha256": "9aae4fee8ce23996a8f9329762e64a502b6b0d8ead559c2cf40ca9080aa8f99f",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -50911,8 +51039,8 @@
     },
     {
       "path": "apps/web/src/lib/hot-sessions.ts",
-      "size": 6440,
-      "sha256": "042ffecbb34b92b10f5bf81cc6c76a8c3e3d5f3348ed410b8d3312a119387672",
+      "size": 6531,
+      "sha256": "5aae51a044e1bc554f13d32a3ff0dbe463bcd4354d4e2aca57a5667f8134b7c7",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -51454,42 +51582,6 @@
       "findings": []
     },
     {
-      "path": "apps/web/src/lib/member-creation-access.test.ts",
-      "size": 4078,
-      "sha256": "ad4654b71ed44714bb172cbeacd9eb55a7887514958f8c9feddfac46e9c10423",
-      "module": "web-state",
-      "kind": "test",
-      "depth": "semantic",
-      "disposition": "no-finding",
-      "checks": [
-        "inventory-size-and-sha256",
-        "typescript-complete-input-syntax-parse",
-        "ast-import-export-operation-test-structure",
-        "final-open-source-1.0.0-review",
-        "line-by-line-semantic-audit"
-      ],
-      "notes": "仅自动结构检查，未据此宣称完整语义：75行；语法诊断0；导出0个；导入4个（node:test、node:assert/strict、../api.js、./member-creation-access.js）；test/it调用点7个，首点:27；AST未识别直接网络/存储/计时器调用（不含间接调用）。完整人工阅读或相关契约未完成；语义审查待续。",
-      "findings": []
-    },
-    {
-      "path": "apps/web/src/lib/member-creation-access.ts",
-      "size": 2337,
-      "sha256": "e3684e90dfabea82d425014b9dc1ce106fe1775f5f724e117f23d5b0b85a9c8f",
-      "module": "web-state",
-      "kind": "runtime",
-      "depth": "semantic",
-      "disposition": "no-finding",
-      "checks": [
-        "inventory-size-and-sha256",
-        "typescript-complete-input-syntax-parse",
-        "ast-import-export-operation-test-structure",
-        "complete-human-file-reading",
-        "relevant-callers-and-contracts-inspected-as-noted"
-      ],
-      "notes": "完整阅读每次await前后验证setup/current owner grant以及fresh setup，重复cursor拒绝；不同cursor页无200页硬上限是待硬化边界，未证明真实服务可构造无限分页。结合reviewed-access/member-environment合同与API setup/grant片段。",
-      "findings": []
-    },
-    {
       "path": "apps/web/src/lib/member-environment-access.test.ts",
       "size": 8989,
       "sha256": "3281c0a32c4c669cc147c8300051abcf069fa7f66d4e82befac130c66f276e77",
@@ -51800,8 +51892,8 @@
     },
     {
       "path": "apps/web/src/lib/message-submission.ts",
-      "size": 7334,
-      "sha256": "663e62e1154777f5c7992d7c9a305cb7d875f5acbfd52dfe9878aebcf787fde9",
+      "size": 7722,
+      "sha256": "8954f56c00fafc39e194d870a6e4c5ee58ca0894e9167889cd3f064e7960de61",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -52443,6 +52535,62 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/lib/orchestration-message-format.test.ts",
+      "size": 5559,
+      "sha256": "ec4a8c0ae885f151090e49562d12d004ff4e5ffeabade2ce6dc7c8ad34067f9b",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/orchestration-message-format.ts",
+      "size": 13993,
+      "sha256": "f7642d43dc39bdb372de702af0962294904c513f5cf4a08940b1220c40205e9e",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/orchestration-stage.test.ts",
+      "size": 7704,
+      "sha256": "897da31c15891d9d4d7c6699d463177e7c4269abacc968554957122a52fbc4fe",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/orchestration-stage.ts",
+      "size": 10527,
+      "sha256": "fcfea1f90653357b9c857eeadee3cb7361cc7aa352f4e855aa6339b27be4b360",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/lib/page-refresh.test.ts",
       "size": 941,
       "sha256": "3ee5dcac70a651ff584bff23cb265591abbdb0839dd507fb36536b697b0d7383",
@@ -52917,8 +53065,8 @@
     },
     {
       "path": "apps/web/src/lib/release-feature-badges.ts",
-      "size": 2281,
-      "sha256": "6c1a243fe2e75ff79480d6be72835c6320c783439bc655f1c329a7fb6ad69ce7",
+      "size": 2359,
+      "sha256": "55d44dc627f46bd608543ad17b1e7bd947018dc6033c7df04d4bf40450e44928",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -53495,8 +53643,8 @@
     },
     {
       "path": "apps/web/src/lib/session-hub-list.test.ts",
-      "size": 4346,
-      "sha256": "a50a11d287c413f87892f87c8f0dad054f95df0d8a9c07368b9eaf1b8abdef89",
+      "size": 5187,
+      "sha256": "43a3042acc7da5aca06c7eac03aba1594acf3b536e6eca1fafa1e52b5f94b85b",
       "module": "web",
       "kind": "test",
       "depth": "semantic",
@@ -53509,8 +53657,8 @@
     },
     {
       "path": "apps/web/src/lib/session-hub-list.ts",
-      "size": 6365,
-      "sha256": "1418b65b139373a4de1e7dc4c3231666a667308393d05a1ba8b1ab9a7f8f2f67",
+      "size": 6754,
+      "sha256": "1b64f093a50d01841597011c31bd90806288bdd68df925b4a41721d152ab2b61",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -53822,8 +53970,8 @@
     },
     {
       "path": "apps/web/src/lib/session-rail.test.ts",
-      "size": 1973,
-      "sha256": "1bf92984fe9257120fdf27d99d1cb87f36552e23a8fc5847c705674efca95bef",
+      "size": 3837,
+      "sha256": "be9744a658fa2d8b6000dbcad8761a1d68d40342e32f7bb3d0ba8fbd7aedea42",
       "module": "web-state",
       "kind": "test",
       "depth": "semantic",
@@ -53840,8 +53988,8 @@
     },
     {
       "path": "apps/web/src/lib/session-rail.ts",
-      "size": 1740,
-      "sha256": "46bf0814e249ec1e34b68a86b6debdfde0d0601807d6b978a53b7652bbdb8003",
+      "size": 2059,
+      "sha256": "1ae80fbda2a4e25369b699990e61956fcd7f4f5b3e074b7ee6c521cd3da8a0a3",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -54347,8 +54495,8 @@
     },
     {
       "path": "apps/web/src/lib/shared-upload.ts",
-      "size": 2263,
-      "sha256": "01f6c456fb06186e0985c1b0d281a5e894ba8dde0e56607b59d396885b5a2fd2",
+      "size": 2889,
+      "sha256": "3af6f93be1693ca76afa19033255b356d71b10dc5bdf2b1343643170bb11d408",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -54547,8 +54695,8 @@
     },
     {
       "path": "apps/web/src/lib/sse-fast-path.test.ts",
-      "size": 5582,
-      "sha256": "55f2f02ad0b47eac92ce67c915b043b22f2eee05c25d3edc8487557763df4710",
+      "size": 6596,
+      "sha256": "1c96d107943ec8e2a317a24bd1afa55cbaa4b37b318daba229c8233dd86bdb01",
       "module": "web",
       "kind": "test",
       "depth": "semantic",
@@ -54561,8 +54709,8 @@
     },
     {
       "path": "apps/web/src/lib/sse-fast-path.ts",
-      "size": 7057,
-      "sha256": "abad1cf4def0df070df72e9545eac717e59497ec212d7708c57f33ff2e100d12",
+      "size": 8205,
+      "sha256": "c8abd40d5bea4ebd63db948c8f4d951ff651231587ff6ccdf38d493df71f9b7c",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -54940,8 +55088,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 322864,
-      "sha256": "2a5b5437138091ef246ce88e57af9f59d5109fd23a096e8cb25558fa388cdc6d",
+      "size": 326522,
+      "sha256": "85d68acd31a43b4291bb2f7db2ccd6006c33f527c0324ea9d24a1c69612ac268",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -55854,8 +56002,8 @@
     },
     {
       "path": "apps/web/src/lib/workspace-enhancements.test.ts",
-      "size": 14195,
-      "sha256": "df084913a13f641d4de401349688e115fec203ac0dea26119238c12ddaa54adf",
+      "size": 15311,
+      "sha256": "d75cdab0a2cd06ec1a892f0cd05315f902a3ed1c9be4e4e196eb3447f6a63c6e",
       "module": "web",
       "kind": "test",
       "depth": "semantic",
@@ -55922,8 +56070,8 @@
     },
     {
       "path": "apps/web/src/lib/workspace-file-card-pane.ts",
-      "size": 4559,
-      "sha256": "1d736ffd2703cf6f41cd70a12d9498b35fdf3c03f79be7a4090a32bded21eff5",
+      "size": 4637,
+      "sha256": "2f58dcd7d4a9f662cf55bc40f3cf57edef32fb2604656596983ed23963cb96ac",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -56078,8 +56226,8 @@
     },
     {
       "path": "apps/web/src/lib/workspace-layout.ts",
-      "size": 57035,
-      "sha256": "bd30013c9afa25997090c77fedf9e02c5f9d280f842d14048e9827791f4a5b4c",
+      "size": 57753,
+      "sha256": "85c6711d5282992d20389962956675796c6d25e88efd9e6c2f50d624d5bb233b",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -56219,8 +56367,8 @@
     },
     {
       "path": "apps/web/src/lib/workspace-panels.test.ts",
-      "size": 20440,
-      "sha256": "67c181d618d8d88a589e32fffb7c621a6ee29c09d82885757469f3a7ab852e0a",
+      "size": 22046,
+      "sha256": "ae2460468989d3804dd688ed4cd9032f86404df5264e18634444de426f219d1f",
       "module": "web-state",
       "kind": "test",
       "depth": "structural",
@@ -56484,8 +56632,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "bff3a5366700d63084295cfb9690d9a00385c0d2551baa60955b68fa6a17c6bf",
-      "size": 414439,
+      "sha256": "350c545a4c6c0f45688142d8f8663bc7e1e8f4c542bbb9ade5df51ef60560bce",
+      "size": 423312,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
@@ -56504,8 +56652,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "9cfc78aaa2e6b8109583c3058145b02a3822d657bbaa8bb50afb36129d292cc1",
-      "size": 641202,
+      "sha256": "b6f08ef84011ae0ada5a92715cb83e1987aab272791e6c13281b1f382ddf7fa9",
+      "size": 664291,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"
@@ -60527,8 +60675,8 @@
     },
     {
       "path": "apps/web/tsconfig.test.json",
-      "size": 6454,
-      "sha256": "848cb48ca68aea9245c63896930afa71d2c62046079f756183837515faf410cf",
+      "size": 6367,
+      "sha256": "5542b196d5e1503c170a45af565f10f7ea7370e2105a5cf25178eee34c59712e",
       "module": "web-ui",
       "kind": "config",
       "depth": "semantic",
@@ -60567,8 +60715,8 @@
     },
     {
       "path": "docs/README.md",
-      "size": 3682,
-      "sha256": "7dc16c7b0dc4a4a1b3c596018ce8f6c22ed2bfaa807a5929899a2f95d769993a",
+      "size": 3775,
+      "sha256": "ae7150bb23eac60f5145df437b0c2e8cb5eb9743b7e28e22e45bf4541d0a1304",
       "module": "release-boundary",
       "kind": "docs",
       "depth": "structural",
@@ -60582,8 +60730,8 @@
     },
     {
       "path": "docs/README.zh-CN.md",
-      "size": 3566,
-      "sha256": "c57e17b88e052eec45b1b310177025aa60519fc39d241f2a73480836ce8812e9",
+      "size": 3663,
+      "sha256": "14f02afc7571c38c3b7ec4b9f9748e8ce337296fbea253693bdb5033104e3a84",
       "module": "release-boundary",
       "kind": "docs",
       "depth": "structural",
@@ -60661,8 +60809,8 @@
     },
     {
       "path": "docs/api/openapi.json",
-      "size": 575158,
-      "sha256": "b50813784f4a962a56f8e25fb274c334e623726c4a014a7f00f7dd545f100d31",
+      "size": 582623,
+      "sha256": "184c8fec010b352835ae3d6cf7867c3026d90a1cbc49ad09d988f3c72e0a255c",
       "module": "release-boundary",
       "kind": "config",
       "depth": "structural",
@@ -60738,9 +60886,23 @@
       "findings": []
     },
     {
+      "path": "docs/codex-daemon.md",
+      "size": 4340,
+      "sha256": "7aba8c2a6bda996fa5a0689843f149c337dca414eed5fcb1f02c2e96ed28b1cc",
+      "module": "docs",
+      "kind": "docs",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "docs/configuration.md",
-      "size": 10682,
-      "sha256": "58510eb9fed9ecd0aa029f9d4a5d3c427751ad68199c06bead884ade11af21e5",
+      "size": 11227,
+      "sha256": "99fa82dd790866933abf30bf6d0b310fd0c023f1de9dd980e30c00b4022d0412",
       "module": "governance",
       "kind": "docs",
       "depth": "semantic",
@@ -60783,8 +60945,8 @@
     },
     {
       "path": "docs/configuration.zh-CN.md",
-      "size": 8007,
-      "sha256": "7e906b04c22ba615cc606b15d1d9d44be1d9bf0b5821f9326a57f1c6c0d1e929",
+      "size": 8527,
+      "sha256": "e517df36ede4786bc59b7824629903c236bdc26230caf77ade78c871a1056b65",
       "module": "governance",
       "kind": "docs",
       "depth": "semantic",
@@ -61032,8 +61194,8 @@
     },
     {
       "path": "docs/modules.md",
-      "size": 8816,
-      "sha256": "d48b8f267d401d9f6042b1231e81c3adae5c871e324984b9abfb51b1078dd8db",
+      "size": 9015,
+      "sha256": "566ac2f5321aeba2198b572219a394a396ed9a76f1120d5ab3e59477b19e4eac",
       "module": "governance",
       "kind": "docs",
       "depth": "semantic",
@@ -61077,8 +61239,8 @@
     },
     {
       "path": "docs/modules.zh-CN.md",
-      "size": 7500,
-      "sha256": "07cdc7097e048aa6f741209fb5b25f4d75b0c5383811764735f2fef781ff2800",
+      "size": 7681,
+      "sha256": "ed9a737a8663598a9c107af15767b9c603584ce9c98b3e9c5588a15fa6256d7f",
       "module": "governance",
       "kind": "docs",
       "depth": "semantic",
@@ -61318,8 +61480,8 @@
     },
     {
       "path": "docs/operations.md",
-      "size": 5759,
-      "sha256": "7a02be1754933680f0b454ccb2f3772795ea86c59b435615517e9cc5c3798402",
+      "size": 6557,
+      "sha256": "4a3beb0b0004e7dc20c93c629daf32d1df01f21e11f993ab444d120025bfd2ca",
       "module": "governance",
       "kind": "docs",
       "depth": "semantic",
@@ -61347,8 +61509,8 @@
     },
     {
       "path": "docs/operations.zh-CN.md",
-      "size": 4977,
-      "sha256": "9503f3632137e86457bccb1b05578b75c6e279f245ff3b17e6fc297818f114e5",
+      "size": 5686,
+      "sha256": "9fe9c82eca7b5381bca1ff7b1c0dde1e18a96c5190706038b2cc21d0442b7ffd",
       "module": "governance",
       "kind": "docs",
       "depth": "semantic",
@@ -61392,6 +61554,34 @@
       "path": "docs/orchestration.zh-CN.md",
       "size": 8102,
       "sha256": "437ecad9a33e463009d70d63fcbaf7a08b8d7354afa19527906e91fe9f7b3aa5",
+      "module": "docs",
+      "kind": "docs",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "docs/permissions.md",
+      "size": 8507,
+      "sha256": "9168891df1041f29e9f7c1ce31262d63fddbeb49541372f98f18ba8fee85d2a7",
+      "module": "docs",
+      "kind": "docs",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "docs/permissions.zh-CN.md",
+      "size": 8738,
+      "sha256": "33969cdd9087509d57029de60d26e895cec01b5cefd064c380d4496bf3a26b08",
       "module": "docs",
       "kind": "docs",
       "depth": "semantic",
@@ -63131,8 +63321,8 @@
     },
     {
       "path": "package.json",
-      "size": 2899,
-      "sha256": "133f5bc41f29e0bbca4eb511d0aef61c6ba0652d4e72243d04c91169494cd6b6",
+      "size": 3205,
+      "sha256": "6b39b8bd014639dc49cc9a60f60f3390fb831ee8ca1a32aa90faaeba7f60ce34",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -63494,8 +63684,8 @@
     },
     {
       "path": "packages/shared/src/index.ts",
-      "size": 20776,
-      "sha256": "bb827f5f89267705f824a8ddd875824d22432decbf7da3c1795152a21c09433e",
+      "size": 20874,
+      "sha256": "2cd83edadc154d309141f15a99db4323a12170095e5aef07a62e70eacba11cd0",
       "module": "governance",
       "kind": "runtime",
       "depth": "structural",
@@ -63680,8 +63870,8 @@
     },
     {
       "path": "packages/shared/src/orchestration-protocol.ts",
-      "size": 10672,
-      "sha256": "fb675e2a8132cfe45c00638545e2e7f247ec1eaa982282201f598facdc7fd3d5",
+      "size": 10713,
+      "sha256": "859dbfa1668729c2753e66c6f76cfaf0661c3e34d7e1fd0e6e7e46b9e0def4d9",
       "module": "shared",
       "kind": "runtime",
       "depth": "semantic",
@@ -63713,8 +63903,8 @@
     },
     {
       "path": "packages/shared/src/self-update.ts",
-      "size": 8081,
-      "sha256": "8bca1c997555322070bc7a7c7ad692ac19675facd69adc1f283feb57d384658b",
+      "size": 9524,
+      "sha256": "6f057e6c961d66764d266833e6ec2bc879cf834097fdfa5a11f8a6f441cf5df5",
       "module": "shared",
       "kind": "runtime",
       "depth": "semantic",
@@ -64202,8 +64392,8 @@
     },
     {
       "path": "packages/shared/tsconfig.json",
-      "size": 185,
-      "sha256": "fea0104aa4564d901ab8cc9bf1967cae165d4d687ff3f6b6599e3fe91fadfbe6",
+      "size": 220,
+      "sha256": "eafd4f5b3d7c3941b4faf80cac1dd0078c494c900a34d388b5af9e9596ff9e8a",
       "module": "governance",
       "kind": "config",
       "depth": "semantic",
@@ -64279,9 +64469,37 @@
       "findings": []
     },
     {
+      "path": "scripts/aod-runtime-daemons.mjs",
+      "size": 16923,
+      "sha256": "6dff1d89fc32a454a9f9aa473b617bade83c291e10ff3b95a3485cfaadcdcd2c",
+      "module": "scripts",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "scripts/aod-runtime-daemons.test.mjs",
+      "size": 6538,
+      "sha256": "273452d47d5714b9e695652d90d3708b7b84ae8c8a3e500feba9471dae5c0c2d",
+      "module": "scripts",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "scripts/aod-update.mjs",
-      "size": 8902,
-      "sha256": "28d9c4199c47214530788cbd0db4cbf65a2d8d4ffe9638eb37aa0996f570e70a",
+      "size": 10247,
+      "sha256": "fdf52c84561d3966be97d956a576bdea3b75a49b8a52877bf4c3df6bfd06898f",
       "module": "scripts",
       "kind": "runtime",
       "depth": "semantic",
@@ -67727,7 +67945,7 @@
     {
       "path": "scripts/run-source-tests.mjs",
       "size": 8003,
-      "sha256": "543e5f90cbbaf54defd7a645544c8c1fa1f5abef710284db0c8258d25d923686",
+      "sha256": "5d15fabcb121e94ceb281a8817d645e3fd1cce7c5c7493eed63a7fc5d9ca9fde",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",
@@ -68129,8 +68347,8 @@
     },
     {
       "path": "scripts/test-modules.mjs",
-      "size": 12670,
-      "sha256": "995463c8f0416ca01847af4f2ddd2be959d345b57624a79340cc935209d89fac",
+      "size": 12715,
+      "sha256": "bcf8de0abe39a92c455d5a02cff8b1882a8b7ddba1482c237bd6b3aa1f50d545",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",

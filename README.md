@@ -24,14 +24,16 @@ records unresolved risks and incomplete semantic coverage despite clean dependen
 - Session history, messages and tool timelines, queues, workspace boards, notes, files and permissions.
 - Existing execution-identity recovery, history synchronization and unknown-outcome protections.
 - Cross-connector, cross-agent [session orchestration](docs/orchestration.md) (Moderator / Worker / Reviewer / Observer roles, directive protocol, and live canvas topology).
+- Low-latency SSE fast-path message/session streaming with SQLite durable reconciliation, drag-and-drop image upload compression, and a floating image lightbox with fit/1:1 zoom.
 - Opt-in native agent adapters; no provider accounts, credentials, histories or local workspaces are included.
 
 Core packages, protocol headers, cookies and Connector tokens use the independent
 AOD namespace; remaining isolation and acceptance gaps are tracked in the audit.
 Selective upstream patches require normalization and review;
-all core product manifests and the shared version are **1.0.0**.
-Android / iOS / Windows source scaffolds remain available, but are not validated
-or released as AgentOpsDeck native installers in 1.0.0.
+current releases follow the weekly train (`main` stable / `dev` preview; see
+[Changelog](CHANGELOG.md) and [Upgrade notes](docs/operations.md#upgrade-or-roll-back))
+with backward-compatible SQLite schemas, config, and Hub/Connector `v1` protocol
+from `1.0.0` / `1.0.2` onward.
 
 ## Quick start (development)
 

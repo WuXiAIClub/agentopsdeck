@@ -130,6 +130,7 @@ export function connectRuntimeDaemon(
     dummyStderr.end();
     let closedEmitted = false;
     let exitEmitted = false;
+    let localKill = false;
     const handle: RuntimeDaemonClientHandle = Object.assign(emitter, {
       isDaemonClient: true as const,
       pid: undefined,
@@ -146,6 +147,7 @@ export function connectRuntimeDaemon(
       disconnect() {
         if (handle.killed) return;
         handle.killed = true;
+        localKill = true;
         socket.end();
         socket.destroy();
       },
@@ -169,14 +171,15 @@ export function connectRuntimeDaemon(
     });
 
     socket.once('close', () => {
+      const exitCode = localKill ? 0 : 1;
       if (!exitEmitted) {
         exitEmitted = true;
-        handle.exitCode = 0;
-        handle.emit('exit', 0, null);
+        handle.exitCode = exitCode;
+        handle.emit('exit', exitCode, null);
       }
       if (!closedEmitted) {
         closedEmitted = true;
-        handle.emit('close', 0, null);
+        handle.emit('close', exitCode, null);
       }
     });
   });
@@ -261,6 +264,11 @@ export async function ensureDetachedRuntimeDaemon(
     stdio: 'ignore',
     windowsHide: true,
   });
+  let spawnError: Error | undefined;
+  child.on('error', (error) => {
+    spawnError = error;
+    log(`Auto-start runtime daemon spawn error: ${error.message}`);
+  });
   child.unref();
 
   const deadline = Date.now() + (options.startupTimeoutMs ?? 8_000);
@@ -268,6 +276,7 @@ export async function ensureDetachedRuntimeDaemon(
   while (Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, delayMs));
     delayMs = Math.min(120, delayMs * 2);
+    if (spawnError) throw spawnError;
     const status = await probeRuntimeDaemonStatus(options.endpoint, Math.min(probeTimeoutMs, 600));
     if (status) {
       return { started: true, status };
@@ -282,7 +291,7 @@ function quoteWindowsCmdArg(value: string): string {
   return `"${value.replace(/"/g, '""')}"`;
 }
 
-function buildChildSpawnSpec(
+export function buildChildSpawnSpec(
   command: string,
   args: string[],
   platform: NodeJS.Platform,
@@ -391,6 +400,10 @@ export class RuntimeDaemonBridge {
         const socketPath = this.options.endpoint.socketPath;
         mkdirSync(path.dirname(socketPath), { recursive: true, mode: 0o700 });
         if (existsSync(socketPath)) {
+          const liveStatus = await probeRuntimeDaemonStatus(this.options.endpoint, 500);
+          if (liveStatus) {
+            throw new Error(`Runtime daemon already listening on ${socketPath} (pid=${liveStatus.pid})`);
+          }
           try {
             if (lstatSync(socketPath).isSocket()) unlinkSync(socketPath);
           } catch {}
@@ -428,6 +441,9 @@ export class RuntimeDaemonBridge {
       await this.terminateChild();
       throw error;
     }
+    server.on('error', (error) => {
+      this.log(`server error: ${error.message}`);
+    });
     this.log(`Listening on ${this.address} (${this.runtime} pid=${this.child?.pid ?? 'none'})`);
   }
 
@@ -445,6 +461,7 @@ export class RuntimeDaemonBridge {
     const child = spawn(spec.command, spec.args, {
       cwd: this.options.cwd,
       env: this.options.env ?? process.env,
+      detached: process.platform !== 'win32',
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
       ...(spec.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
@@ -459,6 +476,9 @@ export class RuntimeDaemonBridge {
     });
     child.on('error', (error) => {
       this.log(`child error: ${error.message}`);
+    });
+    child.stdin.on('error', (error) => {
+      this.log(`child stdin error: ${error.message}`);
     });
     child.stdin.on('drain', () => this.flushPendingClientFrames(child));
     child.once('exit', (code, signal) => {
@@ -479,7 +499,7 @@ export class RuntimeDaemonBridge {
   }
 
   private writeToChild(child: ChildProcessWithoutNullStreams, line: string): void {
-    if (!child.stdin.writable) {
+    if (!child.stdin.writable || child.stdin.destroyed || this.pendingClientFrames.length > 0) {
       if (this.maxPendingClientFrames > 0) {
         this.pendingClientFrames.push(line);
         if (this.pendingClientFrames.length > this.maxPendingClientFrames) {
@@ -488,17 +508,26 @@ export class RuntimeDaemonBridge {
       }
       return;
     }
-    const ok = child.stdin.write(`${line}\n`);
-    if (!ok && this.pendingClientFrames.length > 0) {
-      // Backpressure active; remaining queued frames flush on 'drain'.
+    try {
+      const ok = child.stdin.write(`${line}\n`);
+      if (!ok) {
+        // Backpressure active; subsequent frames queue until 'drain'.
+      }
+    } catch (error) {
+      this.log(`child stdin write error: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
   private flushPendingClientFrames(child: ChildProcessWithoutNullStreams): void {
-    while (this.pendingClientFrames.length > 0 && child.stdin.writable) {
+    while (this.pendingClientFrames.length > 0 && child.stdin.writable && !child.stdin.destroyed) {
       const frame = this.pendingClientFrames.shift()!;
-      const ok = child.stdin.write(`${frame}\n`);
-      if (!ok) break;
+      try {
+        const ok = child.stdin.write(`${frame}\n`);
+        if (!ok) break;
+      } catch (error) {
+        this.log(`child stdin flush error: ${error instanceof Error ? error.message : String(error)}`);
+        break;
+      }
     }
   }
 
@@ -790,7 +819,11 @@ export class RuntimeDaemonBridge {
       if (process.platform === 'win32' && child.pid) {
         execFile('taskkill', ['/T', '/F', '/PID', String(child.pid)], { windowsHide: true }, () => {});
       } else {
-        child.kill('SIGTERM');
+        if (child.pid) {
+          try { process.kill(-child.pid, 'SIGTERM'); } catch { child.kill('SIGTERM'); }
+        } else {
+          child.kill('SIGTERM');
+        }
       }
     } catch {}
     let graceTimer: NodeJS.Timeout | undefined;
@@ -806,7 +839,13 @@ export class RuntimeDaemonBridge {
       if (graceTimer) clearTimeout(graceTimer);
     }
     if (child.exitCode === null) {
-      try { child.kill('SIGKILL'); } catch {}
+      try {
+        if (process.platform !== 'win32' && child.pid) {
+          try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); }
+        } else {
+          child.kill('SIGKILL');
+        }
+      } catch {}
     }
     this.child = undefined;
   }

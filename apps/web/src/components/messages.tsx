@@ -169,6 +169,57 @@ export const DesktopMessageWithTools = React.memo(function DesktopMessageWithToo
   </div>;
 });
 
+type PaneCompactSubscription = {
+  listeners: Set<(compact: boolean) => void>;
+  compact: boolean;
+  observer: ResizeObserver | null;
+  onResize: () => void;
+};
+const paneCompactSubscriptions = new WeakMap<HTMLElement, PaneCompactSubscription>();
+
+function computePaneCompact(workspacePane: HTMLElement): boolean {
+  const paneRect = workspacePane.getBoundingClientRect();
+  const isDense = workspacePane.getAttribute('data-dense') === 'true';
+  const isNarrowPane = paneRect.width > 0 && paneRect.width <= 760;
+  const isCompactScreen = typeof window !== 'undefined' && window.innerWidth <= 1440;
+  return isDense || isNarrowPane || isCompactScreen;
+}
+
+function subscribePaneCompact(workspacePane: HTMLElement, listener: (compact: boolean) => void): () => void {
+  let entry = paneCompactSubscriptions.get(workspacePane);
+  if (!entry) {
+    const notify = () => {
+      const next = computePaneCompact(workspacePane);
+      if (entry && next !== entry.compact) {
+        entry.compact = next;
+        for (const callback of entry.listeners) callback(next);
+      }
+    };
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(notify) : null;
+    observer?.observe(workspacePane);
+    window.addEventListener('resize', notify, { passive: true });
+    entry = {
+      listeners: new Set(),
+      compact: computePaneCompact(workspacePane),
+      observer,
+      onResize: notify,
+    };
+    paneCompactSubscriptions.set(workspacePane, entry);
+  }
+  entry.listeners.add(listener);
+  listener(entry.compact);
+  return () => {
+    const current = paneCompactSubscriptions.get(workspacePane);
+    if (!current) return;
+    current.listeners.delete(listener);
+    if (current.listeners.size === 0) {
+      current.observer?.disconnect();
+      window.removeEventListener('resize', current.onResize);
+      paneCompactSubscriptions.delete(workspacePane);
+    }
+  };
+}
+
 export const DesktopToolTimeline = React.memo(function DesktopToolTimeline({ messages, attached = false }: { messages: ChatMessage[]; attached?: boolean }) {
   return <RenderRecoveryBoundary scope="tools"><DesktopToolTimelineContent key={messages[0]?.sessionKey} messages={messages} attached={attached} /></RenderRecoveryBoundary>;
 });
@@ -208,21 +259,7 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
       setCompactViewport(false);
       return;
     }
-    const updateCompact = () => {
-      const paneRect = workspacePane.getBoundingClientRect();
-      const isDense = workspacePane.getAttribute('data-dense') === 'true';
-      const isNarrowPane = paneRect.width > 0 && paneRect.width <= 760;
-      const isCompactScreen = window.innerWidth <= 1440;
-      setCompactViewport(isDense || isNarrowPane || isCompactScreen);
-    };
-    updateCompact();
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(updateCompact) : null;
-    observer?.observe(workspacePane);
-    window.addEventListener('resize', updateCompact);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener('resize', updateCompact);
-    };
+    return subscribePaneCompact(workspacePane, setCompactViewport);
   }, []);
   const { entries, liveNow } = useToolTimelineEntries(messages);
   useEffect(() => {
@@ -967,6 +1004,7 @@ function ChatImage({ item, className, onLoad }: { item: NonNullable<ChatMessage[
   const [failed, setFailed] = useState(false);
   const [focused, setFocused] = useState(false);
   const resolvedUrl = mediaUrl(item.url);
+  useEffect(() => { setFailed(false); }, [resolvedUrl]);
   if (failed) {
     return <span className="flex min-h-24 items-center justify-center gap-2 p-3" title={item.name}><ImageOff size={20} aria-hidden="true" /><span className="min-w-0 break-all">{item.name}</span></span>;
   }

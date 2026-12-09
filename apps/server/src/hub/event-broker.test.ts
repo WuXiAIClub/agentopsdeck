@@ -315,3 +315,19 @@ test('journal count and byte retention reset expired cursors without dropping th
     assert.equal(f.store.upstreamCursor('node', 'domain'), 'large-39');
   } finally { await f.close(); }
 });
+
+test('ephemeral events increment ephemeralRevision without bumping durableRevision', async () => {
+  const f = fixture();
+  try {
+    const durableBefore = f.broker.durableRevision;
+    const ephemeralBefore = f.broker.ephemeralRevision;
+    const revBefore = f.broker.revision;
+    (f.broker as any).publishEphemeral(
+      { domain: 'domain', controller: new AbortController() },
+      { envConnectionId: 'node', type: 'message.delta', ts: Date.now(), payload: { delta: 'hi' } },
+    );
+    assert.equal(f.broker.durableRevision, durableBefore);
+    assert.equal(f.broker.ephemeralRevision, ephemeralBefore + 1);
+    assert.equal(f.broker.revision, revBefore + 1);
+  } finally { await f.close(); }
+});

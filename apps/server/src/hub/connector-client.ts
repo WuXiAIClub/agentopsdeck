@@ -238,14 +238,17 @@ export class ConnectorClient {
       // In-process handlers and arbitrary/streaming bodies are never retried.
       // The only retryable fact is refusal of the TCP connection, before any
       // HTTP request could arrive. Rebuild the body; never reuse a used stream.
-      if (method !== 'POST' || !/^\/sessions\/[^/]+\/messages$/.test(path)
-        || (requestInit.body != null && typeof requestInit.body !== 'string')) return fetch(request);
+      const retryablePost = method === 'POST' && /^\/sessions\/[^/]+\/messages$/.test(path)
+        && (requestInit.body == null || typeof requestInit.body === 'string');
+      const retryableRead = (method === 'GET' || method === 'HEAD') && requestInit.body == null;
+      if (!retryablePost && !retryableRead) return fetch(request);
+      const delays = retryablePost ? undefined : [100, 200, 400];
       return connectWithRetry(() => fetch(new Request(url, { ...requestInit, headers, signal: request.signal, redirect: 'error' })),
         request.signal, async () => {
           await this.access.request?.(path, method);
           request.signal.throwIfAborted();
           await this.access.authorize?.();
-        });
+        }, delays);
     });
     const remaining = scope.deadlineAt === undefined ? 45_000 : Math.ceil(scope.deadlineAt - performance.now());
     if (remaining <= 0) throw new Error('Deadline exceeded');

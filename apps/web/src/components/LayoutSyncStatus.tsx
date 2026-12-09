@@ -110,15 +110,26 @@ export function LayoutSyncStatus({ sync, showConflictBanner = true }: { sync: La
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false);
     };
+    let frame: number | undefined;
+    const schedulePosition = () => {
+      if (frame !== undefined) return;
+      frame = typeof requestAnimationFrame === 'function'
+        ? requestAnimationFrame(() => { frame = undefined; updatePosition(); })
+        : window.setTimeout(() => { frame = undefined; updatePosition(); }, 16);
+    };
     window.addEventListener('mousedown', onPointerDown, true);
     window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('resize', updatePosition);
-    window.addEventListener('scroll', updatePosition, true);
+    window.addEventListener('resize', schedulePosition, { passive: true });
+    window.addEventListener('scroll', schedulePosition, { capture: true, passive: true });
     return () => {
+      if (frame !== undefined) {
+        if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame);
+        else window.clearTimeout(frame);
+      }
       window.removeEventListener('mousedown', onPointerDown, true);
       window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('resize', updatePosition);
-      window.removeEventListener('scroll', updatePosition, true);
+      window.removeEventListener('resize', schedulePosition);
+      window.removeEventListener('scroll', schedulePosition, true);
     };
   }, [open, updatePosition]);
 

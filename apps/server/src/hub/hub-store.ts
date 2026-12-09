@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
+import { isIP } from 'node:net';
 import { createAdministratorKeyGuard } from '../auth/access-key.js';
 import { readHubConnectionControl, settleHubConnectionControl, type ConnectionControlSettlement, type HubConnectionControlCommand } from './member-connection-control-domain.js';
 import { chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, statSync, unlinkSync, writeSync } from 'node:fs';
@@ -1025,7 +1026,10 @@ export class HubStore {
       // regression guard: an unrelated lookup index must not bring body scans
       // back into this synchronous transaction. The bounded integer sort stays.
       const nextPruneCount = (this.hubEventPruneCounters.get(ownerUserId) ?? 0) + 1;
-      if (nextPruneCount >= 64 || Buffer.byteLength(body) >= 32 * 1024) {
+      const exceedsRowLimit = this.db.prepare(
+        'SELECT 1 FROM hub_events INDEXED BY hub_event_retention_bytes WHERE owner_user_id = ? LIMIT 1 OFFSET 2048',
+      ).get(ownerUserId) !== undefined;
+      if (nextPruneCount >= 64 || Buffer.byteLength(body) >= 32 * 1024 || exceedsRowLimit) {
         this.hubEventPruneCounters.set(ownerUserId, 0);
         this.db.prepare(`DELETE FROM hub_events WHERE owner_user_id = ? AND rowid IN (
           SELECT rowid FROM (SELECT rowid, ROW_NUMBER() OVER (ORDER BY rowid DESC) AS n,
@@ -1469,6 +1473,45 @@ function normalizeUserLabel(value: string) {
   return label;
 }
 
+function isBlockedConnectorHost(hostname: string): boolean {
+  const host = hostname.replace(/^\[|\]$/g, '').trim().toLowerCase();
+  if (!host) return true;
+  if (host === 'metadata.google.internal' || host === 'metadata.goog' || host === 'instance-data') return true;
+  const family = isIP(host);
+  const denyPrivate = process.env.AOD_CONNECTOR_DENY_PRIVATE_NETS === '1'
+    || process.env.AOD_CONNECTOR_DENY_PRIVATE_NETS === 'true';
+  if (family === 4) {
+    const parts = host.split('.').map(Number);
+    if (parts.length !== 4 || parts.some(part => !Number.isInteger(part) || part < 0 || part > 255)) return true;
+    const [a, b] = parts;
+    if (a === 0) return true;
+    if (a === 169 && b === 254) return true;
+    if (denyPrivate) {
+      if (a === 127 || a === 10 || (a === 172 && b! >= 16 && b! <= 31) || (a === 192 && b === 168) || (a === 100 && b! >= 64 && b! <= 127)) {
+        return true;
+      }
+    }
+    return false;
+  }
+  if (family === 6) {
+    const normalized = new URL(`http://[${host}]/`).hostname.slice(1, -1).toLowerCase();
+    if (normalized === '::') return true;
+    if (/^fe[89ab][0-9a-f]:/.test(normalized)) return true;
+    const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(normalized);
+    if (mapped) {
+      const high = parseInt(mapped[1]!, 16);
+      const low = parseInt(mapped[2]!, 16);
+      return isBlockedConnectorHost(`${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`);
+    }
+    const mappedDotted = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(normalized);
+    if (mappedDotted) return isBlockedConnectorHost(mappedDotted[1]!);
+    if (denyPrivate && (normalized === '::1' || /^f[cd][0-9a-f]{2}:/.test(normalized))) return true;
+    return false;
+  }
+  if (denyPrivate && (host === 'localhost' || host.endsWith('.localhost'))) return true;
+  return false;
+}
+
 export function normalizeConnectorUrl(value: string | undefined) {
   const trimmed = value?.trim();
   if (!trimmed) return undefined;
@@ -1479,6 +1522,7 @@ export function normalizeConnectorUrl(value: string | undefined) {
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return undefined;
+    if (isBlockedConnectorHost(parsed.hostname)) return undefined;
     parsed.username = '';
     parsed.password = '';
     parsed.hash = '';
