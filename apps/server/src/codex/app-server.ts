@@ -57,8 +57,7 @@ import type { ActivityEntry, AgentRuntime, ChatMessage, SessionSummary } from '@
 import type { DeckStore } from '../projection/deck-store.js';
 import { SessionPreferencePersistenceError } from '../projection/session-preference-file.js';
 import { HistoryReadSuperseded, type HistoryRefreshOptions } from '../refresh/history.js';
-import { mimeTypeFor } from '../utils/mime.js';
-import { inboundMediaReadDirectory } from '../messages/send-message.js';
+import { historicalUserImages, historicalUserImageSlots } from './history-user-images.js';
 import { projectRuntime, runtimeBusy, snapshotRuntime } from './run-state.js';
 import { TurnQueue, TurnAuthorizationError, isRecord, type QueuedTurn, type TurnQueueCommit } from '../commands/turn-queue.js';
 import { requireExpectedRun, RunControlConflict } from '../commands/run-control.js';
@@ -77,7 +76,7 @@ import { backgroundTerminals, BackgroundTerminalDrainError, terminateBackgroundT
 import { requireInterruptedDispatchSettled, InterruptedDispatchUnconfirmed } from './interrupted-dispatch.js';
 import { inspectCodexMaintenance, NativeMaintenanceInspectionError } from './maintenance.js';
 import { LINUX_PROCESS_GROUP_SIGKILL_GRACE_MS, waitForLinuxProcessGroupExit } from './process-group.js';
-import { describeBatch, waitingBatch, type CodexBatch } from './queued-batch.js';
+import { CodexBatchHistoryError, describeBatch, waitingBatch, type CodexBatch } from './queued-batch.js';
 import { expandCodexHistory, type CodexHistoryPlan, type CodexHistoryReader } from './history-plan.js';
 import { codexContextUsage, codexCumulativeUsage, createRolloutUsageAccumulator } from './usage.js';
 import { createRolloutModelAccumulator } from './rollout-model.js';
@@ -123,6 +122,7 @@ class HistoricalProjectionPendingError extends NativeHistoryReadError {
 }
 function historyFailureDiagnostic(error: unknown, stage: string) {
   return { stage, fault: error instanceof NativeHistoryReadError ? error.fault
+    : error instanceof CodexBatchHistoryError ? error.fault
     : error instanceof RolloutObservationPendingError ? 'rollout-pending'
     : error instanceof BackgroundTerminalDrainError ? 'background-terminals'
     : error instanceof InterruptedDispatchUnconfirmed ? 'interrupted-dispatch'
@@ -6904,7 +6904,7 @@ export async function historicalProjection(sessionKey: string, turns: unknown, p
         // boundaries of batches with an image-only first/last message.
         const text = arrayValue(item?.content).filter((input: any) => input?.type === 'text' && typeof input.text === 'string').map((input: any) => input.text).join('\n');
         const media = historicalUserImages(item?.content);
-        if (text || media.length) messages.push({
+        if (text || historicalUserImageSlots(media).length) messages.push({
           id: stringValue(item?.clientId) ?? codexScopedId(sessionKey, `codex-${itemId}`),
           sessionKey,
           turnId,
@@ -6913,7 +6913,7 @@ export async function historicalProjection(sessionKey: string, turns: unknown, p
           status: 'sent',
           createdAt,
           updatedAt: createdAt,
-          ...(media.length ? { media } : {}),
+          ...(historicalUserImageSlots(media).length ? { media } : {}),
         });
         continue;
       }
@@ -7211,24 +7211,6 @@ async function projectAssistant(text: string, projector?: CodexAssistantProjecto
     if (error instanceof HistoricalProjectionPendingError) throw error;
     return { text, media: [] };
   }
-}
-
-function historicalUserImages(content: unknown): NonNullable<ChatMessage['media']> {
-  return arrayValue(content).flatMap((input: any) => {
-    if (input?.type !== 'localImage') return [];
-    const imagePath = stringValue(input?.path);
-    if (!imagePath) return [];
-    const resolvedPath = path.resolve(imagePath);
-    const storedName = path.basename(resolvedPath);
-    if (path.dirname(resolvedPath) !== inboundMediaReadDirectory(storedName)) return [];
-    const name = storedName.match(/^agentopsdeck-\d+-[A-Za-z0-9_-]{8}-(.+)$/)?.[1] ?? storedName;
-    return [{
-      type: 'image' as const,
-      url: `/api/media/inbound/${encodeURIComponent(storedName)}`,
-      name,
-      mimeType: mimeTypeFor(storedName),
-    }];
-  });
 }
 
 function codexThreadTitle(thread: any) {

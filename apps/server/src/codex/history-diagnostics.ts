@@ -8,7 +8,8 @@ const stages = ['startup', 'native-read', 'native-snapshot', 'rollout-snapshot',
   'terminal-cleanup-proof', 'rollout-cleanup', 'projection-apply', 'assistant-projection-wait',
   'execution-verification', 'final-history', 'terminal-reload'];
 const faults = ['schema', 'system-error', 'identity', 'item-view', 'native-read', 'incomplete',
-  'rollout-pending', 'background-terminals', 'interrupted-dispatch', 'authority-changed', 'unavailable', 'protected', 'recovered'];
+  'rollout-pending', 'background-terminals', 'interrupted-dispatch', 'authority-changed', 'unavailable', 'protected', 'recovered',
+  'batch-identity', 'batch-text', 'batch-attachments'];
 const recoveryGates = ['eligibility', 'single-attempt', 'native-schema', 'path', 'head', 'active-history',
   'child-work', 'goal', 'background-work', 'rollout', 'journal-prepare', 'journal-begin', 'unsubscribe',
   'resume', 'resume-ack', 'archive', 'unarchive', 'journal-finish', 'confirm',
