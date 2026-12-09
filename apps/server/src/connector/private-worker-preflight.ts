@@ -23,7 +23,7 @@ export class PrivateWorkerPreflight {
     workspace: string; env: NodeJS.ProcessEnv; timeoutMs: number;
     launch: { entry: string; execArgv: string[]; beforeStart?: (pid: number) => Promise<void> };
   }) {
-    if (!['linux', 'win32'].includes(process.platform)) throw new Error('Private worker startup verification requires Linux or Windows');
+    if (!['linux', 'darwin', 'win32'].includes(process.platform)) throw new Error('Private worker startup verification requires Linux, macOS, or Windows');
     const message = structuredClone(request), { launch } = options;
     this.scope = createPrivateWorkerScope(request.config);
     try {

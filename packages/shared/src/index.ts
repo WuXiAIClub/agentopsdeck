@@ -43,6 +43,7 @@ export {
   selectLatestReleaseTag,
   selectLatestReleaseTagForChannel,
   type AodReleaseChannel,
+  type AodRuntimeDaemonStatus,
   type AodSelfUpdateApplyRequest,
   type AodSelfUpdateCheckRequest,
   type AodSelfUpdateCommit,

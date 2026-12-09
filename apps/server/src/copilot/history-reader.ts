@@ -24,7 +24,7 @@ export async function readCopilotHistoryTail(home: string, sessionId: string): P
 }> {
   let file: Awaited<ReturnType<typeof open>> | undefined;
   try {
-    if (!['linux', 'win32'].includes(process.platform) || process.platform === 'linux' && !process.getuid || !isAbsolute(home) || !uuid.test(sessionId)) throw invalid();
+    if (!['linux', 'darwin', 'win32'].includes(process.platform) || process.platform !== 'win32' && !process.getuid || !isAbsolute(home) || !uuid.test(sessionId)) throw invalid();
     const directory = join(home, 'copilot', 'session-state', sessionId);
     for (const path of [home, join(home, 'copilot'), join(home, 'copilot', 'session-state'), directory]) {
       const stat = await lstat(path);

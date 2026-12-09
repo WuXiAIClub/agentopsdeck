@@ -10,7 +10,7 @@ export async function readPrivateWorkerCredential(path: string): Promise<string>
   let handle: Awaited<ReturnType<typeof open>> | undefined;
   let buffer: Buffer | undefined;
   try {
-    if (!['linux', 'win32'].includes(process.platform) || process.platform === 'linux' && process.getuid?.() === undefined
+    if (!['linux', 'darwin', 'win32'].includes(process.platform) || process.platform !== 'win32' && process.getuid?.() === undefined
       || !canonicalPrivatePath(path)) throw denied();
     const pathStat = await lstat(path);
     if (pathStat.isSymbolicLink()) throw denied();
@@ -18,7 +18,7 @@ export async function readPrivateWorkerCredential(path: string): Promise<string>
     handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     const before = await handle.stat();
     if (!before.isFile() || before.dev !== pathStat.dev || before.ino !== pathStat.ino || before.nlink !== 1
-      || process.platform === 'linux' && (before.uid !== process.getuid!() || (before.mode & 0o777) !== 0o600)
+      || process.platform !== 'win32' && (before.uid !== process.getuid!() || (before.mode & 0o777) !== 0o600)
       || before.size < 1 || before.size > 16384) throw denied();
     buffer = Buffer.alloc(16385);
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);

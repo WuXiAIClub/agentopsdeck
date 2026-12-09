@@ -328,6 +328,30 @@ export default function AodSelfUpdatePanel({
             </div>
           </div>
 
+          {snapshot.daemonStatus && snapshot.daemonStatus.length > 0 && (
+            <div className="aod-self-update-daemons" data-update-daemon-status>
+              <span className="aod-self-update-daemons-label">{t('Restart protection')}</span>
+              <div className="aod-self-update-daemons-list">
+                {snapshot.daemonStatus.filter(item => item.enabled).map(item => (
+                  <span
+                    key={item.runtime}
+                    className={`aod-self-update-daemon-pill ${item.mode === 'daemon' ? 'is-daemon' : 'is-drain'}`}
+                    title={item.endpoint ?? undefined}
+                  >
+                    <strong>{item.runtime}</strong>
+                    <span>
+                      {item.mode === 'daemon'
+                        ? item.autoStart
+                          ? t('Daemon (auto-start)')
+                          : t('Detached daemon')
+                        : t('Drain & auto-resume')}
+                    </span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           {hasNewReleaseTag && (
             <div className="aod-self-update-notice is-release" role="status" data-new-release-tag={snapshot.latestTag}>
               <ArrowUpCircle size={14} aria-hidden="true" />
