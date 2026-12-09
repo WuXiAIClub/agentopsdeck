@@ -35,6 +35,8 @@ const DEFAULT_BUILD_TIMEOUT_MS = 10 * 60_000;
 const DEFAULT_DRAIN_TIMEOUT_MS = 10 * 60_000;
 const DEFAULT_DRAIN_POLL_INTERVAL_MS = 2_000;
 const DEFAULT_RESUME_STARTUP_DELAY_MS = 4_000;
+const DEFAULT_RESUME_RETRY_INTERVAL_MS = 4_000;
+const DEFAULT_RESUME_MAX_ATTEMPTS = 15;
 const DEFAULT_RESUME_PROMPT = '服务已完成升级重启，请从刚才中断的地方继续执行未完成的任务。';
 const INITIAL_AUTO_CHECK_DELAY_MS = 15_000;
 const MIN_BUILD_OLD_SPACE_MB = 2048;
@@ -109,6 +111,8 @@ export type SelfUpdateDependencies = {
   getDaemonStatus?: () => AodRuntimeDaemonStatus[];
   drainPollIntervalMs?: number;
   resumeStartupDelayMs?: number;
+  resumeRetryIntervalMs?: number;
+  resumeMaxAttempts?: number;
   resumePrompt?: string;
 };
 
@@ -432,6 +436,8 @@ export class AodSelfUpdateService {
   private readonly getDaemonStatus: (() => AodRuntimeDaemonStatus[]) | undefined;
   private readonly drainPollIntervalMs: number;
   private readonly resumeStartupDelayMs: number;
+  private readonly resumeRetryIntervalMs: number;
+  private readonly resumeMaxAttempts: number;
   private readonly resumePrompt: string;
   private state: PersistedSelfUpdateState;
   private activeJob: Promise<void> | undefined;
@@ -440,6 +446,7 @@ export class AodSelfUpdateService {
   private autoCheckInitialTimer: NodeJS.Timeout | undefined;
   private autoCheckTimer: NodeJS.Timeout | undefined;
   private resumeStartupTimer: NodeJS.Timeout | undefined;
+  private resumeAttempts = 0;
   private activeResumePass: Promise<string[]> | undefined;
   private forceRestartRequested = false;
   private drainWakeup: (() => void) | undefined;
@@ -463,6 +470,8 @@ export class AodSelfUpdateService {
     this.getDaemonStatus = deps.getDaemonStatus;
     this.drainPollIntervalMs = Math.max(10, deps.drainPollIntervalMs ?? DEFAULT_DRAIN_POLL_INTERVAL_MS);
     this.resumeStartupDelayMs = Math.max(0, deps.resumeStartupDelayMs ?? DEFAULT_RESUME_STARTUP_DELAY_MS);
+    this.resumeRetryIntervalMs = Math.max(10, deps.resumeRetryIntervalMs ?? DEFAULT_RESUME_RETRY_INTERVAL_MS);
+    this.resumeMaxAttempts = Math.max(1, deps.resumeMaxAttempts ?? DEFAULT_RESUME_MAX_ATTEMPTS);
     this.resumePrompt = deps.resumePrompt ?? DEFAULT_RESUME_PROMPT;
     this.state = this.loadState();
     this.reconcileOnStartup();
@@ -534,7 +543,13 @@ export class AodSelfUpdateService {
     if (!this.resumeSession) return;
     const ledger = this.readResumeLedger();
     if (!ledger || ledger.entries.length === 0) return;
-    if (this.resumeStartupDelayMs === 0) {
+    this.scheduleNextResumePass(this.resumeStartupDelayMs);
+  }
+
+  private scheduleNextResumePass(delayMs: number): void {
+    if (this.closed || !this.resumeSession || this.resumeStartupTimer) return;
+    if (this.resumeAttempts >= this.resumeMaxAttempts) return;
+    if (delayMs === 0) {
       void this.processPendingResumes();
       return;
     }
@@ -542,7 +557,7 @@ export class AodSelfUpdateService {
       this.resumeStartupTimer = undefined;
       if (this.closed) return;
       void this.processPendingResumes();
-    }, this.resumeStartupDelayMs);
+    }, Math.max(0, delayMs));
     this.resumeStartupTimer.unref?.();
   }
 
@@ -550,6 +565,7 @@ export class AodSelfUpdateService {
     if (this.closed || !this.resumeSession) return [];
     if (this.activeResumePass) return this.activeResumePass;
     const run = (async () => {
+      this.resumeAttempts += 1;
       const ledger = this.readResumeLedger();
       if (!ledger || ledger.entries.length === 0) return [];
       const resumed: string[] = [];
@@ -580,6 +596,11 @@ export class AodSelfUpdateService {
         const existing = this.state.resumedSessions ?? [];
         this.state.resumedSessions = [...new Set([...existing, ...resumed])];
         this.persistState();
+      }
+      if (!this.closed && remaining.length > 0 && this.resumeAttempts < this.resumeMaxAttempts) {
+        this.scheduleNextResumePass(this.resumeRetryIntervalMs);
+      } else if (!this.closed && remaining.length > 0) {
+        this.appendLog(`Stopped retrying auto-resume after ${this.resumeAttempts} attempts (${remaining.length} session(s) remaining).`);
       }
       return resumed;
     })().finally(() => {

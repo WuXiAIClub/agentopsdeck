@@ -22,7 +22,7 @@ export type SdkExecution = SdkExecutionRef & {
   nativeMode: 'create' | 'resume';
   model?: string;
   batch?: CodexBatch;
-  phase: SdkExecutionPhase; outcome?: SdkTerminalOutcome; stopRequested: boolean;
+  phase: SdkExecutionPhase; outcome?: SdkTerminalOutcome; stopRequested: boolean; restarted?: boolean;
   createdAt: number; updatedAt: number;
 } & ({ kind?: 'message'; control?: never } | { kind: 'compact'; control: { actorId: string; completionEventId?: string } });
 export type SdkCompactResult = { nativeRequestId: string; completionEventId: string; outcome: SdkTerminalOutcome };
@@ -398,11 +398,11 @@ export class SdkExecutionJournal {
     return true;
   }
 
-  markUnknown(ref: SdkExecutionRef, turns: TurnQueue): boolean {
+  markUnknown(ref: SdkExecutionRef, turns: TurnQueue, options?: { restarted?: boolean }): boolean {
     return this.atomic(() => {
       const execution = this.match(ref);
       if (!execution || terminal(execution.phase)) return false;
-      this.save({ ...execution, phase: 'unknown' });
+      this.save({ ...execution, phase: 'unknown', ...(options?.restarted ? { restarted: true } : {}) });
       const session = this.session(ref.key);
       if (session) this.saveSession({ ...session, nativeState: 'unknown' });
       if (execution.kind !== 'compact') turns.settleClaimedBatchInTransaction(this.db, this.runtime, execution.key, execution.members, 'unknown');
@@ -417,7 +417,7 @@ export class SdkExecutionJournal {
       const session = this.session(key), execution = this.current(key);
       if (!session || !execution || execution.id !== expectedRunId) return false;
       if (execution.phase !== 'unknown' && session.nativeState !== 'unknown') return false;
-      const nextOutcome: SdkTerminalOutcome = execution.outcome ?? (execution.stopRequested ? 'interrupted' : 'failed');
+      const nextOutcome: SdkTerminalOutcome = execution.outcome ?? (execution.stopRequested || execution.restarted ? 'interrupted' : 'failed');
       const nextNativeState: SdkNativeState = session.nativeState === 'ready' ? 'ready'
         : session.nativeState === 'allocated' ? 'allocated'
         : execution.nativeMode === 'resume' ? 'ready'
@@ -438,7 +438,7 @@ export class SdkExecutionJournal {
       .all(this.runtime) as ExecutionRow[];
     // Neither an old ACK nor a terminal awaiting history proves safe restart.
     // Keep completed records unchanged; freeze everything unresolved.
-    for (const row of rows) this.markUnknown(JSON.parse(row.data) as SdkExecution, turns);
+    for (const row of rows) this.markUnknown(JSON.parse(row.data) as SdkExecution, turns, { restarted: true });
   }
 
   pendingCount(): number {

@@ -94,12 +94,13 @@ export function validSdkJournalSnapshot(v: unknown): v is SdkJournalSnapshot {
     || !id(d.nativeSessionId) || !['pending', 'unknown', 'deleted'].includes(d.phase as string) || !metricNumber(d.createdAt))) return false;
   if (e !== null) {
     if (!fields(e, ['id', 'key', 'epoch', 'nativeSessionId', 'members', 'nativeMode', 'phase', 'stopRequested', 'createdAt', 'updatedAt'],
-      ['kind', 'control', 'nativeRequestId', 'model', 'batch', 'outcome']) || !id(e.id) || !key(e.key) || !id(e.epoch) || !id(e.nativeSessionId)
+      ['kind', 'control', 'nativeRequestId', 'model', 'batch', 'outcome', 'restarted']) || !id(e.id) || !key(e.key) || !id(e.epoch) || !id(e.nativeSessionId)
       || !Array.isArray(e.members) || e.members.length > 16 || !e.members.every(id) || new Set(e.members).size !== e.members.length
       || !['create', 'resume'].includes(e.nativeMode as string) || !['dispatching', 'running', 'settling', 'completed', 'failed', 'interrupted', 'unknown'].includes(e.phase as string)
       || typeof e.stopRequested !== 'boolean' || !metricNumber(e.createdAt) || !metricNumber(e.updatedAt)
       || e.nativeRequestId !== undefined && !id(e.nativeRequestId) || e.model !== undefined && !model(e.model)
-      || e.outcome !== undefined && !outcome(e.outcome)) return false;
+      || e.outcome !== undefined && !outcome(e.outcome)
+      || e.restarted !== undefined && typeof e.restarted !== 'boolean') return false;
     if (e.kind === 'compact') {
       if (e.members.length !== 0 || e.nativeMode !== 'resume' || e.batch !== undefined
         || !fields(e.control, ['actorId'], ['completionEventId']) || !id(e.control.actorId)

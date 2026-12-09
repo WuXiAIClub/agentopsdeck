@@ -295,6 +295,26 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
       if (!ready()) return false;
       const token = credentials.token('daily');
       if (!token) return false;
+      const existing = deck.getSession(entry.sessionKey);
+      if (existing) {
+        const phase = existing.runtime?.phase;
+        if (existing.hasActiveRun || existing.status === 'running' || phase === 'running' || phase === 'starting') {
+          return true;
+        }
+        if ((phase === 'unknown' || existing.runtime?.sync === 'error' || existing.runtime?.sync === 'syncing')
+          && existing.runtime?.turnId) {
+          const recoveryReq = new Request(`http://connector.local/api/connector/v1/sessions/${encodeURIComponent(entry.sessionKey)}/recovery`, {
+            method: 'POST',
+            headers: {
+              authorization: `Bearer ${token}`,
+              'content-type': 'application/json',
+            },
+            body: JSON.stringify({ expectedRunId: existing.runtime.turnId }),
+          });
+          await Promise.resolve(app.fetch(recoveryReq)).catch(() => {});
+          return false;
+        }
+      }
       const idempotencyKey = `aod-restart-resume:${entry.jobId ?? 'boot'}:${entry.sessionKey}`;
       const req = new Request(`http://connector.local/api/connector/v1/sessions/${encodeURIComponent(entry.sessionKey)}/messages`, {
         method: 'POST',
@@ -306,7 +326,27 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
         body: JSON.stringify({ message: prompt, idempotencyKey }),
       });
       const res = await app.fetch(req);
-      return res.ok || res.status === 202 || res.status === 409;
+      if (res.ok || res.status === 202) return true;
+      if (res.status === 409) {
+        const latest = deck.getSession(entry.sessionKey);
+        const latestPhase = latest?.runtime?.phase;
+        if (latest?.hasActiveRun || latest?.status === 'running' || latestPhase === 'running' || latestPhase === 'starting') {
+          return true;
+        }
+        if (latest?.runtime?.turnId) {
+          const recoveryReq = new Request(`http://connector.local/api/connector/v1/sessions/${encodeURIComponent(entry.sessionKey)}/recovery`, {
+            method: 'POST',
+            headers: {
+              authorization: `Bearer ${token}`,
+              'content-type': 'application/json',
+            },
+            body: JSON.stringify({ expectedRunId: latest.runtime.turnId }),
+          });
+          await Promise.resolve(app.fetch(recoveryReq)).catch(() => {});
+        }
+        return false;
+      }
+      return false;
     };
     selfUpdate = new AodSelfUpdateService({
       config: config.selfUpdate,

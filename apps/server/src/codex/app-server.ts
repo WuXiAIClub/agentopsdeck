@@ -473,9 +473,11 @@ export class CodexAppServer {
         && pending.revision === coldFailure.revision && this.connectionId === coldFailure.connectionId
         && coldFailure.current() && Date.now() >= coldFailure.at
         && Date.now() - coldFailure.at < CODEX_RUNNING_RECOVERY_INTERVAL_MS) return;
+      const restartedRecovery = Boolean(restarted || pending?.nativeHistory?.reason === 'restarted');
       const recoveryIntervalMs = (pending?.nativeHistory?.reason === 'background-work'
         && this.loadedThreadIds.has(this.threadId(sessionKey))
-        || pending?.nativeHistory?.reason === 'native-unavailable')
+        || pending?.nativeHistory?.reason === 'native-unavailable'
+        || restartedRecovery)
         ? CODEX_BACKGROUND_WORK_RECOVERY_INTERVAL_MS
         : CODEX_RUNNING_RECOVERY_INTERVAL_MS;
       if (!queuedContinuation && pending?.sync === 'current' && pending.nativeHistory?.state === 'blocked'
@@ -566,7 +568,7 @@ export class CodexAppServer {
         // particular a cold terminal with no checkpoint may still have a
         // blocked Goal. Let final reconciliation record that execution fence;
         // rehydrateCheckpointThread owns any later authorized native load.
-        await this.refreshSession(sessionKey, { maxAgeMs: running || restarted ? CODEX_RUNNING_RECOVERY_INTERVAL_MS : 0,
+        await this.refreshSession(sessionKey, { maxAgeMs: running ? CODEX_RUNNING_RECOVERY_INTERVAL_MS : restarted ? CODEX_BACKGROUND_WORK_RECOVERY_INTERVAL_MS : 0,
           readOnly: !!beforeRefresh && ['completed', 'failed', 'interrupted'].includes(beforeRefresh.phase) });
       }
       const fact = skipRefreshBeforeReconcile ? beforeRefresh : await readExecution();
