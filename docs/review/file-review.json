@@ -48717,8 +48717,8 @@
     },
     {
       "path": "apps/web/src/components/messages.tsx",
-      "size": 90153,
-      "sha256": "07d48900080f84827e69dd5274709f6613642d1f1895321ce121a1e941a5dc91",
+      "size": 91294,
+      "sha256": "aab1749dae1e6c2a616d9cc0d50716dba347e52bf7dd1540a1b99132497647b5",
       "lineCount": 1281,
       "module": "web-ui",
       "kind": "runtime",
@@ -49022,8 +49022,8 @@
     },
     {
       "path": "apps/web/src/components/web-ui-findings.test.ts",
-      "size": 52739,
-      "sha256": "8fd90dc89559f74a55d1e6d4bd481c6cac6e6e95dbaf401a5a2afefc7e83df14",
+      "size": 55271,
+      "sha256": "9cfaecddc918f3fd9762a17a0dd9d4b6ba5ae85a14a01a036b28faac4e90d840",
       "module": "main-integration",
       "kind": "test",
       "depth": "semantic",
@@ -52536,8 +52536,8 @@
     },
     {
       "path": "apps/web/src/lib/orchestration-message-format.test.ts",
-      "size": 5559,
-      "sha256": "ec4a8c0ae885f151090e49562d12d004ff4e5ffeabade2ce6dc7c8ad34067f9b",
+      "size": 7354,
+      "sha256": "0e8330cce53fda0d7f69db9dfdd8dd500506cab9e99187fd7afa8401201f9ec8",
       "module": "web",
       "kind": "test",
       "depth": "semantic",
@@ -52550,8 +52550,8 @@
     },
     {
       "path": "apps/web/src/lib/orchestration-message-format.ts",
-      "size": 13993,
-      "sha256": "f7642d43dc39bdb372de702af0962294904c513f5cf4a08940b1220c40205e9e",
+      "size": 14116,
+      "sha256": "b886122f3ca929072f501736979eb677a68a78642ede9b849a1461b4af30ccd5",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
