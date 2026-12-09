@@ -3124,6 +3124,14 @@ textarea:focus {
 article:has(> .message-delivery[data-delivery="queued"]) { min-width: min(270px, 100%); background: #304b72; color: #f8fafc; box-shadow: inset 0 0 0 1px #87a8d0, 0 2px 8px #1e3a5f0a; }
 article:has(> .message-delivery[data-delivery="submitting"]) { background: #304b72; color: #f8fafc; opacity: .82; }
 .message-delivery { margin: -2px 0 9px; padding-bottom: 5px; border-bottom: 1px solid #b5cce42e; font-size: 11px; }
+.message-delivery[data-delivery="submitting"] .queue-card-label,
+.message-delivery[data-delivery="queued"] .queue-card-label,
+.message-delivery[data-delivery="accepted"] .queue-card-label { color: #dbeafe; }
+article:has(> .message-delivery[data-delivery="queued"]),
+article:has(> .message-delivery[data-delivery="submitting"]) {
+  max-height: 150px;
+  overflow-y: auto;
+}
 .inline-queue-controls { color: #dbeafe; }
 .inline-queue-controls .queue-card { border: 0; border-radius: 0; padding: 0; background: transparent; }
 .inline-queue-controls .queue-card-label { color: #c3e6ff; }
