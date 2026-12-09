@@ -37,7 +37,7 @@ export async function verifyCopilotWorker(config: CopilotConfig, env: NodeJS.Pro
   try {
     boardToolsDirectory(config.boardToolsDirectory, [config.homeDirectory, config.sdkDirectory, config.workspace, config.auth.credentialFile]);
     verifyPrivateWorkerScope(config.toolPolicy, env);
-    if (!['linux', 'win32'].includes(process.platform) || process.platform === 'linux' && process.getuid?.() === undefined
+    if (!['linux', 'darwin', 'win32'].includes(process.platform) || process.platform !== 'win32' && process.getuid?.() === undefined
       || process.platform === 'win32' && !WindowsWorkerJob.active()) throw denied();
     assertCopilotWorkerEnvironment(config, env);
     const directory = async (path: string, privateDirectory = false) => {

@@ -28,6 +28,14 @@ export type AodSelfUpdateCommit = {
   authoredAt?: string;
 };
 
+export type AodRuntimeDaemonStatus = {
+  runtime: 'codex' | 'antigravity' | 'ghcp' | 'claude-code';
+  enabled: boolean;
+  mode: 'daemon' | 'drain-resume';
+  autoStart?: boolean;
+  endpoint?: string;
+};
+
 export type AodDetachedRuntimeStatus = {
   configured: boolean;
   connected: boolean;
@@ -74,6 +82,7 @@ export type AodSelfUpdateSnapshot = {
   drainStartedAt?: number;
   drainTimeoutMs?: number;
   resumedSessions?: string[];
+  daemonStatus?: AodRuntimeDaemonStatus[];
   detachedRuntimes?: AodDetachedRuntimesStatus;
   error?: string;
   logs: string[];

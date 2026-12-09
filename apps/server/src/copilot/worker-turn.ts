@@ -46,7 +46,7 @@ export class CopilotWorkerTurn implements CopilotNativeTurn {
 
   constructor(private readonly request: CopilotWorkerStart, launch: CopilotWorkerLaunch = copilotWorkerLaunch(),
     private readonly projection: CopilotWorkerProjection = {}) {
-    if (!['linux', 'win32'].includes(process.platform)) throw new Error('Copilot private worker supervision requires Linux or Windows');
+    if (!['linux', 'darwin', 'win32'].includes(process.platform)) throw new Error('Copilot private worker supervision requires Linux, macOS, or Windows');
     if (request.interactionMode === 'interactive' && !projection.interaction) throw failed();
     this.request = structuredClone(request);
     this.verified = new Promise((resolve, reject) => { this.verify = resolve; this.rejectVerify = reject; });

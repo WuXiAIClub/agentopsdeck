@@ -45,6 +45,7 @@ export {
   type AodDetachedRuntimeStatus,
   type AodDetachedRuntimesStatus,
   type AodReleaseChannel,
+  type AodRuntimeDaemonStatus,
   type AodSelfUpdateApplyRequest,
   type AodSelfUpdateCheckRequest,
   type AodSelfUpdateCommit,

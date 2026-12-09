@@ -41,7 +41,7 @@ export class SdkCompactWorker {
     launch: { entry: string; execArgv: string[]; beforeStart?: (pid: number) => Promise<void> };
   }) {
     validateCompactExecution(request.execution, options.runtime);
-    if (!['linux', 'win32'].includes(process.platform) || !['claude-code', 'ghcp'].includes(options.runtime)) throw failure();
+    if (!['linux', 'darwin', 'win32'].includes(process.platform) || !['claude-code', 'ghcp'].includes(options.runtime)) throw failure();
     const message = structuredClone(request); this.execution = message.execution;
     this.scope = createPrivateWorkerScope(request.config);
     try {

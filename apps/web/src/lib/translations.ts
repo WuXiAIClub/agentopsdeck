@@ -3719,6 +3719,10 @@ export const chinese = {
   "From": "来自",
   "Hop": "跳数",
   "tasks": "项任务",
+  "Restart protection": "重启保护",
+  "Detached daemon": "独立守护进程",
+  "Daemon (auto-start)": "守护进程（自动拉起）",
+  "Drain & auto-resume": "优雅排空与续跑",
 } as const;
 
 export type TranslationKey = keyof typeof chinese;

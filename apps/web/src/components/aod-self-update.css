@@ -368,20 +368,43 @@
 
 .aod-self-update-daemons {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 6px;
   padding: 8px 10px;
   border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--ink, #334155) 12%, transparent);
-  background: color-mix(in srgb, var(--ink, #334155) 3%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ink, #334155) 10%, transparent);
+  background: color-mix(in srgb, var(--surface-solid, #ffffff) 70%, transparent);
 }
 
 .aod-self-update-daemons-label {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
-  color: var(--ink, #0f172a);
+  color: var(--muted, #64748b);
+}
+
+.aod-self-update-daemons-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.aod-self-update-daemon-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+}
+
+.aod-self-update-daemon-pill.is-daemon {
+  background: color-mix(in srgb, #16a34a 14%, transparent);
+  color: #15803d;
+}
+
+.aod-self-update-daemon-pill.is-drain {
+  background: color-mix(in srgb, #2563eb 12%, transparent);
+  color: #1d4ed8;
 }
 
 .aod-self-update-daemons-badges {

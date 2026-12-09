@@ -2,6 +2,7 @@ import { posix, win32 } from 'node:path';
 import type { AntigravityWeeklyQuotaGuardAction } from '@agentopsdeck/shared';
 import { sdkCompactTimeout } from '../connector/sdk-compact-config.js';
 import { parseSdkModelChoices, validSdkModel } from '../connector/sdk-models.js';
+import { parseRuntimeDaemonEndpoint } from '../runtime/daemon-bridge.js';
 
 export type AntigravityConfig = {
   command: string;
@@ -16,6 +17,7 @@ export type AntigravityConfig = {
   weeklyQuotaReserveAction?: AntigravityWeeklyQuotaGuardAction;
   daemonSocket?: string;
   daemonUrl?: string;
+  daemonAutoStart?: boolean;
 };
 
 const prefix = 'AOD_ANTIGRAVITY_';
@@ -102,25 +104,11 @@ export function antigravityConfig(env: NodeJS.ProcessEnv, platform: NodeJS.Platf
   }
   const daemonSocket = env[`${prefix}DAEMON_SOCKET`]?.trim() || undefined;
   const daemonUrl = env[`${prefix}DAEMON_URL`]?.trim() || undefined;
-  if (daemonSocket && (!posix.isAbsolute(daemonSocket) && !win32.isAbsolute(daemonSocket) || daemonSocket.includes('\0'))) {
-    throw Error('AOD_ANTIGRAVITY_DAEMON_SOCKET must be an absolute path without null bytes');
+  if (daemonSocket || daemonUrl) {
+    parseRuntimeDaemonEndpoint(daemonSocket, daemonUrl, 'AOD_ANTIGRAVITY_DAEMON');
   }
-  if (daemonUrl) {
-    let parsed: URL;
-    try { parsed = new URL(daemonUrl); }
-    catch { throw Error('AOD_ANTIGRAVITY_DAEMON_URL must be a valid tcp://127.0.0.1:<port> URL'); }
-    if (parsed.protocol !== 'tcp:') {
-      throw Error('AOD_ANTIGRAVITY_DAEMON_URL must use the tcp:// protocol');
-    }
-    const host = parsed.hostname.replace(/^\[|\]$/g, '');
-    if (host !== '127.0.0.1' && host !== '::1' && host !== 'localhost') {
-      throw Error('AOD_ANTIGRAVITY_DAEMON_URL must target loopback (127.0.0.1, ::1, or localhost)');
-    }
-    const port = Number(parsed.port);
-    if (!Number.isInteger(port) || port < 1 || port > 65535) {
-      throw Error('AOD_ANTIGRAVITY_DAEMON_URL must specify a valid port (1..65535)');
-    }
-  }
+  const daemonAutoStart = env[`${prefix}DAEMON_AUTO_START`] === 'true'
+    || env.AOD_RUNTIME_DAEMON_AUTO_START === 'true';
   return {
     command,
     homeDirectory,
@@ -134,5 +122,6 @@ export function antigravityConfig(env: NodeJS.ProcessEnv, platform: NodeJS.Platf
     ...(weeklyQuotaReserveAction !== undefined ? { weeklyQuotaReserveAction } : {}),
     ...(daemonSocket ? { daemonSocket } : {}),
     ...(daemonUrl ? { daemonUrl } : {}),
+    ...(daemonAutoStart ? { daemonAutoStart: true } : {}),
   };
 }

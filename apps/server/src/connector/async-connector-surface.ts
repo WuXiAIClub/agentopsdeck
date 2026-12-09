@@ -326,6 +326,36 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
         };
       },
       resumeSession: resumeSessionAfterRestart,
+      getDaemonStatus: () => {
+        const codexEndpoint = config.codex.daemonSocket || config.codex.daemonUrl;
+        const antigravityEndpoint = config.antigravity?.daemonSocket || config.antigravity?.daemonUrl;
+        return [
+          {
+            runtime: 'codex',
+            enabled: Boolean(config.codex.enabled),
+            mode: codexEndpoint ? 'daemon' : 'drain-resume',
+            ...(config.codex.daemonAutoStart ? { autoStart: true } : {}),
+            ...(codexEndpoint ? { endpoint: codexEndpoint } : {}),
+          },
+          {
+            runtime: 'antigravity',
+            enabled: Boolean(config.antigravity),
+            mode: antigravityEndpoint ? 'daemon' : 'drain-resume',
+            ...(config.antigravity?.daemonAutoStart ? { autoStart: true } : {}),
+            ...(antigravityEndpoint ? { endpoint: antigravityEndpoint } : {}),
+          },
+          {
+            runtime: 'ghcp',
+            enabled: Boolean(config.copilot),
+            mode: 'drain-resume',
+          },
+          {
+            runtime: 'claude-code',
+            enabled: Boolean(config.claude),
+            mode: 'drain-resume',
+          },
+        ];
+      },
       resumeStartupDelayMs: 6_000,
     });
     http = registerAsyncRuntimeHttp(app, nodeId, { ...assembly.http, sessionReads: { reads }, control, available: ready,

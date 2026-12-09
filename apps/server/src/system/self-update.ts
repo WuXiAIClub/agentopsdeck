@@ -1,6 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -16,6 +16,7 @@ import {
   selectLatestReleaseTagForChannel,
   type AodDetachedRuntimesStatus,
   type AodReleaseChannel,
+  type AodRuntimeDaemonStatus,
   type AodSelfUpdateApplyRequest,
   type AodSelfUpdateCheckRequest,
   type AodSelfUpdateCommit,
@@ -105,6 +106,7 @@ export type SelfUpdateDependencies = {
   getActiveSessions?: () => Promise<SelfUpdateActiveSession[]> | SelfUpdateActiveSession[];
   getDetachedRuntimes?: () => AodDetachedRuntimesStatus | undefined;
   resumeSession?: (entry: RestartResumeLedgerEntry, prompt: string) => Promise<boolean>;
+  getDaemonStatus?: () => AodRuntimeDaemonStatus[];
   drainPollIntervalMs?: number;
   resumeStartupDelayMs?: number;
   resumePrompt?: string;
@@ -253,23 +255,39 @@ function defaultSwapSymlink(targetDir: string, symlinkPath: string): void {
   const parent = dirname(symlinkPath);
   mkdirSync(parent, { recursive: true });
   const tempLink = join(parent, `.current-swap-${randomUUID()}`);
+  if (process.platform === 'win32') {
+    symlinkSync(targetDir, tempLink, 'junction');
+    try {
+      if (existsSync(symlinkPath) || lstatSync(symlinkPath)) {
+        rmSync(symlinkPath, { recursive: true, force: true });
+      }
+    } catch { /* symlinkPath did not exist */ }
+    renameSync(tempLink, symlinkPath);
+    return;
+  }
   symlinkSync(targetDir, tempLink);
   renameSync(tempLink, symlinkPath);
 }
 
 function defaultScheduleRestart(unit: string): void {
   // Spawn a detached Node one-liner with shell: false so the HTTP response
-  // finishes cleanly (~1.5s) before systemd restarts the host service.
+  // finishes cleanly (~1.5s) before the OS service manager restarts the host.
+  const restartScript = process.platform === 'darwin'
+    ? 'const { execFileSync } = require("node:child_process"); const label = process.argv[1]; const uid = process.getuid ? process.getuid() : ""; setTimeout(() => { try { execFileSync("launchctl", ["kickstart", "-k", `gui/${uid}/${label}`], { stdio: "ignore" }); } catch {} }, 1500);'
+    : process.platform === 'win32'
+      ? 'const { execFileSync } = require("node:child_process"); const name = process.argv[1]; setTimeout(() => { try { execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `Restart-Service -Name "${name.replace(/"/g, "")}" -Force`], { stdio: "ignore", windowsHide: true }); } catch { try { execFileSync("schtasks.exe", ["/Run", "/TN", name], { stdio: "ignore", windowsHide: true }); } catch {} } }, 1500);'
+      : 'const { execFileSync } = require("node:child_process"); const unit = process.argv[1]; setTimeout(() => { try { execFileSync("systemctl", ["--user", "restart", unit], { stdio: "ignore" }); } catch {} }, 1500);';
   const child = spawn(
     process.execPath,
     [
       '-e',
-      'const { execFileSync } = require("node:child_process"); const unit = process.argv[1]; setTimeout(() => { try { execFileSync("systemctl", ["--user", "restart", unit], { stdio: "ignore" }); } catch {} }, 1500);',
+      restartScript,
       unit,
     ],
     {
       detached: true,
       stdio: 'ignore',
+      windowsHide: process.platform === 'win32',
       env: filteredCommandEnv(),
     },
   );
@@ -371,6 +389,7 @@ export class AodSelfUpdateService {
   private readonly getActiveSessions: (() => Promise<SelfUpdateActiveSession[]> | SelfUpdateActiveSession[]) | undefined;
   private readonly getDetachedRuntimes: (() => AodDetachedRuntimesStatus | undefined) | undefined;
   private readonly resumeSession: ((entry: RestartResumeLedgerEntry, prompt: string) => Promise<boolean>) | undefined;
+  private readonly getDaemonStatus: (() => AodRuntimeDaemonStatus[]) | undefined;
   private readonly drainPollIntervalMs: number;
   private readonly resumeStartupDelayMs: number;
   private readonly resumePrompt: string;
@@ -401,6 +420,7 @@ export class AodSelfUpdateService {
     this.getActiveSessions = deps.getActiveSessions;
     this.getDetachedRuntimes = deps.getDetachedRuntimes;
     this.resumeSession = deps.resumeSession;
+    this.getDaemonStatus = deps.getDaemonStatus;
     this.drainPollIntervalMs = Math.max(10, deps.drainPollIntervalMs ?? DEFAULT_DRAIN_POLL_INTERVAL_MS);
     this.resumeStartupDelayMs = Math.max(0, deps.resumeStartupDelayMs ?? DEFAULT_RESUME_STARTUP_DELAY_MS);
     this.resumePrompt = deps.resumePrompt ?? DEFAULT_RESUME_PROMPT;
@@ -753,6 +773,7 @@ export class AodSelfUpdateService {
       ...(this.state.drainStartedAt !== undefined ? { drainStartedAt: this.state.drainStartedAt } : {}),
       ...(this.state.drainTimeoutMs !== undefined ? { drainTimeoutMs: this.state.drainTimeoutMs } : {}),
       ...(this.state.resumedSessions !== undefined && this.state.resumedSessions.length > 0 ? { resumedSessions: [...this.state.resumedSessions] } : {}),
+      ...(this.getDaemonStatus ? { daemonStatus: this.getDaemonStatus() } : {}),
       ...(detachedRuntimes ? { detachedRuntimes } : {}),
       ...(this.state.error !== undefined ? { error: this.state.error } : {}),
       logs: [...this.state.logs],

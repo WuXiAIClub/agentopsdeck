@@ -1,29 +1,32 @@
 import { antigravityConfig } from './config.js';
-import { AntigravityDaemonBridge, parseAntigravityDaemonEndpoint } from './daemon-bridge.js';
 import { antigravityEnvironment, verifyAntigravityEnvironment } from './environment.js';
+import { parseRuntimeDaemonEndpoint, RuntimeDaemonBridge } from '../runtime/daemon-bridge.js';
 
 async function main(): Promise<void> {
   const config = antigravityConfig(process.env);
   if (!config) {
-    throw new Error('AOD_ANTIGRAVITY_ENABLED=true and AOD_ANTIGRAVITY_DEDICATED=true must be configured for the Antigravity daemon.');
+    throw new Error('AOD_ANTIGRAVITY_ENABLED=true and Antigravity configuration are required to run the Antigravity daemon.');
   }
-  const endpoint = parseAntigravityDaemonEndpoint(
+  const endpoint = parseRuntimeDaemonEndpoint(
     process.env.AOD_ANTIGRAVITY_DAEMON_SOCKET ?? config.daemonSocket,
     process.env.AOD_ANTIGRAVITY_DAEMON_URL ?? config.daemonUrl,
+    'AOD_ANTIGRAVITY_DAEMON',
   );
   if (!endpoint) {
-    throw new Error('Set AOD_ANTIGRAVITY_DAEMON_SOCKET (Unix socket path) or AOD_ANTIGRAVITY_DAEMON_URL (tcp://127.0.0.1:<port>) to run the Antigravity daemon.');
+    throw new Error('Set AOD_ANTIGRAVITY_DAEMON_SOCKET (Unix socket or Windows named pipe) or AOD_ANTIGRAVITY_DAEMON_URL (tcp://127.0.0.1:<port>) to run the Antigravity daemon.');
   }
   verifyAntigravityEnvironment(config);
   const args = config.permissionMode === 'deny'
     ? ['acp', '--sandbox', '--disable-telemetry']
     : ['acp', '--disable-telemetry'];
-  const bridge = new AntigravityDaemonBridge({
+  const bridge = new RuntimeDaemonBridge({
+    runtime: 'antigravity',
     endpoint,
     command: config.command,
     args,
     cwd: config.workspace,
     env: antigravityEnvironment(config),
+    flushOnInitializeResult: true,
   });
   await bridge.start();
 

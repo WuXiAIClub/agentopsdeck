@@ -169,6 +169,7 @@ export type ServerConfig = {
     runtimeOverridesFile: string;
     daemonSocket?: string | undefined;
     daemonUrl?: string | undefined;
+    daemonAutoStart?: boolean | undefined;
   };
   selfUpdate: {
     enabled: boolean;
@@ -401,6 +402,7 @@ export function loadConfig(env = process.env): ServerConfig {
       runtimeOverridesFile: env.AOD_CODEX_RUNTIME_OVERRIDES_FILE ?? join(dirname(env.AOD_QUEUE_FILE ?? join(stateDirectory, '.agentopsdeck-queue.json')), '.agentopsdeck-codex-runtime-overrides.json'),
       ...(codexDaemonSocket ? { daemonSocket: codexDaemonSocket } : {}),
       ...(codexDaemonUrl ? { daemonUrl: codexDaemonUrl } : {}),
+      ...(env.AOD_CODEX_DAEMON_AUTO_START === 'true' || env.AOD_RUNTIME_DAEMON_AUTO_START === 'true' ? { daemonAutoStart: true } : {}),
     },
     selfUpdate: parseSelfUpdateConfig(env, stateDirectory, emptyToUndefined(env.AOD_CURRENT_SYMLINK)),
 };

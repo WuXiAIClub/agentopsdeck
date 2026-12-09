@@ -18,7 +18,7 @@ import { readModelCatalog, type ModelChoice } from './model-catalog.js';
 import { configuredModelProvider, ProviderModelCatalog } from './provider-model-catalog.js';
 import { resolveCodexReasoningParams } from './reasoning-compat.js';
 import { createToolImageCompatibilityRelay, toolImageCompatibilityArguments, type ToolImageCompatibilityOptions } from './tool-image-compat.js';
-import { connectCodexDaemon, parseCodexDaemonEndpoint, type CodexDaemonClientHandle } from './daemon-bridge.js';
+import { connectCodexDaemon, ensureCodexDaemon, parseCodexDaemonEndpoint, type CodexDaemonClientHandle } from './daemon-bridge.js';
 import { goalSnapshot, goalMutation, goalAcknowledged, GoalControlConflict } from './goal-control.js';
 import { GoalDiagnostics, type GoalDiagnosticTrace } from './goal-diagnostics.js';
 import { RuntimeDiagnostics, type RuntimeDiagnosticSource } from './runtime-diagnostics.js';
@@ -240,6 +240,7 @@ type CodexAppServerCommonOptions = {
   runtimeOverridesFile?: string;
   daemonSocket?: string | undefined;
   daemonUrl?: string | undefined;
+  daemonAutoStart?: boolean | undefined;
 };
 
 /** A complete worker-owned executor has no synchronous database handles.
@@ -4296,6 +4297,19 @@ export class CodexAppServer {
     if (this.maintenanceRecovery.getStore()) await this.authorizeMaintenanceRecovery();
     const daemonEndpoint = parseCodexDaemonEndpoint(this.options.daemonSocket, this.options.daemonUrl);
     if (daemonEndpoint) {
+      if (this.options.daemonAutoStart) {
+        const entryPath = fileURLToPath(new URL('./daemon-entry.js', import.meta.url));
+        await ensureCodexDaemon({
+          endpoint: daemonEndpoint,
+          entryScript: entryPath,
+          cwd: this.options.defaultCwd,
+          env: {
+            ...process.env,
+            ...(this.options.daemonSocket ? { AOD_CODEX_DAEMON_SOCKET: this.options.daemonSocket } : {}),
+            ...(this.options.daemonUrl ? { AOD_CODEX_DAEMON_URL: this.options.daemonUrl } : {}),
+          },
+        });
+      }
       const daemonClient = await connectCodexDaemon(daemonEndpoint);
       let stdoutDrain = Promise.resolve();
       const closed = new Promise<void>(resolve => daemonClient.once('close', () => {

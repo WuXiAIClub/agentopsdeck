@@ -1,11 +1,17 @@
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import type net from 'node:net';
+import { fileURLToPath } from 'node:url';
 import { TextDecoder } from 'node:util';
 import { parseAntigravityQuotaWait, type AntigravityQuotaWaitState } from '@agentopsdeck/shared';
 import type { AntigravityConfig } from './config.js';
-import { connectAntigravityDaemon, parseAntigravityDaemonEndpoint, type AntigravityDaemonEndpoint } from './daemon-bridge.js';
 import { antigravityEnvironment, verifyAntigravityEnvironment } from './environment.js';
 import { projectAntigravityUpdate, type AntigravityProjectedUpdate } from './message-projection.js';
+import {
+  connectRuntimeDaemon,
+  ensureDetachedRuntimeDaemon,
+  parseRuntimeDaemonEndpoint,
+  type RuntimeDaemonClientHandle,
+  type RuntimeDaemonEndpoint,
+} from '../runtime/daemon-bridge.js';
 
 export const ANTIGRAVITY_ACP_PROTOCOL_VERSION = 1;
 export const ANTIGRAVITY_ACP_FRAME_BYTES = 16 * 1024 * 1024;
@@ -70,11 +76,8 @@ function selectAllowOptionId(options: unknown[]): string | undefined {
 }
 
 export class AntigravityAcpClient {
-  private child: ChildProcessWithoutNullStreams | undefined;
-  private daemonSocket: net.Socket | undefined;
-  private readonly daemonEndpoint: AntigravityDaemonEndpoint | undefined;
-  private daemonConnecting: Promise<void> | undefined;
-  private resolveFinished!: () => void;
+  private child: ChildProcessWithoutNullStreams | RuntimeDaemonClientHandle | undefined;
+  private readonly daemonEndpoint: RuntimeDaemonEndpoint | undefined;
   private readonly pending = new Map<number, Pending>();
   private sequence = 0;
   private fragments: Buffer[] = [];
@@ -98,6 +101,11 @@ export class AntigravityAcpClient {
   private updateCount = 0;
   private updateBytes = 0;
   readonly finished: Promise<void>;
+  private resolveFinished!: () => void;
+
+  get isUsingDaemon(): boolean {
+    return Boolean(this.daemonEndpoint);
+  }
 
   constructor(private readonly options: {
     config: AntigravityConfig;
@@ -106,79 +114,78 @@ export class AntigravityAcpClient {
   }) {
     synchronousAssertion(options.assertOwnership);
     verifyAntigravityEnvironment(options.config);
-    this.daemonEndpoint = parseAntigravityDaemonEndpoint(options.config.daemonSocket, options.config.daemonUrl);
+    this.daemonEndpoint = parseRuntimeDaemonEndpoint(
+      options.config.daemonSocket,
+      options.config.daemonUrl,
+      'AOD_ANTIGRAVITY_DAEMON',
+    );
     this.finished = new Promise(resolve => {
       this.resolveFinished = resolve;
     });
-    if (!this.daemonEndpoint) {
-      this.spawnLocalChild();
+    if (this.daemonEndpoint) {
+      return;
     }
-  }
-
-  private spawnLocalChild(): void {
-    const args = this.options.config.permissionMode === 'deny'
+    const args = options.config.permissionMode === 'deny'
       ? ['acp', '--sandbox', '--disable-telemetry']
       : ['acp', '--disable-telemetry'];
     const isWindows = process.platform === 'win32';
-    const child = spawn(this.options.config.command, args, {
-      cwd: this.options.config.workspace,
-      env: antigravityEnvironment(this.options.config),
+    const spawned = spawn(options.config.command, args, {
+      cwd: options.config.workspace,
+      env: antigravityEnvironment(options.config),
       shell: false,
       detached: !isWindows,
       windowsHide: isWindows,
       stdio: ['pipe', 'pipe', 'pipe'],
     });
-    this.child = child;
-    child.once('exit', (code, signal) => { this.exited = true; this.exitCode = signal ? null : code; });
-    child.once('close', () => {
-      this.exited = true; this.transportClosed = true;
-      this.fail(new AntigravityAcpDisconnectError()); this.resolveFinished();
+    this.attachTransport(spawned);
+  }
+
+  private attachTransport(transport: ChildProcessWithoutNullStreams | RuntimeDaemonClientHandle): void {
+    this.child = transport;
+    transport.once('exit', (code, signal) => { this.exited = true; this.exitCode = signal ? null : code; });
+    transport.once('close', () => {
+      this.exited = true;
+      this.transportClosed = true;
+      this.fail(new AntigravityAcpDisconnectError());
+      this.resolveFinished();
     });
-    child.once('error', () => this.fail());
-    child.stdin.on('error', () => this.fail());
-    child.stdout.on('error', () => this.fail());
-    child.stderr.on('error', () => this.fail());
-    child.stderr.resume();
-    child.stdout.on('data', (bytes: Buffer) => this.consume(bytes));
+    transport.once('error', () => this.fail());
+    transport.stdin.on('error', () => this.fail());
+    transport.stdout.on('error', () => this.fail());
+    transport.stderr.on('error', () => this.fail());
+    if (typeof (transport.stderr as { resume?: () => void }).resume === 'function') {
+      (transport.stderr as { resume: () => void }).resume();
+    }
+    transport.stdout.on('data', (bytes: Buffer) => this.consume(bytes));
   }
 
-  private async ensureDaemonConnected(): Promise<void> {
-    if (!this.daemonEndpoint || this.daemonSocket || this.child) return;
-    if (this.daemonConnecting) return this.daemonConnecting;
-    this.daemonConnecting = (async () => {
-      try {
-        const handle = await connectAntigravityDaemon(this.daemonEndpoint!, Math.min(this.options.config.startupTimeoutMs, 5_000));
-        if (this.failed || this.exited) {
-          handle.disconnect();
-          return;
-        }
-        this.daemonSocket = handle.socket;
-        handle.socket.on('data', (bytes: Buffer) => this.consume(bytes));
-        handle.socket.once('error', () => this.fail());
-        handle.socket.once('close', () => {
-          this.exited = true;
-          this.exitCode = 0;
-          this.transportClosed = true;
-          this.fail(new AntigravityAcpDisconnectError());
-          this.resolveFinished();
-        });
-      } catch {
-        if (!this.failed && !this.exited) {
-          this.spawnLocalChild();
-        }
-      }
-    })();
-    await this.daemonConnecting;
-  }
-
-  get isUsingDaemon(): boolean {
-    return Boolean(this.daemonSocket && !this.daemonSocket.destroyed);
+  private async ensureConnected(): Promise<void> {
+    if (this.child || !this.daemonEndpoint) return;
+    if (this.options.config.daemonAutoStart) {
+      const entryScript = fileURLToPath(new URL('./daemon-entry.js', import.meta.url));
+      await ensureDetachedRuntimeDaemon({
+        endpoint: this.daemonEndpoint,
+        entryScript,
+        cwd: this.options.config.workspace,
+        env: {
+          ...process.env,
+          ...(this.options.config.daemonSocket ? { AOD_ANTIGRAVITY_DAEMON_SOCKET: this.options.config.daemonSocket } : {}),
+          ...(this.options.config.daemonUrl ? { AOD_ANTIGRAVITY_DAEMON_URL: this.options.config.daemonUrl } : {}),
+        },
+      });
+    }
+    const daemonClient = await connectRuntimeDaemon(this.daemonEndpoint);
+    if (this.failed) {
+      daemonClient.kill();
+      throw failure();
+    }
+    this.attachTransport(daemonClient);
   }
 
   initialize(): Promise<AntigravityHandshake> {
     if (this.initializing) return this.initializing;
     const timer = setTimeout(() => this.close(), this.options.config.startupTimeoutMs);
-    this.initializing = this.ensureDaemonConnected().then(() => this.request('initialize', {
+    this.initializing = this.ensureConnected().then(() => this.request('initialize', {
       protocolVersion: ANTIGRAVITY_ACP_PROTOCOL_VERSION,
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
       clientInfo: { name: 'AgentOpsDeck', version: '1.0.0' },
@@ -308,11 +315,10 @@ export class AntigravityAcpClient {
 
   private write(value: Record<string, unknown>) {
     synchronousAssertion(this.options.assertOwnership);
-    const writable = this.daemonSocket ?? this.child?.stdin;
-    if (this.failed || this.exited || !writable || !writable.writable) throw failure();
+    if (this.failed || this.exited || !this.child || !this.child.stdin.writable) throw failure();
     const bytes = Buffer.from(`${JSON.stringify(value)}\n`);
-    if (bytes.length > ANTIGRAVITY_ACP_WRITE_BYTES || writable.writableLength + bytes.length > 2 * ANTIGRAVITY_ACP_WRITE_BYTES) throw failure();
-    writable.write(bytes, error => { if (error) this.fail(); });
+    if (bytes.length > ANTIGRAVITY_ACP_WRITE_BYTES || this.child.stdin.writableLength + bytes.length > 2 * ANTIGRAVITY_ACP_WRITE_BYTES) throw failure();
+    this.child.stdin.write(bytes, error => { if (error) this.fail(); });
   }
 
   private consume(bytes: Buffer) {
@@ -389,29 +395,22 @@ export class AntigravityAcpClient {
     for (const pending of this.pending.values()) pending.reject(error);
     this.pending.clear(); this.fragments = []; this.fragmentBytes = 0;
     if (!this.exited) this.close();
-    else {
-      this.child?.stdin.destroy();
-      this.daemonSocket?.destroy();
-    }
+    else this.child?.stdin.destroy();
   }
 
   inspectTransportClosed(): boolean { return this.exited && this.transportClosed; }
 
   endInput(): void {
-    if (this.exited) return;
-    if (this.daemonSocket) {
-      this.daemonSocket.end();
+    if (this.daemonEndpoint) {
+      if (!this.exited && this.child) this.child.kill();
       return;
     }
-    if (this.child) {
-      this.child.stdin.end();
-    }
+    if (!this.exited && this.child) this.child.stdin.end();
   }
 
   inspectProcessGroupEmpty(): boolean {
     if (!this.exited || !this.transportClosed) return false;
-    if (this.daemonSocket) return true;
-    if (!this.child?.pid) return true;
+    if (this.daemonEndpoint || !this.child?.pid) return true;
     if (process.platform === 'win32') {
       try { process.kill(this.child.pid, 0); return false; }
       catch (error) { return (error as NodeJS.ErrnoException).code === 'ESRCH'; }
@@ -426,14 +425,14 @@ export class AntigravityAcpClient {
 
   close(): void {
     if (!this.failed) this.fail();
-    if (this.daemonSocket) {
-      this.daemonSocket.destroy();
-      return;
-    }
     if (!this.child) {
       this.exited = true;
       this.transportClosed = true;
       this.resolveFinished();
+      return;
+    }
+    if (this.daemonEndpoint) {
+      this.child.kill();
       return;
     }
     this.child.stdin.destroy();

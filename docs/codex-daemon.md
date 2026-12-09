@@ -1,41 +1,38 @@
-# Detached Runtime Daemons (Codex & Antigravity Zero-Interruption Restarts)
+# Detached Runtime Daemons & Zero-Interruption Restarts (Codex / Antigravity / GHCP / Claude Code)
 
-By default, AgentOpsDeck spawns `codex app-server` and `antigravity acp` as direct child processes over stdio. When the AOD server restarts during an upgrade, those child processes exit as well.
+By default, AgentOpsDeck spawns agent runtimes as direct child processes. When the AOD server restarts during an upgrade, in-flight turns are protected by two complementary mechanisms across **Linux, macOS (`darwin`), and Windows (`win32`)**:
 
-To keep in-flight Codex and Antigravity turns running seamlessly across AOD Hub/Web upgrades and restarts, run them inside dedicated **Detached Runtime Daemons** (`agentopsdeck-codex-daemon.service` and `agentopsdeck-antigravity-daemon.service`) that bridge NDJSON JSON-RPC over local Unix domain sockets (`0600`) or loopback TCP sockets.
+1. **Detached Runtime Daemons** (**Codex** & **Antigravity**): Long-lived NDJSON JSON-RPC daemons keep `codex app-server` and `antigravity acp` running while AOD restarts, with bidirectional RPC buffering (notifications, server requests/approvals, and in-flight responses).
+2. **Graceful Drain + Restart-Resume Ledger** (**GHCP / Copilot** & **Claude Code**, plus Codex/Antigravity when daemon mode is off): Self-update drains active turns and automatically resumes interrupted sessions after restart across Linux, macOS, and Windows.
 
 ## How It Works
 
-1. **Persistent Process Ownership**: `apps/server/dist/codex/daemon-entry.js` (Codex) and `apps/server/dist/antigravity/daemon-entry.js` (Antigravity) own the underlying runtime child processes and expose local-only Unix sockets (`0600`) or loopback TCP endpoints.
-2. **Client Detach Without Killing**: When `AOD_CODEX_DAEMON_SOCKET` / `AOD_CODEX_DAEMON_URL` or `AOD_ANTIGRAVITY_DAEMON_SOCKET` / `AOD_ANTIGRAVITY_DAEMON_URL` is set, AOD connects to the daemon instead of spawning its own child process. When AOD stops or restarts, it only closes its client socket — in-flight turns keep running.
-3. **Handshake Caching & Bidirectional RPC Replay**: On reconnect, each daemon serves the cached `initialize` handshake response and replays both buffered notifications **and** unanswered server-initiated JSON-RPC requests (such as approval / `session/request_permission` prompts) emitted while AOD was restarting.
-4. **Self-Update & UI Linkage**: When a runtime's detached daemon is connected, AOD self-update skips graceful drain and post-restart auto-resume for that runtime's active sessions, and displays a **Detached** status badge in the self-update panel.
-
-## One-Click Setup CLI
-
-Install and start both detached daemons (systemd `--user` on Linux or `launchd` LaunchAgents on macOS), wire the `agentopsdeck.service` drop-in (`Wants=` / `After=`), and update `~/.config/agentopsdeck/env` in one command:
-
-```bash
-pnpm aod:daemons:install
-# Inspect current daemon unit/env/socket status:
-pnpm aod:daemons:status
-# Preview generated units without writing:
-node scripts/aod-runtime-daemons.mjs --render
-# Or include daemon installation during CLI update:
-node scripts/aod-update.mjs --channel preview --apply --with-daemons
-```
+1. **Persistent Process Ownership**: `apps/server/dist/codex/daemon-entry.js` and `apps/server/dist/antigravity/daemon-entry.js` own the child process and expose a local-only endpoint:
+   - **Linux / macOS**: owner-only `0600` Unix domain socket (e.g. `/run/user/1000/agentopsdeck-codex.sock` or `/tmp/agentopsdeck-codex.sock`)
+   - **Windows**: Windows Named Pipe (`\\.\pipe\agentopsdeck-codex`) or loopback TCP (`tcp://127.0.0.1:19890`)
+2. **One-Click Auto-Start**: Set `AOD_RUNTIME_DAEMON_AUTO_START=true` (or per-runtime `AOD_CODEX_DAEMON_AUTO_START=true` / `AOD_ANTIGRAVITY_DAEMON_AUTO_START=true`) so AOD automatically probes and launches the detached daemon on startup — no separate service unit required.
+3. **Bidirectional RPC Buffering**: While AOD is restarting, the daemon buffers notifications, server-to-client requests (such as approval prompts), and in-flight responses, replaying them cleanly after reconnect.
+4. **UI Status Linkage**: The Self-Update panel displays per-runtime restart protection badges (`Daemon (auto-start)`, `Detached daemon`, or `Drain & auto-resume`).
 
 ## Configuration
 
-Set one of the following environment variables in **both** the daemon unit and the main AOD service:
+Set the endpoint variables in the AOD environment (and in the daemon service unit if you run daemons separately):
 
 ```dotenv
+# Optional: automatically launch detached daemons when AOD starts
+AOD_RUNTIME_DAEMON_AUTO_START=true
+
+# Codex detached daemon
 # Recommended on Linux/macOS (owner-only 0600 Unix domain socket)
 AOD_CODEX_DAEMON_SOCKET=/run/user/1000/agentopsdeck-codex.sock
-AOD_ANTIGRAVITY_DAEMON_SOCKET=/run/user/1000/agentopsdeck-antigravity.sock
-
-# Alternative loopback-only TCP endpoint (also works on Windows)
+# Windows Named Pipe or loopback TCP alternative:
+# AOD_CODEX_DAEMON_SOCKET=\\.\pipe\agentopsdeck-codex
 # AOD_CODEX_DAEMON_URL=tcp://127.0.0.1:19890
+
+# Antigravity detached daemon
+AOD_ANTIGRAVITY_DAEMON_SOCKET=/run/user/1000/agentopsdeck-antigravity.sock
+# Windows Named Pipe or loopback TCP alternative:
+# AOD_ANTIGRAVITY_DAEMON_SOCKET=\\.\pipe\agentopsdeck-antigravity
 # AOD_ANTIGRAVITY_DAEMON_URL=tcp://127.0.0.1:19891
 ```
 
@@ -71,4 +68,5 @@ systemctl --user restart agentopsdeck.service
 ## Graceful Drain + Auto-Resume Synergy
 
 - **Without Daemon**: Self-update waits in `draining` phase (`AOD_SELF_UPDATE_DRAIN_TIMEOUT_MS`, default 10 minutes) for active turns to finish; if timed out or force-restarted, interrupted sessions are persisted in `.agentopsdeck-restart-resume.json` and auto-resumed on startup.
-- **With Daemon**: Hub/Web upgrades restart immediately without terminating Codex turns; on startup AOD reattaches to the same running `codex app-server` instance.
+- **With Daemon**: Hub/Web upgrades restart immediately without terminating Codex or Antigravity turns; on startup AOD reattaches to the running daemon instances.
+- **Cross-Platform Service Restart**: Self-update automatically uses `systemctl --user restart` on Linux, `launchctl kickstart -k gui/<uid>/<label>` on macOS, and `Restart-Service` / `schtasks` on Windows (with directory junctions on Windows for release pointer swaps).
