@@ -2371,6 +2371,23 @@ function RunProgressNotice({ session, messages, syncError, refreshing = false, o
     () => (label === 'Agent is working…' && !streamRecovering && !syncError ? activeToolProgressSummary(session, messages) : undefined),
     [label, streamRecovering, syncError, session, messages],
   );
+  const recentTerminalTools = useMemo(() => {
+    if (!notice.backgroundLabel) return [];
+    const items: Array<{ id: string; label: string; preview: string }> = [];
+    for (let index = messages.length - 1; index >= 0 && items.length < 3; index -= 1) {
+      const message = messages[index];
+      if (!message || message.role !== 'tool') continue;
+      const toolName = (message.toolName ?? '').toLowerCase();
+      if (!toolName.includes('exec') && !toolName.includes('shell') && !toolName.includes('stdin') && !toolName.includes('terminal')) continue;
+      const raw = (message.text ?? '').replace(/\s+/g, ' ').trim();
+      items.push({
+        id: message.id,
+        label: message.toolName || 'terminal',
+        preview: raw.length > 96 ? `${raw.slice(0, 95)}…` : raw,
+      });
+    }
+    return items;
+  }, [notice.backgroundLabel, messages]);
   if (refreshing && messages.length === 0 && !syncError && !visibleGoal && !showCodexSubagentBar && !ghcpCompanion && !busy && !streamRecovering && runtime?.sync !== 'error' && runtime?.connection !== 'disconnected') return <LatestMessagesNotice active />;
   if (!syncError && !visibleGoal && !showCodexSubagentBar && !ghcpCompanion && !compactLabel && !streamRecovering && !outcome && !busy && !runtime?.reason && !notice.executionLabel && !notice.backgroundWorkLabel && !notice.syncLabel && runtime?.sync !== 'error' && runtime?.connection !== 'disconnected') return null;
   const displayLabel = activeTool
@@ -2385,7 +2402,18 @@ function RunProgressNotice({ session, messages, syncError, refreshing = false, o
     {detailLabels.map(detail => <span key={detail}>{' · '}{translate(detail, locale)}</span>)}
     {notice.backgroundLabel && !streamRecovering ? <details className="goal-pause-notice">
       <summary><Clock3 size={12} aria-hidden="true" />{translate(notice.backgroundLabel, locale)}</summary>
-      <p>{translate('The turn has ended, but background terminals are still active. Queued messages remain protected. Confirm terminal ownership and cleanup permission before stopping temporary work; keep intended long-running services. Messages continue through the existing queue after terminal exit and runtime verification. Do not resend them.', locale)}</p>
+      <div className="space-y-1.5 text-left">
+        <p>{translate('The turn has ended, but background terminals are still active. Queued messages remain protected. Confirm terminal ownership and cleanup permission before stopping temporary work; keep intended long-running services. Messages continue through the existing queue after terminal exit and runtime verification. Do not resend them.', locale)}</p>
+        <div className="rounded-lg border border-amber-200/70 bg-white/75 px-2.5 py-1.5 font-mono text-[11px] text-slate-700">
+          <div>{`phase=${runtime?.phase ?? 'unknown'} · sync=${runtime?.sync ?? 'unknown'}${runtime?.turnId ? ` · run=${runtime.turnId.slice(0, 8)}` : ''}`}</div>
+          {runtime?.reason ? <div className="truncate text-amber-800">{runtime.reason}</div> : null}
+          {recentTerminalTools.length > 0 ? <ul className="mt-1 space-y-0.5 border-t border-amber-100 pt-1">
+            {recentTerminalTools.map((item) => <li key={item.id} className="truncate">
+              <strong>{item.label}</strong>{item.preview ? `: ${item.preview}` : ''}
+            </li>)}
+          </ul> : null}
+        </div>
+      </div>
     </details> : null}
     {visibleGoal ? <SessionGoal goal={visibleGoal} /> : null}
     {showCodexSubagentBar ? <SessionSubagents session={session} messages={messages} stale={streamRecovering || !!syncError} now={now} /> : null}
