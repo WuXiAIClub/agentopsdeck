@@ -257,7 +257,6 @@ export class HubStore {
   private deliveryRetryAt = 0;
   private readonly workspaceRevisionReads = new Map<string, Promise<WorkspaceRevisions>>();
   private workspaceRevisionWaiters = 0;
-  private readonly hubEventPruneCounters = new Map<string, number>();
   readonly weixin: WeixinStore;
   readonly weixinAdministratorKeyId: string | undefined;
   readonly weixinAdministratorAuthority: (request: Request) => boolean;
@@ -1025,20 +1024,11 @@ export class HubStore {
       // up to 8 MiB of retained JSON on every incoming event. INDEXED BY is a
       // regression guard: an unrelated lookup index must not bring body scans
       // back into this synchronous transaction. The bounded integer sort stays.
-      const nextPruneCount = (this.hubEventPruneCounters.get(ownerUserId) ?? 0) + 1;
-      const exceedsRowLimit = this.db.prepare(
-        'SELECT 1 FROM hub_events INDEXED BY hub_event_retention_bytes WHERE owner_user_id = ? LIMIT 1 OFFSET 2048',
-      ).get(ownerUserId) !== undefined;
-      if (nextPruneCount >= 64 || Buffer.byteLength(body) >= 32 * 1024 || exceedsRowLimit) {
-        this.hubEventPruneCounters.set(ownerUserId, 0);
-        this.db.prepare(`DELETE FROM hub_events WHERE owner_user_id = ? AND rowid IN (
-          SELECT rowid FROM (SELECT rowid, ROW_NUMBER() OVER (ORDER BY rowid DESC) AS n,
-            SUM(length(CAST(payload_json AS BLOB))) OVER (ORDER BY rowid DESC) AS bytes
-            FROM hub_events INDEXED BY hub_event_retention_bytes WHERE owner_user_id = ?) WHERE n > 2048 OR bytes > 8388608
-        )`).run(ownerUserId, ownerUserId);
-      } else {
-        this.hubEventPruneCounters.set(ownerUserId, nextPruneCount);
-      }
+      this.db.prepare(`DELETE FROM hub_events WHERE owner_user_id = ? AND rowid IN (
+        SELECT rowid FROM (SELECT rowid, ROW_NUMBER() OVER (ORDER BY rowid DESC) AS n,
+          SUM(length(CAST(payload_json AS BLOB))) OVER (ORDER BY rowid DESC) AS bytes
+          FROM hub_events INDEXED BY hub_event_retention_bytes WHERE owner_user_id = ?) WHERE n > 2048 OR bytes > 8388608
+      )`).run(ownerUserId, ownerUserId);
       checkParticipant(authorize?.());
       commit();
       return !duplicate;

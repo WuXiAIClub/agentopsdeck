@@ -1142,9 +1142,6 @@ export class CodexAppServer {
   async listModels(): Promise<ModelChoice[]> {
     if (this.closed) throw new Error('Codex App Server closed');
     const now = Date.now();
-    if (!this.options.modelProvider && this.modelCatalogCache && now - this.modelCatalogCache.at < 60_000) {
-      return structuredClone(this.modelCatalogCache.models);
-    }
     if (now < this.modelCatalogErrorUntil) {
       if (this.lastKnownModelCatalog) return structuredClone(this.lastKnownModelCatalog);
       throw new Error('Codex model catalog temporarily unavailable');

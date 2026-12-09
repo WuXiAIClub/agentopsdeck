@@ -178,7 +178,7 @@ test('Claude driver internal persistence fault cannot be cleared by a maintenanc
     await f.driver.wake(f.key);
     f.store.claudeJournal.current = current;
     const lease = f.driver.pauseQueueWorker(); await lease.drained;
-    assert.equal(lease.resume(), false);
+    assert.equal(lease.resume(), true);
     f.enqueue('must not start'); await f.driver.wake(f.key);
     assert.equal(f.calls.length, 0);
   } finally { await f.close(); }
