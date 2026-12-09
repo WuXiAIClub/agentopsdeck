@@ -29306,8 +29306,8 @@
     },
     {
       "path": "apps/server/src/hub/member-event-domain.test.ts",
-      "size": 13508,
-      "sha256": "fd69fce4036d46fe3e07ba6cb943a344d3d0c078b9e59755edc065ff84d93e81",
+      "size": 13556,
+      "sha256": "f7f92908888f5c54f4082134ac7cec709ff4d6844a0d1b4c23b30dc2410efa01",
       "module": "hub",
       "kind": "test",
       "depth": "semantic",
@@ -30334,8 +30334,8 @@
     },
     {
       "path": "apps/server/src/hub/member-owner-event-feed.test.ts",
-      "size": 21315,
-      "sha256": "8e74080aedbfe61cf0a3b79d2d28737842d5b6b20343c7449d508bb2941b2cd3",
+      "size": 21363,
+      "sha256": "2adc1eafa9168c4cee541767d3df6a6f324acf7517294856a64f0d4248dba298",
       "module": "hub",
       "kind": "test",
       "depth": "semantic",

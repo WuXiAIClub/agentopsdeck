@@ -248,7 +248,7 @@ for (const stage of ['insert', 'completion', 'cursor', 'retention', 'commit'] as
     t.mock.method(db, 'prepare', function(this: DatabaseSync, sql: string) {
       if (stage === 'insert' && sql.startsWith('INSERT INTO hub_events')
         || stage === 'cursor' && sql.startsWith('INSERT INTO remote_event_cursors')
-        || stage === 'retention' && sql.startsWith('DELETE FROM hub_events')) { attempts++; throw Error('private SQL failure'); }
+        || stage === 'retention' && (sql.startsWith('DELETE FROM hub_events') || sql.startsWith('SELECT 1 FROM hub_events'))) { attempts++; throw Error('private SQL failure'); }
       return DatabaseSync.prototype.prepare.call(this, sql);
     });
     const exec = db.exec.bind(db);
