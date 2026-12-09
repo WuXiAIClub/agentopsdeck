@@ -24,6 +24,8 @@ records unresolved risks and incomplete semantic coverage despite clean dependen
 - Session history, messages and tool timelines, queues, workspace boards, notes, files and permissions.
 - Existing execution-identity recovery, history synchronization and unknown-outcome protections.
 - Cross-connector, cross-agent [session orchestration](docs/orchestration.md) (Moderator / Worker / Reviewer / Observer roles, directive protocol, and live canvas topology).
+- Dynamic Orchestration Stage and multi-connector workspace cards (Antigravity quota, terminal, dashboard, session hub, subagents, moderator) with HiDPI compact-screen ergonomics.
+- Zero-interruption upgrade support via graceful drain, post-restart auto-resume ledger, and cross-platform [detached runtime daemons](docs/codex-daemon.md) (Codex & Antigravity).
 - Low-latency SSE fast-path message/session streaming with SQLite durable reconciliation, drag-and-drop image upload compression, and a floating image lightbox with fit/1:1 zoom.
 - Opt-in native agent adapters; no provider accounts, credentials, histories or local workspaces are included.
 
