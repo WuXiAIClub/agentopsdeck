@@ -42,6 +42,10 @@ All notable changes to AgentOpsDeck are documented in this file following the we
 
 ### Bug Fixes
 
+- **server**: auto-recover restarted SDK/Codex sessions to neutral `interrupted`, trigger automatic recovery on `unknown`/`409`, and retry post-update auto-resume (#143) (`0e528a3`)
+- **web**: reliably render orchestration messages as collapsible cards (#142) (`bba2581`)
+- **web**: keep desktop hover message footer inside overflow-hidden bubble (#141) (`4429635`)
+- **web**: portal self-update dialog to `document.body` to prevent inert freeze (#140) (`0d6afb4`)
 - **server**: preserve native attachment slots before visibility filtering in Codex batch history (#132) (`f242fc7`)
 - **web**: collapse overflowing toolbar actions in orchestration stage slots (#129) (`62eac7a`)
 - **web**: portal update floating banner to `document.body` so sidebar clipping does not hide it (#121) (`1a82d32`)

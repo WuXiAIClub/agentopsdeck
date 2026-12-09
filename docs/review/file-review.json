@@ -287,8 +287,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size": 23688,
-      "sha256": "f2040241a64610796e8bc30b628af38abf1fe325097b13bce0b877bce2a35bfd",
+      "size": 24153,
+      "sha256": "f7b6281c1101a7e1185eea27fcdf0ef5dce1e7cd7f4a1aa574b57d813fa0c927",
       "module": "governance",
       "kind": "docs",
       "depth": "semantic",
@@ -301,8 +301,8 @@
     },
     {
       "path": "CHANGELOG.zh-CN.md",
-      "size": 23851,
-      "sha256": "c4d615a22a0e8e40de157e94ad32058e48446db6d3cc062d7fa015a117630cb1",
+      "size": 24399,
+      "sha256": "08650da980d34664b6a527679aa87c3eb1f39cc95c08a9ce68140764dfa2cd02",
       "module": "governance",
       "kind": "docs",
       "depth": "semantic",
@@ -2526,7 +2526,7 @@
     {
       "path": "apps/server/package.json",
       "size": 1276,
-      "sha256": "69c7caaa6d172ae7a77473d521b6e2923d08ca7c598007abcc75470537e894cc",
+      "sha256": "c028a46a3940d0f6195ff77810818fd4340f4896933f8c863f00916d2dc9707a",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -45470,7 +45470,7 @@
     {
       "path": "apps/web/package.json",
       "size": 1515,
-      "sha256": "b5b2a659cfc139009381e09ea466dd8a0a17bbd0c9f30e2155d98c218742e21f",
+      "sha256": "1c6c4cb27dc975c474832b6a5811a42f22b9738878c8caf0ebd11be923ac846e",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -60810,7 +60810,7 @@
     {
       "path": "docs/api/openapi.json",
       "size": 582623,
-      "sha256": "184c8fec010b352835ae3d6cf7867c3026d90a1cbc49ad09d988f3c72e0a255c",
+      "sha256": "1808d183020f63085475ecf0a881cc7042b2835bef2b2073031da9ce8272ad9d",
       "module": "release-boundary",
       "kind": "config",
       "depth": "structural",
@@ -63322,7 +63322,7 @@
     {
       "path": "package.json",
       "size": 3205,
-      "sha256": "6b39b8bd014639dc49cc9a60f60f3390fb831ee8ca1a32aa90faaeba7f60ce34",
+      "sha256": "d93b85af28571643b9ebc0d2e3f13314e482b9286fb3b8ef08d3f8fd57395464",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -63338,7 +63338,7 @@
     {
       "path": "packages/shared/package.json",
       "size": 462,
-      "sha256": "86a3beec530d62e32a337ebc38e2a55dd397caac54fa7145e0c9422e5b995081",
+      "sha256": "513907477043e169da0224243eacf996ab3143647bb2639d723b5ec960399343",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -63885,7 +63885,7 @@
     {
       "path": "packages/shared/src/protocol.ts",
       "size": 1200,
-      "sha256": "701373a2975c577a3ac9b5dfb6b25cc1a419548dc6ba537365ada6bd6e6ff492",
+      "sha256": "cc53df11e04c342ca62341aa872e93fdc50588dfaeb4d4b81a81fd43824e28b0",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",
