@@ -56,6 +56,28 @@ test('Antigravity account quota restores as one standalone pane without a sessio
   assert.equal(reactivated.active, quota.id);
   assert.equal(reactivated.panes, layout.panes);
   assert.deepEqual(restoreWorkspace(JSON.parse(JSON.stringify(layout)), new Set()), layout);
+
+  const firstUuid = { id: 'quota-1', kind: 'antigravity-quota', resourceId: '11111111-1111-4111-8111-111111111111' } as const;
+  const secondUuid = { id: 'quota-2', kind: 'antigravity-quota', resourceId: '22222222-2222-4222-8222-222222222222' } as const;
+  let multi = openResourcePane(open(), firstUuid, 1800, 1000);
+  multi = openResourcePane(multi, secondUuid, 1800, 1000);
+  assert.equal(validWorkspace(multi), true);
+  assert.equal(multi.panes.filter(pane => pane.kind === 'antigravity-quota').length, 2);
+  assert.deepEqual(restoreWorkspace(JSON.parse(JSON.stringify(multi)), new Set()), multi);
+});
+test('Connector terminal panes support multiple independent UUID instances alongside legacy catalog', () => {
+  const legacy = { id: 'term-legacy', kind: 'terminal', resourceId: 'catalog' } as const;
+  const first = { id: 'term-1', kind: 'terminal', resourceId: '11111111-1111-4111-8111-111111111111' } as const;
+  const second = { id: 'term-2', kind: 'terminal', resourceId: '22222222-2222-4222-8222-222222222222' } as const;
+  assert.equal(validPane(legacy), true);
+  assert.equal(validPane(first), true);
+  assert.equal(validPane({ ...first, sessionKey: session.sessionKey }), false);
+  assert.equal(validPane({ ...first, resourceId: 'not-a-uuid' }), false);
+  let layout = openResourcePane(open(), first, 1800, 1000);
+  layout = openResourcePane(layout, second, 1800, 1000);
+  assert.equal(validWorkspace(layout), true);
+  assert.equal(layout.panes.filter(pane => pane.kind === 'terminal').length, 2);
+  assert.deepEqual(restoreWorkspace(JSON.parse(JSON.stringify(layout)), new Set()), layout);
 });
 test('Git repository status panes restore independently without session identities', () => {
   const first = { id: 'git-1', kind: 'git-repo-status', resourceId: '11111111-1111-4111-8111-111111111111' } as const;

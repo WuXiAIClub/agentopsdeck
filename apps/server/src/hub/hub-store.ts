@@ -1,7 +1,8 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
+import { isIP } from 'node:net';
 import { createAdministratorKeyGuard } from '../auth/access-key.js';
 import { readHubConnectionControl, settleHubConnectionControl, type ConnectionControlSettlement, type HubConnectionControlCommand } from './member-connection-control-domain.js';
-import { closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, statSync, unlinkSync, writeSync } from 'node:fs';
+import { chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, statSync, unlinkSync, writeSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { migrateSessionPreferenceVersions } from './session-preference-version.js';
@@ -264,7 +265,7 @@ export class HubStore {
     legacyCommandAuthority?: (request: Request) => boolean, localMaintenanceConnectionId?: string,
     weixinAdministratorAuthority?: (request: Request) => boolean) {
     this.weixinAdministratorAuthority = weixinAdministratorAuthority ?? createAdministratorKeyGuard(administratorKey);
-    mkdirSync(dirname(file), { recursive: true });
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
     // Bind an existing file before opening the writer, not at the first replay.
     // A replacement during open cannot authorize a reader of another database.
     const beforeOpen = file !== ':memory:' && existsSync(file) ? (() => {
@@ -274,6 +275,7 @@ export class HubStore {
     this.db = startupDatabaseOwners.open(file);
     try {
     if (file !== ':memory:') {
+      try { chmodSync(file, 0o600); } catch { /* best-effort on non-POSIX filesystems */ }
       const absolute = realpathSync(file), stat = statSync(absolute);
       if (beforeOpen && (absolute !== beforeOpen.file || stat.dev !== beforeOpen.dev || stat.ino !== beforeOpen.ino)) {
         throw deliveryReadUnavailable();
@@ -1461,6 +1463,45 @@ function normalizeUserLabel(value: string) {
   return label;
 }
 
+function isBlockedConnectorHost(hostname: string): boolean {
+  const host = hostname.replace(/^\[|\]$/g, '').trim().toLowerCase();
+  if (!host) return true;
+  if (host === 'metadata.google.internal' || host === 'metadata.goog' || host === 'instance-data') return true;
+  const family = isIP(host);
+  const denyPrivate = process.env.AOD_CONNECTOR_DENY_PRIVATE_NETS === '1'
+    || process.env.AOD_CONNECTOR_DENY_PRIVATE_NETS === 'true';
+  if (family === 4) {
+    const parts = host.split('.').map(Number);
+    if (parts.length !== 4 || parts.some(part => !Number.isInteger(part) || part < 0 || part > 255)) return true;
+    const [a, b] = parts;
+    if (a === 0) return true;
+    if (a === 169 && b === 254) return true;
+    if (denyPrivate) {
+      if (a === 127 || a === 10 || (a === 172 && b! >= 16 && b! <= 31) || (a === 192 && b === 168) || (a === 100 && b! >= 64 && b! <= 127)) {
+        return true;
+      }
+    }
+    return false;
+  }
+  if (family === 6) {
+    const normalized = new URL(`http://[${host}]/`).hostname.slice(1, -1).toLowerCase();
+    if (normalized === '::') return true;
+    if (/^fe[89ab][0-9a-f]:/.test(normalized)) return true;
+    const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(normalized);
+    if (mapped) {
+      const high = parseInt(mapped[1]!, 16);
+      const low = parseInt(mapped[2]!, 16);
+      return isBlockedConnectorHost(`${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`);
+    }
+    const mappedDotted = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(normalized);
+    if (mappedDotted) return isBlockedConnectorHost(mappedDotted[1]!);
+    if (denyPrivate && (normalized === '::1' || /^f[cd][0-9a-f]{2}:/.test(normalized))) return true;
+    return false;
+  }
+  if (denyPrivate && (host === 'localhost' || host.endsWith('.localhost'))) return true;
+  return false;
+}
+
 export function normalizeConnectorUrl(value: string | undefined) {
   const trimmed = value?.trim();
   if (!trimmed) return undefined;
@@ -1471,6 +1512,7 @@ export function normalizeConnectorUrl(value: string | undefined) {
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return undefined;
+    if (isBlockedConnectorHost(parsed.hostname)) return undefined;
     parsed.username = '';
     parsed.password = '';
     parsed.hash = '';

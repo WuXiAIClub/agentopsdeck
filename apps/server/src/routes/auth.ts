@@ -211,7 +211,7 @@ export function registerAuthRoutes(app: Hono, deps: AuthRoutesDeps) {
       }
     }
     c.header('Set-Cookie', clearSessionCookieHeader(c.req.raw));
-    c.header('Set-Cookie', clearLegacyAccessCookieHeader(), { append: true });
+    c.header('Set-Cookie', clearLegacyAccessCookieHeader(c.req.raw), { append: true });
     if (identity || (!deps.auditIdentity && await authorize(c.req.raw))) await appendAudit({
       event: 'access_key_logout',
       outcome: 'success',

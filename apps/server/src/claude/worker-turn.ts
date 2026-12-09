@@ -46,7 +46,7 @@ export class ClaudeWorkerTurn implements ClaudeNativeTurn {
     }, private readonly onProjection: (rows: ClaudeProjectedMessage[], stream?: ClaudeStreamFinal, details?: ClaudeToolDetail[]) => void = () => {},
     private readonly onStream: (snapshot: ClaudeTextStream) => void = () => {},
     private readonly onMetrics: (sample: SdkMetricSample) => void = () => {}, interaction?: WorkerInteractionContext) {
-    if (!['linux', 'win32'].includes(process.platform)) throw new Error('Claude private worker supervision requires Linux or Windows');
+    if (!['linux', 'darwin', 'win32'].includes(process.platform)) throw new Error('Claude private worker supervision requires Linux, macOS, or Windows');
     if (request.interactionMode === 'interactive' && !interaction) throw failed();
     this.request = structuredClone(request);
     this.scope = createPrivateWorkerScope(request.config);

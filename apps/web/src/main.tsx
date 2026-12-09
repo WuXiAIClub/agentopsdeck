@@ -8,11 +8,14 @@ export function sessionDeletionConfirmation(title: string, delegated: boolean) {
     : translate('“{title}” will be deleted. This cannot be undone. Other sessions are not affected.', undefined, { title }),
     confirmLabel: translate('Delete') };
 }
-import { SessionRecoveryButton } from './components/SessionRecoveryButton';
+const LazySessionRecoveryButton = lazy(() => import('./components/SessionRecoveryButton').then(module => ({ default: module.SessionRecoveryButton })));
+const SessionRecoveryButton = (props: React.ComponentProps<typeof LazySessionRecoveryButton>) => <Suspense fallback={null}><LazySessionRecoveryButton {...props} /></Suspense>;
 import { workspaceResourceEvents } from './lib/workspace-resource-events';
 import React, { lazy, memo, Suspense, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
-import { AGENTOPSDECK_BUILD, MAX_MESSAGE_CHARS, LEGACY_MAX_MESSAGE_CHARS, resolveMessageLimits } from '@agentopsdeck/shared';
-import { LongTextReference } from './components/LongTextReference';
+import { AGENTOPSDECK_BUILD, FAST_MESSAGE_EVENT_TYPE, FAST_SESSION_EVENT_TYPE, MAX_MESSAGE_CHARS, LEGACY_MAX_MESSAGE_CHARS, resolveMessageLimits } from '@agentopsdeck/shared';
+import { applyFastMessagePatch, applyFastSessionPatchToSelected, applyFastSessionPatchToState } from './lib/sse-fast-path';
+const LazyLongTextReference = lazy(() => import('./components/LongTextReference').then(module => ({ default: module.LongTextReference })));
+const LongTextReference = (props: React.ComponentProps<typeof LazyLongTextReference>) => <Suspense fallback={null}><LazyLongTextReference {...props} /></Suspense>;
 const LazySessionGoal = lazy(() => import('./components/SessionGoal').then(module => ({ default: module.SessionGoal })));
 const SessionGoal = (props: React.ComponentProps<typeof LazySessionGoal>) => <Suspense fallback={null}><LazySessionGoal {...props} /></Suspense>;
 const LazySessionGoalControl = lazy(() => import('./components/SessionGoalControl').then(module => ({ default: module.SessionGoalControl })));
@@ -171,7 +174,8 @@ import { failedRead, healthyRead, isCancelledRead } from './lib/history-read-hea
 import { Power } from 'lucide-react';
 import { CaptionIconButton, InstantToolbarTooltips } from './components/CaptionIconButton';
 import { sessionCumulativeTokenMetrics, sessionTokenMetrics } from './lib/session-token-metrics';
-import { AntigravityQuotaWaitBanner } from './components/AntigravityQuotaWaitBanner';
+const LazyAntigravityQuotaWaitBanner = lazy(() => import('./components/AntigravityQuotaWaitBanner').then(module => ({ default: module.AntigravityQuotaWaitBanner })));
+const AntigravityQuotaWaitBanner = (props: React.ComponentProps<typeof LazyAntigravityQuotaWaitBanner>) => <Suspense fallback={null}><LazyAntigravityQuotaWaitBanner {...props} /></Suspense>;
 import {
   AntigravityQuotaPulseTracker,
   emitAntigravityQuotaPulse,
@@ -183,7 +187,8 @@ import { navigationRailWidth } from './lib/session-rail';
 import { useHoverReveal } from './lib/use-hover-reveal';
 const LazyQuickSessionMessage = lazy(() => import('./components/QuickSessionMessage').then(module => ({ default: module.QuickSessionMessage })));
 const QuickSessionMessage = (props: React.ComponentProps<typeof LazyQuickSessionMessage>) => <Suspense fallback={null}><LazyQuickSessionMessage {...props} /></Suspense>;
-import { AutoScrollControl } from './components/AutoScrollControl';
+const LazyAutoScrollControl = lazy(() => import('./components/AutoScrollControl').then(module => ({ default: module.AutoScrollControl })));
+const AutoScrollControl = (props: React.ComponentProps<typeof LazyAutoScrollControl>) => <Suspense fallback={null}><LazyAutoScrollControl {...props} /></Suspense>;
 import { SessionIdentityRow } from './components/ConnectorMark';
 const LazyBrowserSettings = lazy(() => import('./components/BrowserSettings').then(module => ({ default: module.BrowserSettings })));
 const BrowserSettings = () => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyBrowserSettings /></Suspense>;
@@ -221,14 +226,17 @@ import { useMessageHistory } from './lib/use-message-history';
 import { useProgressiveTailRenderItems } from './lib/progressive-tail-render';
 import { observeDesktopHistoryLayout } from './lib/desktop-history-layout';
 import { useLatestMessages } from './lib/use-latest-messages';
-import { LatestMessagesNotice } from './components/LatestMessagesNotice';
+const LazyLatestMessagesNotice = lazy(() => import('./components/LatestMessagesNotice').then(module => ({ default: module.LatestMessagesNotice })));
+const LatestMessagesNotice = (props: React.ComponentProps<typeof LazyLatestMessagesNotice>) => <Suspense fallback={null}><LazyLatestMessagesNotice {...props} /></Suspense>;
 import { prependHistory, refreshHistory } from './lib/message-history';
 import { COMPACT_NOTICE_IDLE_CLEAR_MS, createCompactNoticeState, reconcileCompactNoticeState, type CompactNoticeState } from './lib/maintenance-controls';
-import { SessionInputMap } from './components/SessionInputMap';
+const LazySessionInputMap = lazy(() => import('./components/SessionInputMap').then(module => ({ default: module.SessionInputMap })));
+const SessionInputMap = (props: React.ComponentProps<typeof LazySessionInputMap>) => <Suspense fallback={null}><LazySessionInputMap {...props} /></Suspense>;
 import { activeToolProgressSummary, canStopSession, compactProgressLabel, hasMessageSnapshotRevision, hasOptimisticActiveSend, hasQueueBlockingRun, hasQueuedMessageControls, isSessionBusy, isStreamCatchup, runSyncNotice, sessionRunOutcome, withOptimisticRunningState } from './lib/live-session';
 import { completedReplyId, hasInvalidCompletedReply, sessionPresentation, sessionSyncIssueLabel } from './lib/session-presentation';
 import { INVALID_ASSISTANT_OUTPUT_LABEL } from './lib/assistant-output';
-import { HistorySyncIssue } from './components/HistorySyncIssue';
+const LazyHistorySyncIssue = lazy(() => import('./components/HistorySyncIssue').then(module => ({ default: module.HistorySyncIssue })));
+const HistorySyncIssue = (props: React.ComponentProps<typeof LazyHistorySyncIssue>) => <Suspense fallback={null}><LazyHistorySyncIssue {...props} /></Suspense>;
 import { mergeSelectionSafeMessages } from './lib/message-selection';
 const LazySharedSessionBoundary = lazy(() => import('./components/SharedSessionView').then(module => ({ default: module.SharedSessionBoundary })));
 const LazyAodSelfUpdatePanel = lazy(() => import('./components/AodSelfUpdatePanel'));
@@ -313,6 +321,55 @@ function AodSelfUpdateTrigger() {
   const hasBanner = Boolean(serverUpdatedRevision || releaseTag);
   const noticeKey = serverUpdatedRevision ? `rev:${serverUpdatedRevision}` : releaseTag ? `tag:${releaseTag}` : undefined;
   const showFloatingBanner = Boolean(noticeKey && dismissedKey !== noticeKey);
+  const floatingBanner = showFloatingBanner ? (
+    <div
+      className={cn('aod-update-floating-banner', serverUpdatedRevision ? 'is-reload' : 'is-release')}
+      role="status"
+      aria-live="polite"
+      data-testid="aod-update-floating-banner"
+    >
+      <span className="aod-update-floating-dot" aria-hidden="true" />
+      <div className="aod-update-floating-body">
+        <strong>
+          {serverUpdatedRevision
+            ? tr('AgentOpsDeck has been updated')
+            : tr('New release {tag} is available', { tag: releaseTag ?? '' })}
+        </strong>
+        <span>
+          {serverUpdatedRevision
+            ? tr('Server is now running {rev}. Reload to load the latest UI.', { rev: serverUpdatedRevision })
+            : tr('Open the update panel to review changes and upgrade.')}
+        </span>
+      </div>
+      <div className="aod-update-floating-actions">
+        {serverUpdatedRevision ? (
+          <button
+            type="button"
+            className="aod-update-floating-btn is-primary"
+            onClick={() => window.location.reload()}
+          >
+            {tr('Reload now')}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="aod-update-floating-btn is-primary"
+            onClick={() => setOpen(true)}
+          >
+            {tr('View update')}
+          </button>
+        )}
+        <button
+          type="button"
+          className="aod-update-floating-close"
+          onClick={() => setDismissedKey(noticeKey)}
+          aria-label={tr('Dismiss')}
+        >
+          ×
+        </button>
+      </div>
+    </div>
+  ) : null;
 
   const triggerLabel = serverUpdatedRevision
     ? tr('AgentOpsDeck updated on server ({rev}) — reload page', { rev: serverUpdatedRevision })
@@ -351,55 +408,9 @@ function AodSelfUpdateTrigger() {
         />
       ) : null}
     </Button>
-    {showFloatingBanner ? (
-      <div
-        className={cn('aod-update-floating-banner', serverUpdatedRevision ? 'is-reload' : 'is-release')}
-        role="status"
-        aria-live="polite"
-        data-testid="aod-update-floating-banner"
-      >
-        <span className="aod-update-floating-dot" aria-hidden="true" />
-        <div className="aod-update-floating-body">
-          <strong>
-            {serverUpdatedRevision
-              ? tr('AgentOpsDeck has been updated')
-              : tr('New release {tag} is available', { tag: releaseTag ?? '' })}
-          </strong>
-          <span>
-            {serverUpdatedRevision
-              ? tr('Server is now running {rev}. Reload to load the latest UI.', { rev: serverUpdatedRevision })
-              : tr('Open the update panel to review changes and upgrade.')}
-          </span>
-        </div>
-        <div className="aod-update-floating-actions">
-          {serverUpdatedRevision ? (
-            <button
-              type="button"
-              className="aod-update-floating-btn is-primary"
-              onClick={() => window.location.reload()}
-            >
-              {tr('Reload now')}
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="aod-update-floating-btn is-primary"
-              onClick={() => setOpen(true)}
-            >
-              {tr('View update')}
-            </button>
-          )}
-          <button
-            type="button"
-            className="aod-update-floating-close"
-            onClick={() => setDismissedKey(noticeKey)}
-            aria-label={tr('Dismiss')}
-          >
-            ×
-          </button>
-        </div>
-      </div>
-    ) : null}
+    {floatingBanner
+      ? (typeof document === 'undefined' ? floatingBanner : createPortal(floatingBanner, document.body))
+      : null}
     {open ? <Suspense fallback={null}><LazyAodSelfUpdatePanel mode="dialog" onClose={() => setOpen(false)} /></Suspense> : null}
   </>;
 }
@@ -1031,6 +1042,8 @@ const DesktopSessionPane = memo(function DesktopSessionPane({ session, active, r
   const error = readHealth.severity === 'error' ? readHealth.detail : undefined;
   const messageLimitRef = useRef(MESSAGE_DESKTOP_INITIAL_LOAD_LIMIT);
   const messageRevisionRef = useRef<Record<string, string | undefined>>({});
+  const rememberMessageRevision = (revisionKey: string, revision: string | undefined) =>
+    rememberBoundedRevision(messageRevisionRef.current, revisionKey, revision);
   const messageRequests = useMessageSnapshotRequestGate(selectedKeyRef);
   const { readLatestMessages, isHistoryCached, cachedHistory, refreshing: messagesRefreshing } = useLatestMessages(selectedKey, messageState.items.length > 0,
     () => activeRef.current ? 0 : isSessionVisible(selectedKey) ? 1 : 2);
@@ -1051,7 +1064,7 @@ const DesktopSessionPane = memo(function DesktopSessionPane({ session, active, r
       const revisionKey = `${sessionKey}:${limit}`;
       const unchanged = !options.force && data.revision && messageRevisionRef.current[revisionKey] === data.revision;
       if (!unchanged && data.historyStatus !== 'cached') cacheServerMessages(sessionKey, data);
-      if (data.revision) messageRevisionRef.current[revisionKey] = data.revision;
+      rememberMessageRevision(revisionKey, data.revision);
       setMessageState((current) => {
         if (current.sessionKey !== sessionKey && current.sessionKey !== undefined) return current;
         if (!options.force && hasMessageSnapshotRevision(current, sessionKey, limit, data.revision)) return { ...current, loading: false, maxMessageChars: resolveMessageLimits(data.limits).maxMessageChars };
@@ -1092,7 +1105,7 @@ const DesktopSessionPane = memo(function DesktopSessionPane({ session, active, r
         const unchanged = data.revision && messageRevisionRef.current[revisionKey] === data.revision;
         const preserveSelection = hasTextSelectionInside(paneRef.current);
         if (!unchanged && !preserveSelection && data.historyStatus !== 'cached') cacheServerMessages(sessionKey, data);
-        if (data.revision && !preserveSelection) messageRevisionRef.current[revisionKey] = data.revision;
+        if (!preserveSelection) rememberMessageRevision(revisionKey, data.revision);
         if (!cancelled) setMessageState((current) => {
           if (current.sessionKey !== sessionKey && current.sessionKey !== undefined) return current;
           if (hasMessageSnapshotRevision(current, sessionKey, limit, data.revision)) return { ...current, loading: false, maxMessageChars: resolveMessageLimits(data.limits).maxMessageChars };
@@ -1117,7 +1130,19 @@ const DesktopSessionPane = memo(function DesktopSessionPane({ session, active, r
     messageLiveRefresh.current = liveRefresh;
     const scheduleRefreshMessages = liveRefresh.request;
     const unsubscribeCatchup = messageRequests.subscribe(scheduleRefreshMessages);
+    const fastPatches = createFastPatchBatcher(
+      sessionKey,
+      () => cancelled,
+      () => hasTextSelectionInside(paneRef.current),
+      setMessageState,
+      scheduleRefreshMessages,
+    );
     const events = openDeckEventStream((event) => {
+      if (event.type === FAST_MESSAGE_EVENT_TYPE) {
+        if (event.sessionKey !== sessionKey) return;
+        fastPatches.push(event.payload);
+        return;
+      }
       if (!shouldRefreshMessagesForEvent(event, sessionKey)) return;
       if (event.type === 'stream.reset') messageRequests.invalidate();
       const changed = messageRequests.observe(event.remoteEventId, sessionKey);
@@ -1134,6 +1159,7 @@ const DesktopSessionPane = memo(function DesktopSessionPane({ session, active, r
     document.addEventListener('selectionchange', onSelectionChange);
     return () => {
       cancelled = true;
+      fastPatches.cancel();
       unregisterCompletionView();
       messageRequests.invalidate();
       unsubscribeCatchup();
@@ -1243,6 +1269,13 @@ const DesktopSessionPane = memo(function DesktopSessionPane({ session, active, r
 function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
   const { t: tr } = useI18n();
   const workspace = useWorkspacePreferences();
+  const [viewportHeight, setViewportHeight] = useState(() => (typeof window === 'undefined' ? 900 : window.innerHeight));
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => setViewportHeight(window.innerHeight);
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   const [tab, setTabState] = useState<Tab>(() => {
     const routeTab = readHashRoute().tab;
     return routeTab && routeTab !== 'settings' ? routeTab : 'sessions';
@@ -1652,6 +1685,13 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
     const unsubscribeCatchup = sessionRequests.subscribe(scheduleRefresh);
     scheduleRefresh();
     const events = openDeckEventStream((event) => {
+      if (event.type === FAST_SESSION_EVENT_TYPE) {
+        setSessionsState(current => {
+          const applied = applyFastSessionPatchToState(current, event.payload);
+          return applied.applied ? applied.state : current;
+        });
+        return;
+      }
       if (event.type === 'stream.reset') sessionRequests.invalidate(event.envConnectionId);
       if (shouldRefreshSessionsForEvent(event) && sessionRequests.observe(event.envConnectionId, event.remoteEventId)) {
         if (isCompletionRefreshEvent(event)) return completeSessionRefresh();
@@ -1706,7 +1746,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
   const hideRailForFocusedPage = (!LEGACY_SESSION_RAIL_ENABLED && tab === 'sessions') || tab === 'dashboard' || tab === 'notebooks' || tab === 'agents' || tab === 'media' || tab === 'gateway' || tab === 'users' || tab === 'channels' || tab === 'settings';
   const railCollapsedForLayout = (LEGACY_SESSION_RAIL_ENABLED && tab === 'sessions' && sessionRail.collapsed) || hideRailForFocusedPage;
   const railHidden = railCollapsedForLayout && !railReveal.open;
-  const navWidth = sessionRail.navigationCollapsed ? 28 : navigationRailWidth(viewportWidth);
+  const navWidth = sessionRail.navigationCollapsed ? 28 : navigationRailWidth(viewportWidth, viewportHeight);
 
   return <div className={cn(
     'desktop-workspace-shell fixed inset-0 grid min-w-0 overflow-hidden bg-slate-950 text-slate-950 xl:grid-cols-[80px_minmax(270px,330px)_minmax(0,1fr)]',
@@ -1908,7 +1948,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
     {quickMessageSession ? <QuickSessionMessage key={`${recoveryScope()}:${quickMessageSession.sessionKey}`} session={quickMessageSession} onClose={closeQuickMessage} onAccepted={() => { void refresh().catch(() => {}); }} /> : null}
     {allSessions.filter(session => session.sessionKey === modelSessionKey).map(session => <SessionModelDialog key={`${recoveryScope()}:${session.sessionKey}`} session={session} onClose={closeModelSession} onUpdated={applyRenamedSession} />)}
 
-    <main style={{ gridColumn: 3, gridRow: 1 }} className={`relative z-10 flex min-h-0 min-w-0 flex-col overflow-hidden ${tab === 'sessions' ? 'desktop-session-main' : 'p-2 md:p-3 xl:p-5'}`}>
+    <main style={{ gridColumn: 3, gridRow: 1 }} className={`relative z-10 flex min-h-0 min-w-0 flex-col overflow-hidden ${tab === 'sessions' ? 'desktop-session-main' : 'desktop-tab-main p-2 md:p-3 xl:p-5'}`}>
       <div className="max-h-[35%] shrink-0 overflow-auto">
         <CommandRecoveryNotice onRecovered={async () => { await refresh(); }} onCreated={(key, target) => {
           if (target.ownerUserId) {
@@ -1944,7 +1984,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
           setSessionsState((current) => ensureSessionInState(current, session));
         });
         return createdKey;
-      }} selected={selected} selectedKey={selectedKey} sessions={allSessions} sourceStates={sessionsState.sourceStates} dismissed={dismissedPanes} onSelect={selectSession} onActivate={activateSession} onOpenKeys={rememberOpenPanes} emptyState={<DesktopEmptyState creating={creatingSession} onCreate={() => setCreateDialogOpen(true)} />}
+      }} selected={selected} selectedKey={selectedKey} sessions={allSessions} sourceStates={sessionsState.sourceStates} dismissed={dismissedPanes} onSelect={selectSession} onActivate={activateSession} onClearSelection={() => selectSession(undefined)} onOpenKeys={rememberOpenPanes} emptyState={<DesktopEmptyState creating={creatingSession} onCreate={() => setCreateDialogOpen(true)} />}
         sessionHubActions={{
           savingSessionKey: sessionActionSavingKey,
           showHidden: showHiddenSessions,
@@ -3093,20 +3133,25 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
     };
   }, [session.sessionKey, recoveryScope(), recoveryEpoch()]);
 
+  const composerBoundsRef = useRef<{ minH: number; maxH: number } | undefined>(undefined);
   useLayoutEffect(() => {
     const textarea = inputRef.current;
     if (!textarea) return;
     const container = scrollContainerRef.current;
     const prevTextareaHeight = textarea.getBoundingClientRect().height;
-    const computed = window.getComputedStyle(textarea);
-    const parsedMin = Number.parseFloat(computed.minHeight);
-    const parsedMax = Number.parseFloat(computed.maxHeight);
-    const isOsWindow = Boolean(textarea.closest('.os-desktop-window'));
-    const isSplitPane = Boolean(textarea.closest('.session-workspace-pane'));
-    const fallbackMin = isOsWindow ? 64 : isSplitPane ? 60 : 76;
-    const fallbackMax = isOsWindow ? 140 : isSplitPane ? 96 : 160;
-    const minH = Number.isFinite(parsedMin) && parsedMin > 0 ? Math.round(parsedMin) : fallbackMin;
-    const maxH = Math.max(minH, Number.isFinite(parsedMax) && parsedMax > 0 ? Math.round(parsedMax) : fallbackMax);
+    if (!composerBoundsRef.current) {
+      const computed = window.getComputedStyle(textarea);
+      const parsedMin = Number.parseFloat(computed.minHeight);
+      const parsedMax = Number.parseFloat(computed.maxHeight);
+      const isOsWindow = Boolean(textarea.closest('.os-desktop-window'));
+      const isSplitPane = Boolean(textarea.closest('.session-workspace-pane'));
+      const fallbackMin = isOsWindow ? 64 : isSplitPane ? 60 : 76;
+      const fallbackMax = isOsWindow ? 140 : isSplitPane ? 96 : 160;
+      const minH = Number.isFinite(parsedMin) && parsedMin > 0 ? Math.round(parsedMin) : fallbackMin;
+      const maxH = Math.max(minH, Number.isFinite(parsedMax) && parsedMax > 0 ? Math.round(parsedMax) : fallbackMax);
+      composerBoundsRef.current = { minH, maxH };
+    }
+    const { minH, maxH } = composerBoundsRef.current;
     const minHeightPx = `${minH}px`;
     const syncScrollAfterComposerResize = () => {
       if (!container || container.clientHeight <= 0) return;
@@ -3485,7 +3530,21 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
         event.currentTarget.value = '';
         void uploads.add(files);
       }} />
-      <div className="relative min-w-0 rounded-[1.25rem] border border-slate-200/90 bg-white/92 p-1.5 transition focus-within:border-slate-300">
+      <div
+        className="relative min-w-0 rounded-[1.25rem] border border-slate-200/90 bg-white/92 p-1.5 transition focus-within:border-slate-300"
+        onDragOver={(event) => {
+          if (event.dataTransfer?.types?.includes('Files')) {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'copy';
+          }
+        }}
+        onDrop={(event) => {
+          const files = Array.from(event.dataTransfer?.files ?? []);
+          if (!files.length) return;
+          event.preventDefault();
+          void uploads.add(files);
+        }}
+      >
         <CommandRecoveryNotice sessionKey={session.sessionKey} onRecovered={onSent} />
         {sendError ? <div className="mb-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">{sendError}</div> : null}
         {historyDelayed ? <AdmissionHistoryNotice /> : null}
@@ -3579,6 +3638,8 @@ function MobileApp() {
   const sessionsRevisionRef = useRef<string | undefined>(sessionsState.revision);
   // Cache-write dedup only; rendered revision belongs to messageState.items.
   const messageRevisionRef = useRef<Record<string, string | undefined>>({});
+  const rememberMessageRevision = (revisionKey: string, revision: string | undefined) =>
+    rememberBoundedRevision(messageRevisionRef.current, revisionKey, revision);
   const sessionRequests = useSnapshotRequestGate();
   const messageRequests = useMessageSnapshotRequestGate(selectedKeyRef);
   const { readLatestMessages, isHistoryCached, cachedHistory, refreshing: messagesRefreshing } = useLatestMessages(selected?.sessionKey, messageState.items.length > 0);
@@ -3683,7 +3744,7 @@ function MobileApp() {
       const revisionKey = `${sessionKey}:${limit}`;
       const unchanged = !options.force && data.revision && messageRevisionRef.current[revisionKey] === data.revision;
       if (!unchanged && data.historyStatus !== 'cached') cacheServerMessages(sessionKey, data);
-      if (data.revision) messageRevisionRef.current[revisionKey] = data.revision;
+      rememberMessageRevision(revisionKey, data.revision);
       setMessageState((current) => {
         if (current.sessionKey !== sessionKey && current.sessionKey !== undefined) return current;
         if (!options.force && hasMessageSnapshotRevision(current, sessionKey, limit, data.revision)) return { ...current, loading: false, maxMessageChars: resolveMessageLimits(data.limits).maxMessageChars };
@@ -3793,7 +3854,7 @@ function MobileApp() {
         const preserveSelection = hasActiveMessageTextSelection();
         setHistoryIssue(data.historyStatus === 'cached' ? { key: sessionKey, detail: translate('Showing saved messages while history is verified.') } : undefined);
         if (!unchanged && !preserveSelection && data.historyStatus !== 'cached') cacheServerMessages(sessionKey, data);
-        if (data.revision && !preserveSelection) messageRevisionRef.current[revisionKey] = data.revision;
+        if (!preserveSelection) rememberMessageRevision(revisionKey, data.revision);
         if (!cancelled) setMessageState((current) => {
           if (current.sessionKey !== sessionKey && current.sessionKey !== undefined) return current;
           if (hasMessageSnapshotRevision(current, sessionKey, limit, data.revision)) return { ...current, loading: false, maxMessageChars: resolveMessageLimits(data.limits).maxMessageChars };
@@ -3818,7 +3879,19 @@ function MobileApp() {
     messageLiveRefresh.current = liveRefresh;
     const scheduleRefreshSelectedMessages = liveRefresh.request;
     const unsubscribeCatchup = messageRequests.subscribe(scheduleRefreshSelectedMessages);
+    const fastPatches = createFastPatchBatcher(
+      sessionKey,
+      () => cancelled,
+      hasActiveMessageTextSelection,
+      setMessageState,
+      scheduleRefreshSelectedMessages,
+    );
     const events = openDeckEventStream((event) => {
+      if (event.type === FAST_MESSAGE_EVENT_TYPE) {
+        if (event.sessionKey !== sessionKey) return;
+        fastPatches.push(event.payload);
+        return;
+      }
       if (!shouldRefreshMessagesForEvent(event, sessionKey)) return;
       if (event.type === 'stream.reset') messageRequests.invalidate();
       const changed = messageRequests.observe(event.remoteEventId, sessionKey);
@@ -3835,6 +3908,7 @@ function MobileApp() {
     document.addEventListener('selectionchange', onSelectionChange);
     return () => {
       cancelled = true;
+      fastPatches.cancel();
       messageRequests.invalidate();
       unregisterCompletionView();
       unsubscribeCatchup();
@@ -3850,6 +3924,14 @@ function MobileApp() {
     const unsubscribeCatchup = sessionRequests.subscribe(scheduleRefresh);
     scheduleRefresh();
     const events = openDeckEventStream((event) => {
+      if (event.type === FAST_SESSION_EVENT_TYPE) {
+        setSessionsState(current => {
+          const applied = applyFastSessionPatchToState(current, event.payload);
+          return applied.applied ? applied.state : current;
+        });
+        setSelectedState(current => applyFastSessionPatchToSelected(current, event.payload));
+        return;
+      }
       if (event.type === 'stream.reset') sessionRequests.invalidate(event.envConnectionId);
       if (shouldRefreshSessionsForEvent(event) && sessionRequests.observe(event.envConnectionId, event.remoteEventId)) {
         if (isCompletionRefreshEvent(event)) return completeSessionRefresh();
@@ -4802,7 +4884,21 @@ function SessionDetail({ syncError, olderHistoryError, maxMessageChars, session,
       {pendingMedia.length ? <div className="mobile-composer-attachments" aria-label={tr("Pending attachments")}>
         {pendingMedia.map((item, index) => <PendingAttachmentPreview item={item} size="mobile" onRemove={() => setPendingMedia((items) => items.filter((_, itemIndex) => itemIndex !== index))} key={`${item.name}:${index}`} />)}
       </div> : null}
-      <div className="mobile-composer-card">
+      <div
+        className="mobile-composer-card"
+        onDragOver={(event) => {
+          if (event.dataTransfer?.types?.includes('Files')) {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'copy';
+          }
+        }}
+        onDrop={(event) => {
+          const files = Array.from(event.dataTransfer?.files ?? []);
+          if (!files.length) return;
+          event.preventDefault();
+          void uploads.add(files);
+        }}
+      >
         <div className="mobile-composer-input-row">
           <LongTextReference text={text} editable>
           <textarea name="main-textarea-7"
@@ -5276,6 +5372,7 @@ const SESSION_THINKING_OPTIONS = [
   { value: 'low', label: 'Low' },
   { value: 'medium', label: 'Medium' },
   { value: 'high', label: 'High' },
+  { value: 'xhigh', label: 'Extra high' },
 ] as const;
 
 
@@ -5312,7 +5409,8 @@ function SessionModelOverrideControl({ session, onUpdated, active = true }: { se
   const [catalogState, setCatalogState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [catalogAttempt, setCatalogAttempt] = useState(0);
   const [customModel, setCustomModel] = useState(false);
-  const modelConnectionId = (session as SessionSummary & { envConnectionId?: string }).envConnectionId;
+  const modelConnectionId = (session as SessionSummary & { envConnectionId?: string }).envConnectionId
+    ?? (session.sessionKey.includes(':') ? session.sessionKey.slice(0, session.sessionKey.indexOf(':')) : undefined);
   useEffect(() => {
     if (!active) return;
     setModelChoices([]); setCustomModel(false);
@@ -5320,6 +5418,7 @@ function SessionModelOverrideControl({ session, onUpdated, active = true }: { se
     if (!modelConnectionId || !runtime) { setCatalogState('error'); return; }
     const controller = new AbortController();
     setCatalogState('loading');
+    if (catalogAttempt > 0) api.invalidateRuntimeModelsCache(modelConnectionId, runtime);
     void api.runtimeModels(modelConnectionId, runtime, controller.signal)
       .then(result => {
         if (!Array.isArray(result?.models) || result.models.some(model => !model || typeof model.id !== 'string' || typeof model.label !== 'string')) throw new Error('Invalid model catalog');
@@ -5341,7 +5440,7 @@ function SessionModelOverrideControl({ session, onUpdated, active = true }: { se
     const previous = previousRuntime.current;
     const current = { model: currentModel, thinking: currentThinking };
     if (previous.key !== session.sessionKey) {
-      setModelDraft(currentModel); setThinkingDraft(currentThinking); setMessage(undefined); setSaving(false);
+      setModelDraft(currentModel); setThinkingDraft(currentThinking); setCustomModel(false); setMessage(undefined); setSaving(false);
     } else {
       setModelDraft(draft => reconcileRuntimeDraft({ model: draft, thinking: previous.thinking }, previous, current).model);
       setThinkingDraft(draft => reconcileRuntimeDraft({ model: previous.model, thinking: draft }, previous, current).thinking);
@@ -6138,22 +6237,32 @@ function NavIcon({ name }: { name: 'messages' | 'agents' | 'ops' | 'gateway' | '
 
 function PendingAttachmentPreview({ item, onRemove, size }: { item: SendMessageUpload; onRemove: () => void; size: 'desktop' | 'mobile' }) {
   const [focused, setFocused] = useState(false);
+  const [imgFailed, setImgFailed] = useState(false);
+  useEffect(() => { setImgFailed(false); }, [item.dataUrl]);
   const isImage = item.type === 'image';
   const boxClass = size === 'desktop' ? 'h-16 w-16 rounded-2xl' : 'h-12 w-12 rounded-xl';
   const fileClass = size === 'desktop' ? 'h-16 max-w-[13rem] rounded-2xl px-2.5' : 'h-12 max-w-[11rem] rounded-xl px-2';
   if (isImage) return <span className={cn('relative shrink-0 overflow-hidden border border-white/80 bg-slate-100 shadow-sm', boxClass)} title={`${item.name} · ${formatBytes(item.size ?? estimateDataUrlBytes(item.dataUrl))}`}>
-    <img
-      className="chat-image-zoomable h-full w-full object-cover"
-      src={item.dataUrl}
-      alt={item.name}
-      onClick={event => {
-        event.preventDefault();
-        event.stopPropagation();
-        setFocused(true);
-      }}
-    />
+    {imgFailed ? (
+      <span className="flex h-full w-full flex-col items-center justify-center gap-0.5 bg-slate-200/80 px-1 text-center text-[0.58rem] font-semibold text-slate-600">
+        <span aria-hidden="true">🖼</span>
+        <span className="w-full truncate">{item.name}</span>
+      </span>
+    ) : (
+      <img
+        className="chat-image-zoomable h-full w-full object-cover"
+        src={item.dataUrl}
+        alt={item.name}
+        onError={() => setImgFailed(true)}
+        onClick={event => {
+          event.preventDefault();
+          event.stopPropagation();
+          setFocused(true);
+        }}
+      />
+    )}
     <button className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-slate-950/70 text-xs font-bold text-white" type="button" onClick={event => { event.stopPropagation(); onRemove(); }} aria-label={`Remove ${item.name}`}>×</button>
-    {focused ? <ChatImageLightbox src={item.dataUrl} name={item.name} onClose={() => setFocused(false)} /> : null}
+    {focused && !imgFailed ? <ChatImageLightbox src={item.dataUrl} name={item.name} onClose={() => setFocused(false)} /> : null}
   </span>;
   return <span className={cn('relative flex shrink-0 items-center gap-2 border border-slate-200 bg-slate-50 pr-7 text-left shadow-sm', fileClass)} title={`${item.name} · ${attachmentTypeLabel(item)} · ${formatBytes(item.size ?? estimateDataUrlBytes(item.dataUrl))}`}>
     <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-white text-base" aria-hidden="true">📎</span>
@@ -6190,15 +6299,19 @@ function mergePendingUploads(current: SendMessageUpload[], incoming: SendMessage
 
 async function filesToUploads(files: File[]): Promise<SendMessageUpload[]> {
   if (files.length > COMPOSER_MAX_MEDIA_ITEMS) throw new Error(`Max ${COMPOSER_MAX_MEDIA_ITEMS} attachments per message.`);
+  const rawImageDecodeMaxBytes = Math.max(COMPOSER_MAX_MEDIA_BYTES, 48 * 1024 * 1024);
   return Promise.all(files.map(async (file, index) => {
     const mimeType = normalizeAttachmentMimeType(file);
     if (!isSupportedAttachment(file, mimeType)) throw new Error(`${file.name || 'attachment'} is not supported. Supported: images, MP4, audio, PDF, text/data files, Office documents, and ZIP/GZip/TAR.`);
-    if (file.size > COMPOSER_MAX_MEDIA_BYTES) throw new Error(`${file.name || 'attachment'} is too large. Max 12MB.`);
     const type = mimeType.startsWith('image/') ? 'image' as const : 'file' as const;
+    const compressibleImage = type === 'image' && (mimeType === 'image/png' || mimeType === 'image/jpeg' || mimeType === 'image/webp');
+    const preReadLimit = compressibleImage ? rawImageDecodeMaxBytes : COMPOSER_MAX_MEDIA_BYTES;
+    if (file.size > preReadLimit) throw new Error(`${file.name || 'attachment'} is too large. Max 12MB.`);
     const defaultName = file.name || (type === 'image' ? `pasted-image-${Date.now()}-${index}.png` : `attachment-${Date.now()}-${index}.${extensionForMimeType(mimeType)}`);
     if (type === 'image') {
       const { compressImageUpload } = await import('./lib/image-upload-compress');
       const prepared = await compressImageUpload(file, defaultName, mimeType);
+      if (prepared.size > COMPOSER_MAX_MEDIA_BYTES) throw new Error(`${file.name || 'attachment'} is too large. Max 12MB.`);
       return {
         type,
         name: prepared.name,
@@ -6413,6 +6526,71 @@ function setDeckStreamConnection(connection: typeof deckStreamConnection) {
   for (const listener of streamConnectionListeners) listener();
 }
 
+function rememberBoundedRevision(cache: Record<string, string | undefined>, revisionKey: string, revision: string | undefined) {
+  if (!revision) return;
+  if (!(revisionKey in cache)) {
+    const keys = Object.keys(cache);
+    if (keys.length >= 16) delete cache[keys[0]!];
+  }
+  cache[revisionKey] = revision;
+}
+
+function createFastPatchBatcher(
+  sessionKey: string,
+  isCancelled: () => boolean,
+  hasSelection: () => boolean,
+  setMessageState: React.Dispatch<React.SetStateAction<MessageState>>,
+  scheduleRefresh: () => void,
+) {
+  let pending: unknown[] = [];
+  let frame: number | undefined;
+  const flush = () => {
+    frame = undefined;
+    if (isCancelled() || pending.length === 0) {
+      pending = [];
+      return;
+    }
+    const batch = pending;
+    pending = [];
+    if (hasSelection()) return;
+    let needsReconcile = false;
+    setMessageState((current) => {
+      if (current.sessionKey !== sessionKey && current.sessionKey !== undefined) return current;
+      let items = current.items;
+      let changed = false;
+      for (const patch of batch) {
+        const applied = applyFastMessagePatch(items, sessionKey, patch);
+        if (applied.applied) {
+          items = applied.items;
+          changed = true;
+        }
+        if (applied.needsReconcile) needsReconcile = true;
+      }
+      if (!changed) return current;
+      return { ...current, sessionKey, items, revision: undefined, loading: false };
+    });
+    if (needsReconcile) scheduleRefresh();
+  };
+  return {
+    push(payload: unknown) {
+      pending.push(payload);
+      if (frame === undefined) {
+        frame = typeof requestAnimationFrame === 'function'
+          ? requestAnimationFrame(flush)
+          : window.setTimeout(flush, 16);
+      }
+    },
+    cancel() {
+      if (frame !== undefined) {
+        if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame);
+        else window.clearTimeout(frame);
+        frame = undefined;
+      }
+      pending = [];
+    },
+  };
+}
+
 function openDeckEventStream(onEvent: (event: DeckEvent) => void | Promise<unknown>) {
   if (typeof EventSource === 'undefined') return undefined;
   deckEventListeners.add(onEvent);
@@ -6420,23 +6598,38 @@ function openDeckEventStream(onEvent: (event: DeckEvent) => void | Promise<unkno
     sharedDeckStream.ensureConnected();
     return closeDeckEventSubscription(onEvent);
   }
-  const streamScope = recoveryScope();
   const handleMessage = (message: MessageEvent<string>) => {
     try {
+      const activeScope = recoveryScope();
       if (message.type === 'workspace.revisions') {
-        if (streamScope && streamScope === recoveryScope()) workspaceResourceEvents.receive(streamScope, JSON.parse(message.data));
+        if (activeScope) workspaceResourceEvents.receive(activeScope, JSON.parse(message.data));
         return; // Resource updates must not invalidate transcripts or notify completion.
       }
+      if (message.type === FAST_MESSAGE_EVENT_TYPE || message.type === FAST_SESSION_EVENT_TYPE) {
+        const payload = JSON.parse(message.data) as { sessionKey?: string };
+        const fastEvent: DeckEvent = {
+          id: `fast-${Date.now()}`,
+          type: message.type as DeckEvent['type'],
+          ...(typeof payload?.sessionKey === 'string' ? { sessionKey: payload.sessionKey } : {}),
+          ts: Date.now(),
+          payload,
+        };
+        for (const listener of Array.from(deckEventListeners)) {
+          const result = listener(fastEvent);
+          if (result) void result.catch(() => {});
+        }
+        return;
+      }
       const event = JSON.parse(message.data) as DeckEvent;
-      if (streamScope && streamScope === recoveryScope()) layoutUnreadEvents.receive(streamScope, event);
+      if (activeScope) layoutUnreadEvents.receive(activeScope, event);
       if (event.type === 'interaction.updated') {
-        if (streamScope && streamScope === recoveryScope()) sessionInteractionReads.receive(streamScope, event);
+        if (activeScope) sessionInteractionReads.receive(activeScope, event);
         return; // No transcript read or completion notification for a question.
       }
       invalidateNavigationHistory(key => shouldRefreshMessagesForEvent(event, key));
       if (event.type === 'stream.reset') {
         invalidateStreamSnapshotReads(event);
-        if (streamScope && streamScope === recoveryScope()) sessionInteractionReads.connected(streamScope);
+        if (activeScope) sessionInteractionReads.connected(activeScope);
       }
       if (event.type === 'gateway.status_changed' || event.type === 'channel.status_changed') invalidateMetadataReads();
       const barriers: Promise<unknown>[] = [];
@@ -6450,15 +6643,16 @@ function openDeckEventStream(onEvent: (event: DeckEvent) => void | Promise<unkno
     }
   };
   sharedDeckStream = createReconnectingEventStream({
-    url: eventStreamUrl, eventTypes: [...DECK_EVENT_TYPES, 'workspace.revisions'],
+    url: eventStreamUrl, eventTypes: [...DECK_EVENT_TYPES, 'workspace.revisions', FAST_MESSAGE_EVENT_TYPE, FAST_SESSION_EVENT_TYPE],
     onMessage: handleMessage, onConnection: setDeckStreamConnection,
     onOpen: () => {
-      if (streamScope && streamScope === recoveryScope()) sessionInteractionReads.connected(streamScope);
-      if (streamScope && streamScope === recoveryScope()) workspaceResourceEvents.connected(streamScope);
+      const activeScope = recoveryScope();
+      if (activeScope) sessionInteractionReads.connected(activeScope);
+      if (activeScope) workspaceResourceEvents.connected(activeScope);
       // The browser cursor cannot describe every upstream connector. Always
       // refresh snapshots on (re)connect to close that consistency gap.
       const event: DeckEvent = { id: 'stream-open', type: 'stream.reset', ts: Date.now(), payload: { reason: 'connected' } };
-      if (streamScope && streamScope === recoveryScope()) layoutUnreadEvents.receive(streamScope, event);
+      if (activeScope) layoutUnreadEvents.receive(activeScope, event);
       notifyForDeckEvent(event, []);
       invalidateStreamSnapshotReads(event);
       for (const listener of Array.from(deckEventListeners)) { const result = listener(event); if (result) void result.catch(() => {}); }

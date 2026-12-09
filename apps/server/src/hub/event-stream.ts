@@ -97,6 +97,9 @@ export function hubEventResponse(c: Context, deps: {
       let denied = '';
       let resourceCheckAt = 0;
       const resourceSnapshots = new Map<string, string>();
+      let lastDurableRevision = -1;
+      let lastDurableCheckAt = 0;
+      let cachedDomains = new Map<string, string>();
       while (!controller.signal.aborted && !events.isClosed) {
         if (!await authorized()) break;
         // Owner stream only. Resource revisions are a separate, level-triggered
@@ -123,47 +126,63 @@ export function hubEventResponse(c: Context, deps: {
           }
         }
         const revision = events.revision;
-        const observedDenied = await readUntilAbort(() => events.deniedConnectionsAsync?.() ?? Promise.resolve(events.deniedConnections()));
-        if (!observedDenied || controller.signal.aborted || events.isClosed) break;
-        const deniedConnections = observedDenied.filter(event => deps.connectionId === undefined || event.envConnectionId === deps.connectionId);
-        const nextDenied = JSON.stringify(deniedConnections);
-        if (nextDenied !== denied) {
-          for (const event of deniedConnections) await deliver(event);
-          denied = nextDenied;
-        }
-        const domains = await readUntilAbort(() => events.visibleDomainsAsync?.() ?? Promise.resolve(events.visibleDomains()));
-        if (!domains || controller.signal.aborted || events.isClosed) break;
-        if (deps.connectionId !== undefined) for (const id of domains.keys()) if (id !== deps.connectionId) domains.delete(id);
-        const page = await readUntilAbort(() => deps.replay ? deps.replay.page(cursor, domains) : deps.store.deliveryPageAsync(cursor, domains, deps.ownerUserId));
-        if (!page || controller.signal.aborted || events.isClosed) break;
-        if (!await authorized()) break;
-        if (page.reset) await write('stream.reset', JSON.stringify({ type: 'stream.reset', ts: Date.now(), payload: { reason: 'cursor_expired' } }), page.cursor ?? '');
-        for (const event of page.events) {
-          if (controller.signal.aborted) break;
+        const currentDurableRevision = events.durableRevision ?? revision;
+        const now = Date.now();
+        const shouldCheckDurable = lastDurableRevision !== currentDurableRevision || now - lastDurableCheckAt >= 2_000;
+        let advanced = false;
+        let domains = cachedDomains;
+        if (shouldCheckDurable) {
+          lastDurableRevision = currentDurableRevision;
+          lastDurableCheckAt = now;
+          const [observedDenied, nextDomains] = await Promise.all([
+            readUntilAbort(() => events.deniedConnectionsAsync?.() ?? Promise.resolve(events.deniedConnections())),
+            readUntilAbort(() => events.visibleDomainsAsync?.() ?? Promise.resolve(events.visibleDomains())),
+          ]);
+          if (!observedDenied || !nextDomains || controller.signal.aborted || events.isClosed) break;
+          domains = nextDomains;
+          const deniedConnections = observedDenied.filter(event => deps.connectionId === undefined || event.envConnectionId === deps.connectionId);
+          const nextDenied = JSON.stringify(deniedConnections);
+          if (nextDenied !== denied) {
+            for (const event of deniedConnections) await deliver(event);
+            denied = nextDenied;
+          }
+          if (deps.connectionId !== undefined) for (const id of domains.keys()) if (id !== deps.connectionId) domains.delete(id);
+          cachedDomains = domains;
+          const page = await readUntilAbort(() => deps.replay ? deps.replay.page(cursor, domains) : deps.store.deliveryPageAsync(cursor, domains, deps.ownerUserId));
+          if (!page || controller.signal.aborted || events.isClosed) break;
           if (!await authorized()) break;
-          // Recheck only the original target authority, not a full directory
-          // scan for every event in the page. An absent/rotated domain cannot
-          // be revived by this earlier readonly replay snapshot.
-          const domain = domains.get(event.envConnectionId);
-          const visible = domain === undefined ? undefined : await readUntilAbort(() =>
-            events.visibleDomainAsync?.(event.envConnectionId) ?? Promise.resolve(events.visibleDomain(event.envConnectionId)));
-          if (domain === undefined || visible !== domain) continue;
-          await deliver(event);
+          if (page.reset) await write('stream.reset', JSON.stringify({ type: 'stream.reset', ts: Date.now(), payload: { reason: 'cursor_expired' } }), page.cursor ?? '');
+          const verifiedDomains = new Map<string, string | undefined>();
+          for (const event of page.events) {
+            if (controller.signal.aborted) break;
+            // Recheck each target connection once per batch rather than on every frame.
+            const domain = domains.get(event.envConnectionId);
+            if (domain === undefined) continue;
+            if (!verifiedDomains.has(event.envConnectionId)) {
+              verifiedDomains.set(event.envConnectionId, await readUntilAbort(() =>
+                events.visibleDomainAsync?.(event.envConnectionId) ?? Promise.resolve(events.visibleDomain(event.envConnectionId))));
+            }
+            if (verifiedDomains.get(event.envConnectionId) !== domain) continue;
+            await deliver(event);
+          }
+          advanced = page.cursor !== cursor;
+          cursor = page.cursor;
         }
-        const advanced = page.cursor !== cursor;
-        cursor = page.cursor;
         let deliveredEphemeral = false;
         if (!deps.project && typeof events.ephemeralSince === 'function') {
           const ephemeral = events.ephemeralSince(ephemeralCursor);
           ephemeralCursor = ephemeral.cursor;
+          const verifiedEphemeralDomains = new Map<string, string | undefined>();
           for (const entry of ephemeral.events) {
             if (controller.signal.aborted) break;
             if (deps.connectionId !== undefined && entry.event.envConnectionId !== deps.connectionId) continue;
-            if (!await authorized()) break;
             const domain = domains.get(entry.event.envConnectionId);
-            const visible = domain === undefined ? undefined : await readUntilAbort(() =>
-              events.visibleDomainAsync?.(entry.event.envConnectionId) ?? Promise.resolve(events.visibleDomain(entry.event.envConnectionId)));
-            if (domain === undefined || visible !== domain || entry.domain !== domain) continue;
+            if (domain === undefined || entry.domain !== domain) continue;
+            if (!verifiedEphemeralDomains.has(entry.event.envConnectionId)) {
+              verifiedEphemeralDomains.set(entry.event.envConnectionId, await readUntilAbort(() =>
+                events.visibleDomainAsync?.(entry.event.envConnectionId) ?? Promise.resolve(events.visibleDomain(entry.event.envConnectionId))));
+            }
+            if (verifiedEphemeralDomains.get(entry.event.envConnectionId) !== domain) continue;
             await deliver(entry.event);
             deliveredEphemeral = true;
           }

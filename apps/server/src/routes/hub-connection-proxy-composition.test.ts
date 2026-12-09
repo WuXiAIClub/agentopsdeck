@@ -7,7 +7,7 @@ import { registerHubTokenUsage } from './hub-token-usage.js';
 import { registerHubTerminals } from './hub-terminals.js';
 import { registerHubWebsiteActions } from './hub-website-actions.js';
 import { registerHubWebsiteAccess } from './hub-website-access.js';
-import { registerHubConnectionFiles } from './hub-connection-files.js';
+import { isHubConnectionFileRequest, registerHubConnectionFiles } from './hub-connection-files.js';
 import { registerHubHistoryMedia } from './hub-history-media.js';
 import { registerHubSessionAuxiliary } from './hub-session-auxiliary.js';
 import type { AuthRouteAuditStore } from '../auth/route-persistence.js';
@@ -99,6 +99,69 @@ test('registerHubConnectionFiles forwards antigravity model catalog requests and
     const rejected = await app.request('/api/hub/v1/connections/conn-1/models/unknown-runtime');
     assert.equal(rejected.status, 400);
     assert.deepEqual(seen, ['/models/antigravity']);
+  } finally {
+    await routes.close();
+  }
+});
+
+test('registerHubConnectionFiles forwards antigravity usage and quota-guard endpoints', async () => {
+  assert.equal(isHubConnectionFileRequest('GET', '/api/hub/v1/connections/conn-1/antigravity/usage'), true);
+  assert.equal(isHubConnectionFileRequest('GET', '/api/hub/v1/connections/conn-1/antigravity/quota-guard'), true);
+  assert.equal(isHubConnectionFileRequest('PUT', '/api/hub/v1/connections/conn-1/antigravity/quota-guard'), true);
+  assert.equal(isHubConnectionFileRequest('POST', '/api/hub/v1/connections/conn-1/antigravity/quota-guard'), false);
+  assert.equal(isHubConnectionFileRequest('DELETE', '/api/hub/v1/connections/conn-1/antigravity/quota-guard'), false);
+
+  const seen: Array<{ path: string; method?: string | undefined; body?: string | undefined }> = [];
+  const app = new Hono();
+  const routes = registerHubConnectionFiles(app, {
+    mode: 'async',
+    access: {
+      begin: async () => ({
+        principal: { userId: 'owner' },
+        connection: { id: 'conn-1', status: 'enabled' },
+        check: async () => {},
+      }),
+      close: async () => {},
+    } as never,
+    asyncConnectorClient: async () => ({
+      jsonResponseOriginal: async (path: string, init?: { method?: string; body?: string }) => {
+        seen.push({ path, method: init?.method, body: init?.body });
+        if (path === '/antigravity/usage') {
+          return { status: 200, body: { usage: { sampledAt: 123, groups: [] }, quotaGuard: { policy: { reservePercent: 10, action: 'queue' }, status: { active: false } } } };
+        }
+        return { status: 200, body: { quotaGuard: { policy: { reservePercent: 20, action: 'reject' }, status: { active: false } } } };
+      },
+    }) as never,
+    error: (c, error) => c.json({ error: String(error) }, 500),
+  });
+  try {
+    const usageRes = await app.request('/api/hub/v1/connections/conn-1/antigravity/usage');
+    assert.equal(usageRes.status, 200);
+    assert.deepEqual(await usageRes.json(), { usage: { sampledAt: 123, groups: [] }, quotaGuard: { policy: { reservePercent: 10, action: 'queue' }, status: { active: false } } });
+
+    const guardRes = await app.request('/api/hub/v1/connections/conn-1/antigravity/quota-guard');
+    assert.equal(guardRes.status, 200);
+
+    const putRes = await app.request('/api/hub/v1/connections/conn-1/antigravity/quota-guard', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ reservePercent: 20, action: 'reject' }),
+    });
+    assert.equal(putRes.status, 200);
+    assert.deepEqual(await putRes.json(), { quotaGuard: { policy: { reservePercent: 20, action: 'reject' }, status: { active: false } } });
+
+    const invalidPut = await app.request('/api/hub/v1/connections/conn-1/antigravity/quota-guard', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: '{invalid-json',
+    });
+    assert.equal(invalidPut.status, 400);
+
+    assert.deepEqual(seen, [
+      { path: '/antigravity/usage', method: 'GET', body: undefined },
+      { path: '/antigravity/quota-guard', method: 'GET', body: undefined },
+      { path: '/antigravity/quota-guard', method: 'PUT', body: JSON.stringify({ reservePercent: 20, action: 'reject' }) },
+    ]);
   } finally {
     await routes.close();
   }

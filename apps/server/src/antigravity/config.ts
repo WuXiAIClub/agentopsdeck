@@ -2,6 +2,7 @@ import { posix, win32 } from 'node:path';
 import type { AntigravityWeeklyQuotaGuardAction } from '@agentopsdeck/shared';
 import { sdkCompactTimeout } from '../connector/sdk-compact-config.js';
 import { parseSdkModelChoices, validSdkModel } from '../connector/sdk-models.js';
+import { parseRuntimeDaemonEndpoint } from '../runtime/daemon-bridge.js';
 
 export type AntigravityConfig = {
   command: string;
@@ -14,6 +15,9 @@ export type AntigravityConfig = {
   modelChoices?: string[];
   weeklyQuotaReservePercent?: number;
   weeklyQuotaReserveAction?: AntigravityWeeklyQuotaGuardAction;
+  daemonSocket?: string;
+  daemonUrl?: string;
+  daemonAutoStart?: boolean;
 };
 
 const prefix = 'AOD_ANTIGRAVITY_';
@@ -98,6 +102,13 @@ export function antigravityConfig(env: NodeJS.ProcessEnv, platform: NodeJS.Platf
     }
     weeklyQuotaReserveAction = rawReserveAction;
   }
+  const daemonSocket = env[`${prefix}DAEMON_SOCKET`]?.trim() || undefined;
+  const daemonUrl = env[`${prefix}DAEMON_URL`]?.trim() || undefined;
+  if (daemonSocket || daemonUrl) {
+    parseRuntimeDaemonEndpoint(daemonSocket, daemonUrl, 'AOD_ANTIGRAVITY_DAEMON');
+  }
+  const daemonAutoStart = env[`${prefix}DAEMON_AUTO_START`] === 'true'
+    || env.AOD_RUNTIME_DAEMON_AUTO_START === 'true';
   return {
     command,
     homeDirectory,
@@ -109,5 +120,8 @@ export function antigravityConfig(env: NodeJS.ProcessEnv, platform: NodeJS.Platf
     ...(modelChoices?.length ? { modelChoices } : {}),
     ...(weeklyQuotaReservePercent !== undefined ? { weeklyQuotaReservePercent } : {}),
     ...(weeklyQuotaReserveAction !== undefined ? { weeklyQuotaReserveAction } : {}),
+    ...(daemonSocket ? { daemonSocket } : {}),
+    ...(daemonUrl ? { daemonUrl } : {}),
+    ...(daemonAutoStart ? { daemonAutoStart: true } : {}),
   };
 }

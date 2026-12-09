@@ -18,6 +18,7 @@ import { readModelCatalog, type ModelChoice } from './model-catalog.js';
 import { configuredModelProvider, ProviderModelCatalog } from './provider-model-catalog.js';
 import { resolveCodexReasoningParams } from './reasoning-compat.js';
 import { createToolImageCompatibilityRelay, toolImageCompatibilityArguments, type ToolImageCompatibilityOptions } from './tool-image-compat.js';
+import { connectCodexDaemon, ensureCodexDaemon, parseCodexDaemonEndpoint, type CodexDaemonClientHandle } from './daemon-bridge.js';
 import { goalSnapshot, goalMutation, goalAcknowledged, GoalControlConflict } from './goal-control.js';
 import { GoalDiagnostics, type GoalDiagnosticTrace } from './goal-diagnostics.js';
 import { RuntimeDiagnostics, type RuntimeDiagnosticSource } from './runtime-diagnostics.js';
@@ -56,8 +57,7 @@ import type { ActivityEntry, AgentRuntime, ChatMessage, SessionSummary } from '@
 import type { DeckStore } from '../projection/deck-store.js';
 import { SessionPreferencePersistenceError } from '../projection/session-preference-file.js';
 import { HistoryReadSuperseded, type HistoryRefreshOptions } from '../refresh/history.js';
-import { mimeTypeFor } from '../utils/mime.js';
-import { inboundMediaReadDirectory } from '../messages/send-message.js';
+import { historicalUserImages, historicalUserImageSlots } from './history-user-images.js';
 import { projectRuntime, runtimeBusy, snapshotRuntime } from './run-state.js';
 import { TurnQueue, TurnAuthorizationError, isRecord, type QueuedTurn, type TurnQueueCommit } from '../commands/turn-queue.js';
 import { requireExpectedRun, RunControlConflict } from '../commands/run-control.js';
@@ -76,7 +76,7 @@ import { backgroundTerminals, BackgroundTerminalDrainError, terminateBackgroundT
 import { requireInterruptedDispatchSettled, InterruptedDispatchUnconfirmed } from './interrupted-dispatch.js';
 import { inspectCodexMaintenance, NativeMaintenanceInspectionError } from './maintenance.js';
 import { LINUX_PROCESS_GROUP_SIGKILL_GRACE_MS, waitForLinuxProcessGroupExit } from './process-group.js';
-import { describeBatch, waitingBatch, type CodexBatch } from './queued-batch.js';
+import { CodexBatchHistoryError, describeBatch, waitingBatch, type CodexBatch } from './queued-batch.js';
 import { expandCodexHistory, type CodexHistoryPlan, type CodexHistoryReader } from './history-plan.js';
 import { codexContextUsage, codexCumulativeUsage, createRolloutUsageAccumulator } from './usage.js';
 import { createRolloutModelAccumulator } from './rollout-model.js';
@@ -122,6 +122,7 @@ class HistoricalProjectionPendingError extends NativeHistoryReadError {
 }
 function historyFailureDiagnostic(error: unknown, stage: string) {
   return { stage, fault: error instanceof NativeHistoryReadError ? error.fault
+    : error instanceof CodexBatchHistoryError ? error.fault
     : error instanceof RolloutObservationPendingError ? 'rollout-pending'
     : error instanceof BackgroundTerminalDrainError ? 'background-terminals'
     : error instanceof InterruptedDispatchUnconfirmed ? 'interrupted-dispatch'
@@ -237,6 +238,9 @@ type CodexAppServerCommonOptions = {
   requestTimeoutMs?: number;
   queueFile?: string;
   runtimeOverridesFile?: string;
+  daemonSocket?: string | undefined;
+  daemonUrl?: string | undefined;
+  daemonAutoStart?: boolean | undefined;
 };
 
 /** A complete worker-owned executor has no synchronous database handles.
@@ -293,9 +297,9 @@ export class CodexAppServer {
   private nativeActivityVersions = new Map<string, number>();
   private nativeUnscopedActivityEpoch = 0;
   private readonly terminalHistoryObservers = new Set<(method: string, params: any) => void>();
-  private child: ChildProcessWithoutNullStreams | undefined;
+  private child: (ChildProcessWithoutNullStreams | CodexDaemonClientHandle) | undefined;
   private toolImageRelay: Awaited<ReturnType<typeof createToolImageCompatibilityRelay>> | undefined;
-  private childLifetimes = new Map<ChildProcessWithoutNullStreams, { closed: Promise<void>; stopRequested: boolean; job?: WindowsProcessJob; sigkillTimer?: NodeJS.Timeout | undefined }>();
+  private childLifetimes = new Map<ChildProcessWithoutNullStreams | CodexDaemonClientHandle, { closed: Promise<void>; stopRequested: boolean; job?: WindowsProcessJob; sigkillTimer?: NodeJS.Timeout | undefined }>();
   private starting: Promise<void> | undefined;
   private initializing: Promise<void> | undefined;
   private initializationDrain: Promise<void> | undefined;
@@ -469,9 +473,11 @@ export class CodexAppServer {
         && pending.revision === coldFailure.revision && this.connectionId === coldFailure.connectionId
         && coldFailure.current() && Date.now() >= coldFailure.at
         && Date.now() - coldFailure.at < CODEX_RUNNING_RECOVERY_INTERVAL_MS) return;
+      const restartedRecovery = Boolean(restarted || pending?.nativeHistory?.reason === 'restarted');
       const recoveryIntervalMs = (pending?.nativeHistory?.reason === 'background-work'
         && this.loadedThreadIds.has(this.threadId(sessionKey))
-        || pending?.nativeHistory?.reason === 'native-unavailable')
+        || pending?.nativeHistory?.reason === 'native-unavailable'
+        || restartedRecovery)
         ? CODEX_BACKGROUND_WORK_RECOVERY_INTERVAL_MS
         : CODEX_RUNNING_RECOVERY_INTERVAL_MS;
       if (!queuedContinuation && pending?.sync === 'current' && pending.nativeHistory?.state === 'blocked'
@@ -562,7 +568,7 @@ export class CodexAppServer {
         // particular a cold terminal with no checkpoint may still have a
         // blocked Goal. Let final reconciliation record that execution fence;
         // rehydrateCheckpointThread owns any later authorized native load.
-        await this.refreshSession(sessionKey, { maxAgeMs: running || restarted ? CODEX_RUNNING_RECOVERY_INTERVAL_MS : 0,
+        await this.refreshSession(sessionKey, { maxAgeMs: running ? CODEX_RUNNING_RECOVERY_INTERVAL_MS : restarted ? CODEX_BACKGROUND_WORK_RECOVERY_INTERVAL_MS : 0,
           readOnly: !!beforeRefresh && ['completed', 'failed', 'interrupted'].includes(beforeRefresh.phase) });
       }
       const fact = skipRefreshBeforeReconcile ? beforeRefresh : await readExecution();
@@ -1106,6 +1112,8 @@ export class CodexAppServer {
   }
 
   private modelCatalogCache: { at: number; models: ModelChoice[] } | undefined;
+  private lastKnownModelCatalog: ModelChoice[] | undefined;
+  private modelCatalogErrorUntil = 0;
   private readonly providerModelCatalog = new ProviderModelCatalog();
   private readonly skillsCache = new SessionSkillsCache();
   async listSessionSkills(sessionKey: string) {
@@ -3210,6 +3218,8 @@ export class CodexAppServer {
     this.maintenanceHistoryRecovery.delete(sessionKey);
     this.reconnectActivityPending.delete(sessionKey);
     this.goalReadAttempted.delete(sessionKey);
+    this.goalObservationVersions.delete(sessionKey);
+    this.goalExecutionVersions.delete(sessionKey);
     this.subagentTracker.clearSession(sessionKey);
   }
 
@@ -3580,6 +3590,7 @@ export class CodexAppServer {
   }
 
   private markDisconnected(error: Error) {
+    this.modelCatalogCache = undefined;
     if (this.executionUnavailable) return;
     for (const sessionKey of this.projectionVersions.keys()) {
       const current = this.options.store.getSession(sessionKey);
@@ -3604,6 +3615,8 @@ export class CodexAppServer {
     this.automationConnectedSince = id ? Date.now() : 0;
     this.automationCompletions.reset();
     this.goalReadAttempted.clear();
+    this.goalObservationVersions.clear();
+    this.goalExecutionVersions.clear();
     this.goalReadInflight.clear();
     this.goalObservationInflight.clear();
     this.unmaterializedThreadIds.clear();
@@ -4291,13 +4304,67 @@ export class CodexAppServer {
     }
     if (this.closed) throw new Error('Codex App Server closed');
     if (this.maintenanceRecovery.getStore()) await this.authorizeMaintenanceRecovery();
+    const daemonEndpoint = parseCodexDaemonEndpoint(this.options.daemonSocket, this.options.daemonUrl);
+    if (daemonEndpoint) {
+      if (this.options.daemonAutoStart) {
+        const isTsSource = import.meta.url.endsWith('.ts');
+        const entryPath = fileURLToPath(new URL(isTsSource ? './daemon-entry.ts' : './daemon-entry.js', import.meta.url));
+        await ensureCodexDaemon({
+          endpoint: daemonEndpoint,
+          entryScript: entryPath,
+          ...(isTsSource ? { execArgv: [...process.execArgv] } : {}),
+          cwd: this.options.defaultCwd,
+          env: {
+            ...process.env,
+            ...(this.options.daemonSocket ? { AOD_CODEX_DAEMON_SOCKET: this.options.daemonSocket } : {}),
+            ...(this.options.daemonUrl ? { AOD_CODEX_DAEMON_URL: this.options.daemonUrl } : {}),
+          },
+        });
+      }
+      const daemonClient = await connectCodexDaemon(daemonEndpoint);
+      let stdoutDrain = Promise.resolve();
+      const closed = new Promise<void>(resolve => daemonClient.once('close', () => {
+        void stdoutDrain.then(() => { this.childLifetimes.delete(daemonClient); resolve(); });
+      }));
+      this.childLifetimes.set(daemonClient, { closed, stopRequested: false });
+      this.child = daemonClient;
+      const connectionId = nanoid();
+      this.setConnection(connectionId);
+      daemonClient.on('error', (error) => this.recycleChild(daemonClient, error));
+      daemonClient.once('exit', (code) => {
+        if (this.child !== daemonClient) return;
+        this.child = undefined;
+        this.setConnection(undefined);
+        this.markDisconnected(new Error(`Codex daemon connection closed${code === null ? '' : ` (${code})`}`));
+        this.loadedThreadIds.clear();
+        this.activeTurnIds.clear();
+        this.clearTransientBuffers();
+        this.rejectAll(new Error(`Codex daemon connection closed${code === null ? '' : ` (${code})`}`));
+      });
+      daemonClient.stdin.on('error', (error) => this.recycleChild(daemonClient, error));
+      daemonClient.stdout.on('error', (error) => this.recycleChild(daemonClient, error));
+      stdoutDrain = consumeCodexOutput(daemonClient.stdout, {
+        receive: line => { if (this.child === daemonClient) this.receive(line); },
+        holdIngress: () => this.nativeObservations.holdIngress(),
+        pressure: () => this.nativeObservations.pressure(),
+      }).catch(error => { this.recycleChild(daemonClient, error); });
+      try {
+        await this.request('initialize', { clientInfo: { name: 'agentopsdeck', title: AGENTOPSDECK_PRODUCT_NAME, version: AGENTOPSDECK_VERSION }, capabilities: { experimentalApi: true } });
+        if (this.closed || this.child !== daemonClient || this.connectionId !== connectionId) throw new Error('Codex initialization connection changed');
+        this.notify('initialized', {});
+        this.turnWorker.wake();
+      } catch (error) {
+        this.recycleChild(daemonClient, error instanceof Error ? error : new Error('Codex daemon initialization failed'));
+        throw error;
+      }
+      return;
+    }
     if (!this.options.homeDirectory) throw new Error('Native execution private configuration could not be verified');
     const baseEnv = prepareExecutionHome(this.options.homeDirectory, [this.options.defaultCwd, this.options.command]);
     const providerEnv = this.effectiveModelProviderEnvironment();
     const env = {
       ...baseEnv,
       ...providerEnv,
-      ...baseEnv,
       CODEX_HOME: this.options.homeDirectory,
       NO_PROXY: 'localhost,127.0.0.1,::1',
     };
@@ -6539,7 +6606,7 @@ export class CodexAppServer {
   private session(sessionKey: string, values: Partial<SessionSummary>): SessionSummary {
     return { sessionKey, agentId: 'codex', title: 'Codex task', status: 'idle', source: 'codex', ...values };
   }
-  private recycleChild(child: ChildProcessWithoutNullStreams | undefined, error: Error) {
+  private recycleChild(child: (ChildProcessWithoutNullStreams | CodexDaemonClientHandle) | undefined, error: Error) {
     if (child && this.child !== child) return;
     if (child) this.child = undefined;
     this.setConnection(undefined);
@@ -6550,9 +6617,15 @@ export class CodexAppServer {
     this.rejectAll(error);
     if (child) this.stopChild(child);
   }
-  private stopChild(child: ChildProcessWithoutNullStreams) {
+  private stopChild(child: ChildProcessWithoutNullStreams | CodexDaemonClientHandle) {
     const lifetime = this.childLifetimes.get(child);
-    if (!lifetime || lifetime.stopRequested || !child.pid) return;
+    if (!lifetime || lifetime.stopRequested) return;
+    if ('isDaemonClient' in child && child.isDaemonClient) {
+      lifetime.stopRequested = true;
+      child.disconnect();
+      return;
+    }
+    if (!child.pid) return;
     if (process.platform !== 'linux' && process.platform !== 'win32' && (child.killed || child.exitCode != null || child.signalCode != null)) return;
     lifetime.stopRequested = true;
     // Signal/helper success is not termination evidence. Only the owned
@@ -6855,7 +6928,7 @@ export async function historicalProjection(sessionKey: string, turns: unknown, p
         // boundaries of batches with an image-only first/last message.
         const text = arrayValue(item?.content).filter((input: any) => input?.type === 'text' && typeof input.text === 'string').map((input: any) => input.text).join('\n');
         const media = historicalUserImages(item?.content);
-        if (text || media.length) messages.push({
+        if (text || historicalUserImageSlots(media).length) messages.push({
           id: stringValue(item?.clientId) ?? codexScopedId(sessionKey, `codex-${itemId}`),
           sessionKey,
           turnId,
@@ -6864,7 +6937,7 @@ export async function historicalProjection(sessionKey: string, turns: unknown, p
           status: 'sent',
           createdAt,
           updatedAt: createdAt,
-          ...(media.length ? { media } : {}),
+          ...(historicalUserImageSlots(media).length ? { media } : {}),
         });
         continue;
       }
@@ -7164,24 +7237,6 @@ async function projectAssistant(text: string, projector?: CodexAssistantProjecto
   }
 }
 
-function historicalUserImages(content: unknown): NonNullable<ChatMessage['media']> {
-  return arrayValue(content).flatMap((input: any) => {
-    if (input?.type !== 'localImage') return [];
-    const imagePath = stringValue(input?.path);
-    if (!imagePath) return [];
-    const resolvedPath = path.resolve(imagePath);
-    const storedName = path.basename(resolvedPath);
-    if (path.dirname(resolvedPath) !== inboundMediaReadDirectory(storedName)) return [];
-    const name = storedName.match(/^agentopsdeck-\d+-[A-Za-z0-9_-]{8}-(.+)$/)?.[1] ?? storedName;
-    return [{
-      type: 'image' as const,
-      url: `/api/media/inbound/${encodeURIComponent(storedName)}`,
-      name,
-      mimeType: mimeTypeFor(storedName),
-    }];
-  });
-}
-
 function codexThreadTitle(thread: any) {
   return stringValue(thread?.name) ?? stringValue(thread?.preview)?.split(/\r?\n/, 1)[0]?.slice(0, 120) ?? `Codex ${String(thread?.id ?? '').slice(0, 8)}`;
 }
@@ -7203,7 +7258,7 @@ import { projectionFileEvidence } from '../messages/session-file-evidence.js';
 
 const FORBIDDEN_CODEX_HOME_ENV = /^(?:AOD_.*|LD_.*|DYLD_.*|NODE_OPTIONS|PYTHONPATH|PYTHONHOME|RUBYOPT|PERL5OPT|JAVA_TOOL_OPTIONS|BASH_ENV|ENV|SHELLOPTS|PS4|IFS|CDPATH|GLOBIGNORE|HOME|USERPROFILE|HOMEDRIVE|HOMEPATH|APPDATA|LOCALAPPDATA|XDG_.*|TMPDIR|TMP|TEMP|PATH|CODEX_HOME|HERMES_HOME|OPENCLAW_.*)$/i;
 
-function readPrivateCodexHomeEnv(homeDirectory: string): Record<string, string> | undefined {
+export function readPrivateCodexHomeEnv(homeDirectory: string): Record<string, string> | undefined {
   const file = path.join(homeDirectory, '.env');
   let info;
   try { info = lstatSync(file); }

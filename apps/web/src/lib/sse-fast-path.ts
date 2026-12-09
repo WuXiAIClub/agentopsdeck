@@ -28,8 +28,18 @@ function buildMessageFromPatch(existing: ChatMessage | undefined, patch: Extract
   base.text = text;
   base.createdAt = patch.createdAt;
   if (patch.updatedAt !== undefined) base.updatedAt = patch.updatedAt;
-  if (patch.status !== undefined) base.status = patch.status;
-  if (patch.phase !== undefined) base.phase = patch.phase;
+  if (patch.kind === 'snapshot') {
+    if (patch.status !== undefined) base.status = patch.status;
+    else delete base.status;
+    if (patch.phase !== undefined) base.phase = patch.phase;
+    else delete base.phase;
+    if (patch.failureReason !== undefined) base.failureReason = patch.failureReason;
+    else delete base.failureReason;
+  } else {
+    if (patch.status !== undefined) base.status = patch.status;
+    if (patch.phase !== undefined) base.phase = patch.phase;
+    if (patch.failureReason !== undefined) base.failureReason = patch.failureReason;
+  }
   if (patch.turnId !== undefined) base.turnId = patch.turnId;
   if (patch.parentToolUseId !== undefined) base.parentToolUseId = patch.parentToolUseId;
   if (patch.toolName !== undefined) base.toolName = patch.toolName;
@@ -40,7 +50,6 @@ function buildMessageFromPatch(existing: ChatMessage | undefined, patch: Extract
   if (patch.toolLineCount !== undefined) base.toolLineCount = patch.toolLineCount;
   if (patch.toolContextTokens !== undefined) base.toolContextTokens = patch.toolContextTokens;
   if (patch.contentTruncated !== undefined) base.contentTruncated = patch.contentTruncated;
-  if (patch.failureReason !== undefined) base.failureReason = patch.failureReason;
   return base;
 }
 
@@ -76,6 +85,18 @@ export function applyFastMessagePatch(
     if (existingText.length !== rawPatch.baseLength) {
       if (existingText.length >= rawPatch.textLength) {
         return { items: items as ChatMessage[], applied: false, needsReconcile: false };
+      }
+      // Overlap-prefix recovery: if our local text already contains part of
+      // this delta (baseLength < existingText.length < textLength), append only
+      // the unseen suffix instead of dropping the delta and forcing a REST pull.
+      if (existingText.length > rawPatch.baseLength && existingText.length < rawPatch.textLength) {
+        const overlap = existingText.length - rawPatch.baseLength;
+        if (overlap < rawPatch.delta.length && existingText.endsWith(rawPatch.delta.slice(0, overlap))) {
+          const updated = buildMessageFromPatch(existing, rawPatch, existingText + rawPatch.delta.slice(overlap));
+          const next = items.slice();
+          next[index] = updated;
+          return { items: next, applied: true, needsReconcile: false };
+        }
       }
       return { items: items as ChatMessage[], applied: false, needsReconcile: true };
     }

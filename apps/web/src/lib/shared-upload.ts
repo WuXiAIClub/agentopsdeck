@@ -2,11 +2,19 @@ import { copySharedMessageInput, SHARED_ATTACHMENT_MAX_BYTES, SHARED_ATTACHMENTS
 import { compressImageUpload, isCompressibleImageMime } from './image-upload-compress.js';
 
 export const SHARED_IMAGE_ACCEPT = 'image/png,image/jpeg,image/gif,image/webp';
+const SHARED_IMAGE_RAW_DECODE_MAX_BYTES = 48 * 1024 * 1024;
+
 export async function readSharedImages(files: File[], signal: AbortSignal): Promise<SendMessageUpload[]> {
-  if (!files.length || files.length > 8 || files.some(file => !SHARED_IMAGE_ACCEPT.split(',').includes(file.type)
-    || file.size < 1 || file.size > SHARED_ATTACHMENT_MAX_BYTES)
-    || files.reduce((sum, file) => sum + file.size, 0) > SHARED_ATTACHMENTS_MAX_BYTES) throw Error('Invalid shared image selection');
+  const allowedTypes = SHARED_IMAGE_ACCEPT.split(',');
+  if (!files.length || files.length > 8 || files.some(file => {
+    if (!allowedTypes.includes(file.type) || file.size < 1) return true;
+    const rawLimit = isCompressibleImageMime(file.type)
+      ? Math.max(SHARED_ATTACHMENT_MAX_BYTES, SHARED_IMAGE_RAW_DECODE_MAX_BYTES)
+      : SHARED_ATTACHMENT_MAX_BYTES;
+    return file.size > rawLimit;
+  })) throw Error('Invalid shared image selection');
   const media: SendMessageUpload[] = [];
+  let totalPreparedBytes = 0;
   // Serial physical reads bound peak decoded memory, and abort ownership is
   // retained until each FileReader settles. No persistence or network upload.
   for (const file of files) {
@@ -14,6 +22,9 @@ export async function readSharedImages(files: File[], signal: AbortSignal): Prom
     if (isCompressibleImageMime(file.type)) {
       const prepared = await compressImageUpload(file, file.name, file.type);
       signal.throwIfAborted();
+      if (prepared.size > SHARED_ATTACHMENT_MAX_BYTES) throw Error('Invalid shared image selection');
+      totalPreparedBytes += prepared.size;
+      if (totalPreparedBytes > SHARED_ATTACHMENTS_MAX_BYTES) throw Error('Invalid shared image selection');
       media.push({ type: 'image', name: prepared.name, mimeType: prepared.mimeType, size: prepared.size, dataUrl: prepared.dataUrl });
       continue;
     }
@@ -28,6 +39,8 @@ export async function readSharedImages(files: File[], signal: AbortSignal): Prom
       try { reader.readAsDataURL(file); } catch (error) { clean(); reject(error); }
     });
     signal.throwIfAborted();
+    totalPreparedBytes += file.size;
+    if (totalPreparedBytes > SHARED_ATTACHMENTS_MAX_BYTES) throw Error('Invalid shared image selection');
     media.push({ type: 'image', name: file.name, mimeType: file.type, size: file.size, dataUrl });
   }
   return copySharedMessageInput({ message: '', media }).media!;

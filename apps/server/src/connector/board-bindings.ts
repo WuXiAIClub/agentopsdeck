@@ -67,7 +67,7 @@ export class ConnectorBoardBindings {
   private async inspectDirectory(directory: string) {
     try {
       const info = await lstat(directory);
-      if (!['linux', 'win32'].includes(process.platform) || process.platform === 'linux' && process.getuid?.() === undefined
+      if (!['linux', 'darwin', 'win32'].includes(process.platform) || process.platform !== 'win32' && process.getuid?.() === undefined
         || !info.isDirectory() || info.isSymbolicLink() || !canonicalPrivatePath(directory)) return fail(503);
       if (process.platform === 'win32') assertWindowsPrivatePath(directory);
       else if (info.uid !== process.getuid!() || (info.mode & 0o777) !== 0o700) return fail(503);

@@ -25,6 +25,16 @@ test('session-hub multi-session switcher pane validates, opens, and skips file-c
   assert.equal(layout.panes.some(p => p.kind === 'session-hub' && p.id === 'hub-1'), true);
 });
 
+test('orchestration-stage pane validates, opens, and skips file-card binding', async () => {
+  const pane = { id: 'orch-stage-1', kind: 'orchestration-stage' as const, resourceId: randomUUID() };
+  assert.equal(validPane(pane), true);
+  assert.equal(validPane({ id: 'orch-stage-bad', kind: 'orchestration-stage', resourceId: 'not-a-uuid' }), false);
+  assert.equal(await fileCardPaneResource(pane), undefined);
+
+  const layout = openResourcePane(emptyWorkspace(), pane, 1440, 900);
+  assert.equal(layout.panes.some(p => p.kind === 'orchestration-stage' && p.id === 'orch-stage-1'), true);
+});
+
 test('splitToolNameAndTarget and toolVariantFromLabel classify Antigravity read/edit/git/command/subagent tools', () => {
   assert.deepEqual(splitToolNameAndTarget('read_file:App.tsx'), { name: 'read_file', target: 'App.tsx' });
   assert.deepEqual(splitToolNameAndTarget('edit_file:sdk-runtime.ts'), { name: 'edit_file', target: 'sdk-runtime.ts' });
@@ -227,12 +237,18 @@ test('Left session selector panel is deprecated and hidden; co-bound sessions in
   const workspaceViewSrc = readFileSync(new URL('src/components/SessionWorkspaceView.tsx', baseUrl), 'utf8');
   assert.equal(workspaceViewSrc.includes('handleHubActiveSessionChange'), true);
   assert.equal(workspaceViewSrc.includes('onActiveSessionChange={sessionKey => handleHubActiveSessionChange(pane.id, sessionKey)}'), true);
+  assert.equal(workspaceViewSrc.includes('if (visible.length < 2 && visible[0]?.session) return;'), false);
+  assert.equal(workspaceViewSrc.includes('visible.length > 1 || !pane.session'), false);
+  assert.equal(workspaceViewSrc.includes('onClearSelection?.()'), true);
+  assert.equal(mainSrc.includes('onClearSelection={() => selectSession(undefined)}'), true);
 
   const usagePanelSrc = readFileSync(new URL('src/components/AntigravityUsagePanel.tsx', baseUrl), 'utf8');
   assert.equal(usagePanelSrc.includes('data-antigravity-quota-guard'), true);
   assert.equal(usagePanelSrc.includes('data-antigravity-quota-guard-trigger'), true);
   assert.equal(usagePanelSrc.includes('guardSettingsOpen'), true);
   assert.equal(usagePanelSrc.includes('updateAntigravityQuotaGuard'), true);
+  assert.equal(usagePanelSrc.includes('connectionAntigravityUsage'), true);
+  assert.equal(usagePanelSrc.includes('data-antigravity-connector-select'), true);
 
   const waitBannerSrc = readFileSync(new URL('src/components/AntigravityQuotaWaitBanner.tsx', baseUrl), 'utf8');
   assert.equal(waitBannerSrc.includes("wait.kind === 'weekly_reserve'"), true);
@@ -251,7 +267,14 @@ test('Left session selector panel is deprecated and hidden; co-bound sessions in
   const selfUpdatePanelSrc = readFileSync(new URL('src/components/AodSelfUpdatePanel.tsx', baseUrl), 'utf8');
   assert.equal(selfUpdatePanelSrc.includes('hasNewReleaseTag'), true);
   assert.equal(selfUpdatePanelSrc.includes('data-new-release-tag'), true);
+  assert.equal(selfUpdatePanelSrc.includes('createPortal(dialogNode, document.body)'), true);
+
+  const selfUpdateCssSrc = readFileSync(new URL('src/components/aod-self-update.css', baseUrl), 'utf8');
+  assert.equal(selfUpdateCssSrc.includes('margin: auto;'), true);
+  assert.equal(selfUpdateCssSrc.includes('max-height: calc(100dvh - 32px);'), true);
 
   const stylesSrc = readFileSync(new URL('src/styles.css', baseUrl), 'utf8');
   assert.equal(stylesSrc.includes(':not(.workspace-cobound-pill):not(.workspace-cobound-manage-btn)'), true);
+  assert.equal(stylesSrc.includes('bottom: -10px;'), false);
+  assert.match(stylesSrc, /\.session-workspace-pane \[data-message-bubble\] > \.message-footer \{[\s\S]*?bottom: 4px;/);
 });

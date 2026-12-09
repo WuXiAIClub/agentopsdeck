@@ -6,6 +6,58 @@ All notable changes to AgentOpsDeck are documented in this file following the we
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-12-09
+
+### Upgrade Notes
+
+- Backward-compatible release from `1.0.0` / `1.0.2` / `1.0.4`. Replace the release archive and restart the service; retain the previous directory for instant rollback.
+- Optional zero-interruption restart protection is available via detached runtime daemons (`AOD_RUNTIME_DAEMON_AUTO_START=true`, see [Detached Runtime Daemons](docs/codex-daemon.md)).
+
+### Highlights
+
+- **Zero-Interruption Restarts & Detached Runtime Daemons (Phase 3)**: Graceful drain with post-restart auto-resume ledger plus cross-platform detached runtime daemons for Codex and Antigravity (Unix socket on Linux/macOS, Named Pipe / loopback TCP on Windows), bidirectional RPC buffering across restarts, one-click auto-start, and live restart-protection status badges in the Self-Update panel (#124, #125, #134, #136).
+- **Multi-Connector Workspace & Orchestration Stage**: Dynamic Orchestration Stage workspace card, collapsible tool-card rendering for orchestration envelopes and `aod-dispatch`/`aod-report` directives, compact connector badges in session headers, and full multi-connector support across Antigravity Quota, Terminal, Dashboard, Session Hub, Subagents, and Moderator cards (#122, #126, #127, #128, #129, #131).
+- **HiDPI & Compact Screen Polish**: Compact laptop (`<15"`) layout density, condensed head/tail tool chains, hover-revealed message actions, smaller composer controls, responsive card scaling without unnecessary scrollbars, and support for closing the last remaining pane in a layout (#130, #133, #135).
+- **Two-Wave Full-Stack Audit Hardening**: Security, cross-platform compatibility, performance, memory, auth/SSRF guardrails, SSE durable/ephemeral fast-path separation, bounded media uploads with magic-byte validation, dead-module cleanup, and CI reliability fixes (#137, #138).
+
+### Features
+
+- **phase3,runtime,ui**: cross-platform multi-agent detached daemon bridge (Codex & Antigravity), bidirectional RPC buffering, one-click auto-start, and Self-Update UI linkage (#125, #134, #136) (`08075b5`, `00dd2cc`, `c5f2996`)
+- **self-update**: add graceful drain and post-restart auto-resume ledger (#124) (`99ecd5d`)
+- **web**: add dynamic Orchestration Stage workspace card and collapsible orchestration envelope / `aod-dispatch` / `aod-report` tool cards (#128, #131) (`b84807b`, `8e9bcea`)
+- **web,antigravity**: support multi-connector across Antigravity quota, terminal, dashboard, session-hub, subagents, and moderator cards (#126, #127) (`216ce03`, `9da4886`)
+- **web**: allow closing the last remaining card or session pane in layout (#130) (`418c192`)
+- **web**: show compact connector badge in session card captions (#122) (`f474794`)
+
+### Improvements & UI Polish
+
+- **web**: optimize UI/UX density for HiDPI compact laptop screens (`<15"`) and polish compact tool chains, hover actions, composer controls, and responsive cards (#133, #135) (`a568549`, `40694c3`)
+
+### Security & Reliability Hardening
+
+- **audit-wave-1**: full-stack hardening across security headers/validation, Linux/macOS/Windows path & process portability, hot-path performance, and bounded memory / listener cleanup (#137) (`c08b2b7`)
+- **auth,hub**: Harden cookie/origin handling, add opt-in `AOD_CONNECTOR_DENY_PRIVATE_NETS` SSRF guardrail for Hub→Connector traffic, and tighten error/fault isolation so single-agent or malformed RPC failures recover cleanly without taking down the Hub or blocking unrelated sessions (#138) (`b6747d2`).
+- **media,web**: Bound message and media HTTP request bodies with explicit 413/408 responses, verify image payload signatures (rejecting SVG/HTML/XML smuggling), sweep stale inbound media automatically, allow up to 48 MiB raw images before client compression, add drag-and-drop composer uploads, retry transient pre-admission 502/503/504/network upload errors, and add scroll lock + fit/1:1 zoom + load-failure fallback to `ChatImageLightbox` (#138) (`b6747d2`).
+- **sse,web**: Separate durable vs. ephemeral revisions in the SSE event broker/stream to skip redundant SQLite replays on ephemeral ticks, wire rAF-batched `FAST_MESSAGE_EVENT_TYPE` / `FAST_SESSION_EVENT_TYPE` updates with overlap-prefix delta recovery, share a single `ResizeObserver` per workspace pane, fix dark-mode orchestration pill contrast and modal z-index layering, and remove dead server/web modules (#138) (`b6747d2`).
+
+### Bug Fixes
+
+- **server**: auto-recover restarted SDK/Codex sessions to neutral `interrupted`, trigger automatic recovery on `unknown`/`409`, and retry post-update auto-resume (#143) (`0e528a3`)
+- **web**: reliably render orchestration messages as collapsible cards (#142) (`bba2581`)
+- **web**: keep desktop hover message footer inside overflow-hidden bubble (#141) (`4429635`)
+- **web**: portal self-update dialog to `document.body` to prevent inert freeze (#140) (`0d6afb4`)
+- **server**: preserve native attachment slots before visibility filtering in Codex batch history (#132) (`f242fc7`)
+- **web**: collapse overflowing toolbar actions in orchestration stage slots (#129) (`62eac7a`)
+- **web**: portal update floating banner to `document.body` so sidebar clipping does not hide it (#121) (`1a82d32`)
+
+### Documentation & Maintenance
+
+- **ci**: fix `AOD_TEST_RETRY_FLAKY=1` retry multiplier in `scripts/run-source-tests.mjs`, preserve `main` runs in `cancel-in-progress`, run script and web unit tests in `dev-fast-check`, and run `pnpm check:security` in `release.yml` (#138) (`b6747d2`)
+- **docs**: document Hub roles and Connector token scopes (EN/ZH) (#123) (`8ea1eee`)
+- **api**: sync `docs/api/openapi.json` on `dev` (`676d8a7`)
+
+**Full Changelog**: [v1.0.4...v1.0.5](https://github.com/WuXiAIClub/agentopsdeck/compare/v1.0.4...v1.0.5)
+
 ## [1.0.4] - 2026-12-08
 
 ### Upgrade Notes

@@ -22,16 +22,17 @@ export function dockFitsWorkspace(layout: SessionWorkspace, width: number, heigh
 export type DockSize = { width: number; height: number };
 export type SessionPane = { id: string; kind?: 'session'; sessionKey: string; dockSize?: DockSize };
 export type DashboardPane = { id: string; kind: 'dashboard'; resourceId: 'overview'; sessionKey?: never; dockSize?: DockSize };
-export type AntigravityQuotaPane = { id: string; kind: 'antigravity-quota'; resourceId: 'account'; sessionKey?: never; dockSize?: DockSize };
+export type AntigravityQuotaPane = { id: string; kind: 'antigravity-quota'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
 export type GitRepoStatusPane = { id: string; kind: 'git-repo-status'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
 export type SessionHubPane = { id: string; kind: 'session-hub'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
+export type OrchestrationStagePane = { id: string; kind: 'orchestration-stage'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
 export type NotebookPane = { id: string; kind: 'notebook'; target: 'session' | 'hub'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
 export type TaskboardPane = { id: string; kind: 'taskboard' | 'statuscard'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
 export type DrawingPane = { id: string; kind: 'drawing' | 'native-drawio'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
 export type MediaPane = { id: string; kind: 'media'; resourceId: 'library'; sessionKey?: never; dockSize?: DockSize };
 export type WebsitePane = { id: string; kind: 'website'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
 export type ResearchPane = { id: string; kind: 'research'; resourceId: 'search'; sessionKey?: never; dockSize?: DockSize };
-export type TerminalPane = { id: string; kind: 'terminal'; resourceId: 'catalog'; sessionKey?: never; dockSize?: DockSize };
+export type TerminalPane = { id: string; kind: 'terminal'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
 export type BrowserPane = { id: string; kind: 'browser'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
 export type MetricCardPane = { id: string; kind: 'metric-card'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
 export type ReportPane = { id: string; kind: 'report'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
@@ -39,7 +40,7 @@ export type ModeratorPane = { id: string; kind: 'moderator'; resourceId: 'contro
 export type DockerPane = { id: string; kind: 'docker'; resourceId: 'manager'; sessionKey?: never; dockSize?: DockSize };
 export type SubagentsPane = { id: string; kind: 'subagents'; resourceId: 'follow'; sessionKey?: never; dockSize?: DockSize };
 export type FilePane = { id: string; kind: 'file-browser' | 'file-editor' | 'image-viewer' | 'git-tree' | 'issue-source'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
-export type Pane = (SessionPane | DashboardPane | AntigravityQuotaPane | GitRepoStatusPane | SessionHubPane | NotebookPane | TaskboardPane | DrawingPane | MediaPane | WebsitePane | ResearchPane | TerminalPane | BrowserPane | MetricCardPane | ReportPane | ModeratorPane | DockerPane | SubagentsPane | FilePane) & { dockFrame?: PaneRect; fileLinks?: string[] };
+export type Pane = (SessionPane | DashboardPane | AntigravityQuotaPane | GitRepoStatusPane | SessionHubPane | OrchestrationStagePane | NotebookPane | TaskboardPane | DrawingPane | MediaPane | WebsitePane | ResearchPane | TerminalPane | BrowserPane | MetricCardPane | ReportPane | ModeratorPane | DockerPane | SubagentsPane | FilePane) & { dockFrame?: PaneRect; fileLinks?: string[] };
 export const isSessionPane = (pane: Pane): pane is SessionPane => pane.kind === undefined || pane.kind === 'session';
 /** Non-session identities must never enter the message transport. The reserved
  * control prefix also keeps existing session collapse keys backward-compatible. */
@@ -59,16 +60,20 @@ export function validPane(value: unknown): value is Pane {
   if (pane.kind === 'file-browser' || pane.kind === 'file-editor' || pane.kind === 'image-viewer' || pane.kind === 'git-tree' || pane.kind === 'issue-source') return pane.sessionKey === undefined
     && typeof pane.resourceId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(pane.resourceId);
   if (pane.kind === 'moderator') return pane.resourceId === 'control' && pane.sessionKey === undefined;
-  if (pane.kind === 'antigravity-quota') return pane.resourceId === 'account' && pane.sessionKey === undefined;
+  if (pane.kind === 'antigravity-quota') return pane.sessionKey === undefined
+    && typeof pane.resourceId === 'string' && /^(account|[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/.test(pane.resourceId);
   if (pane.kind === 'git-repo-status') return pane.sessionKey === undefined
     && typeof pane.resourceId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(pane.resourceId);
   if (pane.kind === 'session-hub') return pane.sessionKey === undefined
     && typeof pane.resourceId === 'string' && /^(switcher|[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/.test(pane.resourceId);
+  if (pane.kind === 'orchestration-stage') return pane.sessionKey === undefined
+    && typeof pane.resourceId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(pane.resourceId);
   if (pane.kind === 'docker') return pane.resourceId === 'manager' && pane.sessionKey === undefined;
   if (pane.kind === 'subagents') return pane.resourceId === 'follow' && pane.sessionKey === undefined;
   if (pane.kind === 'media') return pane.resourceId === 'library' && pane.sessionKey === undefined;
   if (pane.kind === 'research') return pane.resourceId === 'search' && pane.sessionKey === undefined;
-  if (pane.kind === 'terminal') return pane.resourceId === 'catalog' && pane.sessionKey === undefined;
+  if (pane.kind === 'terminal') return pane.sessionKey === undefined
+    && typeof pane.resourceId === 'string' && /^(catalog|[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/.test(pane.resourceId);
   if (pane.kind === 'browser') return pane.sessionKey === undefined && typeof pane.resourceId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(pane.resourceId);
   if (pane.kind === 'metric-card') return pane.sessionKey === undefined && typeof pane.resourceId === 'string' && /^(catalog|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.test(pane.resourceId);
   if (pane.kind === 'report') return pane.sessionKey === undefined && typeof pane.resourceId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(pane.resourceId);
@@ -744,11 +749,12 @@ export function restoreWorkspace(value: unknown, allowed: ReadonlySet<string>): 
       : pane.kind === 'antigravity-quota' ? { ...base, kind: pane.kind, resourceId: pane.resourceId }
       : pane.kind === 'git-repo-status' ? { ...base, kind: pane.kind, resourceId: pane.resourceId }
       : pane.kind === 'session-hub' ? { ...base, kind: pane.kind, resourceId: pane.resourceId }
+      : pane.kind === 'orchestration-stage' ? { ...base, kind: pane.kind, resourceId: pane.resourceId }
       : pane.kind === 'docker' ? { ...base, kind: 'docker' as const, resourceId: 'manager' as const }
       : pane.kind === 'subagents' ? { ...base, kind: 'subagents' as const, resourceId: 'follow' as const }
       : pane.kind === 'media' ? { ...base, kind: 'media' as const, resourceId: 'library' as const }
       : pane.kind === 'research' ? { ...base, kind: 'research' as const, resourceId: 'search' as const }
-      : pane.kind === 'terminal' ? { ...base, kind: 'terminal' as const, resourceId: 'catalog' as const }
+      : pane.kind === 'terminal' ? { ...base, kind: 'terminal' as const, resourceId: pane.resourceId }
       : pane.kind === 'browser' ? { ...base, kind: 'browser' as const, resourceId: pane.resourceId }
       : pane.kind === 'file-browser' || pane.kind === 'file-editor' || pane.kind === 'image-viewer' || pane.kind === 'git-tree' || pane.kind === 'issue-source' ? { ...base, kind: pane.kind, resourceId: pane.resourceId }
       : pane.kind === 'taskboard' || pane.kind === 'statuscard' || pane.kind === 'drawing' || pane.kind === 'native-drawio' || pane.kind === 'website' || pane.kind === 'metric-card' || pane.kind === 'report' ? { ...base, kind: pane.kind, resourceId: pane.resourceId }

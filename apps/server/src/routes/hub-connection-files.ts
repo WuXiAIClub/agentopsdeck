@@ -14,8 +14,9 @@ import { performanceDiagnostics } from '../diagnostics/performance.js';
 /** Exact owner-only C1 domain. No maintenance credential, shared grant, SQL
  * adapter, mutation replay or whole-file buffering at the HTTP boundary. */
 export function isHubConnectionFileRequest(method: string, path: string) {
-  return ['GET', 'HEAD'].includes(method) && /^\/api\/hub\/v1\/connections\/[^/]+\/(?:agents|models\/[^/]+|files\/(?:roots|git\/roots|git\/[^/]+\/(?:tree|preview)|agents\/[^/]+(?:\/(?:preview|download))?)|issues\/(?:sources|[^/]+\/items))$/.test(path)
-    || method === 'POST' && /^\/api\/hub\/v1\/connections\/[^/]+\/files\/agents\/[^/]+\/text$/.test(path);
+  return ['GET', 'HEAD'].includes(method) && /^\/api\/hub\/v1\/connections\/[^/]+\/(?:agents|models\/[^/]+|antigravity\/(?:usage|quota-guard)|files\/(?:roots|git\/roots|git\/[^/]+\/(?:tree|preview)|agents\/[^/]+(?:\/(?:preview|download))?)|issues\/(?:sources|[^/]+\/items))$/.test(path)
+    || method === 'POST' && /^\/api\/hub\/v1\/connections\/[^/]+\/files\/agents\/[^/]+\/text$/.test(path)
+    || method === 'PUT' && /^\/api\/hub\/v1\/connections\/[^/]+\/antigravity\/quota-guard$/.test(path);
 }
 
 export function registerHubConnectionFiles(app: Hono, deps: HubConnectionProxyRouteDeps & {
@@ -76,8 +77,10 @@ export function registerHubConnectionFiles(app: Hono, deps: HubConnectionProxyRo
     const access = admitted.get(c)!;
     await access.check();
     let result;
-    try { result = await access.client.jsonResponseOriginal<unknown>(`/${path}`, { method: c.req.method === 'POST' ? 'POST' : 'GET', signal: c.req.raw.signal,
-      ...(c.req.method === 'POST' ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) } : {}) }); }
+    const method = c.req.method === 'POST' ? 'POST' : c.req.method === 'PUT' ? 'PUT' : 'GET';
+    const hasBody = method === 'POST' || method === 'PUT';
+    try { result = await access.client.jsonResponseOriginal<unknown>(`/${path}`, { method, signal: c.req.raw.signal,
+      ...(hasBody ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) } : {}) }); }
     catch (error) { await access.check(); throw error; }
     await access.check();
     return c.json(result.body as never, result.status as 200);
@@ -167,6 +170,14 @@ export function registerHubConnectionFiles(app: Hono, deps: HubConnectionProxyRo
     const runtime = c.req.param('runtime');
     if (!['codex', 'openclaw', 'claude-code', 'ghcp', 'antigravity'].includes(runtime)) return c.json({ error: 'Unsupported model catalog' }, 400);
     return json(c, `models/${runtime}`);
+  }));
+  app.get(`${base}/antigravity/usage`, c => handle(c, () => json(c, 'antigravity/usage')));
+  app.get(`${base}/antigravity/quota-guard`, c => handle(c, () => json(c, 'antigravity/quota-guard')));
+  app.put(`${base}/antigravity/quota-guard`, c => handle(c, async () => {
+    const raw = await text(c);
+    let body: unknown;
+    try { body = JSON.parse(raw); } catch { return c.json({ error: 'Invalid JSON' }, 400); }
+    return json(c, 'antigravity/quota-guard', body);
   }));
   for (const path of ['files/roots', 'files/git/roots', 'issues/sources']) app.get(`${base}/${path}`, c => handle(c, () => json(c, path)));
   app.get(`${base}/issues/:sourceId/items`, c => handle(c, async () => {

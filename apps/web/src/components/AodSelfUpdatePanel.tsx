@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   isAodSelfUpdateActivePhase,
   type AodReleaseChannel,
@@ -30,6 +31,7 @@ function phaseLabelKey(phase: AodSelfUpdatePhase): TranslationKey {
     case 'installing': return 'Installing dependencies…';
     case 'building': return 'Building AgentOpsDeck…';
     case 'staging': return 'Staging candidate release…';
+    case 'draining': return 'Draining active agent runs…';
     case 'restarting': return 'Restarting AgentOpsDeck…';
     case 'succeeded': return 'Update complete';
     case 'failed': return 'Update failed';
@@ -68,11 +70,13 @@ export default function AodSelfUpdatePanel({
   useEffect(() => {
     if (mode !== 'dialog') return;
     const dialog = dialogRef.current;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (dialog && !dialog.open) {
       try { dialog.showModal(); } catch { /* ignore */ }
     }
     return () => {
       if (dialog?.open) dialog.close();
+      if (previous?.isConnected) previous.focus();
     };
   }, [mode]);
 
@@ -103,27 +107,37 @@ export default function AodSelfUpdatePanel({
   useEffect(() => {
     if (!snapshot || !isAodSelfUpdateActivePhase(snapshot.phase)) return;
     let cancelled = false;
+    let inFlight = false;
+    let timerId: number | undefined;
     const expectedRevision = snapshot.targetCommit;
     const wasRestarting = snapshot.phase === 'restarting';
-    const timer = window.setInterval(() => {
+    const scheduleNext = () => {
       if (cancelled) return;
-      void api.systemUpdateStatus().then(res => {
-        if (cancelled || !mounted.current) return;
-        setSnapshot(res.update);
-        if (
-          wasRestarting
-          && (res.update.phase === 'succeeded'
-            || (expectedRevision && res.update.currentRevision && expectedRevision.startsWith(res.update.currentRevision)))
-        ) {
-          setReconnected(true);
-        }
-      }).catch(() => {
-        /* Expected transiently while the server restarts */
-      });
-    }, 2000);
+      timerId = window.setTimeout(() => {
+        if (cancelled || inFlight) return;
+        inFlight = true;
+        void api.systemUpdateStatus().then(res => {
+          if (cancelled || !mounted.current) return;
+          setSnapshot(res.update);
+          if (
+            wasRestarting
+            && (res.update.phase === 'succeeded'
+              || (expectedRevision && res.update.currentRevision && expectedRevision.startsWith(res.update.currentRevision)))
+          ) {
+            setReconnected(true);
+          }
+        }).catch(() => {
+          /* Expected transiently while the server restarts */
+        }).finally(() => {
+          inFlight = false;
+          scheduleNext();
+        });
+      }, 2000);
+    };
+    scheduleNext();
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      if (timerId !== undefined) window.clearTimeout(timerId);
     };
   }, [snapshot?.phase, snapshot?.targetCommit]);
 
@@ -168,6 +182,29 @@ export default function AodSelfUpdatePanel({
     setError(undefined);
     try {
       const res = await api.applySystemUpdate({ channel: activeChannel });
+      if (!mounted.current) return;
+      setSnapshot(res.update);
+    } catch (err) {
+      if (!mounted.current) return;
+      setError(err instanceof Error ? err.message : String(err));
+      void loadStatus();
+    } finally {
+      if (mounted.current) setStarting(false);
+    }
+  };
+
+  const handleForceRestart = async () => {
+    if (!snapshot || snapshot.phase !== 'draining' || starting) return;
+    const confirmed = await confirmAction({
+      title: t('Force restart immediately?'),
+      description: t('Active sessions will be saved to the auto-resume ledger and resumed automatically after AgentOpsDeck restarts.'),
+      confirmLabel: t('Force restart now'),
+    });
+    if (!confirmed || !mounted.current) return;
+    setStarting(true);
+    setError(undefined);
+    try {
+      const res = await api.applySystemUpdate({ channel: activeChannel, forceRestart: true });
       if (!mounted.current) return;
       setSnapshot(res.update);
     } catch (err) {
@@ -304,6 +341,67 @@ export default function AodSelfUpdatePanel({
             </div>
           </div>
 
+          {snapshot.daemonStatus && snapshot.daemonStatus.length > 0 && (
+            <div className="aod-self-update-daemons" data-update-daemon-status>
+              <span className="aod-self-update-daemons-label">{t('Restart protection')}</span>
+              <div className="aod-self-update-daemons-list">
+                {snapshot.daemonStatus.filter(item => item.enabled).map(item => (
+                  <span
+                    key={item.runtime}
+                    className={`aod-self-update-daemon-pill ${item.mode === 'daemon' ? 'is-daemon' : 'is-drain'}`}
+                    title={item.endpoint ?? undefined}
+                  >
+                    <strong>{item.runtime}</strong>
+                    <span>
+                      {item.mode === 'daemon'
+                        ? item.autoStart
+                          ? t('Daemon (auto-start)')
+                          : t('Detached daemon')
+                        : t('Drain & auto-resume')}
+                    </span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+          {(!snapshot.daemonStatus || snapshot.daemonStatus.length === 0) && snapshot.detachedRuntimes && (snapshot.detachedRuntimes.codex || snapshot.detachedRuntimes.antigravity) && (
+            <div className="aod-self-update-daemons" data-detached-runtimes>
+              <span className="aod-self-update-daemons-label">{t('Zero-interruption daemons')}</span>
+              <div className="aod-self-update-daemons-badges">
+                {snapshot.detachedRuntimes.codex && (
+                  <span
+                    className={`aod-self-update-daemon-badge ${snapshot.detachedRuntimes.codex.connected ? 'is-connected' : snapshot.detachedRuntimes.codex.configured ? 'is-configured' : 'is-standard'}`}
+                    data-detached-runtime="codex"
+                  >
+                    <span>{t('Codex')}</span>
+                    <strong>
+                      {snapshot.detachedRuntimes.codex.connected
+                        ? t('Detached')
+                        : snapshot.detachedRuntimes.codex.configured
+                          ? t('Reconnecting')
+                          : t('In-process')}
+                    </strong>
+                  </span>
+                )}
+                {snapshot.detachedRuntimes.antigravity && (
+                  <span
+                    className={`aod-self-update-daemon-badge ${snapshot.detachedRuntimes.antigravity.connected ? 'is-connected' : snapshot.detachedRuntimes.antigravity.configured ? 'is-configured' : 'is-standard'}`}
+                    data-detached-runtime="antigravity"
+                  >
+                    <span>{t('Antigravity')}</span>
+                    <strong>
+                      {snapshot.detachedRuntimes.antigravity.connected
+                        ? t('Detached')
+                        : snapshot.detachedRuntimes.antigravity.configured
+                          ? t('Reconnecting')
+                          : t('In-process')}
+                    </strong>
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
           {hasNewReleaseTag && (
             <div className="aod-self-update-notice is-release" role="status" data-new-release-tag={snapshot.latestTag}>
               <ArrowUpCircle size={14} aria-hidden="true" />
@@ -318,6 +416,36 @@ export default function AodSelfUpdatePanel({
             <div className="aod-self-update-notice is-warn" role="status">
               <AlertTriangle size={14} aria-hidden="true" />
               <span>{t('Repository working tree has uncommitted changes. Clean or stash them before updating.')}</span>
+            </div>
+          )}
+
+          {snapshot.phase === 'draining' && (
+            <div className="aod-self-update-notice is-warn" role="status" data-update-draining>
+              <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+              <span>
+                {t('Waiting for {count} active agent run(s) to finish before restarting…', {
+                  count: snapshot.drainingActiveRuns ?? 1,
+                })}
+              </span>
+              <button
+                type="button"
+                className="aod-self-update-reload-btn"
+                disabled={starting}
+                onClick={() => void handleForceRestart()}
+              >
+                <span>{t('Force restart now')}</span>
+              </button>
+            </div>
+          )}
+
+          {snapshot.resumedSessions && snapshot.resumedSessions.length > 0 && (
+            <div className="aod-self-update-notice is-success" role="status" data-resumed-sessions={snapshot.resumedSessions.length}>
+              <CheckCircle2 size={14} aria-hidden="true" />
+              <span>
+                {t('Auto-resumed {count} interrupted session(s) after restart.', {
+                  count: snapshot.resumedSessions.length,
+                })}
+              </span>
             </div>
           )}
 
@@ -396,17 +524,19 @@ export default function AodSelfUpdatePanel({
   );
 
   if (mode === 'dialog') {
-    return (
+    const dialogNode = (
       <dialog
         ref={dialogRef}
         className="aod-self-update-dialog"
         aria-label={t('AgentOpsDeck Update')}
         onCancel={event => { event.preventDefault(); onClose?.(); }}
+        onClose={() => onClose?.()}
         onClick={event => { if (event.target === dialogRef.current) onClose?.(); }}
       >
         {body}
       </dialog>
     );
+    return typeof document === 'undefined' ? dialogNode : createPortal(dialogNode, document.body);
   }
 
   return body;

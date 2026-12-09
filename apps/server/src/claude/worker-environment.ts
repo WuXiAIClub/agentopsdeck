@@ -40,7 +40,7 @@ export function assertClaudeWorkerEnvironment(config: ClaudeConfig, env: NodeJS.
  * ownership/configuration checks, NOT an OS sandbox or defense against the
  * same OS user deliberately changing trusted deployment files concurrently. */
 export async function verifyClaudeWorker(config: ClaudeConfig, env: NodeJS.ProcessEnv) {
-  if (!['linux', 'win32'].includes(process.platform) || process.platform === 'linux' && uid() === undefined
+  if (!['linux', 'darwin', 'win32'].includes(process.platform) || process.platform !== 'win32' && uid() === undefined
     || process.platform === 'win32' && !WindowsWorkerJob.active()) throw denied();
   try {
     boardToolsDirectory(config.boardToolsDirectory, [config.homeDirectory, config.sdkDirectory, config.workspace, config.apiKeyFile]);

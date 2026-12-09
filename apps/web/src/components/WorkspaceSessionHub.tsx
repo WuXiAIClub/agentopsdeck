@@ -33,6 +33,7 @@ import { useVisibleSessions } from '../lib/visible-sessions';
 import { sessionRuntimeUi } from '../lib/session-runtime-ui';
 import { handleContextMenuKeyDown, useContextMenuPosition } from '../lib/context-menu-position';
 import { beginSessionCardDrag, endSessionCardDrag, sessionCardDragType } from '../lib/session-card-drag';
+import { ConnectorMark, connectorIdentity } from './ConnectorMark';
 import { moveWorkspaceGroup, moveWorkspaceSession, removeWorkspaceGroup } from '../lib/workspace-organization';
 import {
   buildHubSessionGroups,
@@ -538,6 +539,7 @@ export default function WorkspaceSessionHub({
   const flatStorage = storageKeyFor(scope, cardId, 'flat-view');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<HubFilterTab>('all');
+  const [connectorFilter, setConnectorFilter] = useState('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readStoredString(collapsedStorage) === 'true');
   const [flat, setFlat] = useState(() => readStoredString(flatStorage) === 'true');
   const [selectedKey, setSelectedKey] = useState<string | undefined>(
@@ -546,10 +548,22 @@ export default function WorkspaceSessionHub({
   const [contextMenu, setContextMenu] = useState<HubContextMenuState>();
   const [dragOverGroup, setDragOverGroup] = useState<string>();
 
+  const connectorOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const session of sessions) {
+      const { identity, label } = connectorIdentity(session);
+      if (!map.has(identity)) map.set(identity, label);
+    }
+    return Array.from(map.entries()).map(([id, label]) => ({ id, label }));
+  }, [sessions]);
+  const activeConnectorFilter = connectorFilter && connectorOptions.some(item => item.id === connectorFilter) ? connectorFilter : '';
+  const hasMultipleConnectors = connectorOptions.length > 1;
+
   const filterOptions = useMemo(() => ({
     includeHidden: Boolean(sessionActions?.showHidden),
     includeArchived: Boolean(sessionActions?.showArchived),
-  }), [sessionActions?.showHidden, sessionActions?.showArchived]);
+    connectionId: activeConnectorFilter || undefined,
+  }), [sessionActions?.showHidden, sessionActions?.showArchived, activeConnectorFilter]);
 
   const visibleSessions = useMemo(
     () => filterAndSortHubSessions(sessions, search, filter, filterOptions),
@@ -590,6 +604,7 @@ export default function WorkspaceSessionHub({
         onRequestCreateSession((createdKey) => {
           setSearch('');
           setFilter('all');
+          setConnectorFilter('');
           selectSession(createdKey);
         });
       };
@@ -783,6 +798,7 @@ export default function WorkspaceSessionHub({
           </span>
           <span className="workspace-session-hub-item-sub">
             <span className="workspace-session-hub-runtime">{runtimeLabel}</span>
+            {hasMultipleConnectors && <ConnectorMark session={session} compact />}
             {session.hidden && <span className="workspace-session-hub-flag is-hidden">{t('hidden')}</span>}
             {session.archived && <span className="workspace-session-hub-flag is-archived">{t('archived')}</span>}
             <span className="workspace-session-hub-status" data-status={status}>
@@ -864,6 +880,19 @@ export default function WorkspaceSessionHub({
                 <span>{t('Pinned')}</span>
               </button>
             </div>
+            {hasMultipleConnectors && (
+              <div className="workspace-session-hub-connector-filter">
+                <select
+                  name={`session-hub-connector-${cardId}`}
+                  aria-label={t('Target environment')}
+                  value={activeConnectorFilter}
+                  onChange={event => setConnectorFilter(event.target.value)}
+                >
+                  <option value="">{t('All environments')}</option>
+                  {connectorOptions.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+                </select>
+              </div>
+            )}
 
             <div className="workspace-session-hub-items" role="listbox" aria-label={t('Sessions')}>
               {visibleSessions.length === 0 && groupedSections.length === 0 ? (
@@ -934,6 +963,7 @@ export default function WorkspaceSessionHub({
                   <div className="workspace-session-hub-stage-bar">
                     <div className="workspace-session-hub-stage-title">
                       {titleSlot}
+                      <ConnectorMark session={activeSession} compact />
                       <span className="workspace-session-hub-stage-runtime">
                         {activeSession.sessionRef?.runtimeId || activeSession.agentId || activeSession.source || t('Session')}
                       </span>

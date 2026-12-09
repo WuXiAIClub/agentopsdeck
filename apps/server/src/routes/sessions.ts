@@ -35,6 +35,7 @@ function isCanonicalHubSessionId(requestedSessionKey: string, decodedHubSession:
   return !!decodedHubSession && encodeHubSessionId(decodedHubSession.connectionId, decodedHubSession.remoteSessionKey) === requestedSessionKey;
 }
 const artifactCapabilityInjectedSessions = new Set<string>();
+const MAX_ARTIFACT_CAPABILITY_SESSIONS = 2048;
 
 export function registerSessionRoutes(app: Hono, deps: {
   store: DeckStore;
@@ -378,6 +379,11 @@ function messageWithSessionArtifactCapability(deps: Parameters<typeof registerSe
   if (deps.artifactCapability?.enabled !== true) return message;
   if (artifactCapabilityInjectedSessions.has(sessionKey)) return message;
   artifactCapabilityInjectedSessions.add(sessionKey);
+  while (artifactCapabilityInjectedSessions.size > MAX_ARTIFACT_CAPABILITY_SESSIONS) {
+    const oldest = artifactCapabilityInjectedSessions.values().next().value;
+    if (oldest === undefined) break;
+    artifactCapabilityInjectedSessions.delete(oldest);
+  }
   return withArtifactCapability(message, true, deps.artifactCapability.maxBytes);
 }
 

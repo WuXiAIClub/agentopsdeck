@@ -109,7 +109,7 @@ for (const stage of ['insert','completion','cursor','retention','commit'] as con
   t.mock.method(f.db,'prepare',function(this: DatabaseSync,sql:string){
     const hit = stage==='insert' && sql.startsWith('INSERT INTO hub_events')
       || stage==='cursor' && sql.startsWith('INSERT INTO remote_event_cursors')
-      || stage==='retention' && sql.startsWith('DELETE FROM hub_events');
+      || stage==='retention' && (sql.startsWith('DELETE FROM hub_events') || sql.startsWith('SELECT 1 FROM hub_events'));
     if(hit){attempts++;throw Error('synthetic original failure');} return DatabaseSync.prototype.prepare.call(this,sql);
   });
   f.db.exec=(sql:string)=>{if(stage==='commit' && sql==='COMMIT'){attempts++;throw Error('synthetic original failure');} return exec(sql);};

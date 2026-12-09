@@ -134,3 +134,12 @@ HOME 必须已存在，且与环境中继承的提供商 HOME、源码及工作�
 `AOD_BROWSER_STREAM_LANGUAGE` 支持 `en`（默认）和 `zh-CN`。
 仅配置经过回归，浏览器运行尚未验收。限制命令/帧目录的 OS 访问，不能把原始
 脚本暴露给不可信用户；浏览器标志及导航并不是安全沙箱。
+
+## Connector SSRF 与网络护栏
+
+- `AOD_CONNECTOR_DENY_PRIVATE_NETS=true`（默认 `false`）：可选安全护栏，开启后
+  Hub 访问 Connector 时会拒绝解析到链路本地、云元数据（`169.254.169.254`）或私网
+  RFC1918/ULA 的地址。局域网或家庭实验室部署（Connector 位于内网 IP）保持默认即可；
+  公网或多租户 Hub 建议显式开启。
+- `AOD_COOKIE_DOMAIN`：可选 Cookie 域名覆盖，用于跨子域部署；单主机部署默认保持
+  host-only Cookie。

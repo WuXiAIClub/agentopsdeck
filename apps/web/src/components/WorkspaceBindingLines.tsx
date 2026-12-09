@@ -187,7 +187,7 @@ export const WorkspaceBindingLines = memo(function WorkspaceBindingLines({ surfa
     const host = surface.current;
     if (!host) return;
     let source: Pane | undefined;
-    const eligible = (pane: Pane) => pane.kind !== 'antigravity-quota' && pane.kind !== 'git-repo-status' && pane.kind !== 'session-hub' && !(pane.kind === 'metric-card' && pane.resourceId === 'catalog');
+    const eligible = (pane: Pane) => pane.kind !== 'antigravity-quota' && pane.kind !== 'git-repo-status' && pane.kind !== 'session-hub' && pane.kind !== 'orchestration-stage' && !(pane.kind === 'metric-card' && pane.resourceId === 'catalog');
     const paneAt = (target: EventTarget | null) => target instanceof Element
       ? stablePanes.find(p => p.id === target.closest<HTMLElement>('[data-workspace-pane]')?.dataset.remotePane) : undefined;
     const clear = () => { source = undefined; for (const node of host.querySelectorAll<HTMLElement>('[data-binding-drop]')) delete node.dataset.bindingDrop; };
@@ -221,7 +221,7 @@ export const WorkspaceBindingLines = memo(function WorkspaceBindingLines({ surfa
     host.addEventListener('dragstart', start, true); host.addEventListener('dragover', over, true); host.addEventListener('drop', drop, true);
     document.addEventListener('dragend', clear); document.addEventListener('keydown', key); document.addEventListener('visibilitychange', clear);
     return () => { clear(); host.removeEventListener('dragstart', start, true); host.removeEventListener('dragover', over, true); host.removeEventListener('drop', drop, true);
-      document.removeEventListener('dragend', clear); document.removeEventListener('keydown', key); document.addEventListener('visibilitychange', clear); };
+      document.removeEventListener('dragend', clear); document.removeEventListener('keydown', key); document.removeEventListener('visibilitychange', clear); };
   }, [surface, stablePanes, scope]);
   const cardIdentity = JSON.stringify(stablePanes.filter(p => !isSessionPane(p)));
   const stableCards = useMemo(() => JSON.parse(cardIdentity) as Pane[], [cardIdentity]);

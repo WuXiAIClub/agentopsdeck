@@ -176,3 +176,34 @@ test('applyFastMessagePatch rejects non-finite numbers and tolerates malformed e
   assert.equal(recovered.applied, true);
   assert.equal(recovered.items[0]?.text, 'recovered');
 });
+
+test('applyFastMessagePatch recovers from overlapping delta prefixes and clears stale transient status on snapshot', () => {
+  const initial = [makeMessage({ text: 'Hello world', status: 'sending' })];
+  const overlap: FastMessagePatch = {
+    kind: 'delta',
+    id: 'm1',
+    sessionKey: 's1',
+    role: 'assistant',
+    baseLength: 6,
+    delta: 'world!',
+    textLength: 12,
+    createdAt: 100,
+  };
+  const afterOverlap = applyFastMessagePatch(initial, 's1', overlap);
+  assert.equal(afterOverlap.applied, true);
+  assert.equal(afterOverlap.needsReconcile, false);
+  assert.equal(afterOverlap.items[0]?.text, 'Hello world!');
+
+  const snapshot: FastMessagePatch = {
+    kind: 'snapshot',
+    id: 'm1',
+    sessionKey: 's1',
+    role: 'assistant',
+    text: 'Hello world!',
+    textLength: 12,
+    createdAt: 100,
+  };
+  const afterSnapshot = applyFastMessagePatch(afterOverlap.items, 's1', snapshot);
+  assert.equal(afterSnapshot.applied, true);
+  assert.equal(afterSnapshot.items[0]?.status, undefined);
+});

@@ -1127,3 +1127,23 @@ test('getSessionsState keeps a newer run running after an older compact completi
   assert.equal(session?.status, 'running');
   assert.equal(session?.hasActiveRun, true);
 });
+
+test('removeSession clears title and thinking overrides so removed sessions do not leak override state', () => {
+  const store = new DeckStore();
+  const key = 'agent:ops-pm:dashboard:override-cleanup';
+  store.replaceSessions([{ sessionKey: key, agentId: 'ops-pm', label: 'Original', status: 'idle', updatedAt: baseTime }]);
+  store.renameSession(key, 'Custom Title');
+  store.persistSessionThinkingOverride(key, 'high');
+
+  let session = store.getSessionsState().groups.flatMap((group) => group.sessions).find((item) => item.sessionKey === key);
+  assert.equal(session?.title, 'Custom Title');
+  assert.equal(session?.thinkingLevel, 'high');
+
+  store.removeSession(key);
+
+  // Re-adding the same sessionKey should start fresh without stale overrides.
+  store.replaceSessions([{ sessionKey: key, agentId: 'ops-pm', label: 'Fresh Label', status: 'idle', updatedAt: baseTime + 1_000 }]);
+  session = store.getSessionsState().groups.flatMap((group) => group.sessions).find((item) => item.sessionKey === key);
+  assert.equal(session?.title, 'Fresh Label');
+  assert.equal(session?.thinkingLevel, undefined);
+});

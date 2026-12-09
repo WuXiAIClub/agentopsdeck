@@ -74,6 +74,10 @@ export function registerFileRoutes(app: Hono, options: FileRoutesOptions = {}) {
       const inline = c.req.query('inline') === '1' && (mimeType.startsWith('image/') || mimeType === 'application/pdf' || mimeType.startsWith('text/'));
       c.header('content-type', mimeType);
       c.header('content-length', String(bytes.length));
+      c.header('x-content-type-options', 'nosniff');
+      if (inline) {
+        c.header('content-security-policy', "sandbox; default-src 'none'");
+      }
       const filename = path.basename(resolved.realPath);
       const ascii = filename.replace(/[^\x20-\x7e]|["\\]/g, '_');
       const encoded = encodeURIComponent(filename).replace(/['()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);

@@ -13,7 +13,9 @@ AgentOpsDeck（AOD）1.0.0 是从源码运行的、自托管智能体运维工�
 | 登录及使用工作区 | [使用指南](user-guide.zh-CN.md) |
 | 配置独立实例 | [配置指南](configuration.zh-CN.md) |
 | 启用智能体、拆分 Hub/Connector | [集成指南](integrations.zh-CN.md) |
+| 了解权限模型与 Connector Token Scope | [权限与 Scope 说明](permissions.zh-CN.md) |
 | 跨 Connector 配置会话角色与多会话编排 | [会话编排指南](orchestration.zh-CN.md) |
+| 重启不中断智能体会话（Phase 3 独立守护进程） | [独立运行时守护进程](codex-daemon.md) |
 | VS Code Agent Host 接入状态 | [AHP](integrations.zh-CN.md#vs-code-agent-hostahp) |
 | 查看尚未完成的 Antigravity CLI 连接器 | [Antigravity CLI 开发](antigravity-cli.zh-CN.md) |
 | 打开独立的 Antigravity 账号额度卡片 | [Antigravity 账号额度卡片](antigravity-cli.zh-CN.md#账号额度卡片) |

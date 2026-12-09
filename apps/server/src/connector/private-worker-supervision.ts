@@ -1,8 +1,12 @@
+import { execFile } from 'node:child_process';
 import { readdir, readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { currentWorkerCgroup, WORKER_SCOPE_ENV } from './private-worker-scope.js';
 import { WindowsWorkerJob } from './windows-worker-job.js';
+
+const execFileAsync = promisify(execFile);
 
 /** Linux /proc field 5. comm may contain spaces and ')' characters. */
 export function linuxProcessGroup(stat: string): number {
@@ -13,10 +17,41 @@ export function linuxProcessGroup(stat: string): number {
   return group;
 }
 
+/** Parse `ps -axo pid=,pgid=` output to verify process-group ownership on macOS. */
+export function parsePosixProcessGroupTable(output: string): Array<{ pid: number; pgid: number }> {
+  const rows: Array<{ pid: number; pgid: number }> = [];
+  for (const rawLine of output.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const parts = line.split(/\s+/);
+    if (parts.length < 2) continue;
+    const pid = Number(parts[0]);
+    const pgid = Number(parts[1]);
+    if (Number.isSafeInteger(pid) && pid > 0 && Number.isSafeInteger(pgid) && pgid >= 0) {
+      rows.push({ pid, pgid });
+    }
+  }
+  return rows;
+}
+
+async function darwinWorkerGroupEmpty(): Promise<boolean> {
+  const { stdout } = await execFileAsync('/bin/ps', ['-axo', 'pid=,pgid='], {
+    timeout: 5_000,
+    maxBuffer: 4 * 1024 * 1024,
+  });
+  const rows = parsePosixProcessGroupTable(stdout);
+  const selfRow = rows.find(row => row.pid === process.pid);
+  if (!selfRow || selfRow.pgid !== process.pid) {
+    throw new Error('Worker process ownership unconfirmed');
+  }
+  return !rows.some(row => row.pid !== process.pid && row.pgid === process.pid);
+}
+
 /** Only the LIVE detached worker may call this. Never use a saved leader PID
  * after exit. Disabled detaching tools are a prerequisite, not an OS sandbox. */
 export async function privateWorkerGroupEmpty(): Promise<boolean> {
   if (process.platform === 'win32') return WindowsWorkerJob.empty();
+  if (process.platform === 'darwin') return darwinWorkerGroupEmpty();
   if (process.platform !== 'linux' || linuxProcessGroup(await readFile('/proc/self/stat', 'utf8')) !== process.pid) {
     throw new Error('Worker process ownership unconfirmed');
   }

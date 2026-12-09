@@ -117,8 +117,6 @@
     "src/lib/message-history.test.ts",
     "src/lib/member-environment-access.ts",
     "src/lib/member-environment-access.test.ts",
-    "src/lib/member-creation-access.ts",
-    "src/lib/member-creation-access.test.ts",
     "src/lib/creation-target.ts",
     "src/lib/creation-target.test.ts",
     "src/lib/api-base.ts",

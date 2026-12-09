@@ -1134,6 +1134,21 @@ export const api = {
     '/api/antigravity/quota-guard',
     { method: 'PUT', body: JSON.stringify(policy), ...(signal ? { signal } : {}) },
   ),
+  connectionAntigravityUsage: (connectionId: string, signal: AbortSignal) => readJson<{
+    usage: import('@agentopsdeck/shared').AntigravityUsage | null;
+    quotaGuard?: import('@agentopsdeck/shared').AntigravityQuotaGuardSnapshot;
+  }>(`/api/hub/v1/connections/${encodeURIComponent(connectionId)}/antigravity/usage`, { signal, timeoutMs: 20_000 }),
+  connectionAntigravityQuotaGuard: (connectionId: string, signal?: AbortSignal) => readJson<{
+    quotaGuard: import('@agentopsdeck/shared').AntigravityQuotaGuardSnapshot | null;
+  }>(`/api/hub/v1/connections/${encodeURIComponent(connectionId)}/antigravity/quota-guard`, { ...(signal ? { signal } : {}), timeoutMs: 12_000 }),
+  updateConnectionAntigravityQuotaGuard: (
+    connectionId: string,
+    policy: import('@agentopsdeck/shared').AntigravityWeeklyQuotaGuardPolicy,
+    signal?: AbortSignal,
+  ) => json<{ quotaGuard: import('@agentopsdeck/shared').AntigravityQuotaGuardSnapshot }>(
+    `/api/hub/v1/connections/${encodeURIComponent(connectionId)}/antigravity/quota-guard`,
+    { method: 'PUT', body: JSON.stringify(policy), ...(signal ? { signal } : {}) },
+  ),
   systemUpdateStatus: (signal?: AbortSignal) => readJson<{
     update: import('@agentopsdeck/shared').AodSelfUpdateSnapshot;
   }>('/api/system/update/status', { ...(signal ? { signal } : {}), timeoutMs: 12_000 }),
@@ -1210,7 +1225,18 @@ export const api = {
   saveFileText: (scope: FileRequestScope, path: string, text: string, revision: string) =>
     json<{ revision: string }>(`${fileScopePath(scope)}/text`, { method: 'POST', body: JSON.stringify({ path, text, revision }) }),
   runtimeModels: (connectionId: string, runtime: string, signal?: AbortSignal) =>
-    readJson<{ models: Array<{ id: string; label: string }> }>(`/api/hub/v1/connections/${encodeURIComponent(connectionId)}/models/${encodeURIComponent(runtime)}`, signal ? { signal } : undefined),
+    fetchRuntimeModelsCached(connectionId, runtime, signal),
+  invalidateRuntimeModelsCache: (connectionId?: string, runtime?: string) => {
+    if (!connectionId) {
+      runtimeModelsCache.clear();
+      return;
+    }
+    for (const key of runtimeModelsCache.keys()) {
+      if (runtime ? key === `${connectionId}\0${runtime}` : key.startsWith(`${connectionId}\0`)) {
+        runtimeModelsCache.delete(key);
+      }
+    }
+  },
   fileList: (scope: FileRequestScope, path = '', signal?: AbortSignal) =>
     readJson<FileBrowserListResponse>(`${fileScopePath(scope)}?${fileQuery(path)}`, signal ? { signal } : undefined),
   fileSourceDirectory: (scope: FileRequestScope, sourcePath: string, signal: AbortSignal) =>
@@ -1620,3 +1646,51 @@ export const api = {
 };
 export const sessionInteractionReads = createInteractionReads((key, signal) => api.sessionInteractions(key, signal), 4, Date.now,
   (key, signal) => api.sessionInteractionCapability(key, signal));
+
+const RUNTIME_MODELS_CACHE_TTL_MS = 60_000;
+const runtimeModelsCache = new Map<string, { at: number; data: { models: Array<{ id: string; label: string }> } }>();
+const runtimeModelsInflight = new Map<string, Promise<{ models: Array<{ id: string; label: string }> }>>();
+
+function fetchRuntimeModelsCached(
+  connectionId: string,
+  runtime: string,
+  signal?: AbortSignal,
+): Promise<{ models: Array<{ id: string; label: string }> }> {
+  const cacheKey = `${connectionId}\0${runtime}`;
+  const cached = runtimeModelsCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < RUNTIME_MODELS_CACHE_TTL_MS) {
+    return Promise.resolve({ models: cached.data.models.map((item) => ({ ...item })) });
+  }
+  let inflight = runtimeModelsInflight.get(cacheKey);
+  if (!inflight) {
+    inflight = readJson<{ models: Array<{ id: string; label: string }> }>(
+      `/api/hub/v1/connections/${encodeURIComponent(connectionId)}/models/${encodeURIComponent(runtime)}`,
+    ).then((data) => {
+      runtimeModelsCache.set(cacheKey, { at: Date.now(), data });
+      return data;
+    }).finally(() => {
+      runtimeModelsInflight.delete(cacheKey);
+    });
+    runtimeModelsInflight.set(cacheKey, inflight);
+  }
+  if (!signal) {
+    return inflight.then((data) => ({ models: data.models.map((item) => ({ ...item })) }));
+  }
+  if (signal.aborted) {
+    return Promise.reject(new DOMException('Aborted', 'AbortError'));
+  }
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(new DOMException('Aborted', 'AbortError'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    inflight!.then(
+      (data) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve({ models: data.models.map((item) => ({ ...item })) });
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    );
+  });
+}

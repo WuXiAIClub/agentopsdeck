@@ -71,6 +71,26 @@ import { createIdleToolDetailCache } from '../lib/idle-tool-detail-cache';
 import { memoizeMessageClassification } from '../lib/message-classification-cache';
 import { isPlainTextMarkdown } from '../lib/markdown-fast-path';
 import { assistantDisplayText, hasInvalidAssistantOutput, INVALID_ASSISTANT_OUTPUT_TEXT } from '../lib/assistant-output';
+type OrchestrationMessageRendererComponent = typeof import('./OrchestrationMessageRenderer').default;
+let loadedOrchestrationMessageRenderer: OrchestrationMessageRendererComponent | undefined;
+let orchestrationMessageRendererPreload: Promise<typeof import('./OrchestrationMessageRenderer')> | undefined;
+export function preloadOrchestrationMessageRenderer(): Promise<typeof import('./OrchestrationMessageRenderer')> {
+  if (!orchestrationMessageRendererPreload) {
+    orchestrationMessageRendererPreload = import('./OrchestrationMessageRenderer').then(module => {
+      loadedOrchestrationMessageRenderer = module.default;
+      return module;
+    });
+  }
+  return orchestrationMessageRendererPreload;
+}
+if (typeof window !== 'undefined') {
+  void preloadOrchestrationMessageRenderer().catch(() => undefined);
+}
+const LazyOrchestrationMessageRenderer = React.lazy(() => preloadOrchestrationMessageRenderer());
+const ORCHESTRATION_MARKUP_RE = /\[AgentOpsDeck\s+Orchestration\b|(?:`{3,}|~{3,})\s*aod-(?:dispatch|report)\b/i;
+function looksLikeOrchestrationMessage(text: string): boolean {
+  return ORCHESTRATION_MARKUP_RE.test(text);
+}
 
 export const ToolDetailCacheContext = React.createContext<ReturnType<typeof createIdleToolDetailCache> | null>(null);
 
@@ -165,6 +185,57 @@ export const DesktopMessageWithTools = React.memo(function DesktopMessageWithToo
   </div>;
 });
 
+type PaneCompactSubscription = {
+  listeners: Set<(compact: boolean) => void>;
+  compact: boolean;
+  observer: ResizeObserver | null;
+  onResize: () => void;
+};
+const paneCompactSubscriptions = new WeakMap<HTMLElement, PaneCompactSubscription>();
+
+function computePaneCompact(workspacePane: HTMLElement): boolean {
+  const paneRect = workspacePane.getBoundingClientRect();
+  const isDense = workspacePane.getAttribute('data-dense') === 'true';
+  const isNarrowPane = paneRect.width > 0 && paneRect.width <= 760;
+  const isCompactScreen = typeof window !== 'undefined' && window.innerWidth <= 1440;
+  return isDense || isNarrowPane || isCompactScreen;
+}
+
+function subscribePaneCompact(workspacePane: HTMLElement, listener: (compact: boolean) => void): () => void {
+  let entry = paneCompactSubscriptions.get(workspacePane);
+  if (!entry) {
+    const notify = () => {
+      const next = computePaneCompact(workspacePane);
+      if (entry && next !== entry.compact) {
+        entry.compact = next;
+        for (const callback of entry.listeners) callback(next);
+      }
+    };
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(notify) : null;
+    observer?.observe(workspacePane);
+    window.addEventListener('resize', notify, { passive: true });
+    entry = {
+      listeners: new Set(),
+      compact: computePaneCompact(workspacePane),
+      observer,
+      onResize: notify,
+    };
+    paneCompactSubscriptions.set(workspacePane, entry);
+  }
+  entry.listeners.add(listener);
+  listener(entry.compact);
+  return () => {
+    const current = paneCompactSubscriptions.get(workspacePane);
+    if (!current) return;
+    current.listeners.delete(listener);
+    if (current.listeners.size === 0) {
+      current.observer?.disconnect();
+      window.removeEventListener('resize', current.onResize);
+      paneCompactSubscriptions.delete(workspacePane);
+    }
+  };
+}
+
 export const DesktopToolTimeline = React.memo(function DesktopToolTimeline({ messages, attached = false }: { messages: ChatMessage[]; attached?: boolean }) {
   return <RenderRecoveryBoundary scope="tools"><DesktopToolTimelineContent key={messages[0]?.sessionKey} messages={messages} attached={attached} /></RenderRecoveryBoundary>;
 });
@@ -178,6 +249,8 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
   const [rawViewEntryId, setRawViewEntryId] = useState<string | null>(null);
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const [hoverAnchor, setHoverAnchor] = useState<{ left: number; top: number; placement: 'above' | 'below'; arrowLeft: number } | null>(null);
+  const [expandedAll, setExpandedAll] = useState(false);
+  const [compactViewport, setCompactViewport] = useState(false);
   const detailRef = useRef<HTMLDivElement | null>(null);
   const chipRefs = useRef(new Map<string, HTMLButtonElement>());
   const previousOpenKey = useRef<string | null>(null);
@@ -194,11 +267,34 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
     pendingDetails.current.clear();
     if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
   }, []);
+  useEffect(() => {
+    const node = timelineRef.current;
+    if (!node || typeof window === 'undefined') return;
+    const workspacePane = node.closest<HTMLElement>('.session-workspace-pane');
+    if (!workspacePane) {
+      setCompactViewport(false);
+      return;
+    }
+    return subscribePaneCompact(workspacePane, setCompactViewport);
+  }, []);
   const { entries, liveNow } = useToolTimelineEntries(messages);
+  useEffect(() => {
+    if (entries.length <= 4 && expandedAll) setExpandedAll(false);
+  }, [entries.length, expandedAll]);
   const openEntry = openKey === null ? undefined : entries.find((entry) => entry.stableKey === openKey);
   const openDetail = openEntry ? details[openEntry.id] : undefined;
   const compactEntryCount = compactToolEntryCount(entries.length);
   const openEntryText = openEntry ? (openDetail?.text ?? openEntry.preview) : '';
+  const shouldCollapseMiddle = compactViewport && !expandedAll && entries.length > 4;
+  const openEntryIndex = openEntry ? entries.findIndex((entry) => entry.stableKey === openEntry.stableKey) : -1;
+  const visibleIndices = useMemo(() => {
+    if (!shouldCollapseMiddle) return entries.map((_, idx) => idx);
+    const head = [0, 1];
+    const tail = [entries.length - 2, entries.length - 1];
+    const middleOpen = openEntryIndex >= 2 && openEntryIndex < entries.length - 2 ? [openEntryIndex] : [];
+    return [...head, ...middleOpen, ...tail];
+  }, [entries, openEntryIndex, shouldCollapseMiddle]);
+  const hiddenMiddleCount = shouldCollapseMiddle ? Math.max(0, entries.length - visibleIndices.length) : 0;
   const hoveredEntry = hoveredKey && hoveredKey !== openKey
     ? entries.find((entry) => entry.stableKey === hoveredKey)
     : undefined;
@@ -462,11 +558,10 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
 
   if (!entries.length) return null;
 
-  return <div ref={timelineRef} className={cn('desktop-tool-timeline desktop-tool-track', attached && 'desktop-attached-tools')} data-history-tool-layout={openKey === null && liveNow === undefined ? 'stable' : 'active'} role="list" aria-label={tr("Tool execution sequence")} aria-description={tr('{count} tools', { count: entries.length })}>
-    {entries.map((entry, index) => {
-      const isCompactOlderEntry = index < compactEntryCount;
-      const isOpen = openKey === entry.stableKey;
-      return <span className="desktop-tool-node" role="listitem" key={entry.id}>
+  const renderToolNode = (entry: (typeof entries)[number], index: number, showTrailingLink: boolean) => {
+    const isCompactOlderEntry = index < compactEntryCount;
+    const isOpen = openKey === entry.stableKey;
+    return <span className="desktop-tool-node" role="listitem" key={entry.id}>
             <button
               type="button"
               className={cn('desktop-tool-chip', `desktop-tool-chip--${entry.variant}`, isCompactOlderEntry && 'desktop-tool-chip--compact', isOpen && 'is-active')}
@@ -491,11 +586,48 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
               {!isCompactOlderEntry && entry.hint ? <em className="desktop-tool-agent-hint">{entry.hint}</em> : null}
               {!isCompactOlderEntry && entry.tokenLabel ? <strong>{entry.tokenLabel}</strong> : null}
             </button>
-            {index < entries.length - 1 ? <span className={cn('desktop-tool-link', `desktop-tool-link--${entry.variant}`, entry.elapsedLabel && 'desktop-tool-link--timed')} aria-label={entry.elapsedLabel ? tr('Next tool after {elapsed}', { elapsed: entry.elapsedLabel }) : undefined} title={entry.elapsedLabel ? tr('Next tool after {elapsed}', { elapsed: entry.elapsedLabel }) : undefined}>
+            {showTrailingLink ? <span className={cn('desktop-tool-link', `desktop-tool-link--${entry.variant}`, entry.elapsedLabel && 'desktop-tool-link--timed')} aria-label={entry.elapsedLabel ? tr('Next tool after {elapsed}', { elapsed: entry.elapsedLabel }) : undefined} title={entry.elapsedLabel ? tr('Next tool after {elapsed}', { elapsed: entry.elapsedLabel }) : undefined}>
               {entry.elapsedLabel ? <span>{entry.elapsedLabel}</span> : null}
             </span> : null}
-          </span>
-    })}
+          </span>;
+  };
+
+  return <div ref={timelineRef} className={cn('desktop-tool-timeline desktop-tool-track', attached && 'desktop-attached-tools', shouldCollapseMiddle && 'desktop-tool-timeline--folded')} data-history-tool-layout={openKey === null && liveNow === undefined ? 'stable' : 'active'} role="list" aria-label={tr("Tool execution sequence")} aria-description={tr('{count} tools', { count: entries.length })}>
+    {shouldCollapseMiddle ? <>
+      {renderToolNode(entries[0]!, 0, true)}
+      {renderToolNode(entries[1]!, 1, true)}
+      {openEntryIndex >= 2 && openEntryIndex < entries.length - 2 ? renderToolNode(entries[openEntryIndex]!, openEntryIndex, true) : null}
+      <span className="desktop-tool-node desktop-tool-node--more" role="listitem">
+        <button
+          type="button"
+          className="desktop-tool-ellipsis-btn"
+          onClick={() => setExpandedAll(true)}
+          aria-label={tr('Expand all tools')}
+          title={tr('Expand all tools')}
+        >
+          <span aria-hidden="true">…</span>
+          <small>+{hiddenMiddleCount}</small>
+        </button>
+        <span className="desktop-tool-link desktop-tool-link--ellipsis" aria-hidden="true" />
+      </span>
+      {renderToolNode(entries[entries.length - 2]!, entries.length - 2, true)}
+      {renderToolNode(entries[entries.length - 1]!, entries.length - 1, false)}
+    </> : <>
+      {entries.map((entry, index) => renderToolNode(entry, index, index < entries.length - 1))}
+      {compactViewport && expandedAll && entries.length > 4 ? (
+        <span className="desktop-tool-node desktop-tool-node--collapse" role="listitem">
+          <button
+            type="button"
+            className="desktop-tool-ellipsis-btn is-collapse"
+            onClick={() => setExpandedAll(false)}
+            aria-label={tr('Collapse')}
+            title={tr('Collapse')}
+          >
+            <span aria-hidden="true">−</span>
+          </button>
+        </span>
+      ) : null}
+    </>}
     {hoveredEntry && hoveredPreview && hoverAnchor && typeof document !== 'undefined' ? createPortal(
       <div
         className={cn(
@@ -850,7 +982,7 @@ function MessageReadingActions({ text, media }: { text: string; media: ChatMessa
       <section ref={dialog} role="dialog" aria-modal="false" aria-labelledby={titleId} tabIndex={-1} className="message-focus-panel">
         <header><span id={titleId}>{t('Focus message')}</span><div className="message-reading-actions">{copyButton(snapshot.text)}<button type="button" title={t('Close')} aria-label={t('Close')} onClick={() => setSnapshot(null)}><X size={16} /></button></div></header>
         <div className="message-focus-content">
-          <MarkdownTextContent text={snapshot.text} media={snapshot.media} />
+          <MarkdownText text={snapshot.text} media={snapshot.media} />
           <DesktopMessageMedia media={snapshot.media} onLoad={undefined} />
         </div>
         <span className="sr-only" role="status">{copyState === 'copied' ? t('Copied') : copyState === 'failed' ? t('Copy failed. Select text to copy manually.') : ''}</span>
@@ -888,6 +1020,7 @@ function ChatImage({ item, className, onLoad }: { item: NonNullable<ChatMessage[
   const [failed, setFailed] = useState(false);
   const [focused, setFocused] = useState(false);
   const resolvedUrl = mediaUrl(item.url);
+  useEffect(() => { setFailed(false); }, [resolvedUrl]);
   if (failed) {
     return <span className="flex min-h-24 items-center justify-center gap-2 p-3" title={item.name}><ImageOff size={20} aria-hidden="true" /><span className="min-w-0 break-all">{item.name}</span></span>;
   }
@@ -995,6 +1128,32 @@ function MarkdownLink({ children, href, isUser }: { children?: React.ReactNode; 
 // Keep renderer types stable even when an API refresh supplies new media objects
 // or streaming appends text. Otherwise React remounts every code preview.
 const MarkdownText = React.memo(function MarkdownText({ text, tone = 'default', className, media }: { text: string; tone?: 'default' | 'user'; className?: string; media?: ChatMessage['media'] }) {
+  if (looksLikeOrchestrationMessage(text)) {
+    const renderMarkdown = (segmentText: string, key: string) => (
+      <MarkdownTextContent key={key} text={segmentText} tone={tone} media={media} />
+    );
+    if (loadedOrchestrationMessageRenderer) {
+      const SyncOrchestrationMessageRenderer = loadedOrchestrationMessageRenderer;
+      return (
+        <SyncOrchestrationMessageRenderer
+          text={text}
+          tone={tone}
+          {...(className ? { className } : {})}
+          renderMarkdown={renderMarkdown}
+        />
+      );
+    }
+    return (
+      <React.Suspense fallback={<RichMarkdownLoadingFallback text={text} />}>
+        <LazyOrchestrationMessageRenderer
+          text={text}
+          tone={tone}
+          {...(className ? { className } : {})}
+          renderMarkdown={renderMarkdown}
+        />
+      </React.Suspense>
+    );
+  }
   return tone === 'user' ? <LongTextReference text={text}><MarkdownTextContent text={text} tone={tone} {...(className ? { className } : {})} media={media} /></LongTextReference>
     : <MarkdownTextContent text={text} tone={tone} {...(className ? { className } : {})} media={media} />;
 });

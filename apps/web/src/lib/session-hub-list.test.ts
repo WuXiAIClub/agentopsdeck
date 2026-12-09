@@ -44,6 +44,27 @@ test('filterAndSortHubSessions respects hidden/archived options, filters, and pi
   );
 });
 
+test('filterAndSortHubSessions filters by connectionId and matches connector labels in search', () => {
+  const list = [
+    session('local-s', { lastActiveAt: 100 }),
+    session('mac-s', { lastActiveAt: 200, envConnectionId: 'mac-codex-214', envConnectionLabel: 'Mac' } as Partial<SessionSummary>),
+    session('lab-s', { lastActiveAt: 300, envConnectionId: 'lab-58', envConnectionLabel: 'Lab 58' } as Partial<SessionSummary>),
+  ];
+
+  assert.deepEqual(
+    filterAndSortHubSessions(list, '', 'all', { connectionId: 'mac-codex-214' }).map(s => s.sessionKey),
+    ['mac-s'],
+  );
+  assert.deepEqual(
+    filterAndSortHubSessions(list, '', 'all', { connectionId: 'local' }).map(s => s.sessionKey),
+    ['local-s'],
+  );
+  assert.deepEqual(
+    filterAndSortHubSessions(list, 'lab-58', 'all').map(s => s.sessionKey),
+    ['lab-s'],
+  );
+});
+
 test('buildHubSessionGroups groups sessions into Pinned, custom groups, and Ungrouped while respecting flat mode', () => {
   const list = [
     session('s-pinned', { pinned: true, lastActiveAt: 100 }),

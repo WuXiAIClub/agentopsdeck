@@ -32,7 +32,7 @@ export function parseTerminalTargets(raw?: string): TerminalTarget[] {
       if (!text(v.host, 253) || !/^[a-zA-Z0-9][a-zA-Z0-9.:-]*$/.test(v.host) || !text(v.user, 64) || !/^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.test(v.user)
         || !Number.isInteger(v.port) || Number(v.port) < 1 || Number(v.port) > 65535
         || !['identityFile', 'knownHosts'].every(key => text(v[key], 4096) && isAbsolute(v[key] as string))
-        || /["\\%$]/.test(v.knownHosts as string)
+        || (process.platform === 'win32' ? /["%$]/.test(v.knownHosts as string) : /["\\%$]/.test(v.knownHosts as string))
         || Object.keys(v).some(k => ![...common, 'host', 'port', 'user', 'identityFile', 'knownHosts'].includes(k))) throw bad();
     } else throw bad();
     ids.add(v.id);
@@ -219,7 +219,7 @@ main()
 `.trim();
 
 function resolvePython3Binary(): string | undefined {
-  for (const candidate of ['/usr/bin/python3', '/usr/local/bin/python3', '/bin/python3']) {
+  for (const candidate of ['/opt/homebrew/bin/python3', '/usr/bin/python3', '/usr/local/bin/python3', '/bin/python3']) {
     if (existsSync(candidate)) return candidate;
   }
   return undefined;
@@ -253,6 +253,8 @@ export function spawnPythonFallbackTerminal(target: TerminalTarget, cols: number
     let settled = false;
     let exited = false;
     const ctrlStream = child.stdio[3] as NodeJS.WritableStream | null;
+    child.stdin?.on('error', () => { /* ignore EPIPE when PTY exits mid-write */ });
+    ctrlStream?.on('error', () => { /* ignore EPIPE on control pipe */ });
     const emitExit = (exitCode: number) => {
       if (exited) return;
       exited = true;
@@ -278,13 +280,13 @@ export function spawnPythonFallbackTerminal(target: TerminalTarget, cols: number
       });
       resolve({
         write(data: string) {
-          if (!exited && child.stdin && !child.stdin.destroyed) {
-            child.stdin.write(data);
+          if (!exited && child.stdin && child.stdin.writable && !child.stdin.destroyed) {
+            try { child.stdin.write(data); } catch {}
           }
         },
         resize(nextCols: number, nextRows: number) {
           if (!exited && ctrlStream && 'writable' in ctrlStream && ctrlStream.writable) {
-            ctrlStream.write(`${JSON.stringify({ type: 'resize', cols: nextCols, rows: nextRows })}\n`);
+            try { ctrlStream.write(`${JSON.stringify({ type: 'resize', cols: nextCols, rows: nextRows })}\n`); } catch {}
           }
         },
         kill() {

@@ -33,7 +33,7 @@ export async function transcribeLocalAudio(audio: Buffer, mime: string, signal: 
     await writeFile(file, audio);
     signal.throwIfAborted();
     return await new Promise<string>((resolve, reject) => {
-      const child = spawn(process.env.AOD_VOICE_PYTHON || 'python', ['-u', '-c', worker, file,
+      const child = spawn(process.env.AOD_VOICE_PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), ['-u', '-c', worker, file,
         process.env.AOD_VOICE_MODEL || 'small'], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
         env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
       let output = '', failure: Error | undefined;

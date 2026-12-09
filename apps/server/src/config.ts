@@ -23,6 +23,7 @@ import { ahpConfig, type AhpConfig } from './ahp/config.js';
 import { antigravityConfig, type AntigravityConfig } from './antigravity/config.js';
 import { parseGitStatusAccounts, type GitStatusAccountConfig } from './git-status/config.js';
 import { AGENTOPSDECK_VERSION } from '@agentopsdeck/shared';
+import { parseCodexDaemonEndpoint } from './codex/daemon-bridge.js';
 import { parseLifecycleEndpoints, type LifecycleEndpoint } from './hub/lifecycle-client.js';
 import { rolloutCachePolicyFromEnv, type RolloutCachePolicy } from './codex/rollout-cache-policy.js';
 
@@ -166,6 +167,9 @@ export type ServerConfig = {
     approvalPolicy: 'never' | 'on-request' | 'untrusted';
     queueFile: string;
     runtimeOverridesFile: string;
+    daemonSocket?: string | undefined;
+    daemonUrl?: string | undefined;
+    daemonAutoStart?: boolean | undefined;
   };
   selfUpdate: {
     enabled: boolean;
@@ -177,6 +181,8 @@ export type ServerConfig = {
     currentSymlink: string | undefined;
     systemdUnit: string | undefined;
     stateFile: string;
+    resumeLedgerFile?: string;
+    drainTimeoutMs?: number;
     ignoreScripts: boolean;
     autoCheckIntervalMs: number;
   };
@@ -242,6 +248,9 @@ export function loadConfig(env = process.env): ServerConfig {
   const compatUpstream = env.AOD_CODEX_GEMINI_TOOL_IMAGE_UPSTREAM?.trim()
     || env.AOD_CODEX_RESPONSES_COMPAT_UPSTREAM?.trim();
   const retryStale = env.AOD_CODEX_RETRY_STALE_CONNECTION_ITEMS === 'true';
+  const codexDaemonSocket = emptyToUndefined(env.AOD_CODEX_DAEMON_SOCKET);
+  const codexDaemonUrl = emptyToUndefined(env.AOD_CODEX_DAEMON_URL);
+  parseCodexDaemonEndpoint(codexDaemonSocket, codexDaemonUrl);
   if (websiteGateway && (websiteGateway.port === Number(env.AOD_PORT ?? env.PORT ?? 8890)
     || parseServerRole(env.AOD_SERVER_ROLE) === 'connector' || env.AOD_HUB_ENABLED === 'false')) {
     throw new Error('Website gateway requires an enabled Hub and a separate listening port');
@@ -391,6 +400,9 @@ export function loadConfig(env = process.env): ServerConfig {
       approvalPolicy: parseCodexApprovalPolicy(env.AOD_CODEX_APPROVAL_POLICY),
       queueFile: env.AOD_CODEX_QUEUE_FILE ?? join(dirname(env.AOD_QUEUE_FILE ?? join(stateDirectory, '.agentopsdeck-queue.json')), '.agentopsdeck-codex-queue.json'),
       runtimeOverridesFile: env.AOD_CODEX_RUNTIME_OVERRIDES_FILE ?? join(dirname(env.AOD_QUEUE_FILE ?? join(stateDirectory, '.agentopsdeck-queue.json')), '.agentopsdeck-codex-runtime-overrides.json'),
+      ...(codexDaemonSocket ? { daemonSocket: codexDaemonSocket } : {}),
+      ...(codexDaemonUrl ? { daemonUrl: codexDaemonUrl } : {}),
+      ...(env.AOD_CODEX_DAEMON_AUTO_START === 'true' || env.AOD_RUNTIME_DAEMON_AUTO_START === 'true' ? { daemonAutoStart: true } : {}),
     },
     selfUpdate: parseSelfUpdateConfig(env, stateDirectory, emptyToUndefined(env.AOD_CURRENT_SYMLINK)),
 };
@@ -476,6 +488,7 @@ export function redactedConfig(config: ServerConfig) {
       hasReleasesDir: Boolean(config.selfUpdate.releasesDir),
       hasCurrentSymlink: Boolean(config.selfUpdate.currentSymlink),
       ...(config.selfUpdate.systemdUnit ? { systemdUnit: config.selfUpdate.systemdUnit } : {}),
+      drainTimeoutMs: config.selfUpdate.drainTimeoutMs ?? 10 * 60_000,
       ignoreScripts: config.selfUpdate.ignoreScripts,
       autoCheckIntervalMs: config.selfUpdate.autoCheckIntervalMs,
     },
@@ -488,6 +501,7 @@ function parseServerRole(value: string | undefined): ServerRole {
 
 const SAFE_GIT_REMOTE_RE = /^[A-Za-z0-9._-]{1,64}$/;
 const SAFE_SYSTEMD_UNIT_RE = /^[A-Za-z0-9_.@-]{1,128}\.service$/;
+const SAFE_CROSS_PLATFORM_SERVICE_RE = /^[A-Za-z0-9_.@-]{1,128}$/;
 
 function parseSelfUpdateConfig(
   env: NodeJS.ProcessEnv,
@@ -523,11 +537,31 @@ function parseSelfUpdateConfig(
     throw new Error('AOD_SELF_UPDATE_RELEASES_DIR must be an absolute path');
   }
   const rawUnit = emptyToUndefined(env.AOD_SELF_UPDATE_SYSTEMD_UNIT);
-  if (rawUnit && !SAFE_SYSTEMD_UNIT_RE.test(rawUnit)) {
-    throw new Error('AOD_SELF_UPDATE_SYSTEMD_UNIT must be a valid *.service unit name');
+  const validUnit = process.platform === 'linux'
+    ? SAFE_SYSTEMD_UNIT_RE
+    : SAFE_CROSS_PLATFORM_SERVICE_RE;
+  if (rawUnit && !validUnit.test(rawUnit)) {
+    throw new Error(
+      process.platform === 'linux'
+        ? 'AOD_SELF_UPDATE_SYSTEMD_UNIT must be a valid *.service unit name'
+        : 'AOD_SELF_UPDATE_SYSTEMD_UNIT must be a valid service name or launchd label',
+    );
   }
   const rawStateFile = emptyToUndefined(env.AOD_SELF_UPDATE_STATE_FILE);
   const stateFile = rawStateFile ? resolve(rawStateFile) : join(stateDirectory, '.agentopsdeck-self-update.json');
+  const rawResumeLedgerFile = emptyToUndefined(env.AOD_SELF_UPDATE_RESUME_LEDGER_FILE);
+  const resumeLedgerFile = rawResumeLedgerFile
+    ? resolve(rawResumeLedgerFile)
+    : join(dirname(stateFile), '.agentopsdeck-restart-resume.json');
+  const rawDrainTimeoutMs = emptyToUndefined(env.AOD_SELF_UPDATE_DRAIN_TIMEOUT_MS);
+  let drainTimeoutMs = 10 * 60_000;
+  if (rawDrainTimeoutMs !== undefined) {
+    const parsedDrainMs = Number(rawDrainTimeoutMs);
+    if (!Number.isFinite(parsedDrainMs) || parsedDrainMs < 0 || parsedDrainMs > 3_600_000) {
+      throw new Error('AOD_SELF_UPDATE_DRAIN_TIMEOUT_MS must be a number between 0 and 3600000');
+    }
+    drainTimeoutMs = Math.round(parsedDrainMs);
+  }
   const rawAutoCheckMinutes = emptyToUndefined(env.AOD_SELF_UPDATE_AUTO_CHECK_MINUTES);
   let autoCheckIntervalMs = 30 * 60_000;
   if (rawAutoCheckMinutes !== undefined) {
@@ -547,6 +581,8 @@ function parseSelfUpdateConfig(
     currentSymlink,
     systemdUnit: rawUnit,
     stateFile,
+    resumeLedgerFile,
+    drainTimeoutMs,
     ignoreScripts: env.AOD_SELF_UPDATE_IGNORE_SCRIPTS === 'true',
     autoCheckIntervalMs,
   };

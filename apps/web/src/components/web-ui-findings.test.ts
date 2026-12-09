@@ -310,6 +310,7 @@ test('ChatImage opens floating focus lightbox on click and closes when clicking 
     cn: (...values: unknown[]) => values.filter(Boolean).join(' '),
     ChatImageLightbox,
     ImageOff: 'image-off',
+    useEffect: () => {},
     useState: (initial: boolean) => {
       const slot = hookIndex++;
       if (slot === 0) return [failed, (next: boolean) => { failed = next; }];
@@ -860,4 +861,42 @@ test('Rules of Hooks: no React component or hook calls use* after an early retur
     visit(sf);
   }
   assert.deepEqual(violations, []);
+});
+
+test('MarkdownText and Focus modal preload and route orchestration messages without raw markdown fallback', () => {
+  assert.match(messages, /preloadOrchestrationMessageRenderer/);
+  assert.match(messages, /<div className="message-focus-content">\s*<MarkdownText text=\{snapshot\.text\} media=\{snapshot\.media\} \/>/);
+  const SyncOrchestrationRenderer = 'sync-orchestration-renderer';
+  const LazyOrchestrationMessageRenderer = 'lazy-orchestration-renderer';
+  const RichMarkdownLoadingFallback = 'rich-markdown-loading-fallback';
+  const MarkdownTextContent = 'markdown-text-content';
+  const LongTextReference = 'long-text-reference';
+  const renderLoaded = evaluate<(props: Record<string, unknown>) => Tree>(`const ${declaration(messages, 'MarkdownText')};`, 'MarkdownText', {
+    React: { memo: (component: unknown) => component, Suspense: 'suspense' },
+    looksLikeOrchestrationMessage: (value: string) => /\[AgentOpsDeck\s+Orchestration\b|(?:`{3,}|~{3,})\s*aod-(?:dispatch|report)\b/i.test(value),
+    loadedOrchestrationMessageRenderer: SyncOrchestrationRenderer,
+    LazyOrchestrationMessageRenderer,
+    RichMarkdownLoadingFallback,
+    MarkdownTextContent,
+    LongTextReference,
+  });
+  const dispatchTree = renderLoaded({ text: '安排任务\n\n```aod-dispatch\n{"to":"IP站点","title":"t","prompt":"p"}\n```', tone: 'default' });
+  assert.equal(dispatchTree.type, SyncOrchestrationRenderer);
+  const reportTree = renderLoaded({ text: '[AgentOpsDeck Orchestration · Worker Report]\nGroup: g (1)', tone: 'user' });
+  assert.equal(reportTree.type, SyncOrchestrationRenderer);
+  const normalTree = renderLoaded({ text: 'plain message', tone: 'default' });
+  assert.equal(normalTree.type, MarkdownTextContent);
+
+  const renderPreloading = evaluate<(props: Record<string, unknown>) => Tree>(`const ${declaration(messages, 'MarkdownText')};`, 'MarkdownText', {
+    React: { memo: (component: unknown) => component, Suspense: 'suspense' },
+    looksLikeOrchestrationMessage: (value: string) => /\[AgentOpsDeck\s+Orchestration\b|(?:`{3,}|~{3,})\s*aod-(?:dispatch|report)\b/i.test(value),
+    loadedOrchestrationMessageRenderer: undefined,
+    LazyOrchestrationMessageRenderer,
+    RichMarkdownLoadingFallback,
+    MarkdownTextContent,
+    LongTextReference,
+  });
+  const suspenseTree = renderPreloading({ text: '[AgentOpsDeck Orchestration · Worker Report]\nGroup: g (1)', tone: 'user' });
+  assert.equal(suspenseTree.type, 'suspense');
+  assert.equal(suspenseTree.props.fallback.type, RichMarkdownLoadingFallback);
 });

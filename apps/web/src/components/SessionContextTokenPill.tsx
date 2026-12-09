@@ -96,6 +96,8 @@ export const SessionContextTokenPill = memo(function SessionContextTokenPill({
   // Reset cleanly on session switch so initial hydration never fires particles.
   useEffect(() => {
     if (prevSessionKeyRef.current !== session.sessionKey) {
+      for (const timer of timersRef.current) clearTimeout(timer);
+      timersRef.current.clear();
       prevSessionKeyRef.current = session.sessionKey;
       initializedRef.current = false;
       prevUsedRef.current = context.used;

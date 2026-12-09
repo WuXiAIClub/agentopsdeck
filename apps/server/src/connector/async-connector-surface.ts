@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { dirname, join } from 'node:path';
-import { AGENTOPSDECK_BUILD, AOD_MODEL_SET_ID, CONNECTOR_PROTOCOL, MAX_MESSAGE_CHARS, parseAodSelfUpdateApplyRequest, type AgentSummary, type ConnectorCapabilities } from '@agentopsdeck/shared';
+import { AGENTOPSDECK_BUILD, AOD_MODEL_SET_ID, CONNECTOR_PROTOCOL, MAX_MESSAGE_CHARS, parseAntigravityWeeklyQuotaGuardPolicy, parseAodSelfUpdateApplyRequest, type AgentSummary, type ConnectorCapabilities } from '@agentopsdeck/shared';
 import { ReadRequestError } from '../lifecycle/read-request-owner.js';
 import { isOpenClawCliAvailable } from '../openclaw/cli.js';
 import { readGatewayModelSetStatus, reconcileGatewayModelSet } from './model-set.js';
@@ -282,8 +282,122 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
       snapshotReady: ready, connector: options.connector, ...timeout, diagnostics });
     control = new AsyncConnectorControl(owner, { diagnostics, ...wait });
     sampler = options.sampler ?? new MetricsSampler({ kind: 'connector', id: nodeId }, linuxMetricsProvider(config.metricVolumes));
-    selfUpdate = new AodSelfUpdateService({ config: config.selfUpdate });
     const app = new Hono();
+    const listActiveSessionsForDrain = () => deck.getSessionsState().groups
+      .flatMap(group => group.sessions)
+      .filter(session => session.hasActiveRun || session.status === 'running')
+      .map(session => ({
+        sessionKey: session.sessionKey,
+        ...(session.source ? { runtime: session.source } : {}),
+        ...(session.title ? { title: session.title } : {}),
+      }));
+    const resumeSessionAfterRestart = async (entry: { sessionKey: string; jobId?: string }, prompt: string): Promise<boolean> => {
+      if (!ready()) return false;
+      const token = credentials.token('daily');
+      if (!token) return false;
+      const existing = deck.getSession(entry.sessionKey);
+      if (existing) {
+        const phase = existing.runtime?.phase;
+        if (existing.hasActiveRun || existing.status === 'running' || phase === 'running' || phase === 'starting') {
+          return true;
+        }
+        if ((phase === 'unknown' || existing.runtime?.sync === 'error' || existing.runtime?.sync === 'syncing')
+          && existing.runtime?.turnId) {
+          const recoveryReq = new Request(`http://connector.local/api/connector/v1/sessions/${encodeURIComponent(entry.sessionKey)}/recovery`, {
+            method: 'POST',
+            headers: {
+              authorization: `Bearer ${token}`,
+              'content-type': 'application/json',
+            },
+            body: JSON.stringify({ expectedRunId: existing.runtime.turnId }),
+          });
+          await Promise.resolve(app.fetch(recoveryReq)).catch(() => {});
+          return false;
+        }
+      }
+      const idempotencyKey = `aod-restart-resume:${entry.jobId ?? 'boot'}:${entry.sessionKey}`;
+      const req = new Request(`http://connector.local/api/connector/v1/sessions/${encodeURIComponent(entry.sessionKey)}/messages`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${token}`,
+          'content-type': 'application/json',
+          'idempotency-key': idempotencyKey,
+        },
+        body: JSON.stringify({ message: prompt, idempotencyKey }),
+      });
+      const res = await app.fetch(req);
+      if (res.ok || res.status === 202) return true;
+      if (res.status === 409) {
+        const latest = deck.getSession(entry.sessionKey);
+        const latestPhase = latest?.runtime?.phase;
+        if (latest?.hasActiveRun || latest?.status === 'running' || latestPhase === 'running' || latestPhase === 'starting') {
+          return true;
+        }
+        if (latest?.runtime?.turnId) {
+          const recoveryReq = new Request(`http://connector.local/api/connector/v1/sessions/${encodeURIComponent(entry.sessionKey)}/recovery`, {
+            method: 'POST',
+            headers: {
+              authorization: `Bearer ${token}`,
+              'content-type': 'application/json',
+            },
+            body: JSON.stringify({ expectedRunId: latest.runtime.turnId }),
+          });
+          await Promise.resolve(app.fetch(recoveryReq)).catch(() => {});
+        }
+        return false;
+      }
+      return false;
+    };
+    selfUpdate = new AodSelfUpdateService({
+      config: config.selfUpdate,
+      getActiveSessions: listActiveSessionsForDrain,
+      getDetachedRuntimes: () => {
+        const codexConfigured = Boolean(config.codex.daemonSocket || config.codex.daemonUrl);
+        const antigravityConfigured = Boolean(config.antigravity?.daemonSocket || config.antigravity?.daemonUrl);
+        return {
+          codex: {
+            configured: codexConfigured,
+            connected: codexConfigured && assembly?.codex.enabled === true && assembly.codex.isSessionListReady(),
+          },
+          antigravity: {
+            configured: antigravityConfigured,
+            connected: antigravityConfigured && assembly?.sdk.antigravity?.ready === true,
+          },
+        };
+      },
+      resumeSession: resumeSessionAfterRestart,
+      getDaemonStatus: () => {
+        const codexEndpoint = config.codex.daemonSocket || config.codex.daemonUrl;
+        const antigravityEndpoint = config.antigravity?.daemonSocket || config.antigravity?.daemonUrl;
+        return [
+          {
+            runtime: 'codex',
+            enabled: Boolean(config.codex.enabled),
+            mode: codexEndpoint ? 'daemon' : 'drain-resume',
+            ...(config.codex.daemonAutoStart ? { autoStart: true } : {}),
+            ...(codexEndpoint ? { endpoint: codexEndpoint } : {}),
+          },
+          {
+            runtime: 'antigravity',
+            enabled: Boolean(config.antigravity),
+            mode: antigravityEndpoint ? 'daemon' : 'drain-resume',
+            ...(config.antigravity?.daemonAutoStart ? { autoStart: true } : {}),
+            ...(antigravityEndpoint ? { endpoint: antigravityEndpoint } : {}),
+          },
+          {
+            runtime: 'ghcp',
+            enabled: Boolean(config.copilot),
+            mode: 'drain-resume',
+          },
+          {
+            runtime: 'claude-code',
+            enabled: Boolean(config.claude),
+            mode: 'drain-resume',
+          },
+        ];
+      },
+      resumeStartupDelayMs: 6_000,
+    });
     http = registerAsyncRuntimeHttp(app, nodeId, { ...assembly.http, sessionReads: { reads }, control, available: ready,
       beforeRoutes: () => {
         maintenance = createAsyncConnectorMaintenance(app, { owner, nodeId, config, runtimes: assembly!, deck,
@@ -567,6 +681,92 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
         return c.json({ error: res.error }, res.status);
       }
     });
+    app.get(`${base}/antigravity/usage`, async c => {
+      c.header('Cache-Control', 'no-store');
+      try {
+        return await surfaceRoutes.run(async () => {
+          const handle = await authority!.begin(c.req.raw, 'models:read');
+          const quotaGuard = assembly?.sdk.antigravityQuotaGuard;
+          if (!quotaGuard) {
+            await handle.check();
+            return c.json({ usage: null });
+          }
+          try {
+            const { usage, quotaGuard: guardSnapshot } = await quotaGuard.readUsageAndSnapshot();
+            await handle.check();
+            return c.json({ usage, quotaGuard: guardSnapshot });
+          } catch (error) {
+            if (error instanceof ReadRequestError || error instanceof ConnectorOwnerUnavailable) throw error;
+            return c.json({ error: 'antigravity_usage_unavailable' }, 503);
+          }
+        });
+      } catch (error) {
+        const res = authFailure(error, 'models:read');
+        return c.json({ error: res.error }, res.status);
+      }
+    });
+    app.get(`${base}/antigravity/quota-guard`, async c => {
+      c.header('Cache-Control', 'no-store');
+      try {
+        return await surfaceRoutes.run(async () => {
+          const handle = await authority!.begin(c.req.raw, 'models:read');
+          const quotaGuard = assembly?.sdk.antigravityQuotaGuard;
+          if (!quotaGuard) {
+            await handle.check();
+            return c.json({ quotaGuard: null });
+          }
+          try {
+            await quotaGuard.evaluate();
+          } catch {
+            // Return latest cached snapshot if refresh failed.
+          }
+          await handle.check();
+          return c.json({ quotaGuard: quotaGuard.snapshot() });
+        });
+      } catch (error) {
+        const res = authFailure(error, 'models:read');
+        return c.json({ error: res.error }, res.status);
+      }
+    });
+    app.put(`${base}/antigravity/quota-guard`, async c => {
+      c.header('Cache-Control', 'no-store');
+      try {
+        return await surfaceRoutes.run(async () => {
+          const writer = await control!.writeScope(c.req.raw, 'models:write');
+          const quotaGuard = assembly?.sdk.antigravityQuotaGuard;
+          if (!quotaGuard) {
+            await writer.check();
+            return c.json({ error: 'antigravity_not_configured' }, 404);
+          }
+          const body = await readJsonBody(c.req.raw, 8192);
+          assertLive();
+          await writer.check();
+          assertLive();
+          const policy = parseAntigravityWeeklyQuotaGuardPolicy(body);
+          if (!policy) return c.json({ error: 'invalid_quota_guard_policy' }, 400);
+          try {
+            const snapshot = await quotaGuard.updatePolicy(policy);
+            assertLive();
+            await writer.check();
+            assertLive();
+            return c.json({ quotaGuard: snapshot });
+          } catch (error) {
+            if (
+              error instanceof HTTPException
+              || error instanceof ReadRequestError
+              || error instanceof ConnectorOwnerUnavailable
+            ) {
+              throw error;
+            }
+            return c.json({ error: 'quota_guard_update_failed' }, 500);
+          }
+        });
+      } catch (error) {
+        if (error instanceof HTTPException && [400, 413].includes(error.status)) return error.getResponse();
+        const res = authFailure(error, 'models:write');
+        return c.json({ error: res.error }, res.status);
+      }
+    });
     if (options.legacyReads) legacyReads = registerAsyncLegacySessionReads(app, {
       deck, observeActor: options.legacyReads.observeActor, available: ready,
       refreshSessions: fullRefresh, refreshMessages, snapshot, replay: replayEvents,
@@ -643,6 +843,7 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
         if (runtimes.state !== 'ready') throw new ConnectorOwnerUnavailable();
         state = 'ready'; report(10, false);
         hotSessions?.scheduleWarm();
+        void selfUpdate?.processPendingResumes();
       });
       void preparation.catch(() => {});
       return starting = physicalStart.catch(startupFailed);
@@ -671,7 +872,7 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
     // A parent Auth/Hub owner must retain authority through physical reads,
     // even after their HTTP waiters ended. This lane never waits on close().
     const closeLegacyReads = () => legacyReads?.close() ?? Promise.resolve();
-    return { app, nodeId, deck, events, credentials, runtimes, workspace, boardBindings, snapshot, prepare, start, close, localHubLink, closeLegacyReads,
+    return { app, nodeId, deck, events, credentials, runtimes, workspace, boardBindings, snapshot, prepare, start, close, localHubLink, closeLegacyReads, selfUpdate,
       system: binding.system,
       media: binding.media,
       get prepared() { return prepared && (state === 'prepared' || state === 'ready'); },

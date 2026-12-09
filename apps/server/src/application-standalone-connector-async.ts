@@ -195,6 +195,7 @@ export async function createAsyncStandaloneConnectorLayer(config: ServerConfig, 
     if (originalSurface.system) systemReads = registerApplicationSystemReadsHttp(app, {
       ...originalSurface.system, config, store: originalSurface.deck, commands,
       observeActor: originalAuth.observeActor, available: ready, diagnostics,
+      ...(originalSurface.selfUpdate ? { selfUpdate: originalSurface.selfUpdate } : {}),
       ...(originalSurface.runtimes.sdk.antigravityQuotaGuard ? { antigravityQuotaGuard: originalSurface.runtimes.sdk.antigravityQuotaGuard } : {}),
       normalizeError: () => 'system_operation_failed',
     });

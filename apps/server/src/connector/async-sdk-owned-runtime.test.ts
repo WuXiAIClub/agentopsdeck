@@ -296,7 +296,7 @@ for (const runtime of ['claude-code', 'ghcp'] as const) {
         original = runtime === 'ghcp' ? await createAsyncCopilotOwnedRuntime(input, ports) : await createAsyncClaudeOwnedRuntime(input, ports);
         assert.equal(await original.initialize(), true);
         const snap = await reopened.command('sdkSnapshotRead', { runtime, key: f.key });
-        assert.equal(snap.execution?.phase, 'failed');
+        assert.equal(snap.execution?.phase, 'interrupted');
         assert.equal(snap.canStart, true);
         assert.equal(starts, 0);
         await original.close();
@@ -331,7 +331,7 @@ for (const runtime of ['claude-code', 'ghcp'] as const) {
         allowRecover = true;
         assert.equal(await original.autoRecoverSession(f.key), true);
         const recovered = await reopened.command('sdkSnapshotRead', { runtime, key: f.key });
-        assert.equal(recovered.execution?.phase, 'failed');
+        assert.equal(recovered.execution?.phase, 'interrupted');
         assert.equal(recovered.canStart, true);
         await original.close();
         original = undefined;

@@ -1,6 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -14,7 +14,9 @@ import {
   isSafeGitBranchName,
   parseReleaseTag,
   selectLatestReleaseTagForChannel,
+  type AodDetachedRuntimesStatus,
   type AodReleaseChannel,
+  type AodRuntimeDaemonStatus,
   type AodSelfUpdateApplyRequest,
   type AodSelfUpdateCheckRequest,
   type AodSelfUpdateCommit,
@@ -30,8 +32,37 @@ const MAX_LOG_LINE_CHARS = 320;
 const MAX_ERROR_CHARS = 500;
 const DEFAULT_GIT_TIMEOUT_MS = 60_000;
 const DEFAULT_BUILD_TIMEOUT_MS = 10 * 60_000;
+const DEFAULT_DRAIN_TIMEOUT_MS = 10 * 60_000;
+const DEFAULT_DRAIN_POLL_INTERVAL_MS = 2_000;
+const DEFAULT_RESUME_STARTUP_DELAY_MS = 4_000;
+const DEFAULT_RESUME_RETRY_INTERVAL_MS = 4_000;
+const DEFAULT_RESUME_MAX_ATTEMPTS = 15;
+const DEFAULT_RESUME_PROMPT = '服务已完成升级重启，请从刚才中断的地方继续执行未完成的任务。';
 const INITIAL_AUTO_CHECK_DELAY_MS = 15_000;
 const MIN_BUILD_OLD_SPACE_MB = 2048;
+
+export type SelfUpdateActiveSession = {
+  sessionKey: string;
+  runtime?: string;
+  title?: string;
+};
+
+export type RestartResumeLedgerEntry = {
+  sessionKey: string;
+  runtime?: string;
+  title?: string;
+  interruptedAt: number;
+  jobId?: string;
+  targetCommit?: string;
+};
+
+type RestartResumeLedgerFile = {
+  version: 1;
+  createdAt: number;
+  jobId?: string;
+  targetCommit?: string;
+  entries: RestartResumeLedgerEntry[];
+};
 
 export class AodSelfUpdateError extends Error {
   constructor(
@@ -74,6 +105,15 @@ export type SelfUpdateDependencies = {
   scheduleRestart?: (unit: string) => void;
   verifyRepoDir?: (repoDir: string) => boolean;
   initialAutoCheckDelayMs?: number;
+  getActiveSessions?: () => Promise<SelfUpdateActiveSession[]> | SelfUpdateActiveSession[];
+  getDetachedRuntimes?: () => AodDetachedRuntimesStatus | undefined;
+  resumeSession?: (entry: RestartResumeLedgerEntry, prompt: string) => Promise<boolean>;
+  getDaemonStatus?: () => AodRuntimeDaemonStatus[];
+  drainPollIntervalMs?: number;
+  resumeStartupDelayMs?: number;
+  resumeRetryIntervalMs?: number;
+  resumeMaxAttempts?: number;
+  resumePrompt?: string;
 };
 
 type PersistedSelfUpdateState = {
@@ -97,6 +137,10 @@ type PersistedSelfUpdateState = {
   workingTreeDirty?: boolean;
   targetCommit?: string;
   stagedReleaseDir?: string;
+  drainingActiveRuns?: number;
+  drainStartedAt?: number;
+  drainTimeoutMs?: number;
+  resumedSessions?: string[];
   error?: string;
   logs: string[];
 };
@@ -111,6 +155,16 @@ const SAFE_ENV_KEYS = new Set([
   'TMPDIR',
   'TEMP',
   'TMP',
+  'SystemRoot',
+  'WINDIR',
+  'COMSPEC',
+  'ComSpec',
+  'PATHEXT',
+  'USERPROFILE',
+  'APPDATA',
+  'LOCALAPPDATA',
+  'ProgramFiles',
+  'ProgramFiles(x86)',
   'SSH_AUTH_SOCK',
   'GIT_SSH_COMMAND',
   'GIT_CONFIG_GLOBAL',
@@ -122,6 +176,8 @@ const SAFE_ENV_KEYS = new Set([
   'PNPM_HOME',
 ]);
 
+const SAFE_RESTART_UNIT_RE = /^[A-Za-z0-9_.@-]{1,128}$/;
+
 function filteredCommandEnv(envOverrides?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
     GIT_TERMINAL_PROMPT: '0',
@@ -130,6 +186,14 @@ function filteredCommandEnv(envOverrides?: NodeJS.ProcessEnv): NodeJS.ProcessEnv
   for (const key of SAFE_ENV_KEYS) {
     const value = process.env[key];
     if (value !== undefined) env[key] = value;
+  }
+  if (process.platform === 'win32' && !env.PATH) {
+    for (const [key, value] of Object.entries(process.env)) {
+      if (key.toUpperCase() === 'PATH' && value !== undefined) {
+        env.PATH = value;
+        break;
+      }
+    }
   }
   if (envOverrides) {
     for (const [key, value] of Object.entries(envOverrides)) {
@@ -180,11 +244,20 @@ async function defaultRunCommand(options: {
   signal?: AbortSignal | undefined;
   envOverrides?: NodeJS.ProcessEnv | undefined;
 }): Promise<SelfUpdateCommandResult> {
-  const { stdout, stderr } = await execFileAsync(options.file, options.args, {
+  const isWin = process.platform === 'win32';
+  let file = options.file;
+  let args = options.args;
+  if (isWin && (file === 'pnpm' || file.toLowerCase().endsWith('.cmd') || file.toLowerCase().endsWith('.bat'))) {
+    const cmdTarget = file === 'pnpm' ? 'pnpm.cmd' : file;
+    file = process.env.ComSpec || process.env.COMSPEC || 'cmd.exe';
+    args = ['/d', '/s', '/c', cmdTarget, ...options.args];
+  }
+  const { stdout, stderr } = await execFileAsync(file, args, {
     cwd: options.cwd,
     env: filteredCommandEnv(options.envOverrides),
     timeout: options.timeoutMs,
     maxBuffer: 8 * 1024 * 1024,
+    windowsHide: isWin,
     ...(options.signal ? { signal: options.signal } : {}),
   });
   return { stdout: String(stdout ?? ''), stderr: String(stderr ?? '') };
@@ -215,26 +288,53 @@ function defaultSwapSymlink(targetDir: string, symlinkPath: string): void {
   const parent = dirname(symlinkPath);
   mkdirSync(parent, { recursive: true });
   const tempLink = join(parent, `.current-swap-${randomUUID()}`);
+  if (process.platform === 'win32') {
+    symlinkSync(targetDir, tempLink, 'junction');
+    try {
+      const existing = lstatSync(symlinkPath);
+      if (!existing.isSymbolicLink()) {
+        rmSync(tempLink, { recursive: true, force: true });
+        throw new Error(`Refusing to overwrite non-symlink path: ${symlinkPath}`);
+      }
+      rmSync(symlinkPath, { recursive: true, force: true });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code !== 'ENOENT') throw error;
+    }
+    renameSync(tempLink, symlinkPath);
+    return;
+  }
   symlinkSync(targetDir, tempLink);
   renameSync(tempLink, symlinkPath);
 }
 
 function defaultScheduleRestart(unit: string): void {
+  if (!SAFE_RESTART_UNIT_RE.test(unit)) {
+    throw new Error('Invalid service unit name for restart');
+  }
   // Spawn a detached Node one-liner with shell: false so the HTTP response
-  // finishes cleanly (~1.5s) before systemd restarts the host service.
+  // finishes cleanly (~1.5s) before the OS service manager restarts the host.
+  const restartScript = process.platform === 'darwin'
+    ? 'const { execFileSync } = require("node:child_process"); const label = process.argv[1]; const uid = process.getuid ? process.getuid() : ""; setTimeout(() => { try { execFileSync("launchctl", ["kickstart", "-k", `gui/${uid}/${label}`], { stdio: "ignore" }); } catch {} }, 1500);'
+    : process.platform === 'win32'
+      ? 'const { execFileSync } = require("node:child_process"); const name = process.argv[1]; const escaped = name.replace(/\'/g, "\'\'"); setTimeout(() => { try { execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `Restart-Service -Name \'${escaped}\' -Force`], { stdio: "ignore", windowsHide: true }); } catch { try { execFileSync("schtasks.exe", ["/Run", "/TN", name], { stdio: "ignore", windowsHide: true }); } catch {} } }, 1500);'
+      : 'const { execFileSync } = require("node:child_process"); const unit = process.argv[1]; setTimeout(() => { try { execFileSync("systemctl", ["--user", "restart", unit], { stdio: "ignore" }); } catch {} }, 1500);';
   const child = spawn(
     process.execPath,
     [
       '-e',
-      'const { execFileSync } = require("node:child_process"); const unit = process.argv[1]; setTimeout(() => { try { execFileSync("systemctl", ["--user", "restart", unit], { stdio: "ignore" }); } catch {} }, 1500);',
+      restartScript,
       unit,
     ],
     {
       detached: true,
       stdio: 'ignore',
+      windowsHide: process.platform === 'win32',
       env: filteredCommandEnv(),
     },
   );
+  child.on('error', (error) => {
+    console.error(`[self-update] Detached restart helper failed: ${error.message}`);
+  });
   child.unref();
 }
 
@@ -330,12 +430,26 @@ export class AodSelfUpdateService {
   private readonly swapSymlink: (targetDir: string, symlinkPath: string) => void;
   private readonly scheduleRestart: (unit: string) => void;
   private readonly verifyRepoDir: (repoDir: string) => boolean;
+  private readonly getActiveSessions: (() => Promise<SelfUpdateActiveSession[]> | SelfUpdateActiveSession[]) | undefined;
+  private readonly getDetachedRuntimes: (() => AodDetachedRuntimesStatus | undefined) | undefined;
+  private readonly resumeSession: ((entry: RestartResumeLedgerEntry, prompt: string) => Promise<boolean>) | undefined;
+  private readonly getDaemonStatus: (() => AodRuntimeDaemonStatus[]) | undefined;
+  private readonly drainPollIntervalMs: number;
+  private readonly resumeStartupDelayMs: number;
+  private readonly resumeRetryIntervalMs: number;
+  private readonly resumeMaxAttempts: number;
+  private readonly resumePrompt: string;
   private state: PersistedSelfUpdateState;
   private activeJob: Promise<void> | undefined;
   private activeCheck: Promise<AodSelfUpdateSnapshot> | undefined;
   private activeTagCheck: Promise<AodSelfUpdateSnapshot> | undefined;
   private autoCheckInitialTimer: NodeJS.Timeout | undefined;
   private autoCheckTimer: NodeJS.Timeout | undefined;
+  private resumeStartupTimer: NodeJS.Timeout | undefined;
+  private resumeAttempts = 0;
+  private activeResumePass: Promise<string[]> | undefined;
+  private forceRestartRequested = false;
+  private drainWakeup: (() => void) | undefined;
   private pendingPersist: Promise<void> = Promise.resolve();
   private closed = false;
 
@@ -350,9 +464,161 @@ export class AodSelfUpdateService {
     this.swapSymlink = deps.swapSymlink ?? defaultSwapSymlink;
     this.scheduleRestart = deps.scheduleRestart ?? defaultScheduleRestart;
     this.verifyRepoDir = deps.verifyRepoDir ?? (dir => existsSync(join(dir, '.git')));
+    this.getActiveSessions = deps.getActiveSessions;
+    this.getDetachedRuntimes = deps.getDetachedRuntimes;
+    this.resumeSession = deps.resumeSession;
+    this.getDaemonStatus = deps.getDaemonStatus;
+    this.drainPollIntervalMs = Math.max(10, deps.drainPollIntervalMs ?? DEFAULT_DRAIN_POLL_INTERVAL_MS);
+    this.resumeStartupDelayMs = Math.max(0, deps.resumeStartupDelayMs ?? DEFAULT_RESUME_STARTUP_DELAY_MS);
+    this.resumeRetryIntervalMs = Math.max(10, deps.resumeRetryIntervalMs ?? DEFAULT_RESUME_RETRY_INTERVAL_MS);
+    this.resumeMaxAttempts = Math.max(1, deps.resumeMaxAttempts ?? DEFAULT_RESUME_MAX_ATTEMPTS);
+    this.resumePrompt = deps.resumePrompt ?? DEFAULT_RESUME_PROMPT;
     this.state = this.loadState();
     this.reconcileOnStartup();
     this.startAutoCheckScheduler(deps.initialAutoCheckDelayMs ?? INITIAL_AUTO_CHECK_DELAY_MS);
+    this.scheduleStartupResumePass();
+  }
+
+  private resolveResumeLedgerFile(): string {
+    return this.config.resumeLedgerFile ?? join(dirname(this.config.stateFile), '.agentopsdeck-restart-resume.json');
+  }
+
+  private readResumeLedger(): RestartResumeLedgerFile | undefined {
+    const file = this.resolveResumeLedgerFile();
+    try {
+      if (!existsSync(file)) return undefined;
+      const parsed = JSON.parse(readFileSync(file, 'utf8')) as Partial<RestartResumeLedgerFile>;
+      if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.entries)) return undefined;
+      const entries: RestartResumeLedgerEntry[] = [];
+      for (const rawEntry of parsed.entries) {
+        if (!rawEntry || typeof rawEntry !== 'object') continue;
+        const sessionKey = typeof rawEntry.sessionKey === 'string' ? rawEntry.sessionKey.trim() : '';
+        if (!sessionKey) continue;
+        entries.push({
+          sessionKey,
+          ...(typeof rawEntry.runtime === 'string' && rawEntry.runtime ? { runtime: rawEntry.runtime } : {}),
+          ...(typeof rawEntry.title === 'string' && rawEntry.title ? { title: rawEntry.title } : {}),
+          interruptedAt: typeof rawEntry.interruptedAt === 'number' ? rawEntry.interruptedAt : this.now(),
+          ...(typeof rawEntry.jobId === 'string' ? { jobId: rawEntry.jobId } : {}),
+          ...(typeof rawEntry.targetCommit === 'string' ? { targetCommit: rawEntry.targetCommit } : {}),
+        });
+      }
+      if (entries.length === 0) return undefined;
+      return {
+        version: 1,
+        createdAt: typeof parsed.createdAt === 'number' ? parsed.createdAt : this.now(),
+        ...(typeof parsed.jobId === 'string' ? { jobId: parsed.jobId } : {}),
+        ...(typeof parsed.targetCommit === 'string' ? { targetCommit: parsed.targetCommit } : {}),
+        entries,
+      };
+    } catch {
+      return undefined;
+    }
+  }
+
+  private async writeResumeLedger(entries: RestartResumeLedgerEntry[], jobId?: string, targetCommit?: string): Promise<void> {
+    const file = this.resolveResumeLedgerFile();
+    if (entries.length === 0) {
+      await rm(file, { force: true }).catch(() => {});
+      return;
+    }
+    const payload: RestartResumeLedgerFile = {
+      version: 1,
+      createdAt: this.now(),
+      ...(jobId ? { jobId } : {}),
+      ...(targetCommit ? { targetCommit } : {}),
+      entries,
+    };
+    const tmp = `${file}.${randomUUID()}.tmp`;
+    try {
+      await mkdir(dirname(file), { recursive: true, mode: 0o700 });
+      await writeFile(tmp, JSON.stringify(payload, null, 2), { mode: 0o600 });
+      await rename(tmp, file);
+    } catch {
+      await rm(tmp, { force: true }).catch(() => {});
+    }
+  }
+
+  private scheduleStartupResumePass(): void {
+    if (!this.resumeSession) return;
+    const ledger = this.readResumeLedger();
+    if (!ledger || ledger.entries.length === 0) return;
+    this.scheduleNextResumePass(this.resumeStartupDelayMs);
+  }
+
+  private scheduleNextResumePass(delayMs: number): void {
+    if (this.closed || !this.resumeSession || this.resumeStartupTimer) return;
+    if (this.resumeAttempts >= this.resumeMaxAttempts) return;
+    if (delayMs === 0) {
+      void this.processPendingResumes();
+      return;
+    }
+    this.resumeStartupTimer = setTimeout(() => {
+      this.resumeStartupTimer = undefined;
+      if (this.closed) return;
+      void this.processPendingResumes();
+    }, Math.max(0, delayMs));
+    this.resumeStartupTimer.unref?.();
+  }
+
+  async processPendingResumes(): Promise<string[]> {
+    if (this.closed || !this.resumeSession) return [];
+    if (this.activeResumePass) return this.activeResumePass;
+    const run = (async () => {
+      this.resumeAttempts += 1;
+      const ledger = this.readResumeLedger();
+      if (!ledger || ledger.entries.length === 0) return [];
+      const resumed: string[] = [];
+      const remaining: RestartResumeLedgerEntry[] = [];
+      // Clear/update ledger per entry so each resumed session never double-fires even if a later entry throws.
+      for (let index = 0; index < ledger.entries.length; index += 1) {
+        const entry = ledger.entries[index]!;
+        if (this.closed) {
+          remaining.push(...ledger.entries.slice(index));
+          break;
+        }
+        try {
+          const ok = await this.resumeSession!(entry, this.resumePrompt);
+          if (ok) {
+            resumed.push(entry.sessionKey);
+            this.appendLog(`Auto-resumed interrupted session ${entry.title ?? entry.sessionKey} after restart.`);
+          } else {
+            remaining.push(entry);
+            this.appendLog(`Deferred auto-resume for session ${entry.title ?? entry.sessionKey}.`);
+          }
+        } catch (error) {
+          remaining.push(entry);
+          this.appendLog(`Auto-resume failed for ${entry.title ?? entry.sessionKey}: ${extractCommandFailureMessage(error)}`);
+        }
+        await this.writeResumeLedger([...remaining, ...ledger.entries.slice(index + 1)], ledger.jobId, ledger.targetCommit);
+      }
+      if (resumed.length > 0) {
+        const existing = this.state.resumedSessions ?? [];
+        this.state.resumedSessions = [...new Set([...existing, ...resumed])];
+        this.persistState();
+      }
+      if (!this.closed && remaining.length > 0 && this.resumeAttempts < this.resumeMaxAttempts) {
+        this.scheduleNextResumePass(this.resumeRetryIntervalMs);
+      } else if (!this.closed && remaining.length > 0) {
+        this.appendLog(`Stopped retrying auto-resume after ${this.resumeAttempts} attempts (${remaining.length} session(s) remaining).`);
+      }
+      return resumed;
+    })().finally(() => {
+      if (this.activeResumePass === run) this.activeResumePass = undefined;
+    });
+    this.activeResumePass = run;
+    return run;
+  }
+
+  requestForceRestart(): { accepted: boolean; update: AodSelfUpdateSnapshot } {
+    if (this.state.phase !== 'draining') {
+      return { accepted: false, update: this.snapshot() };
+    }
+    this.forceRestartRequested = true;
+    this.appendLog('Force restart requested during graceful drain.');
+    this.persistState();
+    this.drainWakeup?.();
+    return { accepted: true, update: this.snapshot() };
   }
 
   private startAutoCheckScheduler(initialDelayMs: number): void {
@@ -404,6 +670,10 @@ export class AodSelfUpdateService {
         ...(typeof raw.workingTreeDirty === 'boolean' ? { workingTreeDirty: raw.workingTreeDirty } : {}),
         ...(typeof raw.targetCommit === 'string' ? { targetCommit: raw.targetCommit } : {}),
         ...(typeof raw.stagedReleaseDir === 'string' ? { stagedReleaseDir: raw.stagedReleaseDir } : {}),
+        ...(typeof raw.drainingActiveRuns === 'number' ? { drainingActiveRuns: raw.drainingActiveRuns } : {}),
+        ...(typeof raw.drainStartedAt === 'number' ? { drainStartedAt: raw.drainStartedAt } : {}),
+        ...(typeof raw.drainTimeoutMs === 'number' ? { drainTimeoutMs: raw.drainTimeoutMs } : {}),
+        ...(Array.isArray(raw.resumedSessions) ? { resumedSessions: raw.resumedSessions.filter((s): s is string => typeof s === 'string') } : {}),
         ...(typeof raw.error === 'string' ? { error: raw.error } : {}),
         logs: Array.isArray(raw.logs) ? raw.logs.filter((line): line is string => typeof line === 'string').slice(-MAX_LOG_LINES) : [],
       };
@@ -527,6 +797,7 @@ export class AodSelfUpdateService {
     const check = this.isConfigured();
     const channel = this.activeChannel();
     const branch = this.resolveBranchForChannel(channel);
+    const detachedRuntimes = this.readDetachedRuntimesSafe();
     return {
       enabled: this.config.enabled,
       configured: check.configured,
@@ -559,6 +830,12 @@ export class AodSelfUpdateService {
       ...(this.state.lastCheckedAt !== undefined ? { lastCheckedAt: this.state.lastCheckedAt } : {}),
       ...(this.state.targetCommit !== undefined ? { targetCommit: this.state.targetCommit } : {}),
       ...(this.state.stagedReleaseDir !== undefined ? { stagedReleaseDir: this.state.stagedReleaseDir } : {}),
+      ...(this.state.drainingActiveRuns !== undefined ? { drainingActiveRuns: this.state.drainingActiveRuns } : {}),
+      ...(this.state.drainStartedAt !== undefined ? { drainStartedAt: this.state.drainStartedAt } : {}),
+      ...(this.state.drainTimeoutMs !== undefined ? { drainTimeoutMs: this.state.drainTimeoutMs } : {}),
+      ...(this.state.resumedSessions !== undefined && this.state.resumedSessions.length > 0 ? { resumedSessions: [...this.state.resumedSessions] } : {}),
+      ...(this.getDaemonStatus ? { daemonStatus: this.getDaemonStatus() } : {}),
+      ...(detachedRuntimes ? { detachedRuntimes } : {}),
       ...(this.state.error !== undefined ? { error: this.state.error } : {}),
       logs: [...this.state.logs],
     };
@@ -725,6 +1002,10 @@ export class AodSelfUpdateService {
       throw new AodSelfUpdateError(409, 'self_update_not_configured', cfg.reason ?? 'Self-update is not configured');
     }
     if (this.activeJob || this.activeCheck) {
+      if (this.state.phase === 'draining' && options.forceRestart === true) {
+        this.requestForceRestart();
+        return { accepted: true, jobId: this.state.jobId ?? randomUUID(), update: this.snapshot() };
+      }
       throw new AodSelfUpdateError(409, 'update_already_running', 'An update or check is already in progress');
     }
     const channel = this.activeChannel(options.channel);
@@ -747,6 +1028,11 @@ export class AodSelfUpdateService {
     delete this.state.error;
     delete this.state.targetCommit;
     delete this.state.stagedReleaseDir;
+    delete this.state.drainingActiveRuns;
+    delete this.state.drainStartedAt;
+    delete this.state.drainTimeoutMs;
+    delete this.state.resumedSessions;
+    this.forceRestartRequested = false;
     this.appendLog(`Starting AOD update (${channel}) from ${this.config.remote}/${branch} (job ${jobId.slice(0, 8)}).`);
     this.persistState();
 
@@ -860,6 +1146,23 @@ export class AodSelfUpdateService {
       }
 
       if (this.config.systemdUnit && options.restart !== false && !options.dryRun) {
+        const remainingActive = await this.waitForGracefulDrain(options);
+        if (remainingActive.length > 0 && options.autoResumeOnTimeout !== false) {
+          const interruptedAt = this.now();
+          const ledgerEntries: RestartResumeLedgerEntry[] = remainingActive.map(session => ({
+            sessionKey: session.sessionKey,
+            ...(session.runtime ? { runtime: session.runtime } : {}),
+            ...(session.title ? { title: session.title } : {}),
+            interruptedAt,
+            ...(this.state.jobId ? { jobId: this.state.jobId } : {}),
+            ...(targetCommit ? { targetCommit } : {}),
+          }));
+          await this.writeResumeLedger(ledgerEntries, this.state.jobId, targetCommit);
+          this.appendLog(`Saved ${ledgerEntries.length} active session(s) to post-restart auto-resume ledger.`);
+        }
+        delete this.state.drainingActiveRuns;
+        delete this.state.drainStartedAt;
+        delete this.state.drainTimeoutMs;
         this.state.phase = 'restarting';
         this.appendLog(`Scheduling restart of ${this.config.systemdUnit}…`);
         this.persistState();
@@ -887,8 +1190,140 @@ export class AodSelfUpdateService {
     }
   }
 
+  private readDetachedRuntimesSafe(): AodDetachedRuntimesStatus | undefined {
+    if (!this.getDetachedRuntimes) return undefined;
+    try {
+      const raw = this.getDetachedRuntimes();
+      if (!raw || typeof raw !== 'object') return undefined;
+      const out: AodDetachedRuntimesStatus = {};
+      if (raw.codex && typeof raw.codex === 'object') {
+        out.codex = { configured: Boolean(raw.codex.configured), connected: Boolean(raw.codex.connected) };
+      }
+      if (raw.antigravity && typeof raw.antigravity === 'object') {
+        out.antigravity = { configured: Boolean(raw.antigravity.configured), connected: Boolean(raw.antigravity.connected) };
+      }
+      return out.codex || out.antigravity ? out : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private isSessionDetached(session: SelfUpdateActiveSession, detached: AodDetachedRuntimesStatus | undefined): boolean {
+    if (!detached) return false;
+    const runtime = (session.runtime ?? '').trim().toLowerCase();
+    if (runtime === 'codex') return Boolean(detached.codex?.configured && detached.codex?.connected);
+    if (runtime === 'antigravity') return Boolean(detached.antigravity?.configured && detached.antigravity?.connected);
+    return false;
+  }
+
+  private async queryDrainableSessionsSafe(): Promise<{ drainable: SelfUpdateActiveSession[]; detachedCount: number }> {
+    const all = await this.queryActiveSessionsSafe();
+    if (all.length === 0) return { drainable: [], detachedCount: 0 };
+    const detached = this.readDetachedRuntimesSafe();
+    if (!detached) return { drainable: all, detachedCount: 0 };
+    const drainable: SelfUpdateActiveSession[] = [];
+    let detachedCount = 0;
+    for (const session of all) {
+      if (this.isSessionDetached(session, detached)) {
+        detachedCount += 1;
+      } else {
+        drainable.push(session);
+      }
+    }
+    return { drainable, detachedCount };
+  }
+
+  private async queryActiveSessionsSafe(): Promise<SelfUpdateActiveSession[]> {
+    if (!this.getActiveSessions) return [];
+    try {
+      const list = await this.getActiveSessions();
+      if (!Array.isArray(list)) return [];
+      const seen = new Set<string>();
+      const deduped: SelfUpdateActiveSession[] = [];
+      for (const item of list) {
+        if (!item || typeof item.sessionKey !== 'string' || !item.sessionKey.trim()) continue;
+        if (seen.has(item.sessionKey)) continue;
+        seen.add(item.sessionKey);
+        deduped.push(item);
+      }
+      return deduped;
+    } catch {
+      return [];
+    }
+  }
+
+  private waitForDrainStep(ms: number): Promise<void> {
+    return new Promise(resolve => {
+      const timer = setTimeout(() => {
+        this.drainWakeup = undefined;
+        resolve();
+      }, ms);
+      this.drainWakeup = () => {
+        clearTimeout(timer);
+        this.drainWakeup = undefined;
+        resolve();
+      };
+    });
+  }
+
+  private async waitForGracefulDrain(options: AodSelfUpdateApplyRequest): Promise<SelfUpdateActiveSession[]> {
+    if (!this.getActiveSessions) return [];
+    const initial = await this.queryDrainableSessionsSafe();
+    if (initial.detachedCount > 0) {
+      this.appendLog(`Skipping drain for ${initial.detachedCount} active session(s) running on detached daemon(s); they will continue uninterrupted across restart.`);
+    }
+    const initialActive = initial.drainable;
+    if (initialActive.length === 0) return [];
+    if (options.forceRestart === true) {
+      this.appendLog(`Force restart enabled with ${initialActive.length} active session(s); skipping graceful drain.`);
+      return initialActive;
+    }
+    const drainTimeoutMs = options.drainTimeoutMs ?? this.config.drainTimeoutMs ?? DEFAULT_DRAIN_TIMEOUT_MS;
+    if (drainTimeoutMs <= 0) {
+      this.appendLog(`Drain timeout is 0ms with ${initialActive.length} active session(s); proceeding to restart.`);
+      return initialActive;
+    }
+    const startedAt = this.now();
+    this.state.phase = 'draining';
+    this.state.drainingActiveRuns = initialActive.length;
+    this.state.drainStartedAt = startedAt;
+    this.state.drainTimeoutMs = drainTimeoutMs;
+    this.appendLog(`Waiting for ${initialActive.length} active agent run(s) to finish before restart (timeout ${Math.round(drainTimeoutMs / 1000)}s)…`);
+    this.persistState();
+
+    let currentActive = initialActive;
+    while (!this.closed && !this.forceRestartRequested) {
+      const elapsed = this.now() - startedAt;
+      if (elapsed >= drainTimeoutMs) {
+        this.appendLog(`Graceful drain timed out after ${Math.round(elapsed / 1000)}s with ${currentActive.length} active run(s) remaining.`);
+        return currentActive;
+      }
+      const remainingMs = Math.max(10, Math.min(this.drainPollIntervalMs, drainTimeoutMs - elapsed));
+      await this.waitForDrainStep(remainingMs);
+      if (this.closed) return currentActive;
+      currentActive = (await this.queryDrainableSessionsSafe()).drainable;
+      if (currentActive.length === 0) {
+        this.state.drainingActiveRuns = 0;
+        this.appendLog('All active agent runs completed cleanly; proceeding to restart.');
+        this.persistState();
+        return [];
+      }
+      if (currentActive.length !== this.state.drainingActiveRuns) {
+        this.state.drainingActiveRuns = currentActive.length;
+        this.appendLog(`Graceful drain: ${currentActive.length} active agent run(s) remaining…`);
+        this.persistState();
+      }
+    }
+    if (this.forceRestartRequested) {
+      currentActive = (await this.queryDrainableSessionsSafe()).drainable;
+      this.appendLog(`Proceeding with force restart (${currentActive.length} active run(s) remaining).`);
+    }
+    return currentActive;
+  }
+
   close(): void {
     this.closed = true;
+    this.drainWakeup?.();
     if (this.autoCheckInitialTimer) {
       clearTimeout(this.autoCheckInitialTimer);
       this.autoCheckInitialTimer = undefined;
@@ -896,6 +1331,10 @@ export class AodSelfUpdateService {
     if (this.autoCheckTimer) {
       clearInterval(this.autoCheckTimer);
       this.autoCheckTimer = undefined;
+    }
+    if (this.resumeStartupTimer) {
+      clearTimeout(this.resumeStartupTimer);
+      this.resumeStartupTimer = undefined;
     }
   }
 }

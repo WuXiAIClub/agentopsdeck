@@ -80,7 +80,7 @@ export function createAntigravityModelsReader(
         const { stdout } = await run(config.command, ['models'], {
           cwd: config.homeDirectory,
           env: antigravityEnvironment(config),
-          timeout: Math.min(config.startupTimeoutMs, 15_000),
+          timeout: Math.min(config.startupTimeoutMs, 8_000),
           maxBuffer: 128 * 1024,
           killSignal: 'SIGKILL',
           windowsHide: process.platform === 'win32',

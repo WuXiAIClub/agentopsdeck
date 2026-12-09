@@ -33,3 +33,10 @@ const { lifetime } = bootstrapAsyncProcess({
 });
 process.on('SIGINT', () => { void lifetime.shutdown(); });
 process.on('SIGTERM', () => { void lifetime.shutdown(); });
+process.on('unhandledRejection', (reason) => {
+  const message = reason instanceof Error ? reason.message : String(reason);
+  console.error(`[server] Unhandled promise rejection (isolated): ${message}`);
+});
+process.on('uncaughtException', (error) => {
+  console.error(`[server] Uncaught exception (isolated): ${error instanceof Error ? error.message : String(error)}`);
+});

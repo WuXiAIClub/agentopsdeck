@@ -31,7 +31,7 @@ export type HermesToolPort = { tool(execution: HermesExecution, observation: Her
  * Only this Connector's sessions are attached; foreign desktop/CLI sessions are
  * deliberately not enumerated or imported into the execution namespace. */
 export class HermesRuntime {
-  private readonly native: HermesTransport;
+  private native: HermesTransport;
   private readonly live = new Map<string, string>();
   private readonly attaching = new Map<string, Promise<string>>();
   private readonly refreshing = new Map<string, Promise<void>>();
@@ -52,9 +52,11 @@ export class HermesRuntime {
   private starting: Promise<void> | undefined;
   private startFailed = false;
   private closing: Promise<void> | undefined;
+  private readonly transportFactory: (event: (e: HermesEvent) => void, lost: () => void) => HermesTransport;
   constructor(private readonly options: { config: HermesConfig; journal: HermesJournal;
     turns: TurnQueue; store: DeckStore; authorize: AuthorizeTurn; admissionAvailable?: () => boolean; tools?: HermesToolPort },
     factory = (event: (e: HermesEvent) => void, lost: () => void): HermesTransport => new HermesProcess(options.config, event, lost)) {
+    this.transportFactory = factory;
     this.native = factory(event => this.event(event), () => this.disconnected());
     options.journal.recover(options.turns);
     for (const key of options.journal.deletedKeys()) options.store.removeSession(key);
@@ -440,6 +442,7 @@ export class HermesRuntime {
   }
   private disconnected() {
     if (this.closed) return;
+    this.starting = undefined;
     for (const execution of this.active.values()) this.freeze(execution);
     const trace = guardedTrace(performanceDiagnostics, 'hermes-execution-protection');
     let failed = false;
@@ -449,6 +452,15 @@ export class HermesRuntime {
       }
     } catch { failed = true; }
     trace.finish(failed);
+    if (!this.closed) {
+      this.native = this.transportFactory(event => this.event(event), () => this.disconnected());
+      const timer = setTimeout(() => {
+        if (!this.closed && !this.ready && !this.starting) {
+          void this.start().catch(() => {});
+        }
+      }, 1_500);
+      timer.unref?.();
+    }
   }
   private project(key: string) {
     const local = this.active.get(key);

@@ -1,0 +1,506 @@
+.workspace-orch-stage {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  background: var(--surface, var(--bg, #ffffff));
+  color: var(--ink, var(--fg, #0f172a));
+  overflow-x: hidden;
+  container-type: inline-size;
+}
+
+.orch-stage-dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line, rgba(148, 163, 184, 0.24));
+  background: color-mix(in srgb, var(--surface-alt, var(--surface-2, #f8fafc)) 86%, transparent);
+  flex-shrink: 0;
+}
+
+.orch-stage-dash-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.orch-stage-binding {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 260px;
+  flex-wrap: wrap;
+}
+
+.orch-stage-brand-icon {
+  color: var(--accent, #2563eb);
+  flex-shrink: 0;
+}
+
+.orch-stage-select-wrap {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 280px;
+}
+
+.orch-stage-select {
+  appearance: auto;
+  height: 28px;
+  max-width: 100%;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--line, rgba(148, 163, 184, 0.35));
+  background: var(--surface, #ffffff);
+  color: var(--ink, inherit);
+  font-size: 12px;
+  font-weight: 600;
+  min-width: min(130px, 100%);
+  width: 100%;
+}
+
+.orch-stage-state-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  border: 1px solid transparent;
+}
+
+.orch-stage-state-pill.state-running {
+  background: rgba(34, 197, 94, 0.14);
+  color: #15803d;
+  border-color: rgba(34, 197, 94, 0.32);
+}
+
+.orch-stage-state-pill.state-paused {
+  background: rgba(245, 158, 11, 0.15);
+  color: #b45309;
+  border-color: rgba(245, 158, 11, 0.32);
+}
+
+.orch-stage-state-pill.state-stopped {
+  background: rgba(239, 68, 68, 0.12);
+  color: #b91c1c;
+  border-color: rgba(239, 68, 68, 0.28);
+}
+
+.orch-stage-state-pill.state-idle {
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--muted, #475569);
+  border-color: rgba(148, 163, 184, 0.28);
+}
+
+.orch-stage-mod-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent, #2563eb) 32%, var(--line, rgba(148, 163, 184, 0.3)));
+  background: color-mix(in srgb, var(--accent, #2563eb) 9%, transparent);
+  color: var(--ink, inherit);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  max-width: 240px;
+}
+
+.orch-stage-mod-chip > span:first-of-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.orch-stage-mod-chip:hover {
+  background: color-mix(in srgb, var(--accent, #2563eb) 16%, transparent);
+}
+
+.orch-stage-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.orch-stage-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--line, rgba(148, 163, 184, 0.35));
+  background: var(--surface, #ffffff);
+  color: var(--ink, inherit);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.orch-stage-ctrl-btn:hover:not(:disabled) {
+  border-color: var(--accent, #2563eb);
+}
+
+.orch-stage-ctrl-btn.is-primary {
+  background: var(--accent, #2563eb);
+  border-color: var(--accent, #2563eb);
+  color: #ffffff;
+}
+
+.orch-stage-ctrl-btn.is-danger {
+  color: #dc2626;
+  border-color: rgba(220, 38, 38, 0.35);
+}
+
+.orch-stage-ctrl-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.orch-stage-metrics {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+}
+
+.orch-stage-metric {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted, #64748b);
+}
+
+.orch-stage-metric-value {
+  color: var(--ink, inherit);
+  font-weight: 600;
+}
+
+.orch-stage-metric-value.is-accent {
+  color: var(--accent, #2563eb);
+}
+
+.orch-stage-roster {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.orch-stage-roster-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line, rgba(148, 163, 184, 0.28));
+  background: var(--surface, #ffffff);
+  color: var(--muted, #475569);
+  font-size: 11px;
+  cursor: pointer;
+  max-width: 210px;
+}
+
+.orch-stage-roster-chip.is-shown {
+  color: var(--ink, inherit);
+  border-color: color-mix(in srgb, var(--accent, #2563eb) 45%, var(--line, rgba(148, 163, 184, 0.3)));
+  background: color-mix(in srgb, var(--accent, #2563eb) 8%, var(--surface, #ffffff));
+}
+
+.orch-stage-roster-chip.is-pinned {
+  border-color: #d97706;
+}
+
+.orch-stage-roster-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.orch-stage-roster-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #94a3b8;
+  flex-shrink: 0;
+}
+
+.orch-stage-roster-dot.is-running {
+  background: #22c55e;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2);
+}
+
+.orch-stage-roster-overflow {
+  font-size: 11px;
+  color: var(--muted, #64748b);
+  padding: 0 4px;
+}
+
+.orch-stage-error {
+  margin: 0;
+  font-size: 11.5px;
+  color: #dc2626;
+}
+
+.orch-stage-compact-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line, rgba(148, 163, 184, 0.24));
+  background: var(--surface, #ffffff);
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex-shrink: 0;
+}
+
+.orch-stage-compact-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line, rgba(148, 163, 184, 0.3));
+  background: transparent;
+  color: var(--muted, #64748b);
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.orch-stage-compact-tab.is-selected {
+  color: var(--ink, inherit);
+  border-color: var(--accent, #2563eb);
+  background: color-mix(in srgb, var(--accent, #2563eb) 10%, transparent);
+  font-weight: 600;
+}
+
+.orch-stage-compact-tag {
+  font-size: 10px;
+  opacity: 0.8;
+}
+
+.orch-stage-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--surface-alt, #f1f5f9) 55%, transparent);
+}
+
+.orch-stage-slot {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  border-radius: 10px;
+  border: 1px solid var(--line, rgba(148, 163, 184, 0.28));
+  background: var(--surface, #ffffff);
+  overflow: hidden;
+}
+
+.orch-stage-slot.is-running {
+  border-color: color-mix(in srgb, var(--accent, #2563eb) 42%, var(--line, rgba(148, 163, 184, 0.3)));
+}
+
+.orch-stage-slot-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  min-height: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--line, rgba(148, 163, 184, 0.2));
+  background: color-mix(in srgb, var(--surface-alt, #f8fafc) 72%, transparent);
+  flex-shrink: 0;
+  cursor: default;
+}
+
+.orch-stage-slot-identity {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 0 1 auto;
+  cursor: default;
+}
+
+.orch-stage-slot-title-portal {
+  display: none;
+}
+
+.orch-stage-slot-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.orch-stage-slot-pill.is-active {
+  background: rgba(34, 197, 94, 0.16);
+  color: #15803d;
+}
+
+.orch-stage-slot-pill.is-recent {
+  background: rgba(148, 163, 184, 0.18);
+  color: var(--muted, #475569);
+}
+
+.orch-stage-slot-pill.is-pinned {
+  background: rgba(245, 158, 11, 0.18);
+  color: #b45309;
+}
+
+.orch-stage-slot-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 650;
+  color: inherit;
+}
+
+.orch-stage-slot-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.orch-stage-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted, #64748b);
+  cursor: pointer;
+}
+
+.orch-stage-icon-btn:hover {
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--ink, inherit);
+}
+
+.orch-stage-icon-btn.is-active {
+  color: #d97706;
+}
+
+.orch-stage-slot-task {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  font-size: 11px;
+  color: var(--muted, #64748b);
+  border-bottom: 1px solid var(--line, rgba(148, 163, 184, 0.16));
+  background: color-mix(in srgb, var(--surface-alt, #f8fafc) 45%, transparent);
+  flex-shrink: 0;
+}
+
+.orch-stage-slot-task-title {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.orch-stage-slot-time {
+  font-size: 10.5px;
+  flex-shrink: 0;
+  opacity: 0.8;
+}
+
+.orch-stage-task-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #94a3b8;
+  flex-shrink: 0;
+}
+
+.orch-stage-task-dot.status-running,
+.orch-stage-task-dot.status-dispatched {
+  background: #3b82f6;
+}
+
+.orch-stage-task-dot.status-completed {
+  background: #22c55e;
+}
+
+.orch-stage-task-dot.status-failed {
+  background: #ef4444;
+}
+
+.orch-stage-slot-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.orch-stage-empty {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  padding: 24px;
+  color: var(--muted, #64748b);
+}
+
+.orch-stage-empty strong {
+  color: var(--ink, inherit);
+  font-size: 13.5px;
+}
+
+.orch-stage-empty p {
+  margin: 0;
+  max-width: 420px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+html[data-color-mode="dark"] .orch-stage-state-pill.state-running,
+html[data-color-mode="dark"] .orch-stage-slot-pill.is-active {
+  color: #4ade80;
+}
+
+html[data-color-mode="dark"] .orch-stage-state-pill.state-paused,
+html[data-color-mode="dark"] .orch-stage-slot-pill.is-pinned {
+  color: #fbbf24;
+}
+
+html[data-color-mode="dark"] .orch-stage-state-pill.state-stopped {
+  color: #f87171;
+}

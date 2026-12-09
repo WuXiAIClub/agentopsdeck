@@ -5,7 +5,8 @@ export type ContextMenuFeatureId =
   | 'moderator-mode-template'
   | 'workspace-overview'
   | 'multi-session-switcher'
-  | 'connector-terminal';
+  | 'connector-terminal'
+  | 'orchestration-stage';
 
 export interface ReleaseFeatureMeta {
   readonly introducedIn: string;
@@ -17,6 +18,7 @@ export const CONTEXT_MENU_RELEASE_FEATURES: Readonly<Record<ContextMenuFeatureId
   'workspace-overview': { introducedIn: '1.0.3' },
   'multi-session-switcher': { introducedIn: '1.0.2' },
   'connector-terminal': { introducedIn: '1.0.2' },
+  'orchestration-stage': { introducedIn: '1.0.4' },
 };
 
 export interface ParsedSemver {

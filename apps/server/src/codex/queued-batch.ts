@@ -2,6 +2,11 @@ import { randomUUID } from 'node:crypto';
 import type { ChatMessage } from '@agentopsdeck/shared';
 import type { QueuedTurn } from '../commands/turn-queue.js';
 import type { ExecutionGrantAuthority } from '../connector/execution-grants.js';
+import { historicalUserImageSlots } from './history-user-images.js';
+
+export class CodexBatchHistoryError extends Error {
+  constructor(readonly fault: 'batch-identity' | 'batch-text' | 'batch-attachments', message: string) { super(message); }
+}
 
 export type CodexBatch = {
   separator: string;
@@ -45,14 +50,15 @@ export function describeBatch<T extends Payload>(entries: QueuedTurn<T>[]): Code
  * body, local attachment path or authority is copied into the metadata table. */
 export function expandBatchMessage(message: ChatMessage, batch: CodexBatch): ChatMessage[] {
   const texts = message.text.split(batch.separator);
-  if (texts.length !== batch.members.length) throw new Error('Native batch history does not match accepted message boundaries');
-  if ((message.media?.length ?? 0) !== batch.members.reduce((sum, member) => sum + member.imageCount, 0)) {
-    throw new Error('Native batch history does not match accepted attachment boundaries');
+  if (texts.length !== batch.members.length) throw new CodexBatchHistoryError('batch-text', 'Native batch history does not match accepted message boundaries');
+  const imageSlots = historicalUserImageSlots(message.media);
+  if (imageSlots.length !== batch.members.reduce((sum, member) => sum + member.imageCount, 0)) {
+    throw new CodexBatchHistoryError('batch-attachments', 'Native batch history does not match accepted attachment boundaries');
   }
   const { media: _media, ...base } = message;
   let imageIndex = 0;
   return batch.members.map((member, i) => {
-    const media = message.media?.slice(imageIndex, imageIndex + member.imageCount);
+    const media = imageSlots.slice(imageIndex, imageIndex + member.imageCount).filter(image => image !== undefined);
     imageIndex += member.imageCount;
     // Member timestamps record admission, not dispatch. All members belong to
     // the native turn's actual input time (array order preserves batch FIFO).

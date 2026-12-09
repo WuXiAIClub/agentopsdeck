@@ -128,7 +128,7 @@ export default function NotebookEditor({ text, disabled, label, onChange, onSave
       attributes: { role: 'textbox', tabindex: '0', 'aria-multiline': 'true', 'aria-label': label, class: 'notebook-rich-content' },
       handleKeyDown: (view, event) => {
         if ((event.ctrlKey || event.metaKey) && !view.editable && ['z', 'y'].includes(event.key.toLowerCase())) { event.preventDefault(); return true; }
-        if ((event.ctrlKey || event.metaKey) && event.key === 's') { event.preventDefault(); callbacks.current.onSave(); return true; } return false;
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); callbacks.current.onSave(); return true; } return false;
       },
       // Pasted content never imports hidden HTML or remote assets. Markdown
       // syntax can still be pasted as formatted content with the same schema.

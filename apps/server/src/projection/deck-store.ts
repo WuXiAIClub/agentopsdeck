@@ -934,6 +934,12 @@ export class DeckStore {
     const hiddenChanged = this.hiddenSessions.delete(sessionKey);
     const archivedChanged = this.archivedSessions.delete(sessionKey);
     const pinnedChanged = this.pinnedSessions.delete(sessionKey);
+    if (this.sessionTitleOverrides.has(sessionKey)) {
+      this.sessionTitleOverrides = changeSessionOverride(this.sessionTitleOverrides, this.options.sessionTitlesFile, sessionKey, null);
+    }
+    if (this.sessionThinkingOverrides.has(sessionKey)) {
+      this.sessionThinkingOverrides = changeSessionOverride(this.sessionThinkingOverrides, this.options.sessionThinkingOverridesFile, sessionKey, null);
+    }
     if (hiddenChanged) this.saveHiddenSessions();
     if (archivedChanged) this.saveArchivedSessions();
     if (pinnedChanged) this.savePinnedSessions();
