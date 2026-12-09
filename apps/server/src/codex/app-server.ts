@@ -3214,6 +3214,8 @@ export class CodexAppServer {
     this.maintenanceHistoryRecovery.delete(sessionKey);
     this.reconnectActivityPending.delete(sessionKey);
     this.goalReadAttempted.delete(sessionKey);
+    this.goalObservationVersions.delete(sessionKey);
+    this.goalExecutionVersions.delete(sessionKey);
     this.subagentTracker.clearSession(sessionKey);
   }
 
@@ -3608,6 +3610,8 @@ export class CodexAppServer {
     this.automationConnectedSince = id ? Date.now() : 0;
     this.automationCompletions.reset();
     this.goalReadAttempted.clear();
+    this.goalObservationVersions.clear();
+    this.goalExecutionVersions.clear();
     this.goalReadInflight.clear();
     this.goalObservationInflight.clear();
     this.unmaterializedThreadIds.clear();
@@ -7248,7 +7252,7 @@ import { projectionFileEvidence } from '../messages/session-file-evidence.js';
 
 const FORBIDDEN_CODEX_HOME_ENV = /^(?:AOD_.*|LD_.*|DYLD_.*|NODE_OPTIONS|PYTHONPATH|PYTHONHOME|RUBYOPT|PERL5OPT|JAVA_TOOL_OPTIONS|BASH_ENV|ENV|SHELLOPTS|PS4|IFS|CDPATH|GLOBIGNORE|HOME|USERPROFILE|HOMEDRIVE|HOMEPATH|APPDATA|LOCALAPPDATA|XDG_.*|TMPDIR|TMP|TEMP|PATH|CODEX_HOME|HERMES_HOME|OPENCLAW_.*)$/i;
 
-function readPrivateCodexHomeEnv(homeDirectory: string): Record<string, string> | undefined {
+export function readPrivateCodexHomeEnv(homeDirectory: string): Record<string, string> | undefined {
   const file = path.join(homeDirectory, '.env');
   let info;
   try { info = lstatSync(file); }

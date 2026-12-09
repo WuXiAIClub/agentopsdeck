@@ -29,6 +29,13 @@ export function configureHotSessionScopeResolver(fn: () => string): void {
 const currentScope = () => {
   try { return resolveScope() || 'default'; } catch { return 'default'; }
 };
+const trimMap = <T,>(map: Map<string, T>, max: number) => {
+  while (map.size > max) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+};
 
 function getScopeMap(scope = currentScope()): Map<string, HotSessionAccessEntry> {
   let map = memoryByScope.get(scope);
@@ -45,6 +52,7 @@ function getScopeMap(scope = currentScope()): Map<string, HotSessionAccessEntry>
     }
   } catch {}
   memoryByScope.set(scope, map);
+  trimMap(memoryByScope, 32);
   return map;
 }
 
@@ -69,11 +77,7 @@ export function recordSessionAccess(sessionKey: string | undefined, weight = 1, 
     accessCount: Math.min(1_000, (prev?.accessCount ?? 0) + Math.max(1, weight)),
     lastAccessedAt: Math.max(prev?.lastAccessedAt ?? 0, now),
   });
-  while (map.size > MAX_TRACKED) {
-    const oldest = map.keys().next().value;
-    if (oldest === undefined) break;
-    map.delete(oldest);
-  }
+  trimMap(map, MAX_TRACKED);
   try {
     if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_PREFIX + scope, JSON.stringify(Object.fromEntries(map)));
   } catch {}
@@ -139,8 +143,8 @@ export function selectUnreadSessionsToPreload(
   scoreSession: (sessionKey: string) => number = getSessionAccessScore,
 ): Array<{ sessionKey: string; throughSequence: number }> {
   return rows
-    .map((r, i) => ({ sessionKey: r.sessionKey, throughSequence: r.throughSequence ?? r.latestSequence ?? 0, unread: r.unread, score: r.unread && r.sessionKey ? scoreSession(r.sessionKey) : -1, i }))
-    .filter(r => r.unread && r.sessionKey && !isVisible(r.sessionKey) && preloadedThrough.get(r.sessionKey) !== r.throughSequence)
+    .filter(r => r.unread && r.sessionKey && !isVisible(r.sessionKey) && preloadedThrough.get(r.sessionKey) !== (r.throughSequence ?? r.latestSequence ?? 0))
+    .map((r, i) => ({ sessionKey: r.sessionKey, throughSequence: r.throughSequence ?? r.latestSequence ?? 0, score: scoreSession(r.sessionKey), i }))
     .sort((a, b) => b.score - a.score || a.i - b.i)
     .slice(0, Math.max(0, limit))
     .map(({ sessionKey, throughSequence }) => ({ sessionKey, throughSequence }));

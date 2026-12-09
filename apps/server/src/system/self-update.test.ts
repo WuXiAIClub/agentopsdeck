@@ -772,3 +772,34 @@ test('AodSelfUpdateService skips drain and resume ledger for active sessions on 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('AodSelfUpdateService rejects unsafe restart unit names in defaultScheduleRestart', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'aod-self-update-badunit-'));
+  try {
+    const baseConfig = loadConfig({ HOME: dir });
+    const service = new AodSelfUpdateService({
+      config: {
+        ...baseConfig.selfUpdate,
+        enabled: true,
+        repoDir: dir,
+        systemdUnit: 'agentopsdeck.service; rm -rf /',
+      },
+      verifyRepoDir: () => true,
+      runCommand: async ({ args }) => {
+        const joined = args.join(' ');
+        if (joined.includes('status --porcelain')) return { stdout: '', stderr: '' };
+        if (joined.includes('rev-parse --abbrev-ref HEAD')) return { stdout: 'main\n', stderr: '' };
+        if (joined.includes('rev-parse HEAD')) return { stdout: '5555555555555555555555555555555555555555\n', stderr: '' };
+        return { stdout: '', stderr: '' };
+      },
+    });
+    service.startUpdate({ skipInstall: true, restart: true });
+    await service.waitForIdle();
+    const snap = service.snapshot();
+    assert.equal(snap.phase, 'failed');
+    assert.match(snap.error ?? '', /Invalid service unit name for restart/i);
+    service.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

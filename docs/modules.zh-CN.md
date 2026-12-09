@@ -43,6 +43,7 @@
 | [`apps/server/src/projection`](../apps/server/src/projection) | 有界桌面/会话/消息读取投影；读视图不等于授权或执行所有权。 |
 | [`apps/server/src/refresh`](../apps/server/src/refresh) | 刷新签名、请求合并、修订和读取恢复；旧事件不能复活已结束轮次。 |
 | [`apps/server/src/routes`](../apps/server/src/routes) | 认证、Hub、Connector/应用会话、工作区、媒体、事件和终端 HTTP；集成前阅读守卫与测试。 |
+| [`apps/server/src/runtime`](../apps/server/src/runtime) | 独立持久化 Agent 守护进程共用的跨平台 IPC 桥接、断线重连帧缓冲与套接字/管道传输层。 |
 | [`apps/server/src/storage`](../apps/server/src/storage) | 存储 worker、启动归属、持久化和数据库边界；不要直接访问其他活跃实例数据库。 |
 | [`apps/server/src/system`](../apps/server/src/system) | 系统/进程/资源指标及平台帮助；指标只是观察结果。 |
 | [`apps/server/src/tools`](../apps/server/src/tools) | 工具资源和策略；执行具有操作者权限。 |

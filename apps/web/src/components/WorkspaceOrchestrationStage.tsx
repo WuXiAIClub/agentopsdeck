@@ -179,8 +179,10 @@ export default function WorkspaceOrchestrationStage({
     if (isUsingActiveGroup) return;
     void loadBoundGroup();
     if (!visible) return;
-    const timer = window.setInterval(() => { void loadBoundGroup(); }, 6_000);
-    return () => window.clearInterval(timer);
+    const tick = () => { if (!document.hidden) void loadBoundGroup(); };
+    const timer = window.setInterval(tick, 6_000);
+    document.addEventListener('visibilitychange', tick);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', tick); };
   }, [resolvedGroupId, isUsingActiveGroup, visible, loadBoundGroup]);
 
   const group = isUsingActiveGroup ? activeGroup : (remoteGroup?.id === resolvedGroupId ? remoteGroup : null);

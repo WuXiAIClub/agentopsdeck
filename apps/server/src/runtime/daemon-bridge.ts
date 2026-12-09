@@ -1,9 +1,9 @@
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { chmodSync, existsSync, mkdirSync, unlinkSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, unlinkSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import type { Readable, Writable } from 'node:stream';
+import { PassThrough, type Readable, type Writable } from 'node:stream';
 
 export type RuntimeDaemonEndpoint =
   | { kind: 'unix'; socketPath: string }
@@ -27,6 +27,10 @@ export type RuntimeDaemonStatus = {
 };
 
 const WINDOWS_NAMED_PIPE_RE = /^(\\\\\.\\pipe\\|\/\/\.\/pipe\/)[^\0\r\n]+$/;
+const MAX_DAEMON_FRAME_CHARS = 32 * 1024 * 1024;
+const MAX_PROBE_FRAME_CHARS = 64 * 1024;
+const MAX_PENDING_INITIALIZE_IDS = 128;
+const PRE_PROMOTION_IDLE_TIMEOUT_MS = 30_000;
 
 export function isWindowsNamedPipePath(value: string): boolean {
   return WINDOWS_NAMED_PIPE_RE.test(value);
@@ -122,7 +126,8 @@ export function connectRuntimeDaemon(
     }, connectTimeoutMs);
 
     const emitter = new EventEmitter();
-    const dummyStderr = new EventEmitter() as unknown as Readable;
+    const dummyStderr = new PassThrough();
+    dummyStderr.end();
     let closedEmitted = false;
     let exitEmitted = false;
     const handle: RuntimeDaemonClientHandle = Object.assign(emitter, {
@@ -203,6 +208,10 @@ export function probeRuntimeDaemonStatus(
     socket.setEncoding('utf8');
     socket.on('data', (chunk: string) => {
       buffer += chunk;
+      if (buffer.length > MAX_PROBE_FRAME_CHARS) {
+        finish(undefined);
+        return;
+      }
       const newlineIndex = buffer.indexOf('\n');
       if (newlineIndex < 0) return;
       const line = buffer.slice(0, newlineIndex).replace(/\r$/, '');
@@ -255,8 +264,10 @@ export async function ensureDetachedRuntimeDaemon(
   child.unref();
 
   const deadline = Date.now() + (options.startupTimeoutMs ?? 8_000);
+  let delayMs = 25;
   while (Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 120));
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    delayMs = Math.min(120, delayMs * 2);
     const status = await probeRuntimeDaemonStatus(options.endpoint, Math.min(probeTimeoutMs, 600));
     if (status) {
       return { started: true, status };
@@ -265,12 +276,24 @@ export async function ensureDetachedRuntimeDaemon(
   throw new Error(`Timed out waiting for auto-started runtime daemon (${formatRuntimeDaemonEndpoint(options.endpoint)})`);
 }
 
-function buildChildSpawnSpec(command: string, args: string[], platform: NodeJS.Platform): { command: string; args: string[] } {
+function quoteWindowsCmdArg(value: string): string {
+  if (value.length === 0) return '""';
+  if (!/[\s"&|<>^()%!]/.test(value)) return value;
+  return `"${value.replace(/"/g, '""')}"`;
+}
+
+function buildChildSpawnSpec(
+  command: string,
+  args: string[],
+  platform: NodeJS.Platform,
+): { command: string; args: string[]; windowsVerbatimArguments?: boolean } {
   if (platform === 'win32' && /\.(cmd|bat)$/i.test(command.trim())) {
     const comspec = process.env.ComSpec || 'cmd.exe';
+    const cmdLine = [command, ...args].map(quoteWindowsCmdArg).join(' ');
     return {
       command: comspec,
-      args: ['/d', '/s', '/c', command, ...args],
+      args: ['/d', '/s', '/c', `"${cmdLine}"`],
+      windowsVerbatimArguments: true,
     };
   }
   return { command, args };
@@ -295,11 +318,11 @@ export class RuntimeDaemonBridge {
   private child: ChildProcessWithoutNullStreams | undefined;
   private server: net.Server | undefined;
   private activeClient: net.Socket | undefined;
+  private readonly connectedClients = new Set<net.Socket>();
   private stdoutBuffer = '';
   private initialized = false;
   private cachedInitializeResult: unknown = undefined;
   private readonly pendingInitializeIds = new Map<string | number, net.Socket>();
-  private readonly inFlightClientRequestIds = new Set<string | number>();
   private readonly pendingServerRequests = new Map<string | number, string>();
   private readonly bufferedNotifications: string[] = [];
   private readonly bufferedServerRequests: Array<{ id: string | number; line: string }> = [];
@@ -363,38 +386,47 @@ export class RuntimeDaemonBridge {
     const server = net.createServer((socket) => this.handleClient(socket));
     this.server = server;
 
-    if (this.options.endpoint.kind === 'unix') {
-      const socketPath = this.options.endpoint.socketPath;
-      mkdirSync(path.dirname(socketPath), { recursive: true });
-      if (existsSync(socketPath)) {
-        try { unlinkSync(socketPath); } catch {}
+    try {
+      if (this.options.endpoint.kind === 'unix') {
+        const socketPath = this.options.endpoint.socketPath;
+        mkdirSync(path.dirname(socketPath), { recursive: true, mode: 0o700 });
+        if (existsSync(socketPath)) {
+          try {
+            if (lstatSync(socketPath).isSocket()) unlinkSync(socketPath);
+          } catch {}
+        }
+        await new Promise<void>((resolve, reject) => {
+          server.once('error', reject);
+          server.listen(socketPath, () => {
+            server.off('error', reject);
+            try { chmodSync(socketPath, 0o600); } catch {}
+            resolve();
+          });
+        });
+      } else if (this.options.endpoint.kind === 'pipe') {
+        const pipePath = this.options.endpoint.pipePath;
+        await new Promise<void>((resolve, reject) => {
+          server.once('error', reject);
+          server.listen(pipePath, () => {
+            server.off('error', reject);
+            resolve();
+          });
+        });
+      } else {
+        const { host, port } = this.options.endpoint;
+        await new Promise<void>((resolve, reject) => {
+          server.once('error', reject);
+          server.listen(port, host, () => {
+            server.off('error', reject);
+            resolve();
+          });
+        });
       }
-      await new Promise<void>((resolve, reject) => {
-        server.once('error', reject);
-        server.listen(socketPath, () => {
-          server.off('error', reject);
-          try { chmodSync(socketPath, 0o600); } catch {}
-          resolve();
-        });
-      });
-    } else if (this.options.endpoint.kind === 'pipe') {
-      const pipePath = this.options.endpoint.pipePath;
-      await new Promise<void>((resolve, reject) => {
-        server.once('error', reject);
-        server.listen(pipePath, () => {
-          server.off('error', reject);
-          resolve();
-        });
-      });
-    } else {
-      const { host, port } = this.options.endpoint;
-      await new Promise<void>((resolve, reject) => {
-        server.once('error', reject);
-        server.listen(port, host, () => {
-          server.off('error', reject);
-          resolve();
-        });
-      });
+    } catch (error) {
+      this.server = undefined;
+      try { server.close(); } catch {}
+      await this.terminateChild();
+      throw error;
     }
     this.log(`Listening on ${this.address} (${this.runtime} pid=${this.child?.pid ?? 'none'})`);
   }
@@ -406,7 +438,6 @@ export class RuntimeDaemonBridge {
     this.initialized = false;
     this.cachedInitializeResult = undefined;
     this.pendingInitializeIds.clear();
-    this.inFlightClientRequestIds.clear();
     this.pendingServerRequests.clear();
     this.stdoutBuffer = '';
 
@@ -416,6 +447,7 @@ export class RuntimeDaemonBridge {
       env: this.options.env ?? process.env,
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
+      ...(spec.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
     }) as ChildProcessWithoutNullStreams;
     this.child = child;
 
@@ -436,7 +468,6 @@ export class RuntimeDaemonBridge {
         this.initialized = false;
         this.cachedInitializeResult = undefined;
         this.pendingInitializeIds.clear();
-        this.inFlightClientRequestIds.clear();
         this.pendingServerRequests.clear();
       }
       if (this.activeClient && !this.activeClient.destroyed) {
@@ -473,12 +504,21 @@ export class RuntimeDaemonBridge {
 
   private handleChildStdout(chunk: string): void {
     this.stdoutBuffer += chunk;
-    let newlineIndex = this.stdoutBuffer.indexOf('\n');
+    if (this.stdoutBuffer.length > MAX_DAEMON_FRAME_CHARS) {
+      this.log(`Dropping oversized stdout buffer (${this.stdoutBuffer.length} chars)`);
+      this.stdoutBuffer = '';
+      return;
+    }
+    let start = 0;
+    let newlineIndex = this.stdoutBuffer.indexOf('\n', start);
     while (newlineIndex >= 0) {
-      const line = this.stdoutBuffer.slice(0, newlineIndex).replace(/\r$/, '');
-      this.stdoutBuffer = this.stdoutBuffer.slice(newlineIndex + 1);
+      const line = this.stdoutBuffer.slice(start, newlineIndex).replace(/\r$/, '');
+      start = newlineIndex + 1;
       if (line.length > 0) this.routeChildLine(line);
-      newlineIndex = this.stdoutBuffer.indexOf('\n');
+      newlineIndex = this.stdoutBuffer.indexOf('\n', start);
+    }
+    if (start > 0) {
+      this.stdoutBuffer = this.stdoutBuffer.slice(start);
     }
   }
 
@@ -519,7 +559,6 @@ export class RuntimeDaemonBridge {
 
     if (hasId && !hasMethod) {
       const id = parsed!.id as string | number;
-      this.inFlightClientRequestIds.delete(id);
       const initSocket = this.pendingInitializeIds.get(id);
       if (initSocket) {
         this.pendingInitializeIds.delete(id);
@@ -540,7 +579,7 @@ export class RuntimeDaemonBridge {
     if (hasId && hasMethod) {
       const id = parsed!.id as string | number;
       if (this.activeClient && !this.activeClient.destroyed && this.activeClient.writable) {
-        this.pendingServerRequests.set(id, line);
+        this.trackPendingServerRequest(id, line);
         this.activeClient.write(`${line}\n`);
       } else {
         this.bufferServerRequest(id, line);
@@ -563,8 +602,19 @@ export class RuntimeDaemonBridge {
     }
   }
 
+  private trackPendingServerRequest(id: string | number, line: string): void {
+    this.pendingServerRequests.set(id, line);
+    const maxPending = Math.max(64, this.maxBufferedServerRequests * 4);
+    while (this.pendingServerRequests.size > maxPending) {
+      const oldestKey = this.pendingServerRequests.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.pendingServerRequests.delete(oldestKey);
+    }
+  }
+
   private promoteActiveClient(socket: net.Socket): void {
     if (this.activeClient === socket) return;
+    socket.setTimeout(0);
     if (this.activeClient && !this.activeClient.destroyed) {
       this.log('Replacing previous client connection with new AOD client');
       this.activeClient.end();
@@ -576,21 +626,42 @@ export class RuntimeDaemonBridge {
 
   private handleClient(socket: net.Socket): void {
     socket.setNoDelay?.(true);
+    this.connectedClients.add(socket);
+    socket.setTimeout(PRE_PROMOTION_IDLE_TIMEOUT_MS, () => {
+      if (this.activeClient !== socket && !socket.destroyed) {
+        socket.destroy();
+      }
+    });
 
     let clientBuffer = '';
     socket.setEncoding('utf8');
     socket.on('data', (chunk: string) => {
       clientBuffer += chunk;
-      let newlineIndex = clientBuffer.indexOf('\n');
+      if (clientBuffer.length > MAX_DAEMON_FRAME_CHARS) {
+        clientBuffer = '';
+        this.log('Closing client connection after oversized RPC frame');
+        socket.destroy();
+        return;
+      }
+      let start = 0;
+      let newlineIndex = clientBuffer.indexOf('\n', start);
       while (newlineIndex >= 0) {
-        const line = clientBuffer.slice(0, newlineIndex).replace(/\r$/, '');
-        clientBuffer = clientBuffer.slice(newlineIndex + 1);
+        const line = clientBuffer.slice(start, newlineIndex).replace(/\r$/, '');
+        start = newlineIndex + 1;
         if (line.length > 0) this.handleClientLine(socket, line);
-        newlineIndex = clientBuffer.indexOf('\n');
+        if (socket.destroyed) break;
+        newlineIndex = clientBuffer.indexOf('\n', start);
+      }
+      if (start > 0) {
+        clientBuffer = clientBuffer.slice(start);
       }
     });
     socket.on('error', () => {});
     socket.once('close', () => {
+      this.connectedClients.delete(socket);
+      for (const [id, pendingSocket] of this.pendingInitializeIds.entries()) {
+        if (pendingSocket === socket) this.pendingInitializeIds.delete(id);
+      }
       if (this.activeClient === socket) {
         this.activeClient = undefined;
         if (this.pendingServerRequests.size > 0) {
@@ -658,6 +729,11 @@ export class RuntimeDaemonBridge {
         return;
       }
       this.pendingInitializeIds.set(parsed!.id as string | number, socket);
+      while (this.pendingInitializeIds.size > MAX_PENDING_INITIALIZE_IDS) {
+        const oldestKey = this.pendingInitializeIds.keys().next().value;
+        if (oldestKey === undefined) break;
+        this.pendingInitializeIds.delete(oldestKey);
+      }
       this.writeToChild(child, line);
       return;
     }
@@ -669,60 +745,97 @@ export class RuntimeDaemonBridge {
       }
     }
 
-    if (hasId && hasMethod) {
-      this.inFlightClientRequestIds.add(parsed!.id as string | number);
-    }
     this.writeToChild(child, line);
   }
 
   private flushBufferedFrames(socket: net.Socket): void {
-    if (this.bufferedNotifications.length > 0) {
-      const pending = this.bufferedNotifications.splice(0, this.bufferedNotifications.length);
-      for (const line of pending) {
-        if (socket.destroyed || !socket.writable) break;
-        socket.write(`${line}\n`);
+    if (socket.destroyed || !socket.writable) return;
+    socket.cork?.();
+    try {
+      if (this.bufferedNotifications.length > 0) {
+        const pending = this.bufferedNotifications.splice(0, this.bufferedNotifications.length);
+        for (const line of pending) {
+          if (socket.destroyed || !socket.writable) break;
+          socket.write(`${line}\n`);
+        }
       }
-    }
-    if (this.bufferedResponses.length > 0) {
-      const responses = this.bufferedResponses.splice(0, this.bufferedResponses.length);
-      for (const entry of responses) {
-        if (socket.destroyed || !socket.writable) break;
-        socket.write(`${entry.line}\n`);
+      if (this.bufferedResponses.length > 0) {
+        const responses = this.bufferedResponses.splice(0, this.bufferedResponses.length);
+        for (const entry of responses) {
+          if (socket.destroyed || !socket.writable) break;
+          socket.write(`${entry.line}\n`);
+        }
       }
-    }
-    if (this.bufferedServerRequests.length > 0) {
-      const requests = this.bufferedServerRequests.splice(0, this.bufferedServerRequests.length);
-      for (const entry of requests) {
-        if (socket.destroyed || !socket.writable) break;
-        this.pendingServerRequests.set(entry.id, entry.line);
-        socket.write(`${entry.line}\n`);
+      if (this.bufferedServerRequests.length > 0) {
+        const requests = this.bufferedServerRequests.splice(0, this.bufferedServerRequests.length);
+        for (const entry of requests) {
+          if (socket.destroyed || !socket.writable) break;
+          this.trackPendingServerRequest(entry.id, entry.line);
+          socket.write(`${entry.line}\n`);
+        }
       }
+    } finally {
+      socket.uncork?.();
     }
+  }
+
+  private async terminateChild(): Promise<void> {
+    if (!this.child || this.child.exitCode !== null) {
+      this.child = undefined;
+      return;
+    }
+    const child = this.child;
+    const exited = new Promise<void>((resolve) => child.once('close', () => resolve()));
+    try {
+      if (process.platform === 'win32' && child.pid) {
+        execFile('taskkill', ['/T', '/F', '/PID', String(child.pid)], { windowsHide: true }, () => {});
+      } else {
+        child.kill('SIGTERM');
+      }
+    } catch {}
+    let graceTimer: NodeJS.Timeout | undefined;
+    try {
+      await Promise.race([
+        exited,
+        new Promise<void>((resolve) => {
+          graceTimer = setTimeout(resolve, 3_000);
+          graceTimer.unref?.();
+        }),
+      ]);
+    } finally {
+      if (graceTimer) clearTimeout(graceTimer);
+    }
+    if (child.exitCode === null) {
+      try { child.kill('SIGKILL'); } catch {}
+    }
+    this.child = undefined;
   }
 
   async close(): Promise<void> {
     this.closed = true;
-    if (this.activeClient && !this.activeClient.destroyed) {
-      this.activeClient.end();
-      this.activeClient.destroy();
+    for (const socket of this.connectedClients) {
+      if (!socket.destroyed) {
+        socket.end();
+        socket.destroy();
+      }
     }
+    this.connectedClients.clear();
     this.activeClient = undefined;
+    this.pendingInitializeIds.clear();
+    this.pendingServerRequests.clear();
+    this.bufferedNotifications.length = 0;
+    this.bufferedServerRequests.length = 0;
+    this.bufferedResponses.length = 0;
+    this.pendingClientFrames.length = 0;
     if (this.server) {
       await new Promise<void>((resolve) => this.server!.close(() => resolve()));
       this.server = undefined;
     }
     if (this.options.endpoint.kind === 'unix' && existsSync(this.options.endpoint.socketPath)) {
-      try { unlinkSync(this.options.endpoint.socketPath); } catch {}
+      try {
+        if (lstatSync(this.options.endpoint.socketPath).isSocket()) unlinkSync(this.options.endpoint.socketPath);
+      } catch {}
     }
-    if (this.child && this.child.exitCode === null) {
-      const child = this.child;
-      const exited = new Promise<void>((resolve) => child.once('close', () => resolve()));
-      try { child.kill('SIGTERM'); } catch {}
-      await Promise.race([exited, new Promise<void>((resolve) => setTimeout(resolve, 3_000))]);
-      if (child.exitCode === null) {
-        try { child.kill('SIGKILL'); } catch {}
-      }
-    }
-    this.child = undefined;
+    await this.terminateChild();
   }
 }

@@ -501,6 +501,7 @@ function parseServerRole(value: string | undefined): ServerRole {
 
 const SAFE_GIT_REMOTE_RE = /^[A-Za-z0-9._-]{1,64}$/;
 const SAFE_SYSTEMD_UNIT_RE = /^[A-Za-z0-9_.@-]{1,128}\.service$/;
+const SAFE_CROSS_PLATFORM_SERVICE_RE = /^[A-Za-z0-9_.@-]{1,128}$/;
 
 function parseSelfUpdateConfig(
   env: NodeJS.ProcessEnv,
@@ -536,8 +537,15 @@ function parseSelfUpdateConfig(
     throw new Error('AOD_SELF_UPDATE_RELEASES_DIR must be an absolute path');
   }
   const rawUnit = emptyToUndefined(env.AOD_SELF_UPDATE_SYSTEMD_UNIT);
-  if (rawUnit && !SAFE_SYSTEMD_UNIT_RE.test(rawUnit)) {
-    throw new Error('AOD_SELF_UPDATE_SYSTEMD_UNIT must be a valid *.service unit name');
+  const validUnit = process.platform === 'linux'
+    ? SAFE_SYSTEMD_UNIT_RE
+    : SAFE_CROSS_PLATFORM_SERVICE_RE;
+  if (rawUnit && !validUnit.test(rawUnit)) {
+    throw new Error(
+      process.platform === 'linux'
+        ? 'AOD_SELF_UPDATE_SYSTEMD_UNIT must be a valid *.service unit name'
+        : 'AOD_SELF_UPDATE_SYSTEMD_UNIT must be a valid service name or launchd label',
+    );
   }
   const rawStateFile = emptyToUndefined(env.AOD_SELF_UPDATE_STATE_FILE);
   const stateFile = rawStateFile ? resolve(rawStateFile) : join(stateDirectory, '.agentopsdeck-self-update.json');

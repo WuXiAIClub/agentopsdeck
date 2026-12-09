@@ -31,7 +31,7 @@ export function createApplicationHttpShell(config: ServerConfig, voiceOptions: P
     } catch { return false; }
   }
   app.use('/api/*', cors({ origin: (origin, c) => allowedBrowserOrigin(origin, c.req.raw) ? origin : undefined,
-    allowHeaders: ['content-type', 'if-match', 'if-none-match', 'x-agentopsdeck-history-delta', 'x-agentopsdeck-history-async', 'x-agentopsdeck-key', 'x-agentopsdeck-key', 'authorization', 'x-agentopsdeck-recovery-scope', 'x-agentopsdeck-notebook-format'],
+    allowHeaders: ['content-type', 'if-match', 'if-none-match', 'x-agentopsdeck-history-delta', 'x-agentopsdeck-history-async', 'x-agentopsdeck-key', 'authorization', 'x-agentopsdeck-recovery-scope', 'x-agentopsdeck-notebook-format'],
     exposeHeaders: ['etag', 'x-agentopsdeck-history-meta', 'x-agentopsdeck-history-delta', 'x-agentopsdeck-workspace-sync'],
     allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], credentials: true }));
   const voice = new Hono();

@@ -17,7 +17,7 @@ export const TEST_TAXONOMY = [
       { id: 'agent:claude', title: 'Claude Code 适配器与 Worker', description: 'apps/server/src/claude/**' },
       { id: 'agent:copilot', title: 'GitHub Copilot 适配器与环境', description: 'apps/server/src/copilot/**' },
       { id: 'agent:antigravity', title: 'Google Antigravity CLI 协议与隔离环境', description: 'apps/server/src/antigravity/**' },
-      { id: 'agent:gateway', title: 'OpenClaw Gateway 与 Hermes', description: 'apps/server/src/{openclaw,gateway,hermes}/**' },
+      { id: 'agent:gateway', title: 'OpenClaw Gateway 与 Hermes', description: 'apps/server/src/{openclaw,gateway,hermes,runtime}/**' },
     ],
   },
   {
@@ -76,7 +76,7 @@ export function classifyServerTest(relativePath) {
   if (normalized.startsWith('claude/')) return 'agent:claude';
   if (normalized.startsWith('copilot/')) return 'agent:copilot';
   if (normalized.startsWith('antigravity/')) return 'agent:antigravity';
-  if (normalized.startsWith('openclaw/') || normalized.startsWith('gateway/') || normalized.startsWith('hermes/') || normalized.startsWith('execution/')) return 'agent:gateway';
+  if (normalized.startsWith('openclaw/') || normalized.startsWith('gateway/') || normalized.startsWith('hermes/') || normalized.startsWith('execution/') || normalized.startsWith('runtime/')) return 'agent:gateway';
 
   if (normalized.startsWith('hub/')) return 'core:hub';
   if (normalized.startsWith('connector/')) return 'core:connector';

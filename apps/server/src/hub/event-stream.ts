@@ -123,16 +123,17 @@ export function hubEventResponse(c: Context, deps: {
           }
         }
         const revision = events.revision;
-        const observedDenied = await readUntilAbort(() => events.deniedConnectionsAsync?.() ?? Promise.resolve(events.deniedConnections()));
-        if (!observedDenied || controller.signal.aborted || events.isClosed) break;
+        const [observedDenied, domains] = await Promise.all([
+          readUntilAbort(() => events.deniedConnectionsAsync?.() ?? Promise.resolve(events.deniedConnections())),
+          readUntilAbort(() => events.visibleDomainsAsync?.() ?? Promise.resolve(events.visibleDomains())),
+        ]);
+        if (!observedDenied || !domains || controller.signal.aborted || events.isClosed) break;
         const deniedConnections = observedDenied.filter(event => deps.connectionId === undefined || event.envConnectionId === deps.connectionId);
         const nextDenied = JSON.stringify(deniedConnections);
         if (nextDenied !== denied) {
           for (const event of deniedConnections) await deliver(event);
           denied = nextDenied;
         }
-        const domains = await readUntilAbort(() => events.visibleDomainsAsync?.() ?? Promise.resolve(events.visibleDomains()));
-        if (!domains || controller.signal.aborted || events.isClosed) break;
         if (deps.connectionId !== undefined) for (const id of domains.keys()) if (id !== deps.connectionId) domains.delete(id);
         const page = await readUntilAbort(() => deps.replay ? deps.replay.page(cursor, domains) : deps.store.deliveryPageAsync(cursor, domains, deps.ownerUserId));
         if (!page || controller.signal.aborted || events.isClosed) break;

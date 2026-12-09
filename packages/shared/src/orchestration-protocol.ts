@@ -130,6 +130,7 @@ function parseInlineAttributes(attrText: string): Record<string, string> {
  */
 export function parseOrchestrationDirectives(text: string): ParsedOrchestrationDirective[] {
   if (!text || typeof text !== 'string') return [];
+  if (!/aod[-:]/i.test(text)) return [];
   const directives: ParsedOrchestrationDirective[] = [];
   const lower = text.toLowerCase();
 

@@ -45,6 +45,7 @@ admission timeouts proof of execution termination.
 | [`apps/server/src/projection`](../apps/server/src/projection) | Bounded deck/session/message read projections. A read view is not authorization or execution ownership. |
 | [`apps/server/src/refresh`](../apps/server/src/refresh) | Refresh signatures, request merging, revisions and read reconciliation; stale events must not revive a finished turn. |
 | [`apps/server/src/routes`](../apps/server/src/routes) | Auth, Hub, Connector/application session, workspace, media, event and terminal HTTP boundaries; inspect route guards and tests before client integration. |
+| [`apps/server/src/runtime`](../apps/server/src/runtime) | Detached runtime daemon IPC bridge, reconnect replay buffer and cross-platform socket/pipe transport shared by persistent agent daemons. |
 | [`apps/server/src/storage`](../apps/server/src/storage) | Store workers, startup ownership, request persistence and database access boundaries. Use APIs, not direct access to another running instance's databases. |
 | [`apps/server/src/system`](../apps/server/src/system) | System/process/resource metrics and platform helpers; metrics are observations, not stop proof. |
 | [`apps/server/src/tools`](../apps/server/src/tools) | Tool resources and policy helpers; execution uses the operator's permissions. |
