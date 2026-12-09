@@ -15,6 +15,7 @@ its permissions. No public image, installer or GitHub repository is assumed here
 | Enable agents or separate Hub/Connector | [Integrations](integrations.md) |
 | Understand permissions & Connector token scopes | [Permissions & scopes](permissions.md) |
 | Coordinate multi-session roles across Connectors | [Session orchestration](orchestration.md) |
+| Keep agent turns alive across restarts (Phase 3) | [Detached runtime daemons](codex-daemon.md) |
 | VS Code Agent Host integration status | [AHP](integrations.md#vs-code-agent-host-ahp) |
 | Review the unfinished Antigravity CLI connector | [Antigravity CLI development](antigravity-cli.md) |
 | Open the standalone Antigravity account quota card | [Antigravity account quota card](antigravity-cli.md#account-quota-card) |

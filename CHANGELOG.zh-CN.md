@@ -6,12 +6,53 @@
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-12-09
+
+### 升级说明
+
+- 自 `1.0.0` / `1.0.2` / `1.0.4` 向下兼容，支持直接替换为最新 Release 包并重启服务，保留旧版本目录以便一键回滚。
+- 支持可选的零中断重启保护（独立运行时守护进程 `AOD_RUNTIME_DAEMON_AUTO_START=true`，详见 [独立运行时守护进程指南](docs/codex-daemon.md)）。
+
+### 重点更新
+
+- **零中断重启与独立运行时守护进程（Phase 3）**：新增升级优雅排空与重启自动续接账本，以及支持 Linux / macOS（Unix Socket）与 Windows（Named Pipe / Loopback TCP）的 Codex 与 Antigravity 独立守护进程桥接、重启空窗期双向 RPC 缓冲、一键自动启动，以及自更新面板运行保护状态联动（#124、#125、#134、#136）。
+- **多 Connector 工作区与编排舞台卡片**：新增动态「编排舞台（Orchestration Stage）」工作区卡片、将编排信封与 `aod-dispatch` / `aod-report` 指令渲染为可折叠工具卡片、会话标题栏紧凑 Connector 徽章，以及 Antigravity 额度、终端、仪表盘、会话中心、子智能体与主持人卡片的全面多 Connector 适配（#122、#126、#127、#128、#129、#131）。
+- **高分小屏与紧凑界面打磨**：针对 `<15"` 高分辨率笔记本屏幕优化密度，新增紧凑工具链首尾折叠、悬浮操作按钮、紧凑输入栏与自适应卡片缩放，并允许关闭布局中的最后一张卡片/会话窗格（#130、#133、#135）。
+- **两轮全栈深度审查加固**：覆盖安全校验、跨平台兼容、热路径性能、内存与监听器清理、认证/SSRF 护栏、SSE 持久化与临时流拆分、图片魔数校验与过期清理、遗留死模块清理及 CI 稳定性修复（#137、#138）。
+
+### 新增功能
+
+- **phase3,runtime,ui**：跨平台多智能体独立守护进程桥接（Codex 与 Antigravity）、双向 RPC 缓冲、一键自动启动与自更新面板状态联动（#125、#134、#136）（`08075b5`、`00dd2cc`、`c5f2996`）
+- **self-update**：新增优雅排空与重启后自动续接账本（#124）（`99ecd5d`）
+- **web**：新增动态编排舞台（Orchestration Stage）工作区卡片，并将编排信封与 `aod-dispatch` / `aod-report` 渲染为可折叠工具卡片（#128、#131）（`b84807b`、`8e9bcea`）
+- **web,antigravity**：为 Antigravity 额度、终端、仪表盘、会话中心、子智能体与主持人卡片补齐多 Connector 支持（#126、#127）（`216ce03`、`9da4886`）
+- **web**：允许关闭布局中最后剩余的卡片或会话窗格（#130）（`418c192`）
+- **web**：在会话卡片标题栏展示紧凑 Connector 徽章（#122）（`f474794`）
+
+### 优化与体验改进
+
+- **web**：优化高分小屏（`<15"`）界面密度，打磨紧凑工具链、悬浮操作、紧凑输入栏与响应式卡片自适应（#133、#135）（`a568549`、`40694c3`）
+
 ### 安全与可靠性加固
 
-- **auth,hub**：加固 Cookie 与 Origin 校验，新增可选 `AOD_CONNECTOR_DENY_PRIVATE_NETS` SSRF 防护开关，并完善单会话/单 Agent 异常隔离与自动恢复，避免单个底层进程异常影响整个 Hub 或阻塞其他会话。
-- **media,web**：为消息与媒体接口增加请求体上限与超时控制（明确返回 413/408）、图片魔数校验（拦截伪装成图片的 SVG/HTML/XML）与 7 天过期入站媒体定时清理；前端放宽压缩前原图上限至 48 MiB、支持拖拽上传与入队前 502/503/504/网络瞬断重试，并为图片灯箱补齐背景滚动锁定、适应窗口 / 1:1 缩放切换与加载失败兜底。
-- **sse,web**：在 SSE 事件代理与流式推送中拆分持久化与临时修订以减少无效 SQLite 回放，前端接入 rAF 批处理的快路径消息/会话增量更新与重叠前缀恢复，合并工作区面板 `ResizeObserver`，修复暗黑模式编排徽章对比度与弹窗 z-index 层级，并清理无引用的遗留模块。
-- **ci**：修复 `scripts/run-source-tests.mjs` 中 `AOD_TEST_RETRY_FLAKY=1` 的重试次数放大问题，为 GitHub Actions 启用 pnpm 缓存，在 `dev-fast-check` 中补充脚本与前端单测，并在 `release.yml` 中加入 `pnpm check:security`。
+- **audit-wave-1**：完成首轮全栈深度审查加固，覆盖安全边界、Linux/macOS/Windows 跨平台兼容、热路径性能优化及内存与监听器生命周期清理（#137）（`c08b2b7`）
+- **auth,hub**：加固 Cookie 与 Origin 校验，新增可选 `AOD_CONNECTOR_DENY_PRIVATE_NETS` SSRF 防护开关，并完善单会话/单 Agent 异常隔离与自动恢复，避免单个底层进程异常影响整个 Hub 或阻塞其他会话（#138）（`b6747d2`）。
+- **media,web**：为消息与媒体接口增加请求体上限与超时控制（明确返回 413/408）、图片魔数校验（拦截伪装成图片的 SVG/HTML/XML）与 7 天过期入站媒体定时清理；前端放宽压缩前原图上限至 48 MiB、支持拖拽上传与入队前 502/503/504/网络瞬断重试，并为图片灯箱补齐背景滚动锁定、适应窗口 / 1:1 缩放切换与加载失败兜底（#138）（`b6747d2`）。
+- **sse,web**：在 SSE 事件代理与流式推送中拆分持久化与临时修订以减少无效 SQLite 回放，前端接入 rAF 批处理的快路径消息/会话增量更新与重叠前缀恢复，合并工作区面板 `ResizeObserver`，修复暗黑模式编排徽章对比度与弹窗 z-index 层级，并清理无引用的遗留模块（#138）（`b6747d2`）。
+
+### 问题修复
+
+- **server**：在 Codex 合批历史读取中先保留原生附件槽位再做可见性过滤，避免隐藏图片导致历史同步误报失败（#132）（`f242fc7`）
+- **web**：收起编排舞台槽位中溢出的工具栏操作按钮（#129）（`62eac7a`）
+- **web**：将更新提示浮窗挂载至 `document.body` Portal，避免被侧边栏裁剪遮挡（#121）（`1a82d32`）
+
+### 文档与维护
+
+- **ci**：修复 `scripts/run-source-tests.mjs` 中 `AOD_TEST_RETRY_FLAKY=1` 的重试次数放大问题，在 `cancel-in-progress` 中保留 `main` 分支流水线，在 `dev-fast-check` 中补充脚本与前端单测，并在 `release.yml` 中加入 `pnpm check:security`（#138）（`b6747d2`）
+- **docs**：补充 Hub 角色与 Connector Token Scope 双语文档（#123）（`8ea1eee`）
+- **api**：同步 `dev` 分支上的 `docs/api/openapi.json`（`676d8a7`）
+
+**完整提交对比**: [v1.0.4...v1.0.5](https://github.com/WuXiAIClub/agentopsdeck/compare/v1.0.4...v1.0.5)
 
 ## [1.0.4] - 2026-12-08
 
