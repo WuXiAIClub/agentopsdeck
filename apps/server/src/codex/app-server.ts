@@ -1141,37 +1141,20 @@ export class CodexAppServer {
   private modelCatalogInflight: Promise<ModelChoice[]> | undefined;
   async listModels(): Promise<ModelChoice[]> {
     if (this.closed) throw new Error('Codex App Server closed');
-    const now = Date.now();
-    if (now < this.modelCatalogErrorUntil) {
-      if (this.lastKnownModelCatalog) return structuredClone(this.lastKnownModelCatalog);
-      throw new Error('Codex model catalog temporarily unavailable');
-    }
     if (this.modelCatalogInflight) return this.modelCatalogInflight;
     this.modelCatalogInflight = (async () => {
-      try {
-        await this.ensureStarted();
-        const connection = this.connectionId;
-        const config = await this.request('config/read', { includeLayers: false, cwd: null });
-        const provider = configuredModelProvider(config, this.options.modelProvider, this.effectiveModelProviderEnvironment());
-        const check = () => { if (this.closed || connection !== this.connectionId) throw new Error('Codex model catalog changed'); };
-        check();
-        if (provider) {
-          const models = await this.providerModelCatalog.read(provider);
-          check();
-          this.lastKnownModelCatalog = structuredClone(models);
-          return models;
-        }
-        if (this.modelCatalogCache && Date.now() - this.modelCatalogCache.at < 60_000) return structuredClone(this.modelCatalogCache.models);
-        const models = await readModelCatalog(params => this.request('model/list', params));
-        check();
-        this.modelCatalogCache = { at: Date.now(), models };
-        this.lastKnownModelCatalog = structuredClone(models);
-        return models;
-      } catch (error) {
-        this.modelCatalogErrorUntil = Date.now() + 5_000;
-        if (this.lastKnownModelCatalog) return structuredClone(this.lastKnownModelCatalog);
-        throw error;
-      }
+      await this.ensureStarted();
+      const connection = this.connectionId;
+      const config = await this.request('config/read', { includeLayers: false, cwd: null });
+      const provider = configuredModelProvider(config, this.options.modelProvider, this.effectiveModelProviderEnvironment());
+      const check = () => { if (this.closed || connection !== this.connectionId) throw new Error('Codex model catalog changed'); };
+      check();
+      if (provider) { const models = await this.providerModelCatalog.read(provider); check(); return models; }
+      if (this.modelCatalogCache && Date.now() - this.modelCatalogCache.at < 60_000) return structuredClone(this.modelCatalogCache.models);
+      const models = await readModelCatalog(params => this.request('model/list', params));
+      check();
+      this.modelCatalogCache = { at: Date.now(), models };
+      return models;
     })().finally(() => { this.modelCatalogInflight = undefined; });
     return this.modelCatalogInflight;
   }
