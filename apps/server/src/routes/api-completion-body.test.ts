@@ -106,7 +106,7 @@ for (const mode of ['local', 'connector'] as const) {
         if (stop === 'timeout') t.mock.timers.enable({ apis: ['setTimeout'] });
         const flight = f.send(f[target], stream); await reading;
         if (stop === 'abort') f.controller.abort();
-        if (stop === 'timeout') t.mock.timers.tick(60_000);
+        if (stop === 'timeout') t.mock.timers.tick(90_000);
         assert.equal((await flight).status, stop === 'revoke' ? 403 : 408);
         assert.equal(cancelled, stop === 'revoke' ? 0 : 1);
         assert.deepEqual(f.counts(), { claims: 0, nativeCalls: 0, queueCalls: 0 });

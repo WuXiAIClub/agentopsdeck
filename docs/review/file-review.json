@@ -38733,7 +38733,7 @@
     },
     {
       "path": "apps/server/src/routes/api-completion-body.test.ts",
-      "sha256": "fea0b28abea6b028a916cf57e92163608efdc32505606789b9012e944de5495f",
+      "sha256": "bccc3c1f0f04e3b6593aea57a89b9cac0e17138e4ea65bcaf488004405cf5cfd",
       "size": 16131,
       "module": "api-completion",
       "kind": "test",
