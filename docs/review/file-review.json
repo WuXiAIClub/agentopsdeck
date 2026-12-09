@@ -52518,8 +52518,8 @@
     },
     {
       "path": "apps/web/src/lib/optimistic-messages.ts",
-      "size": 5390,
-      "sha256": "01ae02402359b159fd4ab82d0ea2b5a5569339b21d9a02430e8a55924176a640",
+      "size": 5447,
+      "sha256": "98c54a59514cabf496b418399405c9205d1de7420695d1b486cd4b7465d1fd2a",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -55088,8 +55088,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 326522,
-      "sha256": "85d68acd31a43b4291bb2f7db2ccd6006c33f527c0324ea9d24a1c69612ac268",
+      "size": 326733,
+      "sha256": "a325971201ffb6002cb6021725f392b6c992a0bb3680554ce66486b7012fcd96",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -56632,8 +56632,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "999f0f05f6e747d9c425f35f9ed2dbd86445f2e1eb69be6cf6102c9ac3232815",
-      "size": 424965,
+      "sha256": "5a5dc99d0ca8f949e61089bdfbda299542cc1de2fb35ed5debdb114be1a7de91",
+      "size": 425920,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
