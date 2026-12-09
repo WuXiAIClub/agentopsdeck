@@ -372,6 +372,19 @@ for (const runtime of ['claude-code', 'ghcp', 'antigravity'] as const) {
       assert.equal(f.journal.current(f.key)?.phase, 'interrupted');
       assert.equal(f.journal.session(f.key)?.nativeState, 'ready');
       assert.equal(f.journal.canStart(f.key), true);
+
+      const third = { ...f.ref, id: 'execution-3' };
+      f.enqueue('three');
+      assert.equal(f.journal.begin(third, ['three'], f.turns)?.nativeMode, 'resume');
+      assert.equal(f.journal.acknowledge(third, 'native-req-3', f.turns), true);
+      f.journal.recover(f.turns);
+      assert.equal(f.journal.current(f.key)?.phase, 'unknown');
+      assert.equal(f.journal.current(f.key)?.restarted, true);
+      assert.equal(f.journal.recoverUnknownSession(f.key, third.id, f.turns, true), true);
+      assert.equal(f.journal.current(f.key)?.phase, 'interrupted');
+      assert.equal(f.journal.current(f.key)?.outcome, 'interrupted');
+      assert.equal(f.journal.session(f.key)?.nativeState, 'ready');
+      assert.equal(f.journal.canStart(f.key), true);
     } finally { f.db.close(); }
   });
 }

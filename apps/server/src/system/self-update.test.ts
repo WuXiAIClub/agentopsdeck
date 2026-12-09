@@ -362,6 +362,59 @@ test('AodSelfUpdateService auto-check tracks newer release tags without flagging
   }
 });
 
+test('AodSelfUpdateService retries deferred startup auto-resume passes until sessions recover', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'aod-self-update-resume-retry-'));
+  try {
+    const stateFile = join(dir, 'self-update-state.json');
+    const resumeLedgerFile = join(dir, '.agentopsdeck-restart-resume.json');
+    writeFileSync(resumeLedgerFile, JSON.stringify({
+      version: 1,
+      createdAt: Date.now(),
+      jobId: 'job-retry',
+      targetCommit: 'abc1234',
+      entries: [
+        { sessionKey: 'codex:retry-1', runtime: 'codex', title: 'Retry Session', interruptedAt: Date.now(), jobId: 'job-retry' },
+      ],
+    }, null, 2));
+
+    const baseConfig = loadConfig({ HOME: dir });
+    let attempts = 0;
+    const resumedKeys: string[] = [];
+    const service = new AodSelfUpdateService({
+      config: {
+        ...baseConfig.selfUpdate,
+        enabled: true,
+        repoDir: dir,
+        stateFile,
+        resumeLedgerFile,
+        autoCheckIntervalMs: 0,
+      },
+      verifyRepoDir: () => true,
+      resumeStartupDelayMs: 15,
+      resumeRetryIntervalMs: 20,
+      resumeMaxAttempts: 5,
+      resumeSession: async (entry) => {
+        attempts += 1;
+        if (attempts < 3) return false;
+        resumedKeys.push(entry.sessionKey);
+        return true;
+      },
+    });
+
+    const deadline = Date.now() + 2_000;
+    while (resumedKeys.length === 0 && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 15));
+    }
+    assert.equal(attempts, 3);
+    assert.deepEqual(resumedKeys, ['codex:retry-1']);
+    assert.deepEqual(service.snapshot().resumedSessions, ['codex:retry-1']);
+    assert.equal(existsSync(resumeLedgerFile), false);
+    service.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('ensureBuildNodeOptions raises low max-old-space-size while preserving higher limits and other flags', () => {
   assert.equal(ensureBuildNodeOptions(undefined), '--max-old-space-size=2048');
   assert.equal(ensureBuildNodeOptions('--max-old-space-size=768'), '--max-old-space-size=2048');
