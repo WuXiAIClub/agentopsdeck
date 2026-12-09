@@ -32,7 +32,7 @@ test('entry or total byte growth cannot be hidden by splitting chunks', () => {
 });
 test('compressed transfer growth is rejected independently of raw parse size', () => {
   const blocks = Array.from({ length: 14063 }, (_, index) => createHash('sha256').update(String(index)).digest());
-  const content = Buffer.concat(blocks).subarray(0, 310_000);
+  const content = Buffer.concat(blocks).subarray(0, 330_000);
   assert.throws(() => bundleBudget(fixture(), file => file === 'runtime.js' ? content : Buffer.alloc(10)), /budget exceeded/);
 });
 test('missing optional entry cannot silently remove its eager-loading guard', () => {

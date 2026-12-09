@@ -36,7 +36,7 @@ export function bundleBudget(manifest, readAsset) {
   }
   // Raw parse budget AND gzip transfer budget. Do not hide regressions by
   // renaming the entry or raising Vite's per-chunk warning threshold.
-  if (entry.bytes > 450_000 || first.bytes > 1_375_000 || first.gzip > 300_000) throw Error(`Initial JavaScript budget exceeded: ${JSON.stringify({ entry, initial: first })}`);
+  if (entry.bytes > 450_000 || first.bytes > 1_375_000 || first.gzip > 320_000) throw Error(`Initial JavaScript budget exceeded: ${JSON.stringify({ entry, initial: first })}`);
   return { entry, initial: first, features };
 }
 

@@ -7722,8 +7722,8 @@
     },
     {
       "path": "apps/server/src/codex/app-server.ts",
-      "sha256": "122ec7035b97e1ab19e1a72d62f86e32c195c3cdd0d293747ddc7867c04812ee",
-      "size": 447653,
+      "sha256": "111764b2e13135745df9a48525dc0db3267dfb0879da954cc8546ed8c1a4a0d9",
+      "size": 447011,
       "module": "codex",
       "kind": "runtime",
       "depth": "semantic",
@@ -38733,8 +38733,8 @@
     },
     {
       "path": "apps/server/src/routes/api-completion-body.test.ts",
-      "sha256": "7784de5bffcbdbfa19c4c9798eaaf6531b58568d42300f50351dda03d7161bcc",
-      "size": 16130,
+      "sha256": "bccc3c1f0f04e3b6593aea57a89b9cac0e17138e4ea65bcaf488004405cf5cfd",
+      "size": 16131,
       "module": "api-completion",
       "kind": "test",
       "depth": "semantic",
@@ -55034,8 +55034,8 @@
     },
     {
       "path": "apps/web/src/lib/tool-detail-format.ts",
-      "size": 30416,
-      "sha256": "6705ffe1139eec97ed79c676d660952b9fab3cbaa10e59c45c03838d1fbb0384",
+      "size": 30981,
+      "sha256": "ca02550b770cc1347b77a10451ce9aaf294a5d4d03f2ebb3bc58fbbf10452c4d",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -56632,8 +56632,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "350c545a4c6c0f45688142d8f8663bc7e1e8f4c542bbb9ade5df51ef60560bce",
-      "size": 423312,
+      "sha256": "999f0f05f6e747d9c425f35f9ed2dbd86445f2e1eb69be6cf6102c9ac3232815",
+      "size": 424965,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
@@ -56652,7 +56652,7 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "ed87a1acd15b841e59f50f5def20d96c3bd599717d4f1d0bbecaf34535d5d41f",
+      "sha256": "7cd85a0f6e9ebd600663633444bfc601ee2b9b7aa41acfd41c39d455b1bfbc7a",
       "size": 664847,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
@@ -70312,7 +70312,7 @@
     {
       "path": "scripts/web-bundle-budget.mjs",
       "size": 2973,
-      "sha256": "58168be9323f3a713e9f3c3d2bfa1d7a3d002b9566bac3639659359c08e44f17",
+      "sha256": "5a3ea806ef14e2c6219c0ca8a32afbf5b170d1eff25e8872cac226e672510f33",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",
@@ -70329,7 +70329,7 @@
     {
       "path": "scripts/web-bundle-budget.test.mjs",
       "size": 3533,
-      "sha256": "21e5a5a12d6ddc6b97fd086f421ff83ca58cf0ba537ba5eb7d1ee4e952834f41",
+      "sha256": "1b8a40fcf492343a4e3c7aecc4ccda83347f12154820a8ce6dd58bca0db4754b",
       "module": "governance",
       "kind": "test",
       "depth": "semantic",

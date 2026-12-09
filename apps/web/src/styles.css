@@ -1798,8 +1798,8 @@ h1 {
   width: max-content;
   min-width: 230px;
   max-width: min(380px, 76vw);
-  max-height: min(320px, 55vh);
-  overflow-y: auto;
+  max-height: min(260px, 45vh);
+  overflow: hidden;
   padding: 10px 12px;
   border-radius: 12px;
   border: 1px solid rgba(15, 23, 42, 0.1);
