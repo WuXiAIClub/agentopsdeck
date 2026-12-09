@@ -216,7 +216,8 @@ export function registerHubOrchestrationRoutes(
   app.get(`${base}/:groupId/tasks`, async c => {
     const user = scope(c).user;
     const groupId = c.req.param('groupId');
-    if (c.req.query('harvest') !== 'false') {
+    const harvestMode = c.req.query('harvest');
+    if (harvestMode === 'sync') {
       try {
         await engine.harvestGroupDirectives(user, groupId, {
           request: c.req.raw,
@@ -225,6 +226,13 @@ export function registerHubOrchestrationRoutes(
       } catch {
         /* Best-effort directive harvesting must not break task listing. */
       }
+    } else if (harvestMode !== 'false' && !closed) {
+      const bg = engine.harvestGroupDirectives(user, groupId, {
+        request: c.req.raw,
+        minIntervalMs: 2_500,
+      }).then(() => undefined, () => undefined);
+      work.add(bg);
+      void bg.finally(() => work.delete(bg));
     }
     const rawStatus = c.req.query('status');
     let status: OrchestrationTaskStatus | undefined;

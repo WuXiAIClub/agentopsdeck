@@ -24,6 +24,7 @@ export type OrchestrationDispatchTransport = {
 
 const MAX_TRACKED_HARVEST_GROUPS = 512;
 const MAX_TRACKED_ROLE_REVISIONS = 4096;
+const HARVEST_MEMBER_TIMEOUT_MS = 4_000;
 
 export type OrchestrationLiveNotification = {
   type: 'group.updated' | 'task.updated' | 'task.dispatched' | 'report.delivered' | 'state.changed';
@@ -139,6 +140,7 @@ export class WorkspaceOrchestrationEngine {
   private readonly listeners = new Map<string, Set<(notification: OrchestrationLiveNotification) => void>>();
   private readonly harvestedMessages = new Map<string, Set<string>>();
   private readonly harvestInFlight = new Map<string, Promise<OrchestrationDirectiveProcessingResult>>();
+  private readonly lastHarvestAt = new Map<string, number>();
   private readonly injectedRoleRevisions = new Map<string, string>();
 
   constructor(
@@ -334,7 +336,7 @@ export class WorkspaceOrchestrationEngine {
   async harvestGroupDirectives(
     userId: string,
     groupId: string,
-    options?: { request?: Request; signal?: AbortSignal; limitPerSession?: number },
+    options?: { request?: Request; signal?: AbortSignal; limitPerSession?: number; minIntervalMs?: number },
   ): Promise<OrchestrationDirectiveProcessingResult> {
     const empty: OrchestrationDirectiveProcessingResult = {
       processed: 0,
@@ -349,6 +351,18 @@ export class WorkspaceOrchestrationEngine {
     const groupKey = `${userId}:${groupId}`;
     const existingFlight = this.harvestInFlight.get(groupKey);
     if (existingFlight) return existingFlight;
+    const now = Date.now();
+    const minIntervalMs = options?.minIntervalMs ?? 0;
+    if (minIntervalMs > 0) {
+      const last = this.lastHarvestAt.get(groupKey) ?? 0;
+      if (now - last < minIntervalMs) return empty;
+    }
+    this.lastHarvestAt.set(groupKey, now);
+    while (this.lastHarvestAt.size > MAX_TRACKED_HARVEST_GROUPS) {
+      const oldest = this.lastHarvestAt.keys().next().value;
+      if (oldest === undefined) break;
+      this.lastHarvestAt.delete(oldest);
+    }
 
     const run = (async (): Promise<OrchestrationDirectiveProcessingResult> => {
       const limit = options?.limitPerSession ?? 12;
@@ -371,17 +385,24 @@ export class WorkspaceOrchestrationEngine {
 
       const activeMembers = group.members.filter(member => member.enabled && member.role !== 'observer');
       const fetchedResults = await Promise.allSettled(
-        activeMembers.map(async member => ({
-          member,
-          messages: await this.fetchRecentAssistantMessages(
-            userId,
-            member.sessionId,
-            limit,
-            options?.request,
-            options?.signal,
-          ),
-        })),
+        activeMembers.map(async member => {
+          const timeoutSignal = AbortSignal.timeout(HARVEST_MEMBER_TIMEOUT_MS);
+          const memberSignal = options?.signal
+            ? AbortSignal.any([options.signal, timeoutSignal])
+            : timeoutSignal;
+          return {
+            member,
+            messages: await this.fetchRecentAssistantMessages(
+              userId,
+              member.sessionId,
+              limit,
+              options?.request,
+              memberSignal,
+            ),
+          };
+        }),
       );
+      const pendingDirectives: Array<{ sessionId: string; text: string }> = [];
       for (const fetched of fetchedResults) {
         if (fetched.status !== 'fulfilled') continue;
         const { member, messages } = fetched.value;
@@ -392,10 +413,20 @@ export class WorkspaceOrchestrationEngine {
           if (!this.markHarvestedMessage(groupKey, member.sessionId, msg.key)) {
             continue;
           }
-          const res = await this.processAgentMessage(userId, groupId, member.sessionId, msg.text, options);
-          dispatchedTaskIds.push(...res.dispatchedTaskIds);
-          reportedTaskIds.push(...res.reportedTaskIds);
-          skippedReasons.push(...res.skippedReasons);
+          pendingDirectives.push({ sessionId: member.sessionId, text: msg.text });
+        }
+      }
+      if (pendingDirectives.length > 0) {
+        const processedResults = await Promise.allSettled(
+          pendingDirectives.map(item =>
+            this.processAgentMessage(userId, groupId, item.sessionId, item.text, options),
+          ),
+        );
+        for (const entry of processedResults) {
+          if (entry.status !== 'fulfilled') continue;
+          dispatchedTaskIds.push(...entry.value.dispatchedTaskIds);
+          reportedTaskIds.push(...entry.value.reportedTaskIds);
+          skippedReasons.push(...entry.value.skippedReasons);
         }
       }
 
