@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   isAodSelfUpdateActivePhase,
   type AodReleaseChannel,
@@ -69,11 +70,13 @@ export default function AodSelfUpdatePanel({
   useEffect(() => {
     if (mode !== 'dialog') return;
     const dialog = dialogRef.current;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (dialog && !dialog.open) {
       try { dialog.showModal(); } catch { /* ignore */ }
     }
     return () => {
       if (dialog?.open) dialog.close();
+      if (previous?.isConnected) previous.focus();
     };
   }, [mode]);
 
@@ -521,17 +524,19 @@ export default function AodSelfUpdatePanel({
   );
 
   if (mode === 'dialog') {
-    return (
+    const dialogNode = (
       <dialog
         ref={dialogRef}
         className="aod-self-update-dialog"
         aria-label={t('AgentOpsDeck Update')}
         onCancel={event => { event.preventDefault(); onClose?.(); }}
+        onClose={() => onClose?.()}
         onClick={event => { if (event.target === dialogRef.current) onClose?.(); }}
       >
         {body}
       </dialog>
     );
+    return typeof document === 'undefined' ? dialogNode : createPortal(dialogNode, document.body);
   }
 
   return body;
