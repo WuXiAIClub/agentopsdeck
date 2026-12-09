@@ -275,4 +275,6 @@ test('Left session selector panel is deprecated and hidden; co-bound sessions in
 
   const stylesSrc = readFileSync(new URL('src/styles.css', baseUrl), 'utf8');
   assert.equal(stylesSrc.includes(':not(.workspace-cobound-pill):not(.workspace-cobound-manage-btn)'), true);
+  assert.equal(stylesSrc.includes('bottom: -10px;'), false);
+  assert.match(stylesSrc, /\.session-workspace-pane \[data-message-bubble\] > \.message-footer \{[\s\S]*?bottom: 4px;/);
 });

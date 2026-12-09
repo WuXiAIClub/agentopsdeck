@@ -56002,8 +56002,8 @@
     },
     {
       "path": "apps/web/src/lib/workspace-enhancements.test.ts",
-      "size": 15662,
-      "sha256": "11a714fd89b242155658efb0bd480e1e3f63565a072f908e921b8ba421d6c3be",
+      "size": 15844,
+      "sha256": "d155a6c02cae2b1ea36deae0d4916ec09682624ec989b5c06ed656a2f4d9595b",
       "module": "web",
       "kind": "test",
       "depth": "semantic",
@@ -56652,8 +56652,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "b6f08ef84011ae0ada5a92715cb83e1987aab272791e6c13281b1f382ddf7fa9",
-      "size": 664291,
+      "sha256": "c1b7c22339c6aa0f039a2043d84f14997f223c9f7af1bb58ed2832c211cd5bb1",
+      "size": 664475,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"

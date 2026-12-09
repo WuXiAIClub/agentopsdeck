@@ -19890,10 +19890,11 @@ html[data-color-mode="dark"] .desktop-tool-ellipsis-btn:focus-visible {
   .session-workspace-pane [data-message-bubble] > .message-footer {
     position: absolute;
     right: 6px;
-    bottom: -10px;
+    bottom: 4px;
     margin-top: 0;
     padding: 1px 5px;
     border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.28);
     background: rgba(255, 255, 255, 0.9);
     box-shadow: 0 1px 6px rgba(15, 23, 42, 0.12);
     -webkit-backdrop-filter: blur(6px);
@@ -19905,6 +19906,7 @@ html[data-color-mode="dark"] .desktop-tool-ellipsis-btn:focus-visible {
     gap: 3px;
   }
   .session-workspace-pane [data-message-bubble].bg-blue-600 > .message-footer {
+    border-color: rgba(191, 219, 254, 0.35);
     background: rgba(30, 64, 175, 0.86);
     color: rgba(255, 255, 255, 0.95);
   }
@@ -19921,7 +19923,8 @@ html[data-color-mode="dark"] .desktop-tool-ellipsis-btn:focus-visible {
     width: 12px;
     height: 12px;
   }
-  html[data-color-mode="dark"] .session-workspace-pane [data-message-bubble]:not(.bg-blue-600) > .message-footer {
+  :is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) .session-workspace-pane [data-message-bubble]:not(.bg-blue-600) > .message-footer {
+    border-color: rgba(148, 163, 184, 0.26);
     background: rgba(15, 23, 42, 0.9);
     color: #cbd5e1;
     box-shadow: 0 1px 8px rgba(0, 0, 0, 0.35);
