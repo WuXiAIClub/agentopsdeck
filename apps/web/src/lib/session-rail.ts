@@ -2,7 +2,13 @@
 export type SessionRailPreference = { version: 1; width?: number; collapsed?: boolean; navigationCollapsed?: boolean };
 /** @deprecated Left session selector rail is deprecated and hidden in the frontend. */
 export const defaultSessionRailWidth = (viewport: number) => viewport >= 1280 ? 290 : viewport >= 768 ? 201 : 190;
-export const navigationRailWidth = (viewport: number) => viewport >= 1280 ? 64 : viewport >= 768 ? 56 : 52;
+export const navigationRailWidth = (viewport: number, viewportHeight?: number) => {
+  const compactLaptopHeight = typeof viewportHeight === 'number' && Number.isFinite(viewportHeight) && viewportHeight > 0 && viewportHeight <= 920;
+  if (viewport >= 1536 && !compactLaptopHeight) return 64;
+  if (viewport >= 1280 && !compactLaptopHeight) return 58;
+  if (viewport >= 768) return compactLaptopHeight ? 52 : 56;
+  return 52;
+};
 /** @deprecated Left session selector rail is deprecated and hidden in the frontend. */
 export const maxSessionRailWidth = (viewport: number) => Math.max(160, Math.min(480, viewport - navigationRailWidth(viewport) - 360));
 /** @deprecated Left session selector rail is deprecated and hidden in the frontend. */
