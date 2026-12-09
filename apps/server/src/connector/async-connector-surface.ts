@@ -311,6 +311,20 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
     selfUpdate = new AodSelfUpdateService({
       config: config.selfUpdate,
       getActiveSessions: listActiveSessionsForDrain,
+      getDetachedRuntimes: () => {
+        const codexConfigured = Boolean(config.codex.daemonSocket || config.codex.daemonUrl);
+        const antigravityConfigured = Boolean(config.antigravity?.daemonSocket || config.antigravity?.daemonUrl);
+        return {
+          codex: {
+            configured: codexConfigured,
+            connected: codexConfigured && assembly?.codex.enabled === true && assembly.codex.isSessionListReady(),
+          },
+          antigravity: {
+            configured: antigravityConfigured,
+            connected: antigravityConfigured && assembly?.sdk.antigravity?.ready === true,
+          },
+        };
+      },
       resumeSession: resumeSessionAfterRestart,
       resumeStartupDelayMs: 6_000,
     });

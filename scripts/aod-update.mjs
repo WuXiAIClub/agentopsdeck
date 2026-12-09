@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compareSemver, isPreviewReleaseTag, parseSemver } from './release.mjs';
+import { inspectDaemonStatus, installDaemons, parseCliArgs as parseDaemonCliArgs } from './aod-runtime-daemons.mjs';
 
 const defaultRepoDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -20,6 +21,7 @@ export function parseCliArgs(argv) {
     dryRun: false,
     skipInstall: false,
     skipBuild: false,
+    withDaemons: false,
     remote: 'origin',
     repoDir: defaultRepoDir,
     help: false,
@@ -52,6 +54,8 @@ export function parseCliArgs(argv) {
       options.skipInstall = true;
     } else if (arg === '--skip-build') {
       options.skipBuild = true;
+    } else if (arg === '--with-daemons') {
+      options.withDaemons = true;
     } else if (arg === '--remote') {
       const value = argv[++i];
       if (!value || value.startsWith('-')) throw new Error('Missing value for --remote');
@@ -138,6 +142,14 @@ export function runAodUpdate(options, deps = {}) {
   const remoteTagsRaw = git(['ls-remote', '--tags', remote]);
   const currentTag = selectLatestChannelTag(localTagsRaw.split('\n').filter(Boolean), options.channel)?.tag;
   const latestTagEntry = selectLatestChannelTag(parseLsRemoteTags(remoteTagsRaw), options.channel);
+  const daemonInspector = deps.inspectDaemons ?? (() => inspectDaemonStatus(parseDaemonCliArgs(['--status'])));
+  const detachedDaemons = (() => {
+    try {
+      return daemonInspector();
+    } catch {
+      return undefined;
+    }
+  })();
 
   const summary = {
     channel: options.channel,
@@ -154,6 +166,7 @@ export function runAodUpdate(options, deps = {}) {
     ...(latestTagEntry ? { latestTag: latestTagEntry.tag, ...(latestTagEntry.commit ? { latestTagCommit: latestTagEntry.commit } : {}) } : {}),
     applied: false,
     dryRun: options.dryRun,
+    ...(detachedDaemons ? { detachedDaemons } : {}),
   };
 
   if (options.mode === 'check') {
@@ -186,6 +199,12 @@ export function runAodUpdate(options, deps = {}) {
     run('pnpm', ['--workspace-concurrency=1', '-r', 'build'], options.repoDir);
   }
 
+  let daemonsInstalled;
+  if (options.withDaemons) {
+    const daemonInstaller = deps.installDaemons ?? (() => installDaemons(parseDaemonCliArgs(['--install', '--start'])));
+    daemonsInstalled = daemonInstaller();
+  }
+
   return {
     ...summary,
     localCommit: updatedCommit,
@@ -193,6 +212,7 @@ export function runAodUpdate(options, deps = {}) {
     aheadCount: 0,
     upToDate: updatedCommit === remoteCommit,
     applied: true,
+    ...(daemonsInstalled ? { daemonsInstalled } : {}),
   };
 }
 
@@ -207,6 +227,7 @@ function printHelp() {
     '  --dry-run                   Preview --apply without modifying git checkout or building',
     '  --skip-install              Skip pnpm install during --apply',
     '  --skip-build                Skip pnpm build during --apply',
+    '  --with-daemons              Also install & start detached Codex/Antigravity daemons during --apply',
     '  --remote <name>             Git remote name (default: origin)',
     '  --repo <dir>                Repository directory (default: current workspace root)',
     '  --json                      Print machine-readable JSON summary',

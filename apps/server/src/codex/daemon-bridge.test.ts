@@ -10,22 +10,34 @@ const MOCK_CODEX_SCRIPT = `
 const readline = require('node:readline');
 const rl = readline.createInterface({ input: process.stdin });
 let initCount = 0;
+const receivedResponses = [];
 rl.on('line', (line) => {
   let msg;
   try { msg = JSON.parse(line); } catch { return; }
+  if (!msg.method && msg.id !== undefined) {
+    receivedResponses.push(msg);
+    return;
+  }
   if (msg.method === 'initialize') {
     initCount += 1;
     process.stdout.write(JSON.stringify({ id: msg.id, result: { serverPid: process.pid, initCount } }) + '\\n');
     return;
   }
   if (msg.method === 'ping/pid') {
-    process.stdout.write(JSON.stringify({ id: msg.id, result: { pid: process.pid, initCount } }) + '\\n');
+    process.stdout.write(JSON.stringify({ id: msg.id, result: { pid: process.pid, initCount, receivedResponses } }) + '\\n');
     return;
   }
   if (msg.method === 'emit/delayed') {
     process.stdout.write(JSON.stringify({ id: msg.id, result: { scheduled: true } }) + '\\n');
     setTimeout(() => {
       process.stdout.write(JSON.stringify({ method: 'turn/progress', params: { step: 'background-while-detached' } }) + '\\n');
+    }, 40);
+    return;
+  }
+  if (msg.method === 'emit/server-request') {
+    process.stdout.write(JSON.stringify({ id: msg.id, result: { scheduled: true } }) + '\\n');
+    setTimeout(() => {
+      process.stdout.write(JSON.stringify({ id: 'srv-req-1', method: 'item/commandExecution/requestApproval', params: { command: 'echo hi' } }) + '\\n');
     }, 40);
     return;
   }
@@ -128,6 +140,75 @@ test('CodexDaemonBridge keeps child alive across client disconnects, caches init
     assert.equal((ping.result as { initCount: number }).initCount, 1);
 
     client2.disconnect();
+  } finally {
+    await bridge.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('CodexDaemonBridge buffers and replays unanswered server-initiated RPC requests across reconnects', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'aod-codex-daemon-rpc-'));
+  const socketPath = path.join(dir, 'codex.sock');
+  const bridge = new CodexDaemonBridge({
+    endpoint: { kind: 'unix', socketPath },
+    command: process.execPath,
+    args: ['-e', MOCK_CODEX_SCRIPT],
+    cwd: dir,
+    logger: () => {},
+  });
+  try {
+    await bridge.start();
+
+    const client1 = await connectCodexDaemon({ kind: 'unix', socketPath });
+    const init1Promise = readNextJsonLine(client1.stdout);
+    client1.stdin.write(`${JSON.stringify({ id: 1, method: 'initialize', params: {} })}\n`);
+    await init1Promise;
+    client1.stdin.write(`${JSON.stringify({ method: 'initialized', params: {} })}\n`);
+
+    const ackPromise = readNextJsonLine(client1.stdout);
+    client1.stdin.write(`${JSON.stringify({ id: 2, method: 'emit/server-request', params: {} })}\n`);
+    await ackPromise;
+
+    // Disconnect before server-initiated request arrives
+    client1.disconnect();
+    await new Promise((resolve) => setTimeout(resolve, 90));
+
+    // Reconnect client2: should receive replayed server-initiated request after initialized
+    const client2 = await connectCodexDaemon({ kind: 'unix', socketPath });
+    const init2Promise = readNextJsonLine(client2.stdout);
+    client2.stdin.write(`${JSON.stringify({ id: 10, method: 'initialize', params: {} })}\n`);
+    await init2Promise;
+
+    const replayedReqPromise = readNextJsonLine(client2.stdout);
+    client2.stdin.write(`${JSON.stringify({ method: 'initialized', params: {} })}\n`);
+    const replayedReq = await replayedReqPromise;
+    assert.equal(replayedReq.id, 'srv-req-1');
+    assert.equal(replayedReq.method, 'item/commandExecution/requestApproval');
+
+    // Reply to the server-initiated request
+    client2.stdin.write(`${JSON.stringify({ id: 'srv-req-1', result: { decision: 'accept' } })}\n`);
+
+    const pingPromise = readNextJsonLine(client2.stdout);
+    client2.stdin.write(`${JSON.stringify({ id: 11, method: 'ping/pid', params: {} })}\n`);
+    const ping = await pingPromise;
+    const responses = (ping.result as { receivedResponses: Array<{ id: string; result: { decision: string } }> }).receivedResponses;
+    assert.equal(responses.length, 1);
+    assert.equal(responses[0]?.id, 'srv-req-1');
+    assert.equal(responses[0]?.result.decision, 'accept');
+    client2.disconnect();
+
+    // Reconnect client3: answered request must NOT be replayed again
+    const client3 = await connectCodexDaemon({ kind: 'unix', socketPath });
+    const init3Promise = readNextJsonLine(client3.stdout);
+    client3.stdin.write(`${JSON.stringify({ id: 20, method: 'initialize', params: {} })}\n`);
+    await init3Promise;
+    client3.stdin.write(`${JSON.stringify({ method: 'initialized', params: {} })}\n`);
+
+    const ping3Promise = readNextJsonLine(client3.stdout);
+    client3.stdin.write(`${JSON.stringify({ id: 21, method: 'ping/pid', params: {} })}\n`);
+    const ping3 = await ping3Promise;
+    assert.equal(ping3.id, 21);
+    client3.disconnect();
   } finally {
     await bridge.close();
     rmSync(dir, { recursive: true, force: true });

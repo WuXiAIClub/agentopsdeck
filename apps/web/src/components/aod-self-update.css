@@ -365,3 +365,49 @@
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+.aod-self-update-daemons {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--ink, #334155) 12%, transparent);
+  background: color-mix(in srgb, var(--ink, #334155) 3%, transparent);
+}
+
+.aod-self-update-daemons-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink, #0f172a);
+}
+
+.aod-self-update-daemons-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.aod-self-update-daemon-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: color-mix(in srgb, var(--ink, #334155) 8%, transparent);
+  color: var(--muted, #64748b);
+}
+
+.aod-self-update-daemon-badge.is-connected {
+  background: color-mix(in srgb, #16a34a 14%, transparent);
+  color: #15803d;
+}
+
+.aod-self-update-daemon-badge.is-configured {
+  background: color-mix(in srgb, #d97706 16%, transparent);
+  color: #b45309;
+}
