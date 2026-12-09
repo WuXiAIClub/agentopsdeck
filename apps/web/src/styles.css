@@ -19463,3 +19463,251 @@ html[data-color-mode="dark"] .aod-orch-card:not(.is-on-user) .aod-orch-chip-stat
   background: rgba(59, 130, 246, 0.24);
   color: #93c5fd;
 }
+
+/* ==========================================================================
+   Compact & Small-Screen UI Polish (Tool Chain, Hover Actions, Composer)
+   ========================================================================== */
+
+.desktop-tool-step {
+  width: 16px;
+  height: 16px;
+  font-size: 9.5px;
+  line-height: 16px;
+}
+
+.desktop-tool-chip--compact,
+.desktop-tool-chip--compact:hover,
+.desktop-tool-chip--compact:focus-visible,
+.desktop-tool-chip--compact.is-active {
+  min-width: 21px;
+  min-height: 21px;
+  padding: 2px;
+}
+
+@container sessionpane (max-width: 800px) {
+  .desktop-tool-step {
+    width: 15px;
+    height: 15px;
+    font-size: 9px;
+    line-height: 15px;
+  }
+  .desktop-tool-chip,
+  .desktop-tool-chip:hover,
+  .desktop-tool-chip:focus-visible,
+  .desktop-tool-chip.is-active {
+    min-width: 20px;
+    min-height: 20px;
+    padding: 2px;
+  }
+}
+
+.desktop-tool-ellipsis-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 18px;
+  min-width: 26px;
+  padding: 0 5px;
+  border-radius: 999px;
+  border: 1px solid rgba(100, 116, 139, 0.28);
+  background: rgba(241, 245, 249, 0.9);
+  color: #475569;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.desktop-tool-ellipsis-btn small {
+  font-size: 9.5px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+.desktop-tool-ellipsis-btn.is-collapse {
+  min-width: 18px;
+  padding: 0;
+  margin-left: 4px;
+}
+
+.desktop-tool-ellipsis-btn:hover,
+.desktop-tool-ellipsis-btn:focus-visible {
+  background: #e2e8f0;
+  border-color: rgba(71, 85, 105, 0.45);
+  color: #0f172a;
+}
+
+.desktop-tool-link--ellipsis {
+  flex: 0 0 12px;
+  width: 12px;
+  min-width: 0;
+  height: 1px;
+  background: rgba(148, 163, 184, 0.45);
+}
+
+html[data-color-mode="dark"] .desktop-tool-ellipsis-btn {
+  background: rgba(30, 41, 59, 0.85);
+  border-color: rgba(148, 163, 184, 0.28);
+  color: #cbd5e1;
+}
+
+html[data-color-mode="dark"] .desktop-tool-ellipsis-btn:hover,
+html[data-color-mode="dark"] .desktop-tool-ellipsis-btn:focus-visible {
+  background: rgba(51, 65, 85, 0.95);
+  border-color: rgba(148, 163, 184, 0.48);
+  color: #f8fafc;
+}
+
+.mobile-tool-pill--abbreviated {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  font-size: 10.5px;
+}
+
+/* Hover-floating message footer (Copy / Focus / Timestamp) on desktop fine pointers */
+@media (hover: hover) and (pointer: fine) {
+  .session-workspace-pane [data-message-bubble] {
+    position: relative;
+  }
+  .session-workspace-pane [data-message-bubble] > .message-footer {
+    position: absolute;
+    right: 6px;
+    bottom: 4px;
+    margin-top: 0;
+    padding: 1px 5px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.9);
+    box-shadow: 0 1px 6px rgba(15, 23, 42, 0.12);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    opacity: 0;
+    transition: opacity 120ms ease;
+    z-index: 2;
+    gap: 3px;
+  }
+  .session-workspace-pane [data-message-bubble].bg-blue-600 > .message-footer {
+    background: rgba(30, 64, 175, 0.86);
+    color: rgba(255, 255, 255, 0.95);
+  }
+  .session-workspace-pane [data-message-bubble]:is(:hover, :focus-within) > .message-footer {
+    opacity: 1;
+  }
+  .session-workspace-pane [data-message-bubble] > .message-footer > time {
+    font-size: 10px;
+    line-height: 1.2;
+    opacity: 0.85;
+  }
+  .session-workspace-pane [data-message-bubble] > .message-footer .message-reading-actions button svg {
+    width: 12px;
+    height: 12px;
+  }
+  html[data-color-mode="dark"] .session-workspace-pane [data-message-bubble]:not(.bg-blue-600) > .message-footer {
+    background: rgba(15, 23, 42, 0.9);
+    color: #cbd5e1;
+    box-shadow: 0 1px 8px rgba(0, 0, 0, 0.35);
+  }
+  .session-workspace-pane:is([data-dense="true"], [data-compact-pane="true"]) [data-message-bubble] > .message-footer .message-reading-actions button {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+@container sessionpane (max-width: 740px) {
+  .session-workspace-pane [data-message-bubble] > .message-footer .message-reading-actions button {
+    width: 18px;
+    height: 18px;
+  }
+  .session-workspace-pane [data-message-bubble] > .message-footer > time {
+    font-size: 9.5px;
+  }
+}
+
+/* Smaller composer buttons & compact crisp typography */
+.desktop-message-form .composer-action {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+
+.desktop-message-form .composer-action svg {
+  width: 15px;
+  height: 15px;
+}
+
+.desktop-message-form .composer-send {
+  height: 32px;
+  min-height: 32px;
+  min-width: 62px;
+  padding-inline: 11px;
+  border-radius: 9px;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.desktop-message-form .composer-send svg {
+  width: 14px;
+  height: 14px;
+}
+
+.session-workspace-pane[data-dense="true"] .desktop-message-form .composer-action {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}
+
+.session-workspace-pane[data-dense="true"] .desktop-message-form .composer-send {
+  height: 28px;
+  min-height: 28px;
+  min-width: 54px;
+  padding-inline: 9px;
+  font-size: 11.5px;
+}
+
+@media (max-width: 1536px) {
+  .session-workspace-pane [data-message-bubble] {
+    padding: 6px 10px;
+    border-radius: 13px;
+  }
+  .session-workspace-pane [data-message-bubble] .markdown-body {
+    font-size: calc(13px * var(--agentopsdeck-font-scale, 1));
+    line-height: 1.5;
+  }
+  .session-workspace-pane [data-message-bubble] .markdown-body p + p {
+    margin-top: 0.45em;
+  }
+  .desktop-composer-textarea {
+    font-size: 13px;
+    line-height: 1.42;
+  }
+  .desktop-composer-toolbar {
+    gap: 4px;
+  }
+  .desktop-chat-toolbar-control {
+    font-size: 11.5px;
+  }
+}
+
+@container sessionpane (max-width: 640px) {
+  .session-workspace-pane [data-message-bubble] {
+    padding: 5px 9px;
+    border-radius: 12px;
+  }
+  .session-workspace-pane [data-message-bubble] .markdown-body {
+    font-size: calc(12.5px * var(--agentopsdeck-font-scale, 1));
+    line-height: 1.46;
+  }
+  .desktop-message-form .composer-action {
+    width: 28px;
+    height: 28px;
+  }
+  .desktop-message-form .composer-send {
+    height: 28px;
+    min-height: 28px;
+    min-width: 52px;
+    padding-inline: 8px;
+    font-size: 11.5px;
+  }
+}
