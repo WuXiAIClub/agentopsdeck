@@ -1,6 +1,6 @@
 import type { ChatMessage } from '@agentopsdeck/shared';
 import type { CodexBatch } from './queued-batch.js';
-import { expandBatchMessage } from './queued-batch.js';
+import { CodexBatchHistoryError, expandBatchMessage } from './queued-batch.js';
 import type { CodexStartupPayload } from './startup-recovery.js';
 import type { QueuedTurn } from '../commands/turn-queue.js';
 import type { CodexStartupMetadata } from '../connector/connector-codex-startup-domain.js';
@@ -29,7 +29,7 @@ export function expandCodexHistory(messages: ChatMessage[], readBatch: (runId: s
   }
   for (const entry of batches.values()) if (entry.matches !== 1) {
     // Count only; neither user text nor native identity belongs in this error.
-    throw new Error(`Native batch history identity is ambiguous or missing (matches=${entry.matches})`);
+    throw new CodexBatchHistoryError('batch-identity', `Native batch history identity is ambiguous or missing (matches=${entry.matches})`);
   }
   const expanded = messages.flatMap(message => {
     const batch = message.role === 'user' && message.turnId ? batches.get(message.turnId)?.batch : undefined;
