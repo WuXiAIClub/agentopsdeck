@@ -448,7 +448,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
     if (next === current && !current.panes.some(pane => pane.kind === kind && pane.resourceId === resourceId)) setLayoutNotice(t('Workspace resource limit reached. Close a panel before opening another.'));
     else setLayout(next);
   };
-  const visible = current.panes.flatMap<{ id: string; sessionKey: string; files?: 'file-browser' | 'file-editor' | 'image-viewer'; session?: SessionSummary; browser?: boolean; report?: { resourceId: string }; media?: boolean; moderator?: boolean; docker?: boolean; subagents?: boolean; research?: boolean; terminal?: boolean; antigravityQuota?: { resourceId: string }; gitRepoStatus?: { resourceId: string }; sessionHub?: { resourceId: string }; orchestrationStage?: { resourceId: string }; cardStack?: { resourceId: string }; metricCard?: { resourceId: string }; website?: { resourceId: string }; notebook?: NotebookPane; drawing?: { resourceId: string }; nativeDrawio?: { resourceId: string }; board?: { kind: 'taskboard' | 'statuscard'; resourceId: string }; title: string }>(pane => {
+  const visible = current.panes.flatMap<{ id: string; sessionKey: string; files?: 'file-browser' | 'file-editor' | 'image-viewer'; session?: SessionSummary; unavailableSessionKey?: string; browser?: boolean; report?: { resourceId: string }; media?: boolean; moderator?: boolean; docker?: boolean; subagents?: boolean; research?: boolean; terminal?: boolean; antigravityQuota?: { resourceId: string }; gitRepoStatus?: { resourceId: string }; sessionHub?: { resourceId: string }; orchestrationStage?: { resourceId: string }; cardStack?: { resourceId: string }; metricCard?: { resourceId: string }; website?: { resourceId: string }; notebook?: NotebookPane; drawing?: { resourceId: string }; nativeDrawio?: { resourceId: string }; board?: { kind: 'taskboard' | 'statuscard'; resourceId: string }; title: string }>(pane => {
     if (pane.kind === 'file-browser' || pane.kind === 'file-editor' || pane.kind === 'image-viewer') return [{ id: pane.id, sessionKey: paneKey(pane), files: pane.kind, title: t(fileCardLabel(pane.kind)) }];
     if (pane.kind === 'report') return [{ id: pane.id, sessionKey: paneKey(pane), report: pane, title: t('Report') }];
     if (pane.kind === 'git-tree') return [{ id: pane.id, sessionKey: paneKey(pane), title: t('Repository tree') }];
@@ -475,7 +475,9 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
       : `${t('Session notes')} · ${available.has(pane.resourceId) ? displayTitle(available.get(pane.resourceId)!) : t('Loading…')}` }];
     if (!isSessionPane(pane)) return [{ id: pane.id, sessionKey: paneKey(pane), title: t('Workspace overview') }];
     const session = available.get(pane.sessionKey) ?? snapshots.current.get(pane.sessionKey);
-    return session ? [{ id: pane.id, sessionKey: pane.sessionKey, session, title: displayTitle(session) }] : [];
+    return session
+      ? [{ id: pane.id, sessionKey: pane.sessionKey, session, title: displayTitle(session) }]
+      : [{ id: pane.id, sessionKey: pane.sessionKey, unavailableSessionKey: pane.sessionKey, title: t('Session unavailable') }];
   });
   const [hubActiveSessions, setHubActiveSessions] = useState<Record<string, string>>({});
   const [orchStageVisibleSessions, setOrchStageVisibleSessions] = useState<Record<string, string[]>>({});
@@ -923,7 +925,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
   function restore(saved: SavedLayout) {
     if (!fileEditorsReady()) { setLayoutNotice(t('Unsaved draft kept. Save or discard before opening the linked file.')); return false; }
     const allowed = new Set([...available.keys()].filter(key => !dismissed.has(key)));
-    const result = restoreSavedLayout(saved, allowed, current);
+    const result = restoreSavedLayout(saved, allowed, current, { keepUnavailable: true });
     if (!result.workspace) { setLayoutNotice(t('No sessions in this layout are currently available.')); return false; }
     if (uiMode === 'os-desktop') {
       writeOsDesktopLayout(scope, current, collapsedKeys);
@@ -935,8 +937,11 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
     const restoredKeys = new Set(result.workspace.panes.map(paneKey));
     setCollapsedKeys(new Set(saved.collapsedKeys.filter(key => restoredKeys.has(key))));
     const focused = result.workspace.panes.find(pane => pane.id === result.workspace!.active) ?? result.workspace.panes[0]!;
-    if (focused && isSessionPane(focused)) { setPreviousSelection(focused.sessionKey); onSelect(available.get(focused.sessionKey)!); }
-    setLayoutNotice(result.missing ? t('Layout restored · {count} unavailable sessions skipped', { count: result.missing }) : t('Layout restored'), true);
+    if (focused && isSessionPane(focused)) {
+      const target = available.get(focused.sessionKey);
+      if (target) { setPreviousSelection(focused.sessionKey); onSelect(target); }
+    }
+    setLayoutNotice(result.missing ? t('Layout restored · {count} unavailable sessions shown as placeholders', { count: result.missing }) : t('Layout restored'), true);
     return true;
   }
   function close(id: string) {
@@ -1376,6 +1381,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
     pane.sessionHub ? <Suspense fallback={<p role="status">{t('Loading…')}</p>}><WorkspaceSessionHub key={`${scope}:${pane.sessionHub.resourceId}`} scope={scope ?? ''} cardId={pane.sessionHub.resourceId} sessions={overviewSessions} completedSessionKeys={osDesktopCompletedSet} initialSessionKey={selected?.sessionKey} visible={!collapsed && (!maximized || maximized === pane.id)} active={!collapsed && (!maximized || maximized === pane.id) && active?.id === pane.id} renderPane={renderPane} onOpenStandalone={openSession} onCreateSession={onCreateSession} onRequestCreateSession={onCreateSessionInHub} sessionActions={sessionHubActions} onActiveSessionChange={sessionKey => handleHubActiveSessionChange(pane.id, sessionKey)} /></Suspense> :
     pane.orchestrationStage ? <Suspense fallback={<p role="status">{t('Loading…')}</p>}><WorkspaceOrchestrationStage key={`${scope}:${pane.orchestrationStage.resourceId}`} scope={scope ?? ''} cardId={pane.orchestrationStage.resourceId} sessions={overviewSessions} groups={orchestrationGroups} activeGroup={activeOrchestrationGroup} activeGroupTasks={orchestrationTasks} focusedSessionKey={selected?.sessionKey} visible={!collapsed && (!maximized || maximized === pane.id)} active={!collapsed && (!maximized || maximized === pane.id) && active?.id === pane.id} renderPane={renderPane} onOpenStandalone={openSession} onFocusSession={openSession} onOpenOrchestrationDrawer={groupId => { if (groupId) setSelectedOrchestrationGroupId(groupId); setOrchestrationOpen(true); }} onRefreshOrchestration={refreshOrchestration} onVisibleSessionKeysChange={keys => handleOrchStageVisibleSessionsChange(pane.id, keys)} /></Suspense> :
     pane.cardStack ? <Suspense fallback={<p role="status">{t('Loading…')}</p>}><WorkspaceCardStack key={`${scope}:${pane.cardStack.resourceId}`} scope={scope ?? ''} cardId={pane.cardStack.resourceId} sessions={overviewSessions} visible={!collapsed && (!maximized || maximized === pane.id)} active={!collapsed && (!maximized || maximized === pane.id) && active?.id === pane.id} renderPane={renderPane} onOpenStandalone={openSession} onVisibleSessionKeysChange={keys => handleOrchStageVisibleSessionsChange(pane.id, keys)} /></Suspense> :
+    pane.unavailableSessionKey ? <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-sm text-slate-500 dark:text-slate-400"><p className="font-medium text-slate-700 dark:text-slate-200">{t('Session unavailable')}</p><p className="max-w-xs text-xs">{t('This session is currently offline, archived, or deleted. It will reappear once available, or you can close this placeholder.')}</p></div> :
     pane.session ? <WorkspaceSessionContent session={pane.session} renderPane={renderPane} /> : pane.website ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><WorkspaceWebsite key={`${scope}:${pane.website.resourceId}`} scope={scope ?? ""} resourceId={pane.website.resourceId} onOpen={openBoardResource} /></Suspense> : pane.nativeDrawio ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><WorkspaceNativeDrawio key={`${scope}:${pane.nativeDrawio.resourceId}`} scope={scope ?? ""} resourceId={pane.nativeDrawio.resourceId} onOpen={openBoardResource} /></Suspense> : pane.drawing ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><WorkspaceDrawing key={`${scope}:${pane.drawing.resourceId}`} scope={scope ?? ""} resourceId={pane.drawing.resourceId} onOpen={openBoardResource} /></Suspense> : pane.board ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}>{pane.board.kind === "taskboard"
       ? <WorkspaceTaskboard key={`${scope}:${pane.board.resourceId}`} scope={scope ?? ""} resourceId={pane.board.resourceId} onOpen={openBoardResource} />
       : <WorkspaceStatusCard key={`${scope}:${pane.board.resourceId}`} scope={scope ?? ""} resourceId={pane.board.resourceId} onOpen={openBoardResource} />}</Suspense> : pane.notebook ? (
