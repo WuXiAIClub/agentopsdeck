@@ -47312,8 +47312,8 @@
     },
     {
       "path": "apps/web/src/components/SessionWorkspaceView.tsx",
-      "size": 145636,
-      "sha256": "5ee6a89819b9cb1faab0bc72e83a867ba7a862cb6cb581e2ba0bbaa1cadb33ca",
+      "size": 145659,
+      "sha256": "5eea12c014112cdf2af73c03306febeb204650384997bdfeb8d904c706074c4e",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -47822,8 +47822,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceCardStack.tsx",
-      "size": 21062,
-      "sha256": "5d13334ad438c4f1c13453717f1c96352ec0d1b34d682e890eec8b50dd24296d",
+      "size": 21144,
+      "sha256": "8c303afc69364d82d515654418da6cd26eda82359dd30b831faa9b0a45f39fd0",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -56282,8 +56282,8 @@
     },
     {
       "path": "apps/web/src/lib/workspace-layout.ts",
-      "size": 57956,
-      "sha256": "7899f28ff4a8009e2776b9e86b885df55476de1a52df7b7954f6efc0194c30b3",
+      "size": 58124,
+      "sha256": "4c842074f1396fc4316637922890c47b81fa201a208c59360dfcbad40321e905",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -56688,8 +56688,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "5a5dc99d0ca8f949e61089bdfbda299542cc1de2fb35ed5debdb114be1a7de91",
-      "size": 425920,
+      "sha256": "1dcef6c44e30afb39e164b629d2d4846d9d98ec8a34af9f0f19656d78284e57c",
+      "size": 425977,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
