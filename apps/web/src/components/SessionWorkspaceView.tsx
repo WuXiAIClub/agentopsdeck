@@ -512,8 +512,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
       return key && available.has(key) ? [key] : [];
     }
     if (pane.orchestrationStage || pane.cardStack) {
-      const keys = orchStageVisibleSessions[pane.id] ?? [];
-      return keys.filter(key => available.has(key));
+      return orchStageVisibleSessions[pane.id] ?? [];
     }
     return [];
   });

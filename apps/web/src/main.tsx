@@ -977,7 +977,11 @@ function startLiveRefresh(refresh: (calibration?: boolean) => Promise<unknown>, 
   // that actually becomes visible; restoring it revalidates missed events.
   const unsubscribeVisibility = sessionKey ? subscribeVisibleSessions(() => {
     const next = surfaceVisible();
-    if (next !== visible) { visible = next; controller.wake(); }
+    if (next !== visible) {
+      visible = next;
+      if (next) controller.boost();
+      else controller.wake();
+    }
   }) : undefined;
   window.addEventListener('focus', controller.wake);
   window.addEventListener('pageshow', controller.wake);

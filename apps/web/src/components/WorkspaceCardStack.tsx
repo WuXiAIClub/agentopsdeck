@@ -53,13 +53,27 @@ function storageKeyFor(scope: string, cardId: string) {
   return `agentopsdeck.card-stack:${JSON.stringify([scope || 'default', cardId])}`;
 }
 
+function defaultSeedConfig(): CardStackConfig {
+  const now = Date.now();
+  return normalizeCardStackConfig({
+    autoRotate: true,
+    intervalSec: 15,
+    viewMode: 'auto',
+    density: 'compact',
+    items: [
+      { id: 'stack-seed-git', kind: 'git-repo-status', addedAt: now },
+      { id: 'stack-seed-quota', kind: 'antigravity-quota', addedAt: now - 1 },
+    ],
+  });
+}
+
 function readStoredConfig(key: string): CardStackConfig {
   try {
     const raw = localStorage.getItem(key);
-    if (!raw) return normalizeCardStackConfig(undefined);
+    if (!raw) return defaultSeedConfig();
     return normalizeCardStackConfig(JSON.parse(raw));
   } catch {
-    return normalizeCardStackConfig(undefined);
+    return defaultSeedConfig();
   }
 }
 
