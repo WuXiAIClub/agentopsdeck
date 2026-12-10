@@ -1384,6 +1384,8 @@ export const chinese = {
   'Delete saved layout?': '删除快捷布局？', 'Sessions will not be deleted.': '不会删除任何会话。',
   'Saved layout limit reached.': '快捷布局数量已达上限。', 'Layout could not be saved in this browser.': '无法在此浏览器中保存布局。',
   'No sessions in this layout are currently available.': '此布局中的会话当前均不可用。',
+  'Layout restored · {count} unavailable sessions shown as placeholders': '已恢复布局 · {count} 个不可用会话以占位显示',
+  'This session is currently offline, archived, or deleted. It will reappear once available, or you can close this placeholder.': '该会话当前离线、已归档或已删除。恢复可用后将自动显示，你也可以直接关闭此占位卡片。',
   'Layout restored · {count} unavailable sessions skipped': '布局已恢复 · 已跳过 {count} 个不可用会话', 'Layout restored': '布局已恢复',
   'Text size': '字号', 'Small': '小', 'Large': '大',
   'Session list': '会话列表', 'Chat text': '聊天区域', 'Notebook text': '笔记字体',
