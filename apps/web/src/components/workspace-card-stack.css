@@ -150,6 +150,8 @@
   background: var(--surface, #ffffff);
   overflow: hidden;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  container-type: size;
+  container-name: stacktile;
 }
 
 .card-stack-tile.is-live {
@@ -298,4 +300,35 @@
   background: rgba(59, 130, 246, 0.22);
   border-color: rgba(96, 165, 250, 0.5);
   color: #dbeafe;
+}
+
+.card-stack-tile-bar .resource-card-tools {
+  min-width: 0;
+  overflow: hidden;
+}
+.card-stack-tile-bar select {
+  max-width: 112px;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+@container stacktile (max-width: 400px) {
+  .card-stack-tile-bar {
+    gap: 4px;
+    padding: 3px 6px;
+    min-height: 26px;
+  }
+  .card-stack-tile-title {
+    font-size: 11.5px;
+  }
+  .card-stack-tile-time {
+    display: none;
+  }
+  .card-stack-tile-bar select {
+    max-width: 82px;
+    font-size: 11px;
+  }
+  .card-stack-icon-btn {
+    width: 20px;
+    height: 20px;
+  }
 }
