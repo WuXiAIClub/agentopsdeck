@@ -1184,6 +1184,20 @@ const DesktopSessionPane = memo(function DesktopSessionPane({ session, active, r
     previouslyActive.current = active;
   }, [active]);
 
+  // Safety net for panes embedded inside composite cards (Orchestration Stage, Card Stack):
+  // if the initial live-refresh was skipped because visibility hadn't propagated yet,
+  // force one direct snapshot read so empty/new sessions never stay stuck on "Loading messages…".
+  useEffect(() => {
+    if (!selectedKey || !messageStateRef.current.loading || messageStateRef.current.items.length > 0) return;
+    const timer = window.setTimeout(() => {
+      if (!mounted.current) return;
+      if (messageStateRef.current.sessionKey === selectedKey && messageStateRef.current.loading && messageStateRef.current.items.length === 0) {
+        void refreshSelectedMessagesNow(selectedKey).catch(() => undefined);
+      }
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [selectedKey]);
+
   async function loadMoreHistory(schedule?: HistoryReadSchedule, signal?: AbortSignal): Promise<HistoryBackfillOutcome> {
     if (!selected) return;
     const sessionKey = selected.sessionKey;
