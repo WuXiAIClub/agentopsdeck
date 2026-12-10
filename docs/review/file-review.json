@@ -51354,8 +51354,8 @@
     },
     {
       "path": "apps/web/src/lib/layout-sync.ts",
-      "size": 8214,
-      "sha256": "625dcd96efaef2e3b944ae9e55cebcdc13bb8f3a33a6d77d6ad8a1ae31d2cac2",
+      "size": 9047,
+      "sha256": "fd971d10414832d19d2ddb5e8b574e01514c14f382853f8a12b3af0f26da2b41",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
