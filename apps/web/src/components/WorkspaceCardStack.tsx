@@ -53,28 +53,14 @@ function storageKeyFor(scope: string, cardId: string) {
   return `agentopsdeck.card-stack:${JSON.stringify([scope || 'default', cardId])}`;
 }
 
-function defaultSeedConfig(): CardStackConfig {
-  const now = Date.now();
-  return normalizeCardStackConfig({
-    autoRotate: true,
-    intervalSec: 15,
-    viewMode: 'auto',
-    density: 'compact',
-    items: [
-      { id: 'stack-seed-git', kind: 'git-repo-status', addedAt: now },
-      { id: 'stack-seed-quota', kind: 'antigravity-quota', addedAt: now - 1 },
-    ],
-  });
-}
-
-function readStoredConfig(key: string): CardStackConfig {
+function readStoredConfig(key: string, initialConfig?: unknown): CardStackConfig {
   try {
     const raw = localStorage.getItem(key);
-    if (!raw) return defaultSeedConfig();
-    return normalizeCardStackConfig(JSON.parse(raw));
+    if (raw) return normalizeCardStackConfig(JSON.parse(raw));
   } catch {
-    return defaultSeedConfig();
+    /* ignore */
   }
+  return normalizeCardStackConfig(initialConfig);
 }
 
 function writeStoredConfig(key: string, config: CardStackConfig) {
@@ -100,6 +86,7 @@ const StackSessionPane = memo(function StackSessionPane({
 export type WorkspaceCardStackProps = {
   scope: string;
   cardId: string;
+  initialConfig?: Record<string, unknown> | undefined;
   sessions: SessionSummary[];
   visible?: boolean | undefined;
   active?: boolean | undefined;
@@ -111,6 +98,7 @@ export type WorkspaceCardStackProps = {
 export default function WorkspaceCardStack({
   scope,
   cardId,
+  initialConfig,
   sessions,
   visible = true,
   active = false,
@@ -120,7 +108,7 @@ export default function WorkspaceCardStack({
 }: WorkspaceCardStackProps) {
   const { t } = useI18n();
   const storageKey = storageKeyFor(scope, cardId);
-  const [config, setConfig] = useState<CardStackConfig>(() => readStoredConfig(storageKey));
+  const [config, setConfig] = useState<CardStackConfig>(() => readStoredConfig(storageKey, initialConfig));
   const [pageOffset, setPageOffset] = useState(0);
   const [focusedItemId, setFocusedItemId] = useState<string | undefined>(undefined);
   const [pointerInside, setPointerInside] = useState(false);

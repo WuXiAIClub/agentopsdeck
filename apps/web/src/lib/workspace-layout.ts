@@ -26,7 +26,7 @@ export type AntigravityQuotaPane = { id: string; kind: 'antigravity-quota'; reso
 export type GitRepoStatusPane = { id: string; kind: 'git-repo-status'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
 export type SessionHubPane = { id: string; kind: 'session-hub'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
 export type OrchestrationStagePane = { id: string; kind: 'orchestration-stage'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
-export type CardStackPane = { id: string; kind: 'card-stack'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
+export type CardStackPane = { id: string; kind: 'card-stack'; resourceId: string; sessionKey?: never; dockSize?: DockSize; stackConfig?: Record<string, unknown> };
 export type NotebookPane = { id: string; kind: 'notebook'; target: 'session' | 'hub'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
 export type TaskboardPane = { id: string; kind: 'taskboard' | 'statuscard'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
 export type DrawingPane = { id: string; kind: 'drawing' | 'native-drawio'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
@@ -751,7 +751,8 @@ export function restoreWorkspace(value: unknown, allowed: ReadonlySet<string>): 
       : pane.kind === 'antigravity-quota' ? { ...base, kind: pane.kind, resourceId: pane.resourceId }
       : pane.kind === 'git-repo-status' ? { ...base, kind: pane.kind, resourceId: pane.resourceId }
       : pane.kind === 'session-hub' ? { ...base, kind: pane.kind, resourceId: pane.resourceId }
-      : pane.kind === 'orchestration-stage' || pane.kind === 'card-stack' ? { ...base, kind: pane.kind, resourceId: pane.resourceId }
+      : pane.kind === 'orchestration-stage' ? { ...base, kind: pane.kind, resourceId: pane.resourceId }
+      : pane.kind === 'card-stack' ? { ...base, kind: pane.kind, resourceId: pane.resourceId, ...(pane.stackConfig ? { stackConfig: pane.stackConfig } : {}) }
       : pane.kind === 'docker' ? { ...base, kind: 'docker' as const, resourceId: 'manager' as const }
       : pane.kind === 'subagents' ? { ...base, kind: 'subagents' as const, resourceId: 'follow' as const }
       : pane.kind === 'media' ? { ...base, kind: 'media' as const, resourceId: 'library' as const }

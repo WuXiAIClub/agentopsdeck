@@ -47312,8 +47312,8 @@
     },
     {
       "path": "apps/web/src/components/SessionWorkspaceView.tsx",
-      "size": 144889,
-      "sha256": "2bf9f771f6cbb2699d4decb34c34a14e135a93177e13178e21eafa63ccecc15d",
+      "size": 144971,
+      "sha256": "2827ef49fb8a83d2f1b6ca8c40b23c9232ef8602304d9d108da94bba5bc06087",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -47822,8 +47822,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceCardStack.tsx",
-      "size": 21408,
-      "sha256": "ea46eef873d7bc403b34a19422843a78299f625556ba076dc9b212c8447cfb64",
+      "size": 21144,
+      "sha256": "8c303afc69364d82d515654418da6cd26eda82359dd30b831faa9b0a45f39fd0",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -56282,8 +56282,8 @@
     },
     {
       "path": "apps/web/src/lib/workspace-layout.ts",
-      "size": 57956,
-      "sha256": "7899f28ff4a8009e2776b9e86b885df55476de1a52df7b7954f6efc0194c30b3",
+      "size": 58124,
+      "sha256": "4c842074f1396fc4316637922890c47b81fa201a208c59360dfcbad40321e905",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
