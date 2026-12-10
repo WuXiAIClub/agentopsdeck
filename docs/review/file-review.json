@@ -47822,8 +47822,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceCardStack.tsx",
-      "size": 21144,
-      "sha256": "8c303afc69364d82d515654418da6cd26eda82359dd30b831faa9b0a45f39fd0",
+      "size": 21730,
+      "sha256": "348d61a319dcc2e2760202c6197a82841cb262e76d344ebd6f3b718d80982825",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -49586,8 +49586,8 @@
     },
     {
       "path": "apps/web/src/lib/card-stack.ts",
-      "size": 8104,
-      "sha256": "4314052bfd6db0e85a93291341d4e5e1490fbcef88869ae52ac61534d0118831",
+      "size": 8180,
+      "sha256": "09566dd774004d2f129170b07e3708bcb18adcc25ad814da3d8fc6d1d9de4f07",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -55144,8 +55144,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 328349,
-      "sha256": "f3435dbfe6a3ff70d78db38e772563772b983370ecfe11f808a45b30421555a5",
+      "size": 328438,
+      "sha256": "8724df84dacf381f4129f65921cc3c731e6a26a139e19ad7eb9b285a9dd0db70",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -56708,8 +56708,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "7cd85a0f6e9ebd600663633444bfc601ee2b9b7aa41acfd41c39d455b1bfbc7a",
-      "size": 664847,
+      "sha256": "f3af918d408443905808c06b60544428aafab0b06fc30f2247c8fa0b48d08ede",
+      "size": 665191,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"
