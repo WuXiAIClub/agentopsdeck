@@ -1,3 +1,6 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { SessionSummary } from '@agentopsdeck/shared';
@@ -100,4 +103,43 @@ test('normalizeCardStackConfig deduplicates sessions and clamps interval', () =>
   assert.equal(cfg.viewMode, 'wall');
   assert.equal(cfg.density, 'compact');
   assert.deepEqual(cfg.items.map(i => i.id), ['1', '3']);
+});
+
+function readWebComponentCss(fileName: string): string {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    resolve(here, "../components", fileName),
+    resolve(process.cwd(), "src/components", fileName),
+    resolve(process.cwd(), "apps/web/src/components", fileName),
+  ];
+  const target = candidates.find(candidate => existsSync(candidate));
+  assert.ok(target, `CSS file not found: ${fileName}`);
+  return readFileSync(target, "utf8");
+}
+
+test('file browser and card stack tiles declare container queries for compact photo-wall adaptation', () => {
+  const filesCss = readWebComponentCss("workspace-files.css");
+  const stackCss = readWebComponentCss("workspace-card-stack.css");
+
+  assert.match(filesCss, /\.workspace-file-browser\s*\{[^}]*container-type\s*:\s*size[^}]*container-name\s*:\s*filebrowser/);
+
+  // Ensure @container filebrowser overrides cascade AFTER base .workspace-files-drives-bar rules
+  const drivesBaseIdx = filesCss.indexOf("/* Windows \"This PC\" Multi-Connector Disk Drives Bar */");
+  const compact620Idx = filesCss.indexOf("@container filebrowser (max-width: 620px)");
+  const compact460Idx = filesCss.indexOf("@container filebrowser ((max-width: 460px) or (max-height: 320px))");
+  const compact380Idx = filesCss.indexOf("@container filebrowser ((max-width: 380px) or (max-height: 250px))");
+  assert.ok(drivesBaseIdx > 0, "Drives bar base rules should exist");
+  assert.ok(compact620Idx > drivesBaseIdx, "@container filebrowser (max-width: 620px) must cascade after base drives bar rules");
+  assert.ok(compact460Idx > compact620Idx, "@container filebrowser (460px/320px) must cascade after 620px rules");
+  assert.ok(compact380Idx > compact460Idx, "@container filebrowser (380px/250px) must cascade after 460px/320px rules");
+
+  // Keep toolbar controls accessible (single-line scrollable) instead of display:none in compact mode
+  const compact460Block = filesCss.slice(compact460Idx, compact380Idx);
+  assert.match(compact460Block, /\.workspace-files-location\s*\{[^}]*flex-wrap\s*:\s*nowrap[^}]*overflow-x\s*:\s*auto/);
+  assert.match(compact460Block, /\.workspace-files-win-tools\s*\{[^}]*flex-wrap\s*:\s*nowrap/);
+  assert.doesNotMatch(compact460Block, /\.workspace-files-win-tools[^}]*display\s*:\s*none/);
+
+  assert.match(filesCss, /\.card-stack-tile-body > \.workspace-file-browser \.workspace-files-split-body/);
+  assert.match(stackCss, /\.card-stack-tile\s*\{[^}]*container-type\s*:\s*size[^}]*container-name\s*:\s*stacktile/);
+  assert.match(stackCss, /@container stacktile \(max-width: 400px\)/);
 });

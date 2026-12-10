@@ -24,7 +24,7 @@
 .workspace-files-dialog label { display:flex; gap:10px; padding:8px 0; }
 
 /* Quiet, theme-aware Explorer chrome, shared by workspace and library views. */
-.workspace-file-browser { gap:10px; padding:12px; }
+.workspace-file-browser { gap:10px; padding:12px; container-type:size; container-name:filebrowser; overflow:hidden; }
 .workspace-files-top,.workspace-files-location { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; flex-shrink:0; }
 .workspace-files-sources,.workspace-files-modes { display:flex; align-items:center; gap:2px; padding:3px; border-radius:10px; background:color-mix(in srgb,var(--ink) 5%,transparent); }
 .workspace-files-sources button,.workspace-files-modes button { min-height:32px; border:0; border-radius:7px; background:transparent; color:inherit; font-size:12px; white-space:nowrap; }
@@ -32,7 +32,7 @@
 .workspace-files-scope { flex-wrap:nowrap; gap:8px; }
 .workspace-files-scope select { width:0; min-height:36px; border-radius:9px; text-overflow:ellipsis; }
 .workspace-files-scope button { min-height:36px; flex:none; border-radius:9px; background:transparent; }
-.workspace-files-path { display:flex; align-items:center; gap:7px; padding:6px 2px; min-width:0; font:12px/1.5 ui-monospace,monospace; }
+.workspace-files-path { display:flex; align-items:center; gap:7px; padding:6px 2px; min-width:0; flex:1 1 120px; font:12px/1.5 ui-monospace,monospace; }
 .workspace-files-path svg { flex:none; }
 .workspace-files-list { gap:2px; padding:3px; border-top:1px solid #75849b25; padding-top:8px; }
 .workspace-files-item { flex-shrink:0; min-width:0; }
@@ -55,14 +55,10 @@
 .workspace-files button:disabled { cursor:not-allowed; }
 /* Narrow is a real desktop card, not a phone viewport. Keep controls in the
    caption overflow and reserve the remaining height for the directory. */
-@container (max-width: 360px) {
+@container filebrowser (max-width: 360px) {
   [data-resource-card] .session-pane-content > .workspace-file-browser { padding:6px; gap:4px; }
-  .workspace-file-browser .workspace-files-path { padding:2px; max-height:36px; overflow:auto; font-size:11px; }
-  .workspace-file-browser .workspace-files-list { padding:4px 0 0; }
-  .workspace-file-browser .workspace-files-row .workspace-files-entry { min-height:32px; padding:5px; gap:6px; }
   .workspace-file-browser .workspace-files-explorer { grid-template-columns:repeat(auto-fill,minmax(76px,1fr)); gap:3px; }
   .workspace-file-browser .workspace-files-explorer .workspace-files-entry,.workspace-file-browser .workspace-files-explorer .workspace-files-parent { min-height:76px; }
-  .workspace-file-browser .workspace-files-entry small { display:none; }
 }
 @media (pointer:coarse) { .workspace-files button,.workspace-files-scope select { min-height:44px; } }
 @media (prefers-reduced-motion:reduce) { .workspace-files button { transition:none; } }
@@ -382,14 +378,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-@container (max-width: 480px) {
-  .workspace-files-nav-btns,
-  .workspace-files-win-tools,
-  .workspace-files-statusbar,
-  .workspace-files-inspector-pane {
-    display: none !important;
-  }
-}
 @media (max-width: 480px) {
   .workspace-files-nav-btns,
   .workspace-files-win-tools,
@@ -511,4 +499,166 @@
 .workspace-files-inspector-body {
   user-select: text;
   -webkit-user-select: text;
+}
+
+
+/* Responsive compact adaptation for narrow/short File Browser containers (placed after base rules for proper cascade) */
+@container filebrowser (max-width: 620px) {
+  .workspace-files-location {
+    gap: 5px;
+  }
+  .workspace-files-filter-input {
+    width: 110px;
+    height: 26px;
+    font-size: 11px;
+  }
+  .workspace-files-sort-select,
+  .workspace-files-cmd-btn {
+    height: 26px;
+    font-size: 11px;
+    padding: 0 6px !important;
+  }
+  .workspace-files-drives-bar {
+    gap: 6px;
+    padding: 4px 8px;
+    scrollbar-width: none;
+  }
+  .workspace-files-drives-bar::-webkit-scrollbar {
+    display: none;
+  }
+  .workspace-files-drives-label span {
+    display: none;
+  }
+  .workspace-files-drive-card {
+    min-width: 0;
+    max-width: 150px;
+    padding: 3px 7px;
+    gap: 5px;
+    border-radius: 6px;
+  }
+  .workspace-files-drive-icon {
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
+  }
+  .workspace-files-drive-meta small {
+    display: none;
+  }
+}
+@container filebrowser (max-width: 520px) {
+  .workspace-files-cmd-btn span {
+    display: none;
+  }
+  .workspace-files-cmd-btn {
+    width: 26px;
+    padding: 0 !important;
+    justify-content: center;
+  }
+  .workspace-files-filter-input {
+    width: 88px;
+  }
+}
+@container filebrowser ((max-width: 460px) or (max-height: 320px)) {
+  .workspace-files-drives-bar {
+    padding: 3px 6px;
+    gap: 4px;
+  }
+  .workspace-files-drives-label {
+    display: none;
+  }
+  .workspace-files-drive-card {
+    padding: 2px 6px;
+    gap: 4px;
+    max-width: 132px;
+  }
+  .workspace-files-drive-icon {
+    width: 16px;
+    height: 16px;
+  }
+  .workspace-files-drive-meta strong {
+    font-size: 11px;
+  }
+  .workspace-files-location {
+    flex-wrap: nowrap;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .workspace-files-location::-webkit-scrollbar {
+    display: none;
+  }
+  .workspace-files-path {
+    flex: 1 0 64px;
+    padding: 2px;
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .workspace-files-win-tools {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+    gap: 3px;
+    margin-left: 0;
+  }
+  .workspace-files-filter-input {
+    width: 72px;
+    height: 24px;
+    font-size: 11px;
+    padding: 2px 6px !important;
+  }
+  .workspace-files-sort-select {
+    height: 24px;
+    max-width: 78px;
+    font-size: 11px;
+    padding: 1px 4px !important;
+  }
+  .workspace-files-cmd-btn {
+    width: 24px;
+    height: 24px;
+    padding: 0 !important;
+    justify-content: center;
+  }
+  .workspace-files-cmd-btn span {
+    display: none;
+  }
+  .workspace-files-inspector-pane {
+    display: none !important;
+  }
+  .workspace-files-nav-btn {
+    width: 22px;
+    height: 22px;
+  }
+  .workspace-files-statusbar {
+    padding-top: 2px;
+    font-size: 10.5px;
+  }
+}
+@container filebrowser ((max-width: 380px) or (max-height: 250px)) {
+  .workspace-files-drives-bar,
+  .workspace-files-nav-btns,
+  .workspace-files-statusbar {
+    display: none !important;
+  }
+  .workspace-files-list {
+    padding: 2px 0 0;
+  }
+  .workspace-files-row .workspace-files-entry {
+    min-height: 28px;
+    padding: 4px 6px;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .workspace-files-entry small {
+    display: none;
+  }
+}
+
+/* Compact framing when File Browser is embedded inside a Card Stack tile */
+.card-stack-tile-body > .workspace-file-browser {
+  padding: 6px 8px;
+  gap: 5px;
+}
+.card-stack-tile-body > .workspace-file-browser .workspace-files-split-body {
+  min-height: 64px;
 }
