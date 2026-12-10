@@ -72,7 +72,7 @@ import { CODEX_AUTONOMY_INSTRUCTIONS } from './autonomy-policy.js';
 import { subagentObservation } from './subagent-observation.js';
 import { inspectNativeChildren, rehydrateNativeChildren } from './child-drain.js';
 import { observeCompaction, type CompactionEvidence } from './compaction.js';
-import { backgroundTerminals, BackgroundTerminalDrainError, terminateBackgroundTerminals } from './background-terminals.js';
+import { backgroundTerminals, BackgroundTerminalDrainError, terminateBackgroundTerminals, type BackgroundTerminal } from './background-terminals.js';
 import { requireInterruptedDispatchSettled, InterruptedDispatchUnconfirmed } from './interrupted-dispatch.js';
 import { inspectCodexMaintenance, NativeMaintenanceInspectionError } from './maintenance.js';
 import { LINUX_PROCESS_GROUP_SIGKILL_GRACE_MS, waitForLinuxProcessGroupExit } from './process-group.js';
@@ -292,6 +292,7 @@ export class CodexAppServer {
   private nativeActivityVersions = new Map<string, number>();
   private nativeUnscopedActivityEpoch = 0;
   private readonly terminalHistoryObservers = new Set<(method: string, params: any) => void>();
+  private readonly backgroundWorkProtectedSnapshots = new WeakMap<object, readonly BackgroundTerminal[]>();
   private child: ChildProcessWithoutNullStreams | undefined;
   private toolImageRelay: Awaited<ReturnType<typeof createToolImageCompatibilityRelay>> | undefined;
   private childLifetimes = new Map<ChildProcessWithoutNullStreams, { closed: Promise<void>; stopRequested: boolean; job?: WindowsProcessJob; sigkillTimer?: NodeJS.Timeout | undefined }>();
@@ -1450,6 +1451,12 @@ export class CodexAppServer {
     let displayCurrent = () => false;
     const historyTrace = guardedTrace(performanceDiagnostics, 'codex-history-read');
     let historyFailed = true;
+    let latestObservedPhase: 'completed' | 'failed' | 'interrupted' | undefined;
+    const recordObservedPhase = (phase: string | undefined) => {
+      if (phase === 'completed' || phase === 'failed' || phase === 'interrupted') {
+        latestObservedPhase = phase;
+      }
+    };
     const task = (async () => {
       await this.ensureStarted(checkAuthority);
       authority();
@@ -1465,12 +1472,16 @@ export class CodexAppServer {
       publicationCurrent = () => failureCacheCurrent() && !this.executionUnavailable;
       let observed = await this.readHistoryFact(sessionKey);
       let execution = observed.execution ?? undefined;
+      recordObservedPhase(execution?.phase);
       // Immutable degraded-read eligibility must survive our own resume ACK's
       // history-only strengthening; that ACK is not execution safety proof.
       const degradedTerminal = execution?.sync === 'error'
         && ['completed', 'failed', 'interrupted'].includes(execution.phase);
       let resumedOwnedTerminal = false;
-      refreshFact = async () => { observed = await this.readHistoryFact(sessionKey); };
+      refreshFact = async () => {
+        observed = await this.readHistoryFact(sessionKey);
+        recordObservedPhase(observed.execution?.phase);
+      };
       const sameRead = () => {
         authority();
         const current = this.options.nativeJournal ? observed.execution : this.legacyExecutions.get(sessionKey);
@@ -1506,11 +1517,30 @@ export class CodexAppServer {
         result = await this.readThreadWithTurns(threadId);
         if (options.readOnly) {
           result = this.normalizeDirectInputSystemError(sessionKey, result, execution);
+          if (result?.thread?.status?.type === 'systemError') {
+            let runningTerminals: readonly BackgroundTerminal[] = [];
+            try {
+              runningTerminals = await backgroundTerminals(
+                (method, params) => this.request(method, params),
+                threadId,
+                () => { if (!sameRead()) throw new RunControlConflict(); },
+              );
+            } catch (error) {
+              if (error instanceof RunControlConflict) throw error;
+            }
+            if (runningTerminals.length) {
+              throw new BackgroundTerminalDrainError(runningTerminals, new Set());
+            }
+          }
         } else {
           const hasResumeJournal = Boolean(this.maintenanceRecovery.getStore()?.resumes ?? this.options.nativeJournal?.prepareResume);
           result = hasResumeJournal
             ? await this.reloadJournaledErroredTerminal(sessionKey, result)
             : await this.reloadErroredTerminal(sessionKey, result);
+          const blockedTerminals = result && typeof result === 'object' ? this.backgroundWorkProtectedSnapshots.get(result) : undefined;
+          if (blockedTerminals?.length && result?.thread?.status?.type === 'systemError') {
+            throw new BackgroundTerminalDrainError(blockedTerminals, new Set());
+          }
         }
         historyTrace.add('bodyMs', performance.now() - nativeStarted);
         this.unmaterializedThreadIds.delete(threadId);
@@ -2016,7 +2046,30 @@ export class CodexAppServer {
       if (refreshFact) {
         try { await refreshFact(); } catch { this.invalidateExecution(); }
       }
-      if (failureCurrent()) this.publishThreadActivity(sessionKey, 'unknown');
+      if (failureCurrent()) {
+        if (error instanceof BackgroundTerminalDrainError && this.connectionId) {
+          const currentRuntime = this.options.store.getSession(sessionKey)?.runtime;
+          const phase = currentRuntime && ['completed', 'failed', 'interrupted'].includes(currentRuntime.phase)
+            ? currentRuntime.phase as 'completed' | 'failed' | 'interrupted'
+            : latestObservedPhase;
+          if (phase) {
+            const reason = `Codex ${phase}, but AgentOpsDeck could not load the final response: Codex background terminals are still running`;
+            this.publishRun(sessionKey, {
+              ...(currentRuntime?.turnId ? { turnId: currentRuntime.turnId } : {}),
+              phase,
+              connection: 'connected',
+              sync: 'error',
+              threadActivity: 'idle',
+              lastEventAt: Date.now(),
+              reason,
+            }, {}, 'final-history-error');
+          } else {
+            this.publishThreadActivity(sessionKey, 'unknown');
+          }
+        } else {
+          this.publishThreadActivity(sessionKey, 'unknown');
+        }
+      }
       if (completionHandoff) throw new Error('Codex final history unavailable', { cause: error });
       throw error;
     }).finally(() => {
@@ -3926,7 +3979,11 @@ export class CodexAppServer {
       reservation.goalAbsent = goal.status === 'absent';
       check();
       gate = 'background-work';
-      if ((await backgroundTerminals(read, threadId, check)).length) return skip();
+      const runningTerminals = await backgroundTerminals(read, threadId, check);
+      if (runningTerminals.length) {
+        if (result && typeof result === 'object') this.backgroundWorkProtectedSnapshots.set(result, runningTerminals);
+        return skip();
+      }
       gate = 'rollout';
       await this.validateRolloutSnapshot(before.path);
       observed = await this.readHistoryFact(sessionKey);
@@ -4049,7 +4106,11 @@ export class CodexAppServer {
       reservation.goalAbsent = goal.status === 'absent';
       check();
       gate = 'background-work';
-      if ((await backgroundTerminals(read, threadId, check)).length) return skip();
+      const runningTerminals = await backgroundTerminals(read, threadId, check);
+      if (runningTerminals.length) {
+        if (result && typeof result === 'object') this.backgroundWorkProtectedSnapshots.set(result, runningTerminals);
+        return skip();
+      }
       gate = 'rollout';
       await this.validateRolloutSnapshot(before.path);
       observed = await this.readHistoryFact(sessionKey);
@@ -5168,6 +5229,10 @@ export class CodexAppServer {
           : await this.reloadErroredTerminal(sessionKey, result, nativeRead);
         if (!sameTurn()) return;
         if (revision !== (this.options.nativeJournal ? observed : this.legacyExecutions.get(sessionKey))?.revision) continue;
+        const blockedTerminals = result && typeof result === 'object' ? this.backgroundWorkProtectedSnapshots.get(result) : undefined;
+        if (blockedTerminals?.length && result?.thread?.status?.type === 'systemError') {
+          throw new BackgroundTerminalDrainError(blockedTerminals, new Set());
+        }
         let thread;
         readStage = 'native-snapshot';
         try { thread = historyThread(result, threadId); }
@@ -5586,7 +5651,7 @@ export class CodexAppServer {
       const reason = error instanceof NativeHistoryReadError || error instanceof BackgroundTerminalDrainError || error instanceof InterruptedDispatchUnconfirmed || error instanceof RolloutObservationPendingError
         ? error.message : 'Final response unavailable';
       const message = `Codex ${outcome}, but AgentOpsDeck could not load the final response: ${reason}`;
-      if (current) this.publishRun(sessionKey, { ...(turnId ? { turnId } : {}), phase: outcome, connection: this.child ? 'connected' : 'disconnected', sync: 'error', lastEventAt: Date.now(), reason: message }, { runCompletedAt: completedAt }, 'final-history-error');
+      if (current) this.publishRun(sessionKey, { ...(turnId ? { turnId } : {}), phase: outcome, connection: this.child ? 'connected' : 'disconnected', sync: 'error', ...(error instanceof BackgroundTerminalDrainError && this.child ? { threadActivity: 'idle' } : {}), lastEventAt: Date.now(), reason: message }, { runCompletedAt: completedAt }, 'final-history-error');
     }).catch(() => { reconciliationFailed = true; this.invalidateExecution(); }).finally(() => {
       clearTimeout(pendingTimer);
       // Finish while the original task is still reserved: a logging callback
@@ -5727,6 +5792,10 @@ export class CodexAppServer {
       const recovered = hasResumeJournal
         ? await this.reloadJournaledErroredTerminal(sessionKey, snapshot, nativeRead, authorityCheck, continuation)
         : await this.reloadErroredTerminal(sessionKey, snapshot, nativeRead, authorityCheck);
+      const blockedTerminals = recovered && typeof recovered === 'object' ? this.backgroundWorkProtectedSnapshots.get(recovered) : undefined;
+      if (blockedTerminals?.length && recovered?.thread?.status?.type === 'systemError') {
+        throw new BackgroundTerminalDrainError(blockedTerminals, new Set());
+      }
       historyThread(recovered, threadId);
       authorityCheck();
       return;

@@ -1718,3 +1718,55 @@ test('owned-journal reloadJournaledErroredTerminal recovers completed cross-conn
     f.runtime.options.nativeJournal = undefined;
   }
 });
+
+test('systemError terminal protected by active background terminals preserves background-work runtime notice instead of reporting thread unavailable', async t => {
+  const f = failedReloadFixture(t);
+  f.users.codexExecutions.begin(f.key, 'failed-cmd', 'c1');
+  f.users.codexExecutions.acknowledge(f.key, 'failed-cmd', 'c1', 't1', () => {});
+  f.users.codexExecutions.observe(f.key, 'c1', 't1', 'failed');
+  f.users.codexExecutions.settleHistory(f.users.codexExecutions.get(f.key)!, 'error');
+  f.runtime.options.store.upsertSession({
+    sessionKey: f.key,
+    agentId: 'codex',
+    title: 'Background protected session',
+    status: 'idle',
+    runtime: {
+      turnId: 't1',
+      phase: 'failed',
+      connection: 'connected',
+      sync: 'error',
+      threadActivity: 'idle',
+      lastEventAt: 1,
+      reason: 'Codex failed, but AgentOpsDeck could not load the final response: Codex thread unavailable',
+    },
+  });
+  const methods: string[] = [];
+  f.runtime.request = async (method: string) => {
+    methods.push(method);
+    if (method === 'thread/read') return f.snapshot('systemError');
+    if (method === 'thread/goal/get') return { threadId: 'synthetic', goal: null };
+    if (method === 'thread/backgroundTerminals/list') return { data: [{ processId: 'bg-1', itemId: 'item-1' }], nextCursor: null };
+    throw new Error(`unexpected method ${method}`);
+  };
+  await assert.rejects(f.codex.refreshSession(f.key), /Codex background terminals are still running/);
+  assert.equal(methods.includes('thread/unsubscribe'), false);
+  assert.equal(methods.includes('thread/resume'), false);
+  const afterMaintenance = f.runtime.options.store.getSession(f.key)?.runtime;
+  assert.equal(afterMaintenance?.phase, 'failed');
+  assert.equal(afterMaintenance?.threadActivity, 'idle');
+  assert.equal(afterMaintenance?.sync, 'error');
+  assert.equal(
+    afterMaintenance?.reason,
+    'Codex failed, but AgentOpsDeck could not load the final response: Codex background terminals are still running',
+  );
+
+  f.runtime.threadRefreshResult.clear();
+  await assert.rejects(f.codex.refreshSession(f.key, { readOnly: true }), /Codex background terminals are still running/);
+  const afterReadOnly = f.runtime.options.store.getSession(f.key)?.runtime;
+  assert.equal(afterReadOnly?.phase, 'failed');
+  assert.equal(afterReadOnly?.threadActivity, 'idle');
+  assert.equal(
+    afterReadOnly?.reason,
+    'Codex failed, but AgentOpsDeck could not load the final response: Codex background terminals are still running',
+  );
+});
