@@ -6,7 +6,9 @@ export type CardStackItemKind =
   | 'git-repo-status'
   | 'docker'
   | 'browser'
-  | 'terminal';
+  | 'terminal'
+  | 'file-browser'
+  | 'file-editor';
 
 export type CardStackItem = {
   id: string;
@@ -75,6 +77,8 @@ export function normalizeCardStackConfig(raw: unknown): CardStackConfig {
     'docker',
     'browser',
     'terminal',
+    'file-browser',
+    'file-editor',
   ]);
   const items: CardStackItem[] = [];
   const seenIds = new Set<string>();

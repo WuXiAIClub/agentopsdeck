@@ -48,6 +48,7 @@ const GitRepoStatusPanel = lazy(() => import('./GitRepoStatusPanel'));
 const WorkspaceDocker = lazy(() => import('./WorkspaceDocker'));
 const WorkspaceBrowser = lazy(() => import('./WorkspaceBrowser').then(m => ({ default: m.WorkspaceBrowser })));
 const WorkspaceTerminal = lazy(() => import('./WorkspaceTerminal'));
+const WorkspaceFiles = lazy(() => import('./WorkspaceFiles'));
 
 function storageKeyFor(scope: string, cardId: string) {
   return `agentopsdeck.card-stack:${JSON.stringify([scope || 'default', cardId])}`;
@@ -225,6 +226,8 @@ export default function WorkspaceCardStack({
       case 'docker': return t('Docker Containers');
       case 'browser': return t('Browser');
       case 'terminal': return t('Terminal');
+      case 'file-browser': return t('File Browser');
+      case 'file-editor': return t('File Viewer / Editor');
       default: return t('Session');
     }
   };
@@ -333,6 +336,13 @@ export default function WorkspaceCardStack({
         </Suspense>
       );
     }
+    if (item.kind === 'file-browser' || item.kind === 'file-editor') {
+      return (
+        <Suspense fallback={<p role="status">{t('Loading…')}</p>}>
+          <WorkspaceFiles id={item.id} kind={item.kind} />
+        </Suspense>
+      );
+    }
     return null;
   };
 
@@ -372,6 +382,8 @@ export default function WorkspaceCardStack({
               <option value="tool:docker">{t('Docker Containers')}</option>
               <option value="tool:browser">{t('Browser')}</option>
               <option value="tool:terminal">{t('Terminal')}</option>
+              <option value="tool:file-browser">{t('File Browser')}</option>
+              <option value="tool:file-editor">{t('File Viewer / Editor')}</option>
             </optgroup>
           </select>
         </div>
