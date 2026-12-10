@@ -75,9 +75,24 @@ export class LayoutSync {
     if (this.current()) this.timer = setTimeout(() => { void this.reconcile(); }, delay);
   }
   retry = () => { if (this.phase !== 'conflict') void this.reconcile(); };
+  private applyRemoteSnapshot(remote: typeof this.remote): boolean {
+    if (!this.current() || !remote?.content || !this.deps.apply(remote.content)) return false;
+    this.remote = remote;
+    this.value = remote.content; this.base = remote; this.edited = false; this.restoredPending = false; this.checkpoint(); this.notify('saved');
+    return true;
+  }
   useRemote = () => {
-    if (!this.current() || !this.remote?.content || !this.deps.apply(this.remote.content)) return;
-    this.value = this.remote.content; this.base = this.remote; this.edited = false; this.restoredPending = false; this.checkpoint(); this.notify('saved');
+    if (!this.current()) return;
+    if (this.applyRemoteSnapshot(this.remote)) return;
+    // Cached remote snapshot may be stale or invalid; fetch latest from server and retry apply.
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15_000);
+    void this.deps.load(controller.signal).then(fresh => {
+      if (!this.current() || controller.signal.aborted) return;
+      if (!Number.isSafeInteger(fresh.revision) || fresh.revision < 0 || (fresh.content !== null && typeof fresh.content !== 'string')) return;
+      this.remote = fresh;
+      this.applyRemoteSnapshot(fresh);
+    }, () => { /* keep conflict state on network failure */ }).finally(() => clearTimeout(timeout));
   };
   keepLocal = () => {
     if (!this.current() || !this.remote) return;

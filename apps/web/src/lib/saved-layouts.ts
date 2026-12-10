@@ -82,12 +82,19 @@ export function parseSavedLayouts(raw: string | null): SavedLayout[] {
 }
 
 /** Existing sessions keep their host IDs, hence drafts/controllers and DOM. */
-export function restoreSavedLayout(saved: SavedLayout, available: ReadonlySet<string>, current: SessionWorkspace) {
+export function restoreSavedLayout(
+  saved: SavedLayout,
+  available: ReadonlySet<string>,
+  current: SessionWorkspace,
+  options?: { keepUnavailable?: boolean },
+) {
   let workspace = structuredClone(saved.workspace);
   const unavailable = (pane: SessionWorkspace['panes'][number]) => paneSessionKey(pane) !== undefined && !available.has(paneSessionKey(pane)!);
   const missing = workspace.panes.filter(unavailable).length;
-  if (missing > 0 && missing === workspace.panes.length) return { workspace: null, missing };
-  for (const pane of [...workspace.panes]) if (unavailable(pane)) workspace = closeWorkspacePane(workspace, pane.id);
+  if (!options?.keepUnavailable) {
+    if (missing > 0 && missing === workspace.panes.length) return { workspace: null, missing };
+    for (const pane of [...workspace.panes]) if (unavailable(pane)) workspace = closeWorkspacePane(workspace, pane.id);
+  }
   const ids = new Map(workspace.panes.map(pane => [pane.id, current.panes.find(existing => paneKey(existing) === paneKey(pane))?.id ?? `restored:${crypto.randomUUID()}`]));
   const dock = (node: Dock | null): Dock | null => !node ? null : node.kind === 'pane' ? { ...node, id: ids.get(node.id)! } : node.kind === 'empty' ? node : { ...node, first: dock(node.first)!, second: dock(node.second)! };
   return { missing, workspace: { ...workspace, panes: workspace.panes.map(pane => ({ ...pane, id: ids.get(pane.id)! })), dock: dock(workspace.dock), floating: workspace.floating.map(pane => ({ ...pane, id: ids.get(pane.id)! })), active: workspace.active ? ids.get(workspace.active) ?? null : null } };
