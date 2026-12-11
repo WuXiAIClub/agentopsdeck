@@ -28,13 +28,13 @@ test('computeCardStackGrid switches from single stack to dynamic photo wall when
   assert.equal(small.mode, 'stack');
   assert.equal(small.capacity, 1);
 
-  const wide = computeCardStackGrid({ width: 900, height: 640, itemCount: 4, viewMode: 'auto', density: 'comfortable' });
+  const wide = computeCardStackGrid({ width: 960, height: 720, itemCount: 4, viewMode: 'auto', density: 'comfortable' });
   assert.equal(wide.mode, 'wall');
   assert.equal(wide.cols, 2);
   assert.equal(wide.rows, 2);
   assert.equal(wide.capacity, 4);
 
-  const compactWall = computeCardStackGrid({ width: 960, height: 700, itemCount: 6, viewMode: 'auto', density: 'compact' });
+  const compactWall = computeCardStackGrid({ width: 1080, height: 640, itemCount: 6, viewMode: 'auto', density: 'compact' });
   assert.equal(compactWall.mode, 'wall');
   assert.equal(compactWall.cols, 3);
   assert.equal(compactWall.rows, 2);

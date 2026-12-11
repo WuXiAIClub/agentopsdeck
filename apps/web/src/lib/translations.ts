@@ -3694,6 +3694,8 @@ export const chinese = {
   "This pulls the latest commits on this Connector host, builds a new release, and restarts the remote Connector service.": "这将在该 Connector 主机拉取最新提交、构建新版本并重启远端 Connector 服务。",
   "Orchestration Stage": "编排动态舞台",
   "Card Stack": "堆叠卡片组",
+  "Expand card": "放大卡片",
+  "Restore card size": "还原卡片大小",
   "File Browser": "文件浏览器",
   "File Viewer / Editor": "文件查看/编辑器",
   "Docker Containers": "Docker 容器",
