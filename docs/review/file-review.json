@@ -60865,8 +60865,8 @@
     },
     {
       "path": "docs/api/openapi.json",
-      "size": 582623,
-      "sha256": "1808d183020f63085475ecf0a881cc7042b2835bef2b2073031da9ce8272ad9d",
+      "size": 584083,
+      "sha256": "2181403c61fc46ed752acba97ce5d76b7f065ec659948fa9c6a647251fd69f6f",
       "module": "release-boundary",
       "kind": "config",
       "depth": "structural",
