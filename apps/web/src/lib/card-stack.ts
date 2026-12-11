@@ -56,10 +56,14 @@ export const DEFAULT_CARD_STACK_CONFIG: CardStackConfig = {
 };
 
 const DENSITY_THRESHOLDS: Record<CardStackDensity, { minTileWidth: number; minTileHeight: number; maxCols: number; maxRows: number }> = {
-  compact: { minTileWidth: 280, minTileHeight: 220, maxCols: 4, maxRows: 3 },
-  comfortable: { minTileWidth: 360, minTileHeight: 280, maxCols: 3, maxRows: 2 },
-  spacious: { minTileWidth: 460, minTileHeight: 340, maxCols: 2, maxRows: 2 },
+  compact: { minTileWidth: 340, minTileHeight: 280, maxCols: 3, maxRows: 2 },
+  comfortable: { minTileWidth: 440, minTileHeight: 340, maxCols: 2, maxRows: 2 },
+  spacious: { minTileWidth: 560, minTileHeight: 420, maxCols: 2, maxRows: 1 },
 };
+
+export function isLargeCardStackKind(kind: CardStackItemKind): boolean {
+  return kind === 'session' || kind === 'file-browser' || kind === 'file-editor' || kind === 'terminal' || kind === 'browser';
+}
 
 export function normalizeCardStackInterval(value: unknown): number {
   const num = typeof value === 'number' ? value : Number(value);

@@ -47822,8 +47822,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceCardStack.tsx",
-      "size": 21730,
-      "sha256": "348d61a319dcc2e2760202c6197a82841cb262e76d344ebd6f3b718d80982825",
+      "size": 23212,
+      "sha256": "519e7b0554b2c03293fe90ec0b84e39f86c0e9184ff7c8f78a6497166aedbaea",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -49572,8 +49572,8 @@
     },
     {
       "path": "apps/web/src/lib/card-stack.test.ts",
-      "size": 7005,
-      "sha256": "ee396ae3a20f9df2645104404549ef420b259af894b4f7bf91c600a2ef200217",
+      "size": 7006,
+      "sha256": "cd5f57910d038e72a5cbbdc72502d75b90eeb91480bb403f91402a6c55c3ef9f",
       "module": "web",
       "kind": "test",
       "depth": "semantic",
@@ -49586,8 +49586,8 @@
     },
     {
       "path": "apps/web/src/lib/card-stack.ts",
-      "size": 8180,
-      "sha256": "09566dd774004d2f129170b07e3708bcb18adcc25ad814da3d8fc6d1d9de4f07",
+      "size": 8383,
+      "sha256": "4fbbc97e6f4f62b9ea19128280c274b736fa056dcf5da72fb87595903804368e",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -55144,8 +55144,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 329521,
-      "sha256": "b05ef1b88ba19c525858cd9ae8f6746262638c6845f7cd56942db3430475a789",
+      "size": 329599,
+      "sha256": "cfa7e39431fce7b66d9bc1d95a913ebdd805fb309cc657b9b85f4b7ef4a1c340",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",

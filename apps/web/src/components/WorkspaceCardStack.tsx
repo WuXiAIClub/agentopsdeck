@@ -17,6 +17,8 @@ import {
   ExternalLink,
   LayoutGrid,
   Layers,
+  Maximize2,
+  Minimize2,
   Pause,
   Pin,
   PinOff,
@@ -29,6 +31,7 @@ import { displayTitle, formatAgo } from '../lib/session-utils';
 import {
   CARD_STACK_INTERVAL_OPTIONS,
   computeCardStackGrid,
+  isLargeCardStackKind,
   normalizeCardStackConfig,
   rankCardStackItems,
   selectVisibleCardStackItems,
@@ -112,9 +115,10 @@ export default function WorkspaceCardStack({
   const [config, setConfig] = useState<CardStackConfig>(() => readStoredConfig(storageKey, initialConfig));
   const [pageOffset, setPageOffset] = useState(0);
   const [focusedItemId, setFocusedItemId] = useState<string | undefined>(undefined);
+  const [expandedItemId, setExpandedItemId] = useState<string | undefined>(undefined);
   const [pointerInside, setPointerInside] = useState(false);
   const [focusInside, setFocusInside] = useState(false);
-  const interactionPaused = pointerInside || focusInside;
+  const interactionPaused = pointerInside || focusInside || Boolean(expandedItemId);
   const [addSelection, setAddSelection] = useState('');
   const [boxSize, setBoxSize] = useState<{ width: number; height: number }>({ width: 720, height: 520 });
   const containerRef = useRef<HTMLDivElement>(null);
@@ -167,16 +171,25 @@ export default function WorkspaceCardStack({
     [boxSize.width, boxSize.height, ranked.length, config.viewMode, config.density],
   );
 
-  const visibleEntries = useMemo(
-    () =>
-      selectVisibleCardStackItems({
-        ranked,
-        capacity: gridPlan.capacity,
-        pageOffset,
-        focusedItemId,
-      }),
-    [ranked, gridPlan.capacity, pageOffset, focusedItemId],
-  );
+  const effectiveGridPlan = useMemo(() => {
+    if (expandedItemId && ranked.some(r => r.item.id === expandedItemId)) {
+      return { mode: 'stack' as const, cols: 1, rows: 1, capacity: 1 };
+    }
+    return gridPlan;
+  }, [expandedItemId, ranked, gridPlan]);
+
+  const visibleEntries = useMemo(() => {
+    if (expandedItemId) {
+      const target = ranked.find(r => r.item.id === expandedItemId);
+      if (target) return [target];
+    }
+    return selectVisibleCardStackItems({
+      ranked,
+      capacity: effectiveGridPlan.capacity,
+      pageOffset,
+      focusedItemId,
+    });
+  }, [ranked, effectiveGridPlan.capacity, pageOffset, focusedItemId, expandedItemId]);
 
   const visibleIdSet = useMemo(() => new Set(visibleEntries.map(entry => entry.item.id)), [visibleEntries]);
 
@@ -271,6 +284,7 @@ export default function WorkspaceCardStack({
   const removeItem = (id: string) => {
     updateConfig(prev => ({ ...prev, items: prev.items.filter(item => item.id !== id) }));
     if (focusedItemId === id) setFocusedItemId(undefined);
+    if (expandedItemId === id) setExpandedItemId(undefined);
   };
 
   const togglePin = (id: string) => {
@@ -501,8 +515,8 @@ export default function WorkspaceCardStack({
         ref={containerRef}
         className="card-stack-grid"
         style={{
-          gridTemplateColumns: `repeat(${gridPlan.cols}, minmax(0, 1fr))`,
-          gridTemplateRows: `repeat(${gridPlan.rows}, minmax(0, 1fr))`,
+          gridTemplateColumns: `repeat(${effectiveGridPlan.cols}, minmax(0, 1fr))`,
+          gridTemplateRows: `repeat(${effectiveGridPlan.rows}, minmax(0, 1fr))`,
         }}
       >
         {visibleEntries.length === 0 ? (
@@ -521,6 +535,7 @@ export default function WorkspaceCardStack({
                 key={entry.item.id}
                 className={`card-stack-tile${entry.isActive ? ' is-live' : ''}`}
                 data-stack-item-id={entry.item.id}
+                data-card-size={isLargeCardStackKind(entry.item.kind) ? "large" : "small"}
               >
                 <PaneToolbarScope key={entry.item.id}>
                   {(slot, statusSlot) => (
@@ -537,6 +552,15 @@ export default function WorkspaceCardStack({
                           <time className="card-stack-tile-time">{formatAgo(entry.updatedAt)}</time>
                         )}
                         <div className="card-stack-tile-actions">
+                          <button
+                            type="button"
+                            className={`card-stack-icon-btn${expandedItemId === entry.item.id ? ' is-active' : ''}`}
+                            title={expandedItemId === entry.item.id ? t('Restore card size') : t('Expand card')}
+                            aria-label={expandedItemId === entry.item.id ? t('Restore card size') : t('Expand card')}
+                            onClick={() => setExpandedItemId(prev => (prev === entry.item.id ? undefined : entry.item.id))}
+                          >
+                            {expandedItemId === entry.item.id ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
+                          </button>
                           <button
                             type="button"
                             className={`card-stack-icon-btn${entry.item.pinned ? ' is-active' : ''}`}
