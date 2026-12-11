@@ -1,6 +1,14 @@
 /** English source keys are the fallback. Never pass user content as a key. */
 export const chinese = {
   'Recover session': '恢复会话',
+  'Confirm abandon and resume queue': '确认放弃并恢复队列',
+  'The unconfirmed send never received a run ID. Abandoning it will release execution protection and allow queued messages to run without resending the unconfirmed message.': '该未确认发送从未获得运行 ID。确认放弃将解除执行保护并允许后续排队消息继续执行，不会重发原未确认消息。',
+  'Abandon & resume queue': '确认放弃并恢复队列',
+  'Resuming queue…': '正在恢复队列…',
+  'Abandon this unconfirmed send (no run ID) and resume queued messages without resending it.': '放弃此次未获得运行 ID 的未确认发送并恢复后续队列，不重发原消息。',
+  'Execution protection released · resuming queued messages…': '已解除执行保护 · 正在恢复排队消息…',
+  'Execution protection released · session refresh failed; check again': '已解除执行保护 · 会话刷新失败，请稍后重试',
+  'Abandon request failed · refresh session state and try again': '放弃请求失败 · 请刷新会话状态后重试',
   'Requesting recovery…': '正在请求恢复…',
   'Recovery requested · protection remains until execution is verified': '已请求恢复核对 · 确认执行结束前继续保护',
   'Recovery requested · session refresh failed; check again': '已请求恢复核对 · 会话刷新失败，请重新查看',

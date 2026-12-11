@@ -14,6 +14,7 @@ export type CodexMaintenanceObservation = { pendingExecutions: number; queuedMes
 export type ConnectorExecutionCommands = {
   codexMaintenanceObservation: { input: Record<string, never>; output: CodexMaintenanceObservation };
   codexExecutionRead: { input: Session; output: CodexExecution | null };
+  codexAbandonUnboundUnknown: { input: Session; output: boolean };
   codexHistoryObservation: { input: Session; output: CodexHistoryObservation };
   openClawExecutionRead: { input: Session; output: OpenClawExecution | null };
   openClawRecoveryCandidate: { input: Session & { connectionId: string | null }; output: OpenClawExecution | null };
@@ -25,7 +26,7 @@ export type ConnectorExecutionCommands = {
 };
 export type ConnectorExecutionKind = keyof ConnectorExecutionCommands;
 export const connectorExecutionSteps = Object.freeze({
-  codexExecutionRead: 39, openClawExecutionRead: 40, executionSessionPage: 41,
+  codexExecutionRead: 39, openClawExecutionRead: 40, executionSessionPage: 41, codexAbandonUnboundUnknown: 49,
   codexConnectionRecoveryPage: 42, turnQueuePending: 43,
   openClawRecoveryCandidate: 194,
   codexHistoryObservation: 248,
@@ -50,7 +51,7 @@ export function validConnectorExecutionInput(kind: ConnectorExecutionKind, v: un
   if (kind === 'codexMaintenanceObservation') return fields(v, []);
   if (kind === 'openClawRecoveryCandidate') return fields(v, ['sessionKey', 'connectionId']) && rawText(v.sessionKey)
     && (v.connectionId === null || rawText(v.connectionId, 512));
-  if (kind === 'codexExecutionRead' || kind === 'codexHistoryObservation' || kind === 'openClawExecutionRead') return fields(v, ['sessionKey']) && (kind === 'openClawExecutionRead' ? rawText(v.sessionKey) : text(v.sessionKey));
+  if (kind === 'codexExecutionRead' || kind === 'codexAbandonUnboundUnknown' || kind === 'codexHistoryObservation' || kind === 'openClawExecutionRead') return fields(v, ['sessionKey']) && (kind === 'openClawExecutionRead' ? rawText(v.sessionKey) : text(v.sessionKey));
   if (kind === 'turnQueuePending') return fields(v, ['runtime', 'sessionKey']) && runtime(v.runtime) && rawText(v.sessionKey);
   if (kind === 'executionFactBatch') return fields(v, ['runtime', 'keys']) && runtime(v.runtime)
     && Array.isArray(v.keys) && v.keys.length > 0 && v.keys.length <= EXECUTION_READ_BATCH
@@ -100,6 +101,7 @@ export function validConnectorExecutionOutput(kind: ConnectorExecutionKind, v: u
   if (kind === 'turnQueuePending') return typeof v === 'boolean';
   if (kind === 'executionFactBatch') return Array.isArray(v) && v.length > 0 && v.length <= EXECUTION_READ_BATCH
     && v.every(value => value === null || fact(value, true) || fact(value, false));
+  if (kind === 'codexAbandonUnboundUnknown') return typeof v === 'boolean';
   if (kind === 'codexExecutionRead' || kind === 'openClawExecutionRead' || kind === 'openClawRecoveryCandidate') return v === null || fact(v, kind === 'codexExecutionRead');
   return Array.isArray(v) && v.length <= 64 && v.every((key, index) => rawText(key) && (index === 0 || binary(v[index - 1]!, key) < 0));
 }
@@ -136,6 +138,7 @@ export function executeConnectorExecution<K extends ConnectorExecutionKind>(kind
   let value: unknown;
   if (kind === 'codexMaintenanceObservation') value = { pendingExecutions: owner.codexExecutions.maintenancePending(),
     queuedMessages: owner.turns.maintenanceCount('codex') };
+  else if (kind === 'codexAbandonUnboundUnknown') value = owner.codexExecutions.abandonUnboundUnknown(v.sessionKey as string);
   else if (kind === 'codexExecutionRead') value = owner.codexExecutions.get(v.sessionKey as string) ?? null;
   else if (kind === 'codexHistoryObservation') {
     const sessionKey = v.sessionKey as string, execution = owner.codexExecutions.get(sessionKey) ?? null;

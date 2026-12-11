@@ -26,6 +26,7 @@ export type AsyncRuntimeReadsOptions = {
   historyReady(key: string): boolean;
   display?(key: string): Promise<DisplayProof | undefined>;
   requestRecovery?(key: string, expectedRunId: string): Promise<boolean>;
+  abandonUnboundUnknown?(key: string): Promise<boolean>;
   stopBackgroundTerminals?(key: string, expectedRunId: string): Promise<boolean>;
   /** Only the latest authorized text projection, never detail/older pages or
    * execution admission. No claim that native reconciliation has finished. */
@@ -55,6 +56,19 @@ export class AsyncRuntimeReads {
     this.prepare = createHistoryPreparation({ ...(options.preparationWaitMs === undefined ? {} : { waitMs: options.preparationWaitMs }), capacity: 64 });
   }
   state(input: RuntimeReadScope, request: Request) { return this.read('state', input, {}, request); }
+  async abandonUnboundUnknown(input: RuntimeReadScope, request: Request) {
+    const original = { key: input.key, authorization: input.authorization };
+    return (await this.reads.run(request, async context => {
+      const { value: authorized } = await context.stage(87, () => this.command(original));
+      if ('error' in authorized) return authorized;
+      if (!this.options.abandonUnboundUnknown) return { error: 409 as const };
+      const { value: checked } = await context.stage(89, () => this.command({ ...original, readerId: authorized.readerId }));
+      if ('error' in checked) return checked;
+      context.check();
+      const { value: abandoned } = await context.stage(96, () => this.options.abandonUnboundUnknown!(original.key));
+      return abandoned ? { abandoned: true as const } : { error: 409 as const };
+    })).value;
+  }
   async recheck(input: RuntimeReadScope & { expectedRunId: string }, request: Request) {
     const original = { key: input.key, authorization: input.authorization }, expectedRunId = input.expectedRunId;
     return (await this.reads.run(request, async context => {
