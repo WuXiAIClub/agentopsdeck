@@ -63912,8 +63912,8 @@
     },
     {
       "path": "packages/shared/src/orchestration-protocol.test.ts",
-      "size": 2862,
-      "sha256": "c9d99c73b9509ca30f9806bab3b21efd91a19f64a29878dd934c9c0e0a2d2aa0",
+      "size": 4173,
+      "sha256": "49905561adc0e267d149524d6168fe86be137c80aff2ce8783a0bf06b3ebdadb",
       "module": "shared",
       "kind": "test",
       "depth": "semantic",
@@ -63926,8 +63926,8 @@
     },
     {
       "path": "packages/shared/src/orchestration-protocol.ts",
-      "size": 10713,
-      "sha256": "859dbfa1668729c2753e66c6f76cfaf0661c3e34d7e1fd0e6e7e46b9e0def4d9",
+      "size": 12398,
+      "sha256": "78c8558b6c54727577025b5b070912ca9c466171e742f1230364119cbc1a2281",
       "module": "shared",
       "kind": "runtime",
       "depth": "semantic",
