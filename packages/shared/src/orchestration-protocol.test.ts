@@ -66,3 +66,34 @@ test('buildRoleContextPreamble tailors instructions by member role', () => {
   assert.match(workerPreamble, /Your Role: worker/);
   assert.match(workerPreamble, /```aod-report/);
 });
+
+test('parseOrchestrationDirectives recovers aod-dispatch and aod-report with unescaped inner quotes', () => {
+  const brokenDispatch = [
+    '```aod-dispatch',
+    '{"to": "AOD 代码开发", "title": "修复 tab 按钮", "prompt": "把 <div role="tab"> 改为 <button role="tab"> 并运行测试。", "priority": "high"}',
+    '```',
+  ].join('\n');
+  const parsed = parseOrchestrationDirectives(brokenDispatch);
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0]!.kind, 'dispatch');
+  if (parsed[0]!.kind === 'dispatch') {
+    assert.equal(parsed[0]!.target, 'AOD 代码开发');
+    assert.equal(parsed[0]!.title, '修复 tab 按钮');
+    assert.equal(parsed[0]!.priority, 'high');
+    assert.ok(parsed[0]!.prompt.includes('<button role="tab">'));
+  }
+
+  const brokenReport = [
+    '```aod-report',
+    '{"taskId": "task-123", "status": "completed", "summary": "已修复 role="tab" 语义并通过单测"}',
+    '```',
+  ].join('\n');
+  const parsedRep = parseOrchestrationDirectives(brokenReport);
+  assert.equal(parsedRep.length, 1);
+  assert.equal(parsedRep[0]!.kind, 'report');
+  if (parsedRep[0]!.kind === 'report') {
+    assert.equal(parsedRep[0]!.taskId, 'task-123');
+    assert.equal(parsedRep[0]!.status, 'completed');
+    assert.ok(parsedRep[0]!.summary.includes('role="tab"'));
+  }
+});

@@ -128,6 +128,41 @@ function parseInlineAttributes(attrText: string): Record<string, string> {
  * Parses universal AgentOpsDeck orchestration directives from any agent's text output
  * (Codex, Antigravity, Claude Code, Copilot, etc.) using linear-time scanning.
  */
+
+const LOOSE_KEY_PATTERN = /"(to|target|sessionId|session_id|title|prompt|instructions|message|priority|taskId|task_id|id|status|summary|result|resultSummary|errorMessage|error|error_message)"\s*:\s*"/g;
+
+function unescapeLooseJsonString(raw: string): string {
+  return raw
+    .replace(/\\n/g, '\n')
+    .replace(/\\r/g, '\r')
+    .replace(/\\t/g, '\t')
+    .replace(/\\"/g, '"')
+    .replace(/\\\\/g, '\\');
+}
+
+function parseLooseDirectiveObject(body: string): Record<string, string> | undefined {
+  const trimmed = body.trim();
+  if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return undefined;
+  const matches: Array<{ key: string; matchStart: number; valueStart: number }> = [];
+  LOOSE_KEY_PATTERN.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = LOOSE_KEY_PATTERN.exec(trimmed)) !== null) {
+    matches.push({ key: m[1]!, matchStart: m.index, valueStart: m.index + m[0].length });
+    if (matches.length >= 24) break;
+  }
+  if (matches.length === 0) return undefined;
+  const out: Record<string, string> = {};
+  for (let i = 0; i < matches.length; i += 1) {
+    const curr = matches[i]!;
+    const endBound = i + 1 < matches.length ? matches[i + 1]!.matchStart : trimmed.length - 1;
+    let slice = trimmed.slice(curr.valueStart, endBound).trimEnd();
+    if (slice.endsWith(',')) slice = slice.slice(0, -1).trimEnd();
+    if (slice.endsWith('"')) slice = slice.slice(0, -1);
+    out[curr.key] = unescapeLooseJsonString(slice);
+  }
+  return out;
+}
+
 export function parseOrchestrationDirectives(text: string): ParsedOrchestrationDirective[] {
   if (!text || typeof text !== 'string') return [];
   if (!/aod[-:]/i.test(text)) return [];
@@ -172,7 +207,11 @@ export function parseOrchestrationDirectives(text: string): ParsedOrchestrationD
         if (directive) directives.push(directive);
       }
     } catch {
-      /* Malformed JSON blocks are ignored safely without failing the turn. */
+      const loose = parseLooseDirectiveObject(body);
+      if (loose && directives.length < MAX_DIRECTIVES_PER_MESSAGE) {
+        const directive = tag === 'aod-dispatch' ? parseDispatchObject(loose) : parseReportObject(loose);
+        if (directive) directives.push(directive);
+      }
     }
   }
 
