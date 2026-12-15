@@ -68157,8 +68157,8 @@
     },
     {
       "path": "scripts/run-script-tests.mjs",
-      "size": 3760,
-      "sha256": "ee8bd1e0510d5c5b608a012ee204ce325bcc87994ddda98cd1685f3c8912f34c",
+      "size": 3946,
+      "sha256": "30a2a0dd218933cddb2dd2fe058b7c6120725cd9cde402ae46d00c63307db240",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",
@@ -68179,8 +68179,8 @@
     },
     {
       "path": "scripts/run-script-tests.test.mjs",
-      "size": 2493,
-      "sha256": "4587c937ef4cd09378ac6111e210a961dacefc546c98c11ae520d3c5aec7dbbb",
+      "size": 2518,
+      "sha256": "941f7e2eb6fa9fcd068cdb6d0deff37ee6dd3598e983ae12af9f6e1ffc455f49",
       "module": "governance",
       "kind": "test",
       "depth": "semantic",
@@ -68196,8 +68196,8 @@
     },
     {
       "path": "scripts/run-source-tests.mjs",
-      "size": 8003,
-      "sha256": "5d15fabcb121e94ceb281a8817d645e3fd1cce7c5c7493eed63a7fc5d9ca9fde",
+      "size": 9776,
+      "sha256": "559a18a9a2eeb87a231c6116df04de27a2fb18ca6412d80208b2380208b22c3c",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",
@@ -68214,8 +68214,8 @@
     },
     {
       "path": "scripts/run-source-tests.test.mjs",
-      "size": 8665,
-      "sha256": "91a468e379b5e88c611ac1a2a83d232b61a1b145474a31288d087d1f26911641",
+      "size": 10000,
+      "sha256": "1ffe965358cac45e95374b7f0ec0006efcd901fb947a67265061cd151450af44",
       "module": "governance",
       "kind": "test",
       "depth": "semantic",

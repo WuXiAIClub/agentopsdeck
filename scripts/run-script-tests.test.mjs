@@ -39,7 +39,7 @@ test('targeted script selections reject wildcards, flags, traversal and missing 
 test('script command always loads TypeScript from a URL and bounds test concurrency', () => {
   const loader = resolve('fixture with spaces', '#loader.mjs'), file = resolve('a.test.mjs');
   assert.deepEqual(scriptTestArguments(loader, [file]), [
-    '--import', pathToFileURL(loader).href, '--test', '--test-reporter=tap', '--test-concurrency=1', file,
+    '--import', pathToFileURL(loader).href, '--test', '--test-timeout=120000', '--test-reporter=tap', '--test-concurrency=1', file,
   ]);
   assert.throws(() => scriptTestArguments('tsx', [file]), /absolute workspace loader/);
   for (const files of [[], [file, file], ['relative.test.mjs']])
