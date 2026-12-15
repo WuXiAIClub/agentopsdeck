@@ -34789,8 +34789,8 @@
     },
     {
       "path": "apps/server/src/hub/workspace-orchestration-engine.test.ts",
-      "size": 25645,
-      "sha256": "62b3d7dc8520886ec1ad5aaf17c575b8063d2e1820ed3f37a35fa242962d006a",
+      "size": 29304,
+      "sha256": "e9da3e7cf92418e49c25a65e78474e4ad255ab113c677e188b1a54e998f0abd3",
       "module": "server",
       "kind": "test",
       "depth": "semantic",
@@ -34803,8 +34803,8 @@
     },
     {
       "path": "apps/server/src/hub/workspace-orchestration-engine.ts",
-      "size": 38051,
-      "sha256": "8543ca85b4ce8ccd5e0706f021755013f8f020e12aedd1ff6b2d28d7a96f84e2",
+      "size": 45672,
+      "sha256": "c8051946c8d85c4f9665ac6e5a4d0f7ef8f43733dd4bf00345c047cf1b58e0b2",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -42038,8 +42038,8 @@
     },
     {
       "path": "apps/server/src/routes/hub-workspace-orchestration.ts",
-      "size": 14810,
-      "sha256": "776942b4dd8672bb1c6ce82f86dd8d8a8016ae3fd5af0a2ff24e600defe07b6f",
+      "size": 14811,
+      "sha256": "7fcd4290749c4fabbf63292953acb6a0344a7a30ce2f6d8e81fc5ded80a1f4fa",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
