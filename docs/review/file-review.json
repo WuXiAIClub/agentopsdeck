@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3742,
+    "totalFiles": 3744,
     "byKind": {
       "config": 62,
       "docs": 65,
       "asset": 8,
-      "test": 1798,
-      "runtime": 1795,
+      "test": 1799,
+      "runtime": 1796,
       "generated": 14
     },
     "byModule": {
@@ -39,7 +39,7 @@
       "api-auth": 392,
       "hub-notebook": 22,
       "codex": 4,
-      "connector": 586,
+      "connector": 588,
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3688,
+      "semantic": 3690,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3707,
+      "no-finding": 3709,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -14675,8 +14675,8 @@
     },
     {
       "path": "apps/server/src/connector/async-sdk-connector-runtime.ts",
-      "size": 10714,
-      "sha256": "a1ca74fae73fa8a2f0bc0d5d07df86f3116710c05451a7879f64671a16aa2378",
+      "size": 10726,
+      "sha256": "e5b05618dd7d5ca43e87b16cfc276766b2eb0323c6c160271f7262db94f11608",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -22061,6 +22061,34 @@
       "findings": []
     },
     {
+      "path": "apps/server/src/connector/windows-acl-cache.test.ts",
+      "size": 1952,
+      "sha256": "5577fdbd838cdf02da66184e5f9fc7ad6ebdb8ee5bf13c6b69135989d962b7d2",
+      "module": "connector",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/connector/windows-acl-cache.ts",
+      "size": 1261,
+      "sha256": "0f8ce0098ceae764047ec7ae3ea67b53044d24e1511cd730cb12815ba6d37d1c",
+      "module": "connector",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/server/src/connector/windows-async-control.test.ts",
       "size": 2285,
       "sha256": "b63dd41658ec1843aba06cb1e2e20b2a038994ad0ab6aae6b98caec3b910ac74",
@@ -22131,8 +22159,8 @@
     },
     {
       "path": "apps/server/src/connector/windows-private-worker.ts",
-      "size": 8367,
-      "sha256": "1044c3acdd25148f8887d1762817602607909bbf8aeec10103febad308dea6b8",
+      "size": 8895,
+      "sha256": "545676c441dac2e741b8403faaddf10219272a339ec75b14a8326986c4ec3d13",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
