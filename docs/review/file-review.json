@@ -10974,8 +10974,8 @@
     },
     {
       "path": "apps/server/src/codex/tool-image-compat-startup.test.ts",
-      "size": 4404,
-      "sha256": "0d913ca6797d1a531d1d03bc500d3f3061db8da8dd26fd4f6d7a6d16f45beb3c",
+      "size": 4504,
+      "sha256": "09f59cf2f5554a155a678c52eba3bd19bf1c44818d8fa838808db90698ac234f",
       "module": "execution",
       "kind": "test",
       "depth": "semantic",
@@ -10994,8 +10994,8 @@
     },
     {
       "path": "apps/server/src/codex/tool-image-compat.test.ts",
-      "size": 17527,
-      "sha256": "43a52fd586f30feb1edcdaaa7cae05977714c8e166a6016d84f4de551f7d3601",
+      "size": 17665,
+      "sha256": "3e65b0c2347896fd981e0c0d9908df234511ed4bf4df7624523967830a3b23e9",
       "module": "execution",
       "kind": "test",
       "depth": "semantic",
@@ -11014,8 +11014,8 @@
     },
     {
       "path": "apps/server/src/codex/tool-image-compat.ts",
-      "size": 21348,
-      "sha256": "86811cf37f8f48582c0e46a7619e2e8889bb87445a5f2797802720c6f1a5d906",
+      "size": 21546,
+      "sha256": "22f2a5fe691c9b44cfa57e052e5cfd3f36a14c4c2f36f99912351d7c2072e09b",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",

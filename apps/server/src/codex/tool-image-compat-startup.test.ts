@@ -48,7 +48,8 @@ createInterface({ input: process.stdin }).on('line', line => {
       const args: string[] = JSON.parse(await readFile(captured, 'utf8'));
       const override = args.find(value => value.startsWith('model_providers.litellm.base_url='));
       assert.ok(override);
-      const baseUrl: string = JSON.parse(override.slice(override.indexOf('=') + 1));
+      const rawVal = override.slice(override.indexOf('=') + 1);
+      const baseUrl: string = rawVal.startsWith("'") && rawVal.endsWith("'") ? rawVal.slice(1, -1) : JSON.parse(rawVal);
       assert.equal(args.at(-1), 'app-server');
       assert.equal(args.filter(value => value.startsWith('model_providers.')).length, 1);
       const response = await fetch(`${baseUrl}/responses`, { method: 'POST', body: JSON.stringify({ model: 'gemini-4-carbon', input: [
