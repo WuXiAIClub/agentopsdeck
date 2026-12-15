@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3738,
+    "totalFiles": 3742,
     "byKind": {
       "config": 62,
       "docs": 65,
       "asset": 8,
-      "test": 1797,
-      "runtime": 1792,
+      "test": 1798,
+      "runtime": 1795,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 60,
+      "web": 64,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3684,
+      "semantic": 3688,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3703,
+      "no-finding": 3707,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -287,8 +287,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "size": 24153,
-      "sha256": "f7b6281c1101a7e1185eea27fcdf0ef5dce1e7cd7f4a1aa574b57d813fa0c927",
+      "size": 27627,
+      "sha256": "c00d0068cfa824e91514c6424a7c177071695a2f82911369c003988d9f35a6c3",
       "module": "governance",
       "kind": "docs",
       "depth": "semantic",
@@ -301,8 +301,8 @@
     },
     {
       "path": "CHANGELOG.zh-CN.md",
-      "size": 24399,
-      "sha256": "08650da980d34664b6a527679aa87c3eb1f39cc95c08a9ce68140764dfa2cd02",
+      "size": 27921,
+      "sha256": "b26c4750de3e8bda9eada3c51dc9fbfff376fb52b1870104e5fab0c9bf3a721d",
       "module": "governance",
       "kind": "docs",
       "depth": "semantic",
@@ -2526,7 +2526,7 @@
     {
       "path": "apps/server/package.json",
       "size": 1276,
-      "sha256": "c028a46a3940d0f6195ff77810818fd4340f4896933f8c863f00916d2dc9707a",
+      "sha256": "839726baf7107d6f91173167955c09c3e52df1c04b7762218290a0cd3df01da8",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -45470,7 +45470,7 @@
     {
       "path": "apps/web/package.json",
       "size": 1515,
-      "sha256": "1c6c4cb27dc975c474832b6a5811a42f22b9738878c8caf0ebd11be923ac846e",
+      "sha256": "bbc17e6f9ebcdf71d9c194bd5b4adfcfa71698a727bb83bc4acc5ce0dc7cad78",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -45937,8 +45937,8 @@
     },
     {
       "path": "apps/web/src/components/CardKindIcon.tsx",
-      "size": 1409,
-      "sha256": "a46ad6d19465f875b5f8139183dbd90361121bf45fe2b5d93aa3992dc0be4d03",
+      "size": 1458,
+      "sha256": "148aff0367f0e0bce3f3063e58fd2cc2123427b47ac5326e46f13fbfb422824a",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -47312,8 +47312,8 @@
     },
     {
       "path": "apps/web/src/components/SessionWorkspaceView.tsx",
-      "size": 145659,
-      "sha256": "5eea12c014112cdf2af73c03306febeb204650384997bdfeb8d904c706074c4e",
+      "size": 147007,
+      "sha256": "668dfab5011fdf078e6be760410fbaa8f482a98c04f6f7dab788e4ffce7f020e",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -47702,8 +47702,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceBindingLines.tsx",
-      "size": 14754,
-      "sha256": "b5c8fc3c6382f83a716602228660646670f6f48eb59dfd68fe2ad881abc6d74b",
+      "size": 14788,
+      "sha256": "633da9ea6026af10a1ce5451342e9a67585d7a682c3c5176e87546e6ac54ad1f",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -48140,6 +48140,20 @@
         "WEBUI-008",
         "WEB-PENDING-H002"
       ]
+    },
+    {
+      "path": "apps/web/src/components/WorkspaceNotebookGroup.tsx",
+      "size": 13530,
+      "sha256": "97da14bb48e8328af7ea8d36f738692605719fd464388fe510bb674bf0a2a137",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
     },
     {
       "path": "apps/web/src/components/WorkspaceOrchestrationDrawer.tsx",
@@ -49122,6 +49136,20 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "[\"文本封装437行，.css；未自动将封装扫描提升为语义审查。\"]",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/components/workspace-notebook-group.css",
+      "size": 8139,
+      "sha256": "3facc9bfc12dc56a6a60c6cd21bafbb0ed961b16cb2d57d05099e6e25d7f4742",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -52393,6 +52421,34 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/lib/notebook-group.test.ts",
+      "size": 3583,
+      "sha256": "f66da2915fd14171f9b29be8806ad2fa700552045e5c2728d802754ebb4c506b",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/notebook-group.ts",
+      "size": 4413,
+      "sha256": "d945db9e2adeb29885c7e589ca0febaf708c892680983511de497e73b055cae7",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/lib/notebook-presentation.test.ts",
       "size": 1681,
       "sha256": "548092c62aedb6d6375a5c1353b79c9bfc9a91e61dfe86c515ee96a5d837f5cf",
@@ -53121,8 +53177,8 @@
     },
     {
       "path": "apps/web/src/lib/release-feature-badges.ts",
-      "size": 2419,
-      "sha256": "88727f26b27e8fdfd252a48cb736fa17c951ace905a6cdd39405de45792273b2",
+      "size": 2487,
+      "sha256": "97ad3dae351b73ade00b5fae959ffad0e5f20454c0bf3723e6e75a73d0d08aea",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -55144,8 +55200,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 329599,
-      "sha256": "cfa7e39431fce7b66d9bc1d95a913ebdd805fb309cc657b9b85f4b7ef4a1c340",
+      "size": 330606,
+      "sha256": "22d57367b7e965d44bfd0e45d14ef63e542c5e0c424c85008d84eee6a9ef270e",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -56126,8 +56182,8 @@
     },
     {
       "path": "apps/web/src/lib/workspace-file-card-pane.ts",
-      "size": 4697,
-      "sha256": "2adbd03a8bd280223abe41421959cc761c5972cee4c1fa64ceb8fa1f4839eb92",
+      "size": 4765,
+      "sha256": "950b124de4363f3d1ceca3d8682dfb7c3422bf0f216930ffba959af4345a6753",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -56282,8 +56338,8 @@
     },
     {
       "path": "apps/web/src/lib/workspace-layout.ts",
-      "size": 58124,
-      "sha256": "4c842074f1396fc4316637922890c47b81fa201a208c59360dfcbad40321e905",
+      "size": 58513,
+      "sha256": "4f329db6425c7e57544bb6b9dc31d8f1423ba153b45b1f1c4d11fda07359070e",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -63378,7 +63434,7 @@
     {
       "path": "package.json",
       "size": 3205,
-      "sha256": "d93b85af28571643b9ebc0d2e3f13314e482b9286fb3b8ef08d3f8fd57395464",
+      "sha256": "d923a29edbf54ac6c4406e080cd0e135113cfc6753c930621ea2089b8f73e20d",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -63394,7 +63450,7 @@
     {
       "path": "packages/shared/package.json",
       "size": 462,
-      "sha256": "513907477043e169da0224243eacf996ab3143647bb2639d723b5ec960399343",
+      "sha256": "2ea109b61ff972a0ac43795949738edb25ad344f85f3d35c9747cad1a6a166f0",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -63941,7 +63997,7 @@
     {
       "path": "packages/shared/src/protocol.ts",
       "size": 1200,
-      "sha256": "cc53df11e04c342ca62341aa872e93fdc50588dfaeb4d4b81a81fd43824e28b0",
+      "sha256": "69d4c28afb4e0d8b2f59b969475a81abe0b7381fbeddaa6059f53e6678125c69",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",
