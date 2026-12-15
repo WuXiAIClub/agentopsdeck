@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3758,
+    "totalFiles": 3760,
     "byKind": {
       "config": 62,
       "docs": 65,
       "asset": 8,
-      "test": 1806,
-      "runtime": 1803,
+      "test": 1807,
+      "runtime": 1804,
       "generated": 14
     },
     "byModule": {
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 51,
+      "server": 53,
       "antigravity": 17,
       "execution": 470,
       "api-auth": 392,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3704,
+      "semantic": 3706,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3723,
+      "no-finding": 3725,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -5783,8 +5783,8 @@
     },
     {
       "path": "apps/server/src/auth/private-store.ts",
-      "size": 2996,
-      "sha256": "c6bb72364fc598903a94fdc7d8d11b11edc7ad5f7a550c68f56deb6c56e67124",
+      "size": 3067,
+      "sha256": "b4f8e6e0a916932440208de9a84049ea4dca1220ab83a52730002d001ee7e008",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -38660,8 +38660,8 @@
     },
     {
       "path": "apps/server/src/projection/session-preference-file.ts",
-      "size": 5913,
-      "sha256": "268792e7f823e87aed67e80acd4534f92770d13e74c228a493bb3fcf7ae8fa27",
+      "size": 5977,
+      "sha256": "1b925282cb8bafdc16e40d0d038aaf1acd709efaffc57a84ea8e11511d3aeae6",
       "module": "storage",
       "kind": "runtime",
       "depth": "semantic",
@@ -45299,6 +45299,34 @@
         "Inspect complete waiter admission, change delivery, abort/deadline cleanup; inspect and execute the complete test"
       ],
       "notes": "Waiters have a 256-entry bound; change/abort/timeout remove the waiter and associated listeners/timers. Inspected late-change and cancellation behavior with the matching source test; no live event bus was accessed.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/utils/durable-rename.test.ts",
+      "size": 1481,
+      "sha256": "bbdc89d89a5ba44d153a3d95d61e8d1088b57e97282dfc155879f1ff1dbfbe9d",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/utils/durable-rename.ts",
+      "size": 1679,
+      "sha256": "6ab097be3b3438681e8ba3a88b168af5015f96d09a00d00c77a700796391953b",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
