@@ -19725,8 +19725,8 @@
     },
     {
       "path": "apps/server/src/connector/public-reads-http.ts",
-      "size": 15050,
-      "sha256": "0f69956f0b1397aafffd8de48e78b387f90f4c16e3486e72770ecf50821b9d63",
+      "size": 15054,
+      "sha256": "1c4d96edfc90a8435e1f42c0ea4169803313f3ededec0cd9109a3e9f3dd9a56d",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -51812,8 +51812,8 @@
     },
     {
       "path": "apps/web/src/lib/message-history.test.ts",
-      "size": 5423,
-      "sha256": "393d269e93a5068ac9f1ff374f787fc26298e42eaf3eb681707563e6e3ed9b70",
+      "size": 6908,
+      "sha256": "ff3479f00744ae7cd2b8088863c3ffecdfad270a80616a0068f1c228de4e1b52",
       "module": "web-state",
       "kind": "test",
       "depth": "semantic",
@@ -51830,8 +51830,8 @@
     },
     {
       "path": "apps/web/src/lib/message-history.ts",
-      "size": 2745,
-      "sha256": "4714d456ad34459a2540a12f7584bd96a5f57400d0ee5c639975a0c8cfc0322b",
+      "size": 4150,
+      "sha256": "56618c817b8d558fde50555e8c477f331c6d95bb252ce34ac6284a1962083e72",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -54807,8 +54807,8 @@
     },
     {
       "path": "apps/web/src/lib/sse-fast-path.test.ts",
-      "size": 6596,
-      "sha256": "1c96d107943ec8e2a317a24bd1afa55cbaa4b37b318daba229c8233dd86bdb01",
+      "size": 7775,
+      "sha256": "38f50221851942a0615a5713c43cf5076c363cf0262235eb309b2ce81b05aea4",
       "module": "web",
       "kind": "test",
       "depth": "semantic",
@@ -54821,8 +54821,8 @@
     },
     {
       "path": "apps/web/src/lib/sse-fast-path.ts",
-      "size": 8205,
-      "sha256": "c8abd40d5bea4ebd63db948c8f4d951ff651231587ff6ccdf38d493df71f9b7c",
+      "size": 9150,
+      "sha256": "0d40520ed2ec6b18a83b89d9a84d1c799d57426936f497d149c129734b67f876",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -56744,8 +56744,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "e7167efb3560191b9ef9ca17174bdd7936357cd90842795504c2139955ec4ddb",
-      "size": 426778,
+      "sha256": "efe1dc4126381219a754311a057fd5f1e28a586941452db2de1c9966078d356f",
+      "size": 427309,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
