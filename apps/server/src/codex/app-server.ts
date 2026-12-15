@@ -319,6 +319,7 @@ export class CodexAppServer {
   private readonly goalAcknowledgementDrains = new Set<Promise<void>>();
   private assistantText = new Map<string, string>();
   private readonly assistantRetention = new Map<string, { identity: string; bytes: number; items: Map<string, number> }>();
+  private readonly outputBudgetExceeded = new Set<string>();
   private assistantRetainedBytes = 0;
   private assistantRetainedItems = 0;
   private readonly modelProviderEnvironment: Readonly<Record<string, string | undefined>>;
@@ -6748,11 +6749,14 @@ export class CodexAppServer {
       || this.assistantRetainedBytes + addedBytes > MAX_ASSISTANT_RETAINED_BYTES
       || this.assistantRetainedItems + addedItems > MAX_ASSISTANT_RETAINED_ITEMS) {
       this.threadRefreshResult.delete(sessionKey);
+      this.outputBudgetExceeded.add(sessionKey);
       try {
         this.options.store.addMessage({ id: `${sessionKey}:codex-output-incomplete-${createHash('sha256').update(identity).digest('hex')}`,
           sessionKey, ...(turnId ? { turnId } : {}), role: 'system', status: 'failed', createdAt: Date.now(),
           text: 'Assistant output budget exceeded; display incomplete; execution outcome unconfirmed' });
-      } finally { this.nativeObservations.unavailable(3); }
+      } catch {
+        // Display-only notice; do not latch the entire Codex runtime for one session's output budget.
+      }
       return false;
     }
     const next = retained ?? { identity, bytes: 0, items: new Map<string, number>() };
