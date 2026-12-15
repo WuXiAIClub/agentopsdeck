@@ -1,5 +1,6 @@
 import { serve } from '@hono/node-server';
 import { loadConfig } from './config.js';
+import { allowedHostNames, hostGuardedFetch } from './auth/host-guard.js';
 import { createProcessApplication } from './application-process.js';
 import type { Server } from 'node:http';
 import { attachWebsiteSocketUpgrade } from './hub/website-socket-gateway.js';
@@ -16,11 +17,20 @@ const { lifetime } = bootstrapAsyncProcess({
   createApplication: createProcessApplication,
   applicationOwner: application => ({ close: application.close,
     canRetry: () => application.close.snapshot().state === 'cleanup-required' }),
-  mainListener: (application, config) => serve({ fetch: application.app.fetch, port: config.port,
-    ...(config.listenHost !== undefined ? { hostname: config.listenHost } : {}) }, info => {
+  mainListener: (application, config) => {
+    const enforceHosts = !config.accessKey || (config.allowedHosts?.length ?? 0) > 0;
+    if (!config.accessKey) {
+      console.warn('[auth] AOD_ACCESS_KEY is not set (open mode): every client that reaches this listener is an administrator. Only loopback Host names are accepted; run "node scripts/create-local-config.mjs" to enable access keys.');
+    }
+    return serve({
+      fetch: hostGuardedFetch(application.app.fetch, allowedHostNames(config), enforceHosts),
+      port: config.port,
+      ...(config.listenHost !== undefined ? { hostname: config.listenHost } : {}),
+    }, info => {
     const address = info.address.includes(':') ? `[${info.address}]` : info.address;
-    console.log(`AgentOpsDeck server listening on http://${address}:${info.port}`);
-  }),
+      console.log(`AgentOpsDeck server listening on http://${address}:${info.port}`);
+    });
+  },
   // The preview listener has no Hub routes or authentication cookies.
   websiteListener: application => application.websiteGateway ? serve({ fetch: application.websiteGateway.fetch,
     port: application.websiteGateway.config.port, hostname: '127.0.0.1' }) : undefined,
