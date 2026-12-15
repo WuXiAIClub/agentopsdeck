@@ -605,3 +605,69 @@ test('RPC accepts dots within opaque IDs but rejects escaping the Connector rout
     await assert.rejects(client.json(path), /Invalid Connector path/);
   }
 });
+
+test('connector media cannot choose an active content type on the Hub origin', async () => {
+  for (const contentType of ['text/html', 'image/svg+xml', 'application/xml', 'text/html; charset=utf-8']) {
+    const client = new ConnectorClient('http://node', 'synthetic', () => new Response('<script>alert(1)</script>', {
+      status: 200,
+      headers: {
+        'content-type': contentType,
+        'content-disposition': 'inline; filename="x.html"',
+      },
+    }));
+    for (const res of [
+      await client.sessionMedia('codex:s1', 'm1', 'r1'),
+      await client.media('inbound/x.html'),
+      await client.workspaceFile('default', 'x.html'),
+    ]) {
+      assert.equal(res.headers.get('content-type'), 'application/octet-stream');
+      assert.match(res.headers.get('content-disposition') ?? '', /^attachment; filename="x\.html"$/);
+      assert.match(res.headers.get('content-security-policy') ?? '', /sandbox/);
+      await res.body?.cancel();
+    }
+  }
+
+  // Safe raster image preserves inline + 206 range headers
+  const pngClient = new ConnectorClient('http://node', 'synthetic', () => new Response(new Uint8Array([1, 2, 3, 4]), {
+    status: 206,
+    headers: {
+      'content-type': 'image/png',
+      'content-disposition': 'inline; filename="pic.png"',
+      'content-range': 'bytes 0-3/10',
+      'accept-ranges': 'bytes',
+      'content-length': '4',
+    },
+  }));
+  const pngRes = await pngClient.media('inbound/pic.png', undefined, undefined, 'bytes=0-3');
+  assert.equal(pngRes.status, 206);
+  assert.equal(pngRes.headers.get('content-type'), 'image/png');
+  assert.equal(pngRes.headers.get('content-disposition'), 'inline; filename="pic.png"');
+  assert.equal(pngRes.headers.get('content-range'), 'bytes 0-3/10');
+  assert.equal(pngRes.headers.get('content-security-policy'), null);
+  await pngRes.body?.cancel();
+
+  // UTF-8 filename* and special characters are sanitized to safe ASCII
+  const pdfClient = new ConnectorClient('http://node', 'synthetic', () => new Response('%PDF', {
+    status: 200,
+    headers: {
+      'content-type': 'application/pdf',
+      'content-disposition': "inline; filename*=UTF-8''%E6%8A%A5%E5%91%8A.pdf",
+    },
+  }));
+  const pdfRes = await pdfClient.media('inbound/report.pdf');
+  assert.equal(pdfRes.headers.get('content-type'), 'application/pdf');
+  assert.equal(pdfRes.headers.get('content-disposition'), 'attachment; filename="__.pdf"');
+  assert.match(pdfRes.headers.get('content-security-policy') ?? '', /sandbox/);
+  await pdfRes.body?.cancel();
+
+  const dirtyClient = new ConnectorClient('http://node', 'synthetic', () => new Response('ok', {
+    status: 200,
+    headers: {
+      'content-type': 'text/plain',
+      'content-disposition': 'inline; filename="../evil;name.txt"',
+    },
+  }));
+  const dirtyRes = await dirtyClient.media('inbound/evil.txt');
+  assert.equal(dirtyRes.headers.get('content-disposition'), 'attachment; filename="evil_name.txt"');
+  await dirtyRes.body?.cancel();
+});

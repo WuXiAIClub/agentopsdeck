@@ -94,3 +94,29 @@ test('shouldTriggerHistoryLoadAtTop triggers older load and pauses follow when u
     { trigger: false, pauseFollowing: false },
   );
 });
+
+test('refreshHistory with streaming:true keeps longer append-only live text against stale snapshots', () => {
+  const local = { id: 'a1', sessionKey: 's1', role: 'assistant' as const, text: 'Hello world!', createdAt: 10, updatedAt: 200 };
+  const staleSnap = { id: 'a1', sessionKey: 's1', role: 'assistant' as const, text: 'Hello', createdAt: 10, updatedAt: 150 };
+
+  const kept = refreshHistory({ items: [local] }, { messages: [staleSnap] }, { streaming: true });
+  assert.equal(kept.keptLiveText, true);
+  assert.equal(kept.items[0]?.text, 'Hello world!');
+
+  // Non-streaming always lets snapshot win
+  const settled = refreshHistory({ items: [local] }, { messages: [staleSnap] }, { streaming: false });
+  assert.equal(settled.keptLiveText, false);
+  assert.equal(settled.items[0]?.text, 'Hello');
+
+  // Newer snapshot updatedAt wins
+  const newerSnap = { ...staleSnap, updatedAt: 300 };
+  const newer = refreshHistory({ items: [local] }, { messages: [newerSnap] }, { streaming: true });
+  assert.equal(newer.keptLiveText, false);
+  assert.equal(newer.items[0]?.text, 'Hello');
+
+  // Non-prefix rewrite or failed status wins
+  const rewritten = refreshHistory({ items: [local] }, { messages: [{ ...staleSnap, text: 'Other' }] }, { streaming: true });
+  assert.equal(rewritten.keptLiveText, false);
+  const failed = refreshHistory({ items: [local] }, { messages: [{ ...staleSnap, status: 'failed' as const }] }, { streaming: true });
+  assert.equal(failed.keptLiveText, false);
+});

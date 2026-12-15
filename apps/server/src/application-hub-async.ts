@@ -1,3 +1,4 @@
+import { currentProcessHealth } from './lifecycle/process-faults.js';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -222,7 +223,14 @@ async function assembleAsyncHub(config: ServerConfig, link?: LocalHubLink, optio
     if (!link) {
       // The combined parent owns process health and frontend publication. A
       // Hub-only sub-app must never advertise a fully wired all-role process.
-      app.get('/api/health', c => c.json({ ok: true, role: config.serverRole, connector: false, ts: Date.now() }));
+      app.get('/api/health', c => {
+        const health = currentProcessHealth();
+        return c.json({ ok: true, role: config.serverRole, connector: false, status: health.status, reasons: health.reasons, ts: Date.now() });
+      });
+      app.get('/api/health/ready', c => {
+        const health = currentProcessHealth();
+        return c.json({ ok: !health.fatal, role: config.serverRole, connector: false, ...health, ts: Date.now() }, health.fatal ? 503 : 200, { 'Cache-Control': 'no-store' });
+      });
       const webDistAbs = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'web', 'dist');
       if (registerWebBundle(app, webDistAbs, { publicBaseUrl: config.publicBaseUrl })) console.log(`Serving web bundle from ${webDistAbs}`);
     }

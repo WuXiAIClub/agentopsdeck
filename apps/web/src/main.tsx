@@ -1,4 +1,5 @@
 import './lib/crypto-compat';
+import { unwrapFastFrame } from './lib/sse-fast-path';
 import { isPlainEnter } from './lib/ime';
 import { useI18n, translate } from './lib/i18n';
 import { secureRandomHex } from './lib/random-id';
@@ -1073,7 +1074,8 @@ const DesktopSessionPane = memo(function DesktopSessionPane({ session, active, r
       setMessageState((current) => {
         if (current.sessionKey !== sessionKey && current.sessionKey !== undefined) return current;
         if (!options.force && hasMessageSnapshotRevision(current, sessionKey, limit, data.revision)) return { ...current, loading: false, maxMessageChars: resolveMessageLimits(data.limits).maxMessageChars };
-        return { ...current, sessionKey, ...refreshHistory(current, data), revision: data.revision, loading: false, loadedLimit: limit, maxMessageChars: resolveMessageLimits(data.limits).maxMessageChars };
+        const { keptLiveText, ...history } = refreshHistory(current, data, { streaming: isSessionBusy(latestSession.current) });
+        return { ...current, sessionKey, ...history, revision: keptLiveText ? undefined : data.revision, loading: false, loadedLimit: limit, maxMessageChars: resolveMessageLimits(data.limits).maxMessageChars };
       });
     } catch (cause) {
       if (mounted.current && currentRequest()) {
@@ -1114,9 +1116,9 @@ const DesktopSessionPane = memo(function DesktopSessionPane({ session, active, r
         if (!cancelled) setMessageState((current) => {
           if (current.sessionKey !== sessionKey && current.sessionKey !== undefined) return current;
           if (hasMessageSnapshotRevision(current, sessionKey, limit, data.revision)) return { ...current, loading: false, maxMessageChars: resolveMessageLimits(data.limits).maxMessageChars };
-          const history = refreshHistory(current, data);
+          const { keptLiveText, ...history } = refreshHistory(current, data, { streaming: isSessionBusy(latestSession.current) });
           return { ...current, sessionKey, ...history, items: preserveSelection ? mergeSelectionSafeMessages(current.items, history.items) : history.items,
-            revision: preserveSelection ? undefined : data.revision, loading: false, loadedLimit: limit, maxMessageChars: resolveMessageLimits(data.limits).maxMessageChars };
+            revision: preserveSelection || keptLiveText ? undefined : data.revision, loading: false, loadedLimit: limit, maxMessageChars: resolveMessageLimits(data.limits).maxMessageChars };
         });
         if (data.historyStatus !== 'cached') void completionDelivery.flush(sessionKey, []);
         return { changed: !unchanged };
@@ -3812,7 +3814,8 @@ function MobileApp() {
       setMessageState((current) => {
         if (current.sessionKey !== sessionKey && current.sessionKey !== undefined) return current;
         if (!options.force && hasMessageSnapshotRevision(current, sessionKey, limit, data.revision)) return { ...current, loading: false, maxMessageChars: resolveMessageLimits(data.limits).maxMessageChars };
-        return { ...current, sessionKey, ...refreshHistory(current, data), revision: data.revision, loading: false, loadedLimit: limit, maxMessageChars: resolveMessageLimits(data.limits).maxMessageChars };
+        const { keptLiveText, ...history } = refreshHistory(current, data, { streaming: Boolean(selected && isSessionBusy(selected)) });
+        return { ...current, sessionKey, ...history, revision: keptLiveText ? undefined : data.revision, loading: false, loadedLimit: limit, maxMessageChars: resolveMessageLimits(data.limits).maxMessageChars };
       });
     } catch (cause) {
       if (currentRequest()) {
@@ -3922,9 +3925,9 @@ function MobileApp() {
         if (!cancelled) setMessageState((current) => {
           if (current.sessionKey !== sessionKey && current.sessionKey !== undefined) return current;
           if (hasMessageSnapshotRevision(current, sessionKey, limit, data.revision)) return { ...current, loading: false, maxMessageChars: resolveMessageLimits(data.limits).maxMessageChars };
-          const history = refreshHistory(current, data);
+          const { keptLiveText, ...history } = refreshHistory(current, data, { streaming: Boolean(selected && isSessionBusy(selected)) });
           return { ...current, sessionKey, ...history, items: preserveSelection ? mergeSelectionSafeMessages(current.items, history.items) : history.items,
-            revision: preserveSelection ? undefined : data.revision, loading: false, loadedLimit: limit, maxMessageChars: resolveMessageLimits(data.limits).maxMessageChars };
+            revision: preserveSelection || keptLiveText ? undefined : data.revision, loading: false, loadedLimit: limit, maxMessageChars: resolveMessageLimits(data.limits).maxMessageChars };
         });
         if (data.historyStatus !== 'cached') void completionDelivery.flush(sessionKey, []);
       } catch (err) {
@@ -6670,13 +6673,14 @@ function openDeckEventStream(onEvent: (event: DeckEvent) => void | Promise<unkno
         return; // Resource updates must not invalidate transcripts or notify completion.
       }
       if (message.type === FAST_MESSAGE_EVENT_TYPE || message.type === FAST_SESSION_EVENT_TYPE) {
-        const payload = JSON.parse(message.data) as { sessionKey?: string };
+        const unwrapped = unwrapFastFrame(message.data);
+        if (!unwrapped) return;
         const fastEvent: DeckEvent = {
-          id: `fast-${Date.now()}`,
+          id: 'fast',
           type: message.type as DeckEvent['type'],
-          ...(typeof payload?.sessionKey === 'string' ? { sessionKey: payload.sessionKey } : {}),
+          ...(unwrapped.sessionKey !== undefined ? { sessionKey: unwrapped.sessionKey } : {}),
           ts: Date.now(),
-          payload,
+          payload: unwrapped.patch,
         };
         for (const listener of Array.from(deckEventListeners)) {
           const result = listener(fastEvent);
