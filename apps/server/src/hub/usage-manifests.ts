@@ -24,7 +24,7 @@ export function usageSelection(raw: unknown): UsageSelection {
   if (!Array.isArray(v.tags) || v.tags.length > 8 || new Set(v.tags).size !== v.tags.length || !v.tags.every(t => text(t,32))
     || !['all','any'].includes(String(v.tagMode))) throw Error('tags');
   for (const key of ['groupId','connectionId','layoutId']) if (v[key] !== undefined && !text(v[key])) throw Error('selector');
-  if (v.runtime !== undefined && !['codex','claude-code','ghcp'].includes(String(v.runtime))) throw Error('runtime');
+  if (v.runtime !== undefined && !['codex','claude-code','ghcp','antigravity'].includes(String(v.runtime))) throw Error('runtime');
   return { requestId,...range,tags:[...v.tags].sort() as string[],tagMode:v.tagMode as 'all'|'any',
     ...(v.groupId !== undefined ? {groupId:v.groupId as string}:{}),...(v.connectionId !== undefined ? {connectionId:v.connectionId as string}:{}),
     ...(v.runtime !== undefined ? {runtime:v.runtime as string}:{}),...(v.layoutId !== undefined ? {layoutId:v.layoutId as string}:{}) };

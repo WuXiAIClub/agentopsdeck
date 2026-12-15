@@ -1141,7 +1141,6 @@ export class DeckStore {
         ...reconciled,
         messageCount: evicted.messageCount,
         estimatedTokens: evicted.estimatedTokens,
-        totalTokens: reconciled.totalTokens ?? evicted.estimatedTokens,
       };
     }
     const messages = this.messages.get(session.sessionKey) ?? [];
@@ -1155,7 +1154,6 @@ export class DeckStore {
       ...reconciled,
       messageCount: metrics.messageCount,
       estimatedTokens: metrics.estimatedTokens,
-      totalTokens: reconciled.totalTokens ?? metrics.estimatedTokens,
     };
   }
 
