@@ -1,5 +1,5 @@
-import { isPlainEnter } from './lib/ime';
 import './lib/crypto-compat';
+import { isPlainEnter } from './lib/ime';
 import { useI18n, translate } from './lib/i18n';
 import { secureRandomHex } from './lib/random-id';
 
