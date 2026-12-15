@@ -318,6 +318,7 @@ export class CodexAppServer {
   private goalWriteReceipts = new Map<number, { connection: string; acknowledge: (raw: unknown) => void | Promise<void>; trace?: GoalDiagnosticTrace; timer?: NodeJS.Timeout }>();
   private readonly goalAcknowledgementDrains = new Set<Promise<void>>();
   private assistantText = new Map<string, string>();
+  private assistantTextBytes = new Map<string, number>();
   private readonly assistantRetention = new Map<string, { identity: string; bytes: number; items: Map<string, number> }>();
   private readonly outputBudgetExceeded = new Set<string>();
   private assistantRetainedBytes = 0;
@@ -5205,11 +5206,16 @@ export class CodexAppServer {
       if (!delta) return;
       const key = `${sessionKey}:${itemId}`;
       const previousText = this.assistantText.get(key) ?? '';
-      if (!this.retainAssistantOutput(sessionKey, itemId, Buffer.byteLength(previousText) + Buffer.byteLength(delta), execution, notifiedTurnId)) return;
+      const nextBytes = (this.assistantTextBytes.get(key) ?? Buffer.byteLength(previousText)) + Buffer.byteLength(delta);
+      if (!this.retainAssistantOutput(sessionKey, itemId, nextBytes, execution, notifiedTurnId)) return;
       const text = previousText + delta;
       this.assistantText.set(key, text);
+      this.assistantTextBytes.set(key, nextBytes);
       const previous = this.options.store.getMessage(sessionKey, id);
-      this.options.store.addMessage({ ...previous, id, sessionKey, ...(notifiedTurnId ? { turnId: notifiedTurnId } : {}), role: 'assistant', text, createdAt: previous?.createdAt ?? now, updatedAt: now });
+      this.options.store.addMessage(
+        { ...previous, id, sessionKey, ...(notifiedTurnId ? { turnId: notifiedTurnId } : {}), role: 'assistant', text, createdAt: previous?.createdAt ?? now, updatedAt: now },
+        { baseLength: previousText.length, appendedText: delta },
+      );
       return;
     }
     if (method === 'item/completed') {
@@ -5220,7 +5226,7 @@ export class CodexAppServer {
         const assistantText = text || this.assistantText.get(`${sessionKey}:${itemId}`) || '';
         if (!assistantText.trim()) {
           this.completedAssistantItems.add(`${id}:${JSON.stringify([execution?.commandId, notifiedTurnId])}`);
-          this.assistantText.delete(`${sessionKey}:${itemId}`);
+          this.assistantText.delete(`${sessionKey}:${itemId}`); this.assistantTextBytes.delete(`${sessionKey}:${itemId}`);
           this.releaseAssistantItemRetention(sessionKey, itemId);
           const placeholder = this.options.store.getMessage(sessionKey, id);
           if (placeholder && !placeholder.text.trim() && !placeholder.media?.length) {
@@ -5243,7 +5249,7 @@ export class CodexAppServer {
         pending.add(task);
         this.assistantProjections.set(sessionKey, pending);
       }
-      this.assistantText.delete(`${sessionKey}:${itemId}`);
+      this.assistantText.delete(`${sessionKey}:${itemId}`); this.assistantTextBytes.delete(`${sessionKey}:${itemId}`);
       if (isToolItem(item)) {
         this.recordToolCompleted(sessionKey, itemId, item, numberValue(params?.completedAtMs) ?? now);
       }
@@ -6826,7 +6832,7 @@ export class CodexAppServer {
       this.assistantRetainedBytes = 0;
       this.assistantRetainedItems = 0;
       this.subagentTracker.clearAll();
-      this.assistantText.clear();
+      this.assistantText.clear(); this.assistantTextBytes.clear();
       this.completedAssistantItems.clear();
       this.toolStartedAt.clear();
       this.toolCallText.clear();
@@ -6841,7 +6847,7 @@ export class CodexAppServer {
     }
     const prefix = `${sessionKey}:`;
     for (const key of this.completedAssistantItems) if (key.startsWith(prefix)) this.completedAssistantItems.delete(key);
-    for (const key of this.assistantText.keys()) if (key.startsWith(prefix)) this.assistantText.delete(key);
+    for (const key of this.assistantText.keys()) if (key.startsWith(prefix)) { this.assistantText.delete(key); this.assistantTextBytes.delete(key); }
     for (const key of this.toolStartedAt.keys()) if (key.startsWith(prefix)) this.toolStartedAt.delete(key);
     for (const key of this.toolCallText.keys()) if (key.startsWith(prefix)) this.toolCallText.delete(key);
     for (const key of this.toolOutput.keys()) if (key.startsWith(prefix)) this.toolOutput.delete(key);

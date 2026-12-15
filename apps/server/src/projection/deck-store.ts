@@ -1,3 +1,4 @@
+import type { FastMessageAppendHint } from './fast-path-bus.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { nanoid } from 'nanoid';
@@ -486,7 +487,7 @@ export class DeckStore {
     return next ? this.withMessageMetrics(next) : undefined;
   }
 
-  addMessage(message: ChatMessage) {
+  addMessage(message: ChatMessage, deltaHint?: FastMessageAppendHint) {
     if (this.options.sessionDeleted?.(message.sessionKey)) return;
     const list = this.messages.get(message.sessionKey) ?? [];
     this.historyPages.delete(list);
@@ -520,7 +521,7 @@ export class DeckStore {
     this.evictedMessageMetrics.delete(message.sessionKey);
     this.evictColdMessages(message.sessionKey);
     const summarized = summarizeToolMessage(message);
-    this.fastPath.emitMessage(previous ? summarizeToolMessage(previous) : undefined, summarized);
+    this.fastPath.emitMessage(previous ? summarizeToolMessage(previous) : undefined, summarized, deltaHint);
     this.append(previous ? 'message.updated' : 'message.created', summarized, { sessionKey: message.sessionKey });
   }
 

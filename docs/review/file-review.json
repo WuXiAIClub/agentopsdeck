@@ -7778,8 +7778,8 @@
     },
     {
       "path": "apps/server/src/codex/app-server.ts",
-      "sha256": "1b0867924c85316a2783f6ec0960968d59fe8d8ee90ce935e1e4932b84e25323",
-      "size": 452820,
+      "sha256": "8857974a3d01e017de012b3b7ced7f6ddba414c8169bbcfa8955dfebd43941f0",
+      "size": 453277,
       "module": "codex",
       "kind": "runtime",
       "depth": "semantic",
@@ -38448,8 +38448,8 @@
     },
     {
       "path": "apps/server/src/projection/deck-store.ts",
-      "size": 99824,
-      "sha256": "ff9dd301e1e45e61e8304e3a309c48ab5e09ec653bf8259192687c507dc69722",
+      "size": 99935,
+      "sha256": "e6901304948c39277067cf2deffe300dfd8fc6e76922d39611e6269ec37c293e",
       "module": "storage",
       "kind": "runtime",
       "depth": "semantic",
@@ -38482,8 +38482,8 @@
     },
     {
       "path": "apps/server/src/projection/fast-path-bus.ts",
-      "size": 7071,
-      "sha256": "198e49f8e4f48467dd5c9a23e0fcc4e2a1cbd0c4d629e17206b41ba8bc9339df",
+      "size": 7606,
+      "sha256": "b9de02f35faf93ebad6de025e8e87aa2a0e132eaea55baae4e8e566c215fb2c7",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",

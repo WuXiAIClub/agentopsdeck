@@ -18,7 +18,9 @@ export type EphemeralDeckFrame = {
 
 const DEFAULT_MAX_BUFFER = 128;
 
-export function buildFastMessagePatch(previous: ChatMessage | undefined, next: ChatMessage): FastMessagePatch | undefined {
+export type FastMessageAppendHint = { baseLength: number; appendedText: string };
+
+export function buildFastMessagePatch(previous: ChatMessage | undefined, next: ChatMessage, hint?: FastMessageAppendHint): FastMessagePatch | undefined {
   if (!next.id || !next.sessionKey) return undefined;
   const text = typeof next.text === 'string' ? next.text : '';
   const common = {
@@ -42,6 +44,21 @@ export function buildFastMessagePatch(previous: ChatMessage | undefined, next: C
     ...(next.contentTruncated !== undefined ? { contentTruncated: next.contentTruncated } : {}),
     ...(next.failureReason !== undefined ? { failureReason: next.failureReason } : {}),
   };
+  if (
+    hint
+    && previous
+    && typeof previous.text === 'string'
+    && previous.text.length === hint.baseLength
+    && text.length === hint.baseLength + hint.appendedText.length
+    && hint.appendedText.length <= FAST_MESSAGE_MAX_DELTA_CHARS
+  ) {
+    return {
+      kind: 'delta',
+      ...common,
+      baseLength: hint.baseLength,
+      delta: hint.appendedText,
+    };
+  }
   if (previous && typeof previous.text === 'string' && text.length >= previous.text.length && text.startsWith(previous.text)) {
     const delta = text.slice(previous.text.length);
     if (delta.length <= FAST_MESSAGE_MAX_DELTA_CHARS) {
@@ -90,8 +107,8 @@ export class EphemeralFastPathBus {
     return this.seq;
   }
 
-  emitMessage(previous: ChatMessage | undefined, next: ChatMessage): void {
-    const patch = buildFastMessagePatch(previous, next);
+  emitMessage(previous: ChatMessage | undefined, next: ChatMessage, hint?: FastMessageAppendHint): void {
+    const patch = buildFastMessagePatch(previous, next, hint);
     if (!patch) return;
     this.push({
       id: '',
