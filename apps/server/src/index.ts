@@ -7,6 +7,7 @@ import { attachWebsiteSocketUpgrade } from './hub/website-socket-gateway.js';
 import { startEventLoopWatchdog } from './diagnostics/event-loop-watchdog.js';
 import { bootstrapAsyncProcess } from './lifecycle/async-process-bootstrap.js';
 import { startupApplicationCleanup } from './lifecycle/startup-cleanup.js';
+import { processFaults } from './lifecycle/process-faults.js';
 
 // Observe synchronous startup and shutdown too, without owning any business
 // resource. Tests constructing applications do not launch a process watchdog.
@@ -44,9 +45,10 @@ const { lifetime } = bootstrapAsyncProcess({
 process.on('SIGINT', () => { void lifetime.shutdown(); });
 process.on('SIGTERM', () => { void lifetime.shutdown(); });
 process.on('unhandledRejection', (reason) => {
-  const message = reason instanceof Error ? reason.message : String(reason);
-  console.error(`[server] Unhandled promise rejection (isolated): ${message}`);
+  const recorded = processFaults.record('rejection', reason);
+  console.error(`[server] Unhandled promise rejection (${recorded.isolated ? 'isolated' : 'degraded'}): ${recorded.summary}`);
 });
 process.on('uncaughtException', (error) => {
-  console.error(`[server] Uncaught exception (isolated): ${error instanceof Error ? error.message : String(error)}`);
+  const recorded = processFaults.record('exception', error);
+  console.error(`[server] Uncaught exception (${recorded.isolated ? 'isolated' : 'degraded'}): ${recorded.summary}`);
 });

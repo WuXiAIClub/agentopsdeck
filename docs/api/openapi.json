@@ -34,7 +34,7 @@
           },
           {
             "file": "apps/server/src/routes/system.ts",
-            "line": 190
+            "line": 198
           }
         ],
         "x-aod-raw-path": "/api/agents",
@@ -491,7 +491,7 @@
           },
           {
             "file": "apps/server/src/routes/system.ts",
-            "line": 118
+            "line": 126
           }
         ],
         "x-aod-raw-path": "/api/config/debug",
@@ -3748,7 +3748,7 @@
           },
           {
             "file": "apps/server/src/routes/system.ts",
-            "line": 160
+            "line": 168
           }
         ],
         "x-aod-raw-path": "/api/gateway/restart",
@@ -3776,7 +3776,7 @@
           },
           {
             "file": "apps/server/src/routes/system.ts",
-            "line": 131
+            "line": 139
           }
         ],
         "x-aod-raw-path": "/api/gateway/status",
@@ -3856,7 +3856,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-hub-async.ts",
-            "line": 225
+            "line": 226
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
@@ -3868,10 +3868,38 @@
           },
           {
             "file": "apps/server/src/routes/system.ts",
-            "line": 116
+            "line": 117
           }
         ],
         "x-aod-raw-path": "/api/health",
+        "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
+      }
+    },
+    "/api/health/ready": {
+      "get": {
+        "operationId": "route_26592f05cd0abe34",
+        "summary": "GET /api/health/ready",
+        "tags": [
+          "Application"
+        ],
+        "description": "Source route inventory, not a complete request/response or authorization contract. Read x-aod-sources and the bilingual API guide before calling. Role-specific and internal registrations can share this path.",
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "Implementation-defined status, payload and streaming behavior; inspect the linked source and route tests."
+          }
+        },
+        "x-aod-sources": [
+          {
+            "file": "apps/server/src/application-hub-async.ts",
+            "line": 230
+          },
+          {
+            "file": "apps/server/src/routes/system.ts",
+            "line": 121
+          }
+        ],
+        "x-aod-raw-path": "/api/health/ready",
         "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
       }
     },
@@ -14554,7 +14582,7 @@
       }
     }
   },
-  "x-aod-static-registrations": 547,
+  "x-aod-static-registrations": 549,
   "x-aod-unresolved-registrations": [
     {
       "method": "patch",
