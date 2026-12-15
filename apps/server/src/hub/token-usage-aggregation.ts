@@ -1,15 +1,17 @@
+import { normalizePrompt, type NativeTokenUsage } from '@agentopsdeck/shared';
 import { createHash } from 'node:crypto';
 import { validateNativeTokenSnapshot, type NativeTokenSnapshot } from '@agentopsdeck/shared';
 
 export type UsageMember = { target: string; authorityEpoch: number; groups: string[]; snapshot: NativeTokenSnapshot };
 export type UsageMetric = { knownSubtotal: number; knownSampleCount: number; unknownSampleCount: number };
 const fields = ['inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheWriteTokens'] as const;
-type Totals = { events: number; metrics: Record<typeof fields[number], UsageMetric> };
+const allMetricFields = [...fields, 'promptTotal', 'promptUncached'] as const;
+type Totals = { events: number; metrics: Record<typeof allMetricFields[number], UsageMetric> };
 export const USAGE_AGGREGATION_LIMITS = { members: 128, observations: 100_000, bytes: 16 * 1024 * 1024 };
 export class UsageAggregationError extends Error {}
 const text = (v: string) => typeof v === 'string' && v.length > 0 && v.length <= 4096 && v.trim() === v && !/[\u0000-\u001f\u007f]/.test(v);
 const digest = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex');
-const empty = (): Totals => ({ events: 0, metrics: Object.fromEntries(fields.map(f => [f, { knownSubtotal: 0, knownSampleCount: 0, unknownSampleCount: 0 }])) as Totals['metrics'] });
+const empty = (): Totals => ({ events: 0, metrics: Object.fromEntries(allMetricFields.map(f => [f, { knownSubtotal: 0, knownSampleCount: 0, unknownSampleCount: 0 }])) as Totals['metrics'] });
 
 /** A1 normalized computation, not a provider bill. Directory membership is
  * server-frozen by the caller. Every member must still be authorized; a revoked
@@ -39,26 +41,30 @@ export function aggregateTokenSnapshots(input: { owner: string; directoryRevisio
   normalized.sort((a, b) => a.target < b.target ? -1 : a.target > b.target ? 1 : 0);
   const total = empty(), groups = new Map<string, Totals>(), union = new Map<string, string>();
   const groupEvents = new Map<string, Set<string>>();
-  const add = (totals: Totals, row: NativeTokenSnapshot['data']['observations'][number]) => {
-    totals.events++;
-    for (const field of fields) {
-      const metric = totals.metrics[field], value = row[field];
-      if (value === null) metric.unknownSampleCount++;
-      else {
-        metric.knownSampleCount++; metric.knownSubtotal += value;
-        if (!Number.isSafeInteger(metric.knownSubtotal)) throw new UsageAggregationError('precision');
-      }
+  const addValue = (m: UsageMetric, value: number | null) => {
+    if (value === null) m.unknownSampleCount++;
+    else {
+      m.knownSampleCount++; m.knownSubtotal += value;
+      if (!Number.isSafeInteger(m.knownSubtotal)) throw new UsageAggregationError('precision');
     }
+  };
+  const add = (totals: Totals, row: NativeTokenSnapshot['data']['observations'][number], accounting: NativeTokenUsage['inputAccounting']) => {
+    totals.events++;
+    for (const field of fields) addValue(totals.metrics[field], row[field]);
+    const prompt = normalizePrompt(accounting, row);
+    addValue(totals.metrics.promptTotal, prompt.promptTotal);
+    addValue(totals.metrics.promptUncached, prompt.promptUncached);
   };
   for (const member of normalized) {
     for (const group of member.groups) { if (!groups.has(group)) { groups.set(group, empty()); groupEvents.set(group, new Set()); } }
     for (const row of member.snapshot.data.observations) {
       const id = JSON.stringify([member.target, row.identity]), fingerprint = JSON.stringify(row), previous = union.get(id);
       if (previous !== undefined && previous !== fingerprint) throw new UsageAggregationError('event-conflict');
-      if (!union.has(id)) { union.set(id, fingerprint); add(total, row); }
+      const accounting = member.snapshot.data.usage.inputAccounting;
+      if (!union.has(id)) { union.set(id, fingerprint); add(total, row, accounting); }
       for (const group of member.groups) {
         const seen = groupEvents.get(group)!;
-        if (!seen.has(id)) { seen.add(id); add(groups.get(group)!, row); }
+        if (!seen.has(id)) { seen.add(id); add(groups.get(group)!, row, accounting); }
       }
     }
   }
@@ -69,6 +75,9 @@ export function aggregateTokenSnapshots(input: { owner: string; directoryRevisio
   return { version: 1 as const, membership: 'query-time' as const, directoryRevision: input.directoryRevision,
     memberCount: normalized.length, manifest, manifestDigest: digest([input.owner, input.directoryRevision, manifest]), total,
     groups: [...groups].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([name, totals]) => ({ name, ...totals })),
-    overlappingGroups: true, coverageReasons: ['partial-native-coverage', 'root-agent-only', 'observed-time-not-native-time'],
+    overlappingGroups: true, coverageReasons: [
+      'partial-native-coverage', 'root-agent-only', 'observed-time-not-native-time',
+      ...(new Set(normalized.map(m => m.snapshot.data.usage.inputAccounting)).size > 1 ? ['mixed-input-accounting'] : []),
+    ],
     creditEstimate: { status: 'unavailable' as const, reason: 'no-verified-versioned-billing-rule' as const } };
 }

@@ -15,12 +15,12 @@ export function validUsageManifest(raw:unknown,id:string):raw is UsageManifestVi
   const v=raw as UsageManifestView,s=v.selection;
   if(!uuid(id)||v.requestId!==id||!s||s.requestId!==id||!['prepared','collecting','complete','cancelled'].includes(v.state)
     ||!integer(s.from)||!integer(s.to)||s.to<=s.from||s.to-s.from>31*86400000||!integer(s.bucketMs)||s.bucketMs<60000||s.bucketMs>86400000
-    ||!tags(s.tags)||!['all','any'].includes(s.tagMode)||s.runtime!==undefined&&!['codex','claude-code','ghcp'].includes(s.runtime)
+    ||!tags(s.tags)||!['all','any'].includes(s.tagMode)||s.runtime!==undefined&&!['codex','claude-code','ghcp','antigravity'].includes(s.runtime)
     ||[s.groupId,s.connectionId,s.layoutId].some(x=>x!==undefined&&!text(x))
     ||!integer(v.createdAt)||!integer(v.expiresAt)||v.expiresAt<v.createdAt||!digest(v.directoryRevision)
     ||!Array.isArray(v.members)||v.members.length>128
     ||v.members.some(m=>!m||!text(m.sessionId,2048)||!uuid(m.requestId)||m.requestId===id||!text(m.connectionId)
-      ||!['codex','claude-code','ghcp'].includes(m.runtime)||m.groupId!==null&&!text(m.groupId)||!tags(m.tags)||!['prepared','unknown','complete'].includes(m.state))
+      ||!['codex','claude-code','ghcp','antigravity'].includes(m.runtime)||m.groupId!==null&&!text(m.groupId)||!tags(m.tags)||!['prepared','unknown','complete'].includes(m.state))
     ||new Set(v.members.map(m=>m.sessionId)).size!==v.members.length||new Set(v.members.map(m=>m.requestId)).size!==v.members.length)return false;
   if(v.state!=='complete')return v.result===null;
   const r=v.result;if(!r||r.version!==1||r.membership!=='query-time'||r.memberCount!==v.members.length||v.members.some(m=>m.state!=='complete')
