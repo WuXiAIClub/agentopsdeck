@@ -44,6 +44,7 @@ export type OrchestrationStateAction = 'start' | 'pause' | 'resume' | 'stop';
 
 export interface OrchestrationStoreLike {
   listGroups(userId: string, options?: { layoutId?: string }): OrchestrationGroupSummary[];
+  listRunningGroups?(): Array<{ userId: string; groupId: string }>;
   listGroupsForSession(userId: string, sessionId: string): OrchestrationGroup[];
   getGroup(userId: string, groupId: string): OrchestrationGroup;
   createGroup(userId: string, input: OrchestrationGroupInput): OrchestrationGroup;
@@ -344,6 +345,13 @@ export class WorkspaceOrchestrationStore implements OrchestrationStoreLike {
       const group = rowToGroup(row);
       return summarizeOrchestrationGroup(group, this.activeTaskCount(group.id));
     });
+  }
+
+  listRunningGroups(): Array<{ userId: string; groupId: string }> {
+    const rows = this.db.prepare(
+      "SELECT id, user_id FROM hub_orchestration_groups WHERE state = 'running' ORDER BY updated_at DESC",
+    ).all() as Array<{ id: string; user_id: string }>;
+    return rows.map(row => ({ userId: row.user_id, groupId: row.id }));
   }
 
   listGroupsForSession(userId: string, sessionId: string): OrchestrationGroup[] {
@@ -911,6 +919,16 @@ export class AsyncWorkspaceOrchestrationStore implements OrchestrationStoreLike 
     }
     matching.sort((a, b) => (b.updatedAt - a.updatedAt) || (b.createdAt - a.createdAt));
     return matching.map(group => summarizeOrchestrationGroup(group, this.activeTaskCount(group.id)));
+  }
+
+  listRunningGroups(): Array<{ userId: string; groupId: string }> {
+    const running: Array<{ userId: string; groupId: string; updatedAt: number }> = [];
+    for (const record of this.groups.values()) {
+      if (record.group.state !== 'running') continue;
+      running.push({ userId: record.userId, groupId: record.group.id, updatedAt: record.group.updatedAt });
+    }
+    running.sort((a, b) => b.updatedAt - a.updatedAt);
+    return running.map(({ userId, groupId }) => ({ userId, groupId }));
   }
 
   listGroupsForSession(userId: string, sessionId: string): OrchestrationGroup[] {

@@ -938,6 +938,10 @@ export const api = {
     json<{ requested: true }>(`${ownerSessionPath(sessionKey)}/recovery`, {
       method: 'POST', body: JSON.stringify({ expectedRunId }), signal, timeoutMs: 12_000,
     }),
+  abandonUnboundUnknownRecovery: (sessionKey: string, signal: AbortSignal) =>
+    json<{ abandoned: true }>(`${ownerSessionPath(sessionKey)}/recovery/abandon-unknown`, {
+      method: 'POST', body: '{}', signal, timeoutMs: 12_000,
+    }),
   stopSessionBackgroundTerminals: (sessionKey: string, expectedRunId: string, signal: AbortSignal) =>
     json<{ stopped: true }>(`${ownerSessionPath(sessionKey)}/background-terminals/stop`, {
       method: 'POST', body: JSON.stringify({ expectedRunId }), signal, timeoutMs: 32_000,

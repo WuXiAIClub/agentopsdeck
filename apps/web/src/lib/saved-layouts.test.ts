@@ -191,3 +191,18 @@ test('saved layout equivalence ignores pane focus/order churn and 3-way merge re
     null,
   );
 });
+
+test('restoreSavedLayout with keepUnavailable preserves layout and unavailable panes as placeholders', () => {
+  const pane = { id: 'p-missing', sessionKey: 'offline:session-1' };
+  const saved = {
+    id: 'layout-offline',
+    name: 'Offline layout',
+    collapsedKeys: [],
+    workspace: { version: 2 as const, panes: [pane], dock: { kind: 'pane' as const, id: 'p-missing' }, floating: [], active: 'p-missing' },
+  };
+  const result = restoreSavedLayout(saved, new Set(), emptyWorkspace(), { keepUnavailable: true });
+  assert.equal(result.missing, 1);
+  assert.ok(result.workspace);
+  assert.equal(result.workspace!.panes.length, 1);
+  assert.equal(result.workspace!.panes[0]!.sessionKey, 'offline:session-1');
+});

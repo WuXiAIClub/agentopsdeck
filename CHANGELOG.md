@@ -6,6 +6,42 @@ All notable changes to AgentOpsDeck are documented in this file following the we
 
 ## [Unreleased]
 
+## [1.0.6] - 2026-12-15
+
+### Upgrade Notes
+
+- Backward-compatible release from `1.0.0`–`1.0.5`. Replace the release archive and restart the service; retain the previous directory for instant rollback.
+- Hub orchestration groups now run autonomously in the background via event-driven Connector SSE subscriptions even when no browser tab is open.
+
+### Highlights
+
+- **Event-Driven Autonomous Hub Orchestration**: Replaced browser-polling dependency with Connector SSE event-driven single-session directive harvesting (`message.created` / `session.updated` / `turn.completed`) plus a 60s fallback reconcile, non-blocking task listing, and a tolerant fallback parser for `aod-dispatch`/`aod-report` blocks with unescaped inner quotes (#148, #160, #163, #164).
+- **Card Stack & Notebook Group Workspace Cards**: Added the **Card Stack** composite card with activity-aware auto-rotation, dynamic photo-wall layout, hover/focus pause, file browser/editor support, smart tile sizing, and per-tile expand/restore (#149, #151, #154, #157, #159), plus the **Notebook Group** multi-tab workspace card (#161).
+- **Codex Recovery & Protection Visibility**: Added safe **Abandon & resume queue** recovery for unbound `send_unknown` sessions, included `send_unknown` in fast recovery refresh intervals, and preserved background-work protection notices on `systemError` threads (#155, #158, #162).
+- **Layout Sync & Embedded Pane Reliability**: Fixed stale remote conflict deadlocks on `useRemote()`, enabled switching to layouts containing unavailable sessions as placeholders, and added a 450ms safety-net initial fetch so embedded stage/stack panes never stall on `Loading messages…` (#150, #152, #153).
+
+### Features
+
+- **server**: event-driven Connector SSE background orchestration harvesting with targeted single-session harvest and 60s fallback reconcile (#163, #164) (`7b3ba0a`, `8883025`)
+- **web**: add Notebook Group multi-tab workspace card (#161) (`6b65278`)
+- **web**: add Card Stack composite pane with auto-rotate, photo-wall grid, file browser/editor support, smart tile sizing, and per-tile expand/restore (#149, #154, #159) (`9c8a737`, `1df0d11`, `47e5a3a`)
+- **server,web**: add safe abandon-and-resume recovery for unbound `send_unknown` Codex sessions (#158) (`184dd4e`)
+- **web**: allow switching to saved layouts with unavailable sessions rendered as placeholders (#152) (`4f330fd`)
+
+### Improvements & UI Polish
+
+- **server,web**: non-blocking orchestration directive harvesting and Orchestration Stage loading/render optimizations (#148, #151) (`fcc8ca4`, `8656212`)
+- **web**: improve queueing label contrast, cap queued message card height, widen sending dedup clock tolerance, show worker-wait state, and clarify compact disabled reason (#146, #147) (`f94e02d`, `21c50ec`)
+
+### Bug Fixes
+
+- **codex**: preserve background-work protection notice on `systemError` threads with active background terminals (#162, supersedes #156) (`461e171`)
+- **shared**: add linear-time tolerant fallback parser for orchestration directives containing unescaped quotes (#160) (`17e681e`)
+- **web**: fix file browser compact layout in Card Stack (#157) (`92a0730`)
+- **codex**: include `send_unknown` in fast recovery refresh interval (#155) (`d1c26d4`)
+- **web**: ensure embedded stage/stack session panes never stall on `Loading messages…` (#153) (`7b56de2`)
+- **web**: refetch latest remote layout when `useRemote()` fails on stale conflict snapshot (#150) (`865488b`)
+
 ## [1.0.5] - 2026-12-09
 
 ### Upgrade Notes

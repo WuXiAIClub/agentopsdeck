@@ -452,6 +452,21 @@ export class CodexExecutions {
     });
   }
 
+  abandonUnboundUnknown(sessionKey: string): boolean {
+    if (!validId(sessionKey, 4096)) return false;
+    const changed = this.change(sessionKey, fact => {
+      if (!fact || fact.phase !== 'unknown' || fact.runId) return;
+      if (fact.reason !== 'send_unknown' && fact.reason !== 'restarted') return;
+      const now = this.now();
+      fact.phase = 'interrupted';
+      fact.sync = 'current';
+      fact.completedAt = now;
+      delete fact.reason;
+      return fact;
+    });
+    return changed !== undefined;
+  }
+
   uncertain(sessionKey: string, commandId: string) {
     return this.change(sessionKey, (fact) => {
       if (!fact || fact.commandId !== commandId || fact.runId || terminal(fact.phase) || fact.fenced || fact.reason === 'restarted') return;

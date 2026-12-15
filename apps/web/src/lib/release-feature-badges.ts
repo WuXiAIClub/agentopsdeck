@@ -6,7 +6,9 @@ export type ContextMenuFeatureId =
   | 'workspace-overview'
   | 'multi-session-switcher'
   | 'connector-terminal'
-  | 'orchestration-stage';
+  | 'orchestration-stage'
+  | 'card-stack'
+  | 'notebook-group';
 
 export interface ReleaseFeatureMeta {
   readonly introducedIn: string;
@@ -19,6 +21,8 @@ export const CONTEXT_MENU_RELEASE_FEATURES: Readonly<Record<ContextMenuFeatureId
   'multi-session-switcher': { introducedIn: '1.0.2' },
   'connector-terminal': { introducedIn: '1.0.2' },
   'orchestration-stage': { introducedIn: '1.0.4' },
+  'card-stack': { introducedIn: '1.0.5' },
+  'notebook-group': { introducedIn: '1.0.5' },
 };
 
 export interface ParsedSemver {

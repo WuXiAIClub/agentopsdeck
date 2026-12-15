@@ -7,11 +7,25 @@ import { clampMessageLimit } from '../messages/history-page.js';
 import { createConditionalHistory } from '../messages/conditional-history.js';
 import { readJsonBody } from '../utils/http-body.js';
 
-export type RuntimeReadsHttp = { reads: Pick<AsyncRuntimeReads, 'state' | 'page' | 'message'> & Partial<Pick<AsyncRuntimeReads, 'recheck' | 'stopBackgroundTerminals'>> };
+export type RuntimeReadsHttp = { reads: Pick<AsyncRuntimeReads, 'state' | 'page' | 'message'> & Partial<Pick<AsyncRuntimeReads, 'recheck' | 'abandonUnboundUnknown' | 'stopBackgroundTerminals'>> };
 /** Original node/protocol gates run first; never fall through to synchronous
  * authority after selecting this application, including errors or timeouts. */
 export function registerRuntimeReadsHttp(app: Hono, path: string, deps: RuntimeReadsHttp, runtime: PublicReadRuntime) {
   const conditional = createConditionalHistory();
+  if (runtime === 'codex') app.post(`${path}/recovery/abandon-unknown`, async (c, next) => {
+    const key = c.req.param('sessionKey')!;
+    if (sessionRuntimeId(key) !== runtime) return next();
+    c.header('Cache-Control', 'no-store');
+    if (!deps.reads.abandonUnboundUnknown) return c.json({ error: 'Session recovery is unavailable on this Connector' }, 409);
+    try {
+      const result = await deps.reads.abandonUnboundUnknown({ key, authorization: c.req.header('authorization') ?? '' }, c.req.raw);
+      if ('error' in result) return c.json({ error: result.error === 409 ? 'Execution changed or cannot be abandoned; refresh session state'
+        : result.error === 403 ? 'Session recovery access denied' : 'Session not found' }, result.error);
+      return c.json(result);
+    } catch (error) {
+      return c.json({ error: 'Recovery request could not be confirmed; execution remains protected' }, error instanceof ReadRequestError ? error.status : 503);
+    }
+  });
   if (runtime === 'codex') app.post(`${path}/recovery`, async (c, next) => {
     const key = c.req.param('sessionKey')!;
     if (sessionRuntimeId(key) !== runtime) return next();

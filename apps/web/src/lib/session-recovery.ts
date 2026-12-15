@@ -56,3 +56,14 @@ export function createSessionRecoveryRequest() {
     cancel() { current?.abort(); current = undefined; },
   };
 }
+
+export function canAbandonUnboundUnknown(session: SessionSummary) {
+  try {
+    if (sessionAddress(session.sessionKey).shared) return false;
+    const runtime = session.runtime;
+    const runtimeId = session.sessionRef?.runtimeId ?? session.source;
+    if (runtimeId !== 'codex' || !runtime) return false;
+    if (runtime.turnId || runtime.phase !== 'unknown') return false;
+    return runtime.reason === 'send_unknown' || runtime.reason === 'connection_replaced' || runtime.reason === 'restarted';
+  } catch { return false; }
+}

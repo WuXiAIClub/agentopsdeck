@@ -47,6 +47,7 @@ export function registerHubOrchestrationRoutes(
     diagnostics?: PerformanceDiagnostics;
     asyncConnectorClient?: AsyncConnectorClientResolver;
     connectorClient?: ConnectorClientResolver;
+    backgroundHarvestIntervalMs?: number;
   },
 ) {
   validateWorkspaceToolDependencies(deps);
@@ -57,6 +58,9 @@ export function registerHubOrchestrationRoutes(
     ...(deps.asyncConnectorClient ? { asyncConnectorClient: deps.asyncConnectorClient } : {}),
     ...(deps.connectorClient ? { connectorClient: deps.connectorClient } : {}),
   });
+  if (deps.backgroundHarvestIntervalMs !== 0) {
+    engine.startBackgroundLoop(deps.backgroundHarvestIntervalMs ?? 60_000);
+  }
 
   const base = '/api/hub/v1/workspace/orchestrations';
   const scopes = new WeakMap<Context, { user: string; check: () => void | Promise<void> }>();
@@ -216,7 +220,8 @@ export function registerHubOrchestrationRoutes(
   app.get(`${base}/:groupId/tasks`, async c => {
     const user = scope(c).user;
     const groupId = c.req.param('groupId');
-    if (c.req.query('harvest') !== 'false') {
+    const harvestMode = c.req.query('harvest');
+    if (harvestMode === 'sync') {
       try {
         await engine.harvestGroupDirectives(user, groupId, {
           request: c.req.raw,
@@ -225,6 +230,13 @@ export function registerHubOrchestrationRoutes(
       } catch {
         /* Best-effort directive harvesting must not break task listing. */
       }
+    } else if (harvestMode !== 'false' && !closed) {
+      const bg = engine.harvestGroupDirectives(user, groupId, {
+        request: c.req.raw,
+        minIntervalMs: 2_500,
+      }).then(() => undefined, () => undefined);
+      work.add(bg);
+      void bg.finally(() => work.delete(bg));
     }
     const rawStatus = c.req.query('status');
     let status: OrchestrationTaskStatus | undefined;
@@ -340,6 +352,7 @@ export function registerHubOrchestrationRoutes(
     engine,
     close: () => (closing ??= (async () => {
       closed = true;
+      await engine.stopBackgroundLoop();
       while (work.size) await Promise.allSettled([...work]);
       try { await store.flush?.(); } catch { /* ignore */ }
       await drainAccess?.();

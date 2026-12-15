@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type {
   OrchestrationGroup,
   OrchestrationGroupSummary,
@@ -78,7 +78,7 @@ const StageWorkerPane = memo(function StageWorkerPane({
   renderPane: (session: SessionSummary, options?: { active?: boolean }) => ReactNode;
 }) {
   return <>{renderPane(session, { active })}</>;
-});
+}, (prev, next) => prev.session === next.session && prev.active === next.active);
 
 export type WorkspaceOrchestrationStageProps = {
   scope: string;
@@ -220,7 +220,7 @@ export default function WorkspaceOrchestrationStage({
   const onVisibleKeysRef = useRef(onVisibleSessionKeysChange);
   onVisibleKeysRef.current = onVisibleSessionKeysChange;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const keys = renderedKeysSignature ? renderedKeysSignature.split('\u0000') : [];
     onVisibleKeysRef.current?.(keys);
   }, [renderedKeysSignature]);

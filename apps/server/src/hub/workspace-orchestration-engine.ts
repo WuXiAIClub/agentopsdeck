@@ -24,6 +24,7 @@ export type OrchestrationDispatchTransport = {
 
 const MAX_TRACKED_HARVEST_GROUPS = 512;
 const MAX_TRACKED_ROLE_REVISIONS = 4096;
+const HARVEST_MEMBER_TIMEOUT_MS = 4_000;
 
 export type OrchestrationLiveNotification = {
   type: 'group.updated' | 'task.updated' | 'task.dispatched' | 'report.delivered' | 'state.changed';
@@ -139,7 +140,14 @@ export class WorkspaceOrchestrationEngine {
   private readonly listeners = new Map<string, Set<(notification: OrchestrationLiveNotification) => void>>();
   private readonly harvestedMessages = new Map<string, Set<string>>();
   private readonly harvestInFlight = new Map<string, Promise<OrchestrationDirectiveProcessingResult>>();
+  private readonly lastHarvestAt = new Map<string, number>();
   private readonly injectedRoleRevisions = new Map<string, string>();
+  private backgroundTimer: ReturnType<typeof setInterval> | undefined;
+  private backgroundTickInFlight: Promise<void> | undefined;
+  private backgroundStopped = false;
+  private backgroundStarted = false;
+  private readonly eventStreams = new Map<string, { controller: AbortController; done: Promise<void> }>();
+  private readonly streamSessionTargets = new Map<string, Array<{ groupId: string; hubSessionId: string; remoteSessionKey: string }>>();
 
   constructor(
     private readonly store: OrchestrationStoreLike,
@@ -186,6 +194,242 @@ export class WorkspaceOrchestrationEngine {
         listener(notification);
       } catch {
         /* Observer errors must not break orchestration state transitions. */
+      }
+    }
+  }
+
+  async harvestSessionDirectives(
+    userId: string,
+    groupId: string,
+    sessionId: string,
+    options?: { request?: Request; signal?: AbortSignal; limit?: number },
+  ): Promise<OrchestrationDirectiveProcessingResult> {
+    const empty: OrchestrationDirectiveProcessingResult = {
+      processed: 0,
+      dispatchedTaskIds: [],
+      reportedTaskIds: [],
+      skippedReasons: [],
+    };
+    if (!this.hasTransport()) return empty;
+    let group: OrchestrationGroup;
+    try {
+      group = this.store.getGroup(userId, groupId);
+    } catch {
+      return empty;
+    }
+    if (group.state !== 'running') return empty;
+    const member = group.members.find(entry => entry.sessionId === sessionId && entry.enabled && entry.role !== 'observer');
+    if (!member) return empty;
+
+    const groupKey = `${userId}:${groupId}`;
+    const timeoutSignal = AbortSignal.timeout(HARVEST_MEMBER_TIMEOUT_MS);
+    const memberSignal = options?.signal ? AbortSignal.any([options.signal, timeoutSignal]) : timeoutSignal;
+    let messages: Array<{ key: string; text: string }>;
+    try {
+      messages = await this.fetchRecentAssistantMessages(
+        userId,
+        member.sessionId,
+        options?.limit ?? 4,
+        options?.request,
+        memberSignal,
+      );
+    } catch {
+      return empty;
+    }
+    const pendingDirectives: Array<{ sessionId: string; text: string }> = [];
+    for (const msg of messages) {
+      if (!msg.text.includes('aod-dispatch') && !msg.text.includes('aod-report') && !msg.text.includes('[[aod:')) {
+        continue;
+      }
+      if (!this.markHarvestedMessage(groupKey, member.sessionId, msg.key)) {
+        continue;
+      }
+      pendingDirectives.push({ sessionId: member.sessionId, text: msg.text });
+    }
+    if (pendingDirectives.length === 0) return empty;
+    const dispatchedTaskIds: string[] = [];
+    const reportedTaskIds: string[] = [];
+    const skippedReasons: string[] = [];
+    let processed = 0;
+    for (const directive of pendingDirectives) {
+      const result = await this.processAgentMessage(userId, groupId, directive.sessionId, directive.text, {
+        ...(options?.request ? { request: options.request } : {}),
+        ...(options?.signal ? { signal: options.signal } : {}),
+      });
+      processed += result.processed;
+      dispatchedTaskIds.push(...result.dispatchedTaskIds);
+      reportedTaskIds.push(...result.reportedTaskIds);
+      skippedReasons.push(...result.skippedReasons);
+    }
+    return { processed, dispatchedTaskIds, reportedTaskIds, skippedReasons };
+  }
+
+  startBackgroundLoop(reconcileIntervalMs = 60_000): void {
+    if (this.backgroundStarted || !this.hasTransport()) return;
+    if (typeof this.store.listRunningGroups !== 'function') return;
+    this.backgroundStarted = true;
+    this.backgroundStopped = false;
+    this.syncEventSubscriptions();
+    const effectiveInterval = Math.max(5_000, reconcileIntervalMs);
+    this.backgroundTimer = setInterval(() => {
+      this.syncEventSubscriptions();
+      void this.runBackgroundHarvestTick(effectiveInterval);
+    }, effectiveInterval);
+    this.backgroundTimer.unref?.();
+  }
+
+  async stopBackgroundLoop(): Promise<void> {
+    this.backgroundStopped = true;
+    this.backgroundStarted = false;
+    if (this.backgroundTimer) {
+      clearInterval(this.backgroundTimer);
+      this.backgroundTimer = undefined;
+    }
+    const streams = [...this.eventStreams.values()];
+    this.eventStreams.clear();
+    this.streamSessionTargets.clear();
+    for (const stream of streams) {
+      stream.controller.abort();
+    }
+    if (streams.length > 0) {
+      await Promise.allSettled(streams.map(stream => stream.done));
+    }
+    if (this.backgroundTickInFlight) {
+      await this.backgroundTickInFlight.catch(() => {});
+    }
+  }
+
+  syncEventSubscriptions(): void {
+    if (!this.backgroundStarted || this.backgroundStopped || !this.hasTransport()) return;
+    if (typeof this.store.listRunningGroups !== 'function') return;
+    let running: Array<{ userId: string; groupId: string }>;
+    try {
+      running = this.store.listRunningGroups();
+    } catch {
+      return;
+    }
+    const desired = new Map<string, Array<{ groupId: string; hubSessionId: string; remoteSessionKey: string }>>();
+    for (const { userId, groupId } of running) {
+      let group: OrchestrationGroup;
+      try {
+        group = this.store.getGroup(userId, groupId);
+      } catch {
+        continue;
+      }
+      if (group.state !== 'running') continue;
+      for (const member of group.members) {
+        if (!member.enabled || member.role === 'observer') continue;
+        const decoded = decodeHubSessionId(member.sessionId);
+        if (!decoded) continue;
+        const streamKey = `${userId}:${decoded.connectionId}`;
+        let targets = desired.get(streamKey);
+        if (!targets) {
+          targets = [];
+          desired.set(streamKey, targets);
+        }
+        targets.push({ groupId, hubSessionId: member.sessionId, remoteSessionKey: decoded.remoteSessionKey });
+      }
+    }
+
+    for (const [streamKey, stream] of this.eventStreams.entries()) {
+      if (!desired.has(streamKey)) {
+        this.eventStreams.delete(streamKey);
+        this.streamSessionTargets.delete(streamKey);
+        stream.controller.abort();
+      }
+    }
+
+    for (const [streamKey, targets] of desired.entries()) {
+      this.streamSessionTargets.set(streamKey, targets);
+      if (this.eventStreams.has(streamKey)) continue;
+      const sep = streamKey.indexOf(':');
+      const userId = streamKey.slice(0, sep);
+      const connectionId = streamKey.slice(sep + 1);
+      const controller = new AbortController();
+      const done = this.watchConnectorEvents(streamKey, userId, connectionId, controller.signal);
+      this.eventStreams.set(streamKey, { controller, done });
+    }
+  }
+
+  private async watchConnectorEvents(
+    streamKey: string,
+    userId: string,
+    connectionId: string,
+    signal: AbortSignal,
+  ): Promise<void> {
+    let retryDelayMs = 1_000;
+    while (!signal.aborted && !this.backgroundStopped) {
+      try {
+        const client = await this.resolveClient(userId, connectionId) as ConnectorSessionClient & {
+          events?: (signal: AbortSignal, cursor?: string) => AsyncIterable<{ event?: string; data?: string; id?: string }>;
+        };
+        if (typeof client.events !== 'function') return;
+        retryDelayMs = 1_000;
+        for await (const frame of client.events(signal)) {
+          if (signal.aborted || this.backgroundStopped) break;
+          if (frame.event === 'heartbeat' || !frame.data) continue;
+          let payload: Record<string, unknown>;
+          try {
+            payload = JSON.parse(frame.data) as Record<string, unknown>;
+          } catch {
+            continue;
+          }
+          const eventType = typeof payload.type === 'string' ? payload.type : frame.event;
+          if (eventType !== 'message.created' && eventType !== 'session.updated' && eventType !== 'turn.completed') {
+            continue;
+          }
+          const remoteSessionKey = typeof payload.sessionKey === 'string'
+            ? payload.sessionKey
+            : (typeof payload.sessionId === 'string' ? payload.sessionId : '');
+          if (!remoteSessionKey) continue;
+          const targets = this.streamSessionTargets.get(streamKey);
+          if (!targets || targets.length === 0) continue;
+          for (const entry of targets) {
+            if (entry.remoteSessionKey !== remoteSessionKey) continue;
+            void this.harvestSessionDirectives(userId, entry.groupId, entry.hubSessionId, { signal }).catch(() => undefined);
+          }
+        }
+      } catch {
+        if (signal.aborted || this.backgroundStopped) return;
+      }
+      if (signal.aborted || this.backgroundStopped) return;
+      await new Promise<void>(resolve => {
+        const timer = setTimeout(resolve, retryDelayMs);
+        timer.unref?.();
+        signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+      });
+      retryDelayMs = Math.min(30_000, retryDelayMs * 2);
+    }
+  }
+
+  async runBackgroundHarvestTick(intervalMs = 60_000): Promise<void> {
+    if (this.backgroundStopped || !this.hasTransport()) return;
+    if (typeof this.store.listRunningGroups !== 'function') return;
+    if (this.backgroundTickInFlight) return this.backgroundTickInFlight;
+    const tick = (async () => {
+      let running: Array<{ userId: string; groupId: string }>;
+      try {
+        running = this.store.listRunningGroups!();
+      } catch {
+        return;
+      }
+      if (running.length === 0) return;
+      const minIntervalMs = Math.max(250, Math.floor(intervalMs * 0.5));
+      await Promise.allSettled(
+        running.map(({ userId, groupId }) =>
+          this.harvestGroupDirectives(userId, groupId, {
+            limitPerSession: 8,
+            minIntervalMs,
+          }).catch(() => undefined),
+        ),
+      );
+    })();
+    this.backgroundTickInFlight = tick;
+    try {
+      await tick;
+    } finally {
+      if (this.backgroundTickInFlight === tick) {
+        this.backgroundTickInFlight = undefined;
       }
     }
   }
@@ -334,7 +578,7 @@ export class WorkspaceOrchestrationEngine {
   async harvestGroupDirectives(
     userId: string,
     groupId: string,
-    options?: { request?: Request; signal?: AbortSignal; limitPerSession?: number },
+    options?: { request?: Request; signal?: AbortSignal; limitPerSession?: number; minIntervalMs?: number },
   ): Promise<OrchestrationDirectiveProcessingResult> {
     const empty: OrchestrationDirectiveProcessingResult = {
       processed: 0,
@@ -349,39 +593,56 @@ export class WorkspaceOrchestrationEngine {
     const groupKey = `${userId}:${groupId}`;
     const existingFlight = this.harvestInFlight.get(groupKey);
     if (existingFlight) return existingFlight;
+    const now = Date.now();
+    const minIntervalMs = options?.minIntervalMs ?? 0;
+    if (minIntervalMs > 0) {
+      const last = this.lastHarvestAt.get(groupKey) ?? 0;
+      if (now - last < minIntervalMs) return empty;
+    }
+    this.lastHarvestAt.set(groupKey, now);
+    while (this.lastHarvestAt.size > MAX_TRACKED_HARVEST_GROUPS) {
+      const oldest = this.lastHarvestAt.keys().next().value;
+      if (oldest === undefined) break;
+      this.lastHarvestAt.delete(oldest);
+    }
 
     const run = (async (): Promise<OrchestrationDirectiveProcessingResult> => {
-      const limit = options?.limitPerSession ?? 12;
+      const limit = options?.limitPerSession ?? 8;
       const dispatchedTaskIds: string[] = [];
       const reportedTaskIds: string[] = [];
       const skippedReasons: string[] = [];
 
-      if (group.policy.autoInjectRoleContext) {
-        const moderators = group.members
-          .filter(member => member.enabled && member.role === 'moderator')
-          .map(member => member.sessionId);
-        if (moderators.length > 0) {
-          try {
-            await this.ensureRoleContextInjected(userId, groupId, moderators, options);
-          } catch {
-            // Best-effort auto-injection must not block directive harvesting.
-          }
-        }
-      }
+      const roleInjectPromise = group.policy.autoInjectRoleContext
+        ? (() => {
+            const moderators = group.members
+              .filter(member => member.enabled && member.role === 'moderator')
+              .map(member => member.sessionId);
+            if (moderators.length === 0) return Promise.resolve();
+            return this.ensureRoleContextInjected(userId, groupId, moderators, options)
+              .then(() => undefined, () => undefined);
+          })()
+        : Promise.resolve();
 
       const activeMembers = group.members.filter(member => member.enabled && member.role !== 'observer');
       const fetchedResults = await Promise.allSettled(
-        activeMembers.map(async member => ({
-          member,
-          messages: await this.fetchRecentAssistantMessages(
-            userId,
-            member.sessionId,
-            limit,
-            options?.request,
-            options?.signal,
-          ),
-        })),
+        activeMembers.map(async member => {
+          const timeoutSignal = AbortSignal.timeout(HARVEST_MEMBER_TIMEOUT_MS);
+          const memberSignal = options?.signal
+            ? AbortSignal.any([options.signal, timeoutSignal])
+            : timeoutSignal;
+          return {
+            member,
+            messages: await this.fetchRecentAssistantMessages(
+              userId,
+              member.sessionId,
+              limit,
+              options?.request,
+              memberSignal,
+            ),
+          };
+        }),
       );
+      const pendingDirectives: Array<{ sessionId: string; text: string }> = [];
       for (const fetched of fetchedResults) {
         if (fetched.status !== 'fulfilled') continue;
         const { member, messages } = fetched.value;
@@ -392,13 +653,24 @@ export class WorkspaceOrchestrationEngine {
           if (!this.markHarvestedMessage(groupKey, member.sessionId, msg.key)) {
             continue;
           }
-          const res = await this.processAgentMessage(userId, groupId, member.sessionId, msg.text, options);
-          dispatchedTaskIds.push(...res.dispatchedTaskIds);
-          reportedTaskIds.push(...res.reportedTaskIds);
-          skippedReasons.push(...res.skippedReasons);
+          pendingDirectives.push({ sessionId: member.sessionId, text: msg.text });
+        }
+      }
+      if (pendingDirectives.length > 0) {
+        const processedResults = await Promise.allSettled(
+          pendingDirectives.map(item =>
+            this.processAgentMessage(userId, groupId, item.sessionId, item.text, options),
+          ),
+        );
+        for (const entry of processedResults) {
+          if (entry.status !== 'fulfilled') continue;
+          dispatchedTaskIds.push(...entry.value.dispatchedTaskIds);
+          reportedTaskIds.push(...entry.value.reportedTaskIds);
+          skippedReasons.push(...entry.value.skippedReasons);
         }
       }
 
+      await roleInjectPromise;
       return {
         processed: dispatchedTaskIds.length + reportedTaskIds.length,
         dispatchedTaskIds,
@@ -612,6 +884,7 @@ export class WorkspaceOrchestrationEngine {
 
     const { group, cancelledTaskIds } = this.store.setGroupState(userId, groupId, action);
     this.emit(userId, groupId, 'state.changed');
+    this.syncEventSubscriptions();
 
     const interruptedSessionIds: string[] = [];
     if (action === 'stop' && this.hasTransport()) {
@@ -703,14 +976,23 @@ export class WorkspaceOrchestrationEngine {
     const uncachedTargets = targets.filter(
       member => this.injectedRoleRevisions.get(`${userId}:${group.id}:${member.sessionId}`) !== fingerprint,
     );
+    if (uncachedTargets.length === 0) {
+      return { injectedSessionIds: [], failedSessionIds: [] };
+    }
+    const existingTasks = this.store.listTasks(userId, groupId, { limit: 1 });
+    const groupAlreadyActive = existingTasks.length > 0;
     const historyChecks = await Promise.allSettled(
       uncachedTargets.map(async member => {
+        const timeoutSignal = AbortSignal.timeout(HARVEST_MEMBER_TIMEOUT_MS);
+        const memberSignal = options?.signal
+          ? AbortSignal.any([options.signal, timeoutSignal])
+          : timeoutSignal;
         const recent = await this.fetchRecentSessionMessages(
           userId,
           member.sessionId,
           24,
           options?.request,
-          options?.signal,
+          memberSignal,
         );
         return { member, recent };
       }),
@@ -721,8 +1003,10 @@ export class WorkspaceOrchestrationEngine {
       const cacheKey = `${userId}:${group.id}:${member.sessionId}`;
       const alreadyInHistory = recent.some(entry =>
         typeof entry.text === 'string'
-        && entry.text.includes('[AgentOpsDeck Orchestration · Role Context]')
-        && entry.text.includes(marker),
+        && (
+          (entry.text.includes('[AgentOpsDeck Orchestration · Role Context]') && entry.text.includes(marker))
+          || (groupAlreadyActive && (entry.text.includes('aod-dispatch') || entry.text.includes('aod-report') || entry.text.includes(marker)))
+        ),
       );
       if (alreadyInHistory) {
         this.recordInjectedRoleRevision(cacheKey, fingerprint);
@@ -752,24 +1036,31 @@ export class WorkspaceOrchestrationEngine {
     );
     const injectedSessionIds: string[] = [];
     const failedSessionIds: string[] = [];
-    for (const member of targets) {
-      const preamble = buildRoleContextPreamble(group, member);
-      const key = `aod-orch-role-${group.id}-${group.revision}-${randomUUID().slice(0, 8)}`;
-      try {
-        await this.sendMessageToSession(
-          userId,
-          member.sessionId,
-          preamble,
-          key,
-          options?.request,
-          options?.signal,
-        );
-        this.recordInjectedRoleRevision(`${userId}:${group.id}:${member.sessionId}`, this.roleContextFingerprint(group));
-        injectedSessionIds.push(member.sessionId);
-      } catch {
-        failedSessionIds.push(member.sessionId);
-      }
-    }
+    const fingerprint = this.roleContextFingerprint(group);
+    await Promise.allSettled(
+      targets.map(async member => {
+        const preamble = buildRoleContextPreamble(group, member);
+        const key = `aod-orch-role-${group.id}-${group.revision}-${randomUUID().slice(0, 8)}`;
+        const timeoutSignal = AbortSignal.timeout(HARVEST_MEMBER_TIMEOUT_MS);
+        const memberSignal = options?.signal
+          ? AbortSignal.any([options.signal, timeoutSignal])
+          : timeoutSignal;
+        try {
+          await this.sendMessageToSession(
+            userId,
+            member.sessionId,
+            preamble,
+            key,
+            options?.request,
+            memberSignal,
+          );
+          this.recordInjectedRoleRevision(`${userId}:${group.id}:${member.sessionId}`, fingerprint);
+          injectedSessionIds.push(member.sessionId);
+        } catch {
+          failedSessionIds.push(member.sessionId);
+        }
+      }),
+    );
     return { injectedSessionIds, failedSessionIds };
   }
 

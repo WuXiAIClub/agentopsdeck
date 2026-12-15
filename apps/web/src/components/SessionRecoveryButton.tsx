@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { SessionSummary } from '@agentopsdeck/shared';
 import { api } from '../api';
 import { useI18n } from '../lib/i18n';
-import { canRequestSessionRecovery, canStopSessionBackgroundTerminals, createSessionRecoveryRequest } from '../lib/session-recovery';
+import { canAbandonUnboundUnknown, canRequestSessionRecovery, canStopSessionBackgroundTerminals, createSessionRecoveryRequest } from '../lib/session-recovery';
 import { Button } from './ui/button';
 import { confirmAction } from './ui/confirm';
 
@@ -11,12 +11,15 @@ type RecoveryNotice = 'Recovery requested · protection remains until execution 
   | 'Recovery request unconfirmed · no forced unlock or replay performed; refresh state'
   | 'Background terminals stopped · verifying execution protection…'
   | 'Background terminals stopped · session refresh failed; check again'
-  | 'Background terminals could not be stopped · keep intended services or refresh state';
+  | 'Background terminals could not be stopped · keep intended services or refresh state'
+  | 'Execution protection released · resuming queued messages…'
+  | 'Execution protection released · session refresh failed; check again'
+  | 'Abandon request failed · refresh session state and try again';
 
 export function SessionRecoveryButton({ session, onRechecked }: { session: SessionSummary; onRechecked: () => Promise<void> }) {
   const { t } = useI18n();
   const [owner] = useState(createSessionRecoveryRequest);
-  const [pendingAction, setPendingAction] = useState<'recover' | 'stop'>();
+  const [pendingAction, setPendingAction] = useState<'recover' | 'stop' | 'abandon'>();
   const [notice, setNotice] = useState<RecoveryNotice>();
   const refresh = useRef(onRechecked);
   refresh.current = onRechecked;
@@ -97,9 +100,39 @@ export function SessionRecoveryButton({ session, onRechecked }: { session: Sessi
     }
   }
 
+  async function abandonUnknown() {
+    if (!canAbandonUnboundUnknown(session)) return;
+    const controller = owner.begin();
+    if (!controller) return;
+    setPendingAction('abandon');
+    setNotice(undefined);
+    try {
+      const confirmed = await confirmAction({
+        title: t('Confirm abandon and resume queue'),
+        description: t('The unconfirmed send never received a run ID. Abandoning it will release execution protection and allow queued messages to run without resending the unconfirmed message.'),
+        confirmLabel: t('Abandon & resume queue'),
+        signal: controller.signal,
+      });
+      if (!confirmed || !owner.current(controller)) return;
+      const result = await api.abandonUnboundUnknownRecovery(session.sessionKey, controller.signal);
+      if (!owner.current(controller)) return;
+      if (result.abandoned !== true) throw new Error('Invalid abandon response');
+      setNotice('Execution protection released · resuming queued messages…');
+      try { await refresh.current(); }
+      catch { if (owner.current(controller)) setNotice('Execution protection released · session refresh failed; check again'); }
+      if (owner.current(controller)) scheduleFollowUpRefresh();
+    } catch {
+      if (owner.current(controller)) setNotice('Abandon request failed · refresh session state and try again');
+    } finally {
+      if (owner.current(controller)) setPendingAction(undefined);
+      owner.finish(controller);
+    }
+  }
+
   const canRecover = canRequestSessionRecovery(session);
   const canStop = canStopSessionBackgroundTerminals(session);
-  if (!canRecover && !canStop) return null;
+  const canAbandon = canAbandonUnboundUnknown(session);
+  if (!canRecover && !canStop && !canAbandon) return null;
   const pending = pendingAction !== undefined;
   return <span className="inline-flex flex-wrap items-center gap-2">
     {canRecover ? <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={() => void recover()}
@@ -109,6 +142,10 @@ export function SessionRecoveryButton({ session, onRechecked }: { session: Sessi
     {canStop ? <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={() => void stopTerminals()}
       title={t('Terminate background terminals owned by this finished run so queued execution can proceed.')}>
       {t(pendingAction === 'stop' ? 'Stopping terminals…' : 'Stop background terminals')}
+    </Button> : null}
+    {canAbandon ? <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={() => void abandonUnknown()}
+      title={t('Abandon this unconfirmed send (no run ID) and resume queued messages without resending it.')}>
+      {t(pendingAction === 'abandon' ? 'Resuming queue…' : 'Abandon & resume queue')}
     </Button> : null}
     {notice ? <span role="status" aria-live="polite">{t(notice)}</span> : null}
   </span>;

@@ -75,6 +75,13 @@ export function registerHubSessionAuxiliary(app: Hono, deps: HubConnectionProxyR
     });
   };
 
+  app.post(`${base}/recovery/abandon-unknown`, c => handle(c, async () => {
+    const access = await begin(c);
+    const result = await access.json<unknown>('/recovery/abandon-unknown', { method: 'POST', body: '{}' });
+    if (!result || typeof result !== 'object' || Array.isArray(result) || Object.keys(result).length !== 1
+      || !('abandoned' in result) || result.abandoned !== true) throw new ConnectorClientError(502, 'Invalid recovery response');
+    return c.json({ abandoned: true });
+  }));
   app.post(`${base}/recovery`, c => handle(c, async () => {
     const access = await begin(c), body = await readJsonBody(c.req.raw, 1024);
     if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length !== 1

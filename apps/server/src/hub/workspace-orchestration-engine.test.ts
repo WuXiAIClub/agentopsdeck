@@ -537,3 +537,139 @@ test('WorkspaceOrchestrationEngine rejects unauthorized cross-worker aod-report 
 
   db.close();
 });
+
+test('WorkspaceOrchestrationEngine background loop harvests running groups without browser polling', async () => {
+  const db = new DatabaseSync(':memory:');
+  const store = new WorkspaceOrchestrationStore(db);
+  const modSession = encodeHubSessionId('conn-1', 'codex:mod-bg');
+  const workerSession = encodeHubSessionId('conn-2', 'codex:worker-bg');
+  const dispatchedPayloads: Array<{ connectionId: string; path: string; body: unknown }> = [];
+  const messagesBySession = new Map<string, Array<{ id: string; role: string; text: string }>>();
+
+  const connectorClient = ((connectionId: string) => ({
+    jsonResponse: async (path: string, init?: RequestInit) => {
+      if (path.includes('/messages') && (!init?.method || init.method === 'GET')) {
+        const prefix = '/sessions/';
+        const suffixIdx = path.indexOf('/messages');
+        const decoded = decodeURIComponent(path.slice(prefix.length, suffixIdx));
+        return { status: 200, body: { messages: messagesBySession.get(`${connectionId}:${decoded}`) ?? [] } };
+      }
+      if (path.includes('/messages') && init?.method === 'POST') {
+        const body = init.body ? JSON.parse(String(init.body)) : {};
+        dispatchedPayloads.push({ connectionId, path, body });
+        return { status: 200, body: { messageId: 'msg-bg-1' } };
+      }
+      return { status: 200, body: {} };
+    },
+  }) as unknown as ConnectorClient) as unknown as import('./connector-client.js').ConnectorClientResolver;
+
+  const group = store.createGroup('alice', {
+    name: 'Background Autonomous Group',
+    members: [
+      { sessionId: modSession, role: 'moderator', displayLabel: 'Mod' },
+      { sessionId: workerSession, role: 'worker', displayLabel: 'Worker' },
+    ],
+  });
+
+  const engine = new WorkspaceOrchestrationEngine(store, { connectorClient });
+  await engine.transitionGroupState('alice', group.id, 'start');
+
+  messagesBySession.set('conn-1:codex:mod-bg', [
+    {
+      id: 'bg-dispatch-1',
+      role: 'assistant',
+      text: '```aod-dispatch\n{"to": "Worker", "title": "Autonomous Task", "prompt": "Run in background"}\n```',
+    },
+  ]);
+
+  await engine.runBackgroundHarvestTick(5_000);
+  const tasks = store.listTasks('alice', group.id);
+  assert.equal(tasks.length, 1);
+  assert.equal(tasks[0]?.title, 'Autonomous Task');
+  assert.equal(tasks[0]?.status, 'dispatched');
+  assert.ok(dispatchedPayloads.some(entry => entry.connectionId === 'conn-2'));
+
+  engine.startBackgroundLoop(500);
+  await engine.stopBackgroundLoop();
+  db.close();
+});
+
+test('WorkspaceOrchestrationEngine event-driven SSE stream harvests targeted session immediately on message.created', async () => {
+  const db = new DatabaseSync(':memory:');
+  const store = new WorkspaceOrchestrationStore(db);
+  const modSession = encodeHubSessionId('conn-sse-1', 'codex:mod-sse');
+  const workerSession = encodeHubSessionId('conn-sse-2', 'codex:worker-sse');
+  const dispatchedPayloads: Array<{ connectionId: string; path: string; body: unknown }> = [];
+  const messagesBySession = new Map<string, Array<{ id: string; role: string; text: string }>>();
+  let pushEvent: ((frame: { event: string; data: string }) => void) | undefined;
+  let streamAborted = false;
+
+  const connectorClient = ((connectionId: string) => ({
+    jsonResponse: async (path: string, init?: RequestInit) => {
+      if (path.includes('/messages') && (!init?.method || init.method === 'GET')) {
+        const prefix = '/sessions/';
+        const suffixIdx = path.indexOf('/messages');
+        const decoded = decodeURIComponent(path.slice(prefix.length, suffixIdx));
+        return { status: 200, body: { messages: messagesBySession.get(`${connectionId}:${decoded}`) ?? [] } };
+      }
+      if (path.includes('/messages') && init?.method === 'POST') {
+        const body = init.body ? JSON.parse(String(init.body)) : {};
+        dispatchedPayloads.push({ connectionId, path, body });
+        return { status: 200, body: { messageId: 'msg-sse-1' } };
+      }
+      return { status: 200, body: {} };
+    },
+    events: async function* (signal: AbortSignal) {
+      signal.addEventListener('abort', () => { streamAborted = true; }, { once: true });
+      if (connectionId !== 'conn-sse-1') {
+        await new Promise<void>(resolve => { signal.addEventListener('abort', () => resolve(), { once: true }); });
+        return;
+      }
+      while (!signal.aborted) {
+        const frame = await new Promise<{ event: string; data: string } | undefined>(resolve => {
+          pushEvent = resolve;
+          signal.addEventListener('abort', () => resolve(undefined), { once: true });
+        });
+        if (!frame) break;
+        yield frame;
+      }
+    },
+  }) as unknown as ConnectorClient) as unknown as import('./connector-client.js').ConnectorClientResolver;
+
+  const group = store.createGroup('alice', {
+    name: 'Event-Driven Group',
+    members: [
+      { sessionId: modSession, role: 'moderator', displayLabel: 'Mod' },
+      { sessionId: workerSession, role: 'worker', displayLabel: 'Worker' },
+    ],
+  });
+
+  const engine = new WorkspaceOrchestrationEngine(store, { connectorClient });
+  engine.startBackgroundLoop(60_000);
+  await engine.transitionGroupState('alice', group.id, 'start');
+
+  // Wait briefly for SSE subscription to attach
+  await new Promise(resolve => setTimeout(resolve, 25));
+  assert.ok(pushEvent, 'SSE stream should be subscribed for running group');
+
+  messagesBySession.set('conn-sse-1:codex:mod-sse', [
+    {
+      id: 'sse-dispatch-1',
+      role: 'assistant',
+      text: '```aod-dispatch\n{"to": "Worker", "title": "Instant SSE Task", "prompt": "Triggered by SSE"}\n```',
+    },
+  ]);
+
+  pushEvent!({ event: 'message.created', data: JSON.stringify({ type: 'message.created', sessionKey: 'codex:mod-sse' }) });
+  await new Promise(resolve => setTimeout(resolve, 40));
+
+  const tasks = store.listTasks('alice', group.id);
+  assert.equal(tasks.length, 1);
+  assert.equal(tasks[0]?.title, 'Instant SSE Task');
+  assert.equal(tasks[0]?.status, 'dispatched');
+  assert.ok(dispatchedPayloads.some(entry => entry.connectionId === 'conn-sse-2'));
+
+  await engine.stopBackgroundLoop();
+  assert.equal(streamAborted, true);
+  db.close();
+});
