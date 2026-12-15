@@ -1,3 +1,4 @@
+import { manifestPath, resolveTestTimeout } from './run-source-tests.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -35,11 +36,11 @@ test('timeouts, launch errors and signals remain infrastructure failures, not or
 test('both source lanes use bounded workers and retain every exact manifest path', () => {
   assert.equal(typeof runner.testArguments, 'function', 'test command construction must enforce worker bounds');
   const files = ['/fixture/application.test.ts', '/fixture/nested/server-role.test.ts'];
-  assert.deepEqual(runner.testArguments('server', files), ['--import', 'tsx', '--test', '--test-reporter=tap', '--test-concurrency=4', ...files]);
+  assert.deepEqual(runner.testArguments('server', files), ['--import', 'tsx', '--test', '--test-timeout=300000', '--test-reporter=tap', '--test-concurrency=4', ...files]);
   const compiled = ['/fresh/lib/a.test.js', '/fresh/nested/b.test.js'];
-  assert.deepEqual(runner.testArguments('web', compiled), ['--test', '--test-reporter=tap', '--test-concurrency=2', ...compiled]);
-  assert.deepEqual(runner.testArguments('server', files, { AOD_TEST_CONCURRENCY: '2' }), ['--import', 'tsx', '--test', '--test-reporter=tap', '--test-concurrency=2', ...files]);
-  assert.deepEqual(runner.testArguments('web', compiled, { AOD_TEST_CONCURRENCY: '1' }), ['--test', '--test-reporter=tap', '--test-concurrency=1', ...compiled]);
+  assert.deepEqual(runner.testArguments('web', compiled), ['--test', '--test-timeout=60000', '--test-reporter=tap', '--test-concurrency=2', ...compiled]);
+  assert.deepEqual(runner.testArguments('server', files, { AOD_TEST_CONCURRENCY: '2' }), ['--import', 'tsx', '--test', '--test-timeout=300000', '--test-reporter=tap', '--test-concurrency=2', ...files]);
+  assert.deepEqual(runner.testArguments('web', compiled, { AOD_TEST_CONCURRENCY: '1' }), ['--test', '--test-timeout=60000', '--test-reporter=tap', '--test-concurrency=1', ...compiled]);
   assert.throws(() => runner.testArguments('server', files, { AOD_TEST_CONCURRENCY: '5' }), /Invalid AOD_TEST_CONCURRENCY/);
   assert.throws(() => runner.testArguments('server', files, { AOD_TEST_CONCURRENCY: '0' }), /Invalid AOD_TEST_CONCURRENCY/);
   assert.throws(() => runner.testArguments('other', files), /Unknown test target/);
@@ -127,4 +128,22 @@ test('resolveRetryFlakyCount validates bounded retry counts and defaults to zero
   assert.throws(() => runner.resolveRetryFlakyCount({ AOD_TEST_RETRY_FLAKY: '-1' }), /Invalid AOD_TEST_RETRY_FLAKY/);
   assert.throws(() => runner.resolveRetryFlakyCount({ AOD_TEST_RETRY_FLAKY: '3' }), /Invalid AOD_TEST_RETRY_FLAKY/);
   assert.throws(() => runner.resolveRetryFlakyCount({ AOD_TEST_RETRY_FLAKY: 'yes' }), /Invalid AOD_TEST_RETRY_FLAKY/);
+});
+
+test('manifestPath, selectTests, isolatedEnvironment(win32) and resolveTestTimeout are cross-platform safe', () => {
+  assert.equal(manifestPath('C:\\repo', 'C:\\repo\\hub\\a.test.ts', { relative: () => 'hub\\a.test.ts', sep: '\\' }), 'hub/a.test.ts');
+  assert.deepEqual(selectTests(['hub/a.test.ts', 'hub/b.test.ts'], ['hub\\a.test.ts']), ['hub/a.test.ts']);
+
+  const winEnv = isolatedEnvironment('/tmp/iso', { PATH: 'C:\\Windows', SystemRoot: 'C:\\Windows', ComSpec: 'C:\\cmd.exe' }, 'win32');
+  assert.equal(winEnv.USERPROFILE, winEnv.HOME);
+  assert.ok(winEnv.APPDATA.endsWith('Roaming'));
+  assert.ok(winEnv.LOCALAPPDATA.endsWith('Local'));
+  assert.equal(winEnv.ComSpec, 'C:\\cmd.exe');
+
+  assert.equal(resolveTestTimeout('server', {}), 300_000);
+  assert.equal(resolveTestTimeout('web', {}), 60_000);
+  assert.equal(resolveTestTimeout('server', { AOD_TEST_TIMEOUT_MS: '120000' }), 120_000);
+  assert.throws(() => resolveTestTimeout('server', { AOD_TEST_TIMEOUT_MS: '999' }));
+  assert.throws(() => resolveTestTimeout('server', { AOD_TEST_TIMEOUT_MS: '900001' }));
+  assert.throws(() => resolveTestTimeout('server', { AOD_TEST_TIMEOUT_MS: 'abc' }));
 });
