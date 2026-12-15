@@ -257,49 +257,51 @@
   white-space: nowrap;
 }
 
-:root[data-theme='dark'] .card-stack-root,
-.dark .card-stack-root {
+:root[data-color-mode='dark'] .card-stack-root {
   background: #0f172a;
   color: #e2e8f0;
 }
 
-:root[data-theme='dark'] .card-stack-header,
-:root[data-theme='dark'] .card-stack-tile-bar,
-.dark .card-stack-header,
-.dark .card-stack-tile-bar {
+:root[data-color-mode='dark'] .card-stack-header,
+:root[data-color-mode='dark'] .card-stack-tile-bar {
   background: rgba(30, 41, 59, 0.85);
   border-color: rgba(148, 163, 184, 0.16);
 }
 
-:root[data-theme='dark'] .card-stack-grid,
-.dark .card-stack-grid {
+:root[data-color-mode='dark'] .card-stack-grid {
   background: rgba(15, 23, 42, 0.9);
 }
 
-:root[data-theme='dark'] .card-stack-tile,
-.dark .card-stack-tile {
+:root[data-color-mode='dark'] .card-stack-tile {
   background: #111c32;
   border-color: rgba(148, 163, 184, 0.18);
 }
 
-:root[data-theme='dark'] .card-stack-select,
-:root[data-theme='dark'] .card-stack-btn,
-:root[data-theme='dark'] .card-stack-chip,
-.dark .card-stack-select,
-.dark .card-stack-btn,
-.dark .card-stack-chip {
+:root[data-color-mode='dark'] .card-stack-select,
+:root[data-color-mode='dark'] .card-stack-btn,
+:root[data-color-mode='dark'] .card-stack-chip {
   background: rgba(30, 41, 59, 0.9);
   border-color: rgba(148, 163, 184, 0.22);
   color: #e2e8f0;
 }
 
-:root[data-theme='dark'] .card-stack-btn.is-active,
-:root[data-theme='dark'] .card-stack-chip.is-visible,
-.dark .card-stack-btn.is-active,
-.dark .card-stack-chip.is-visible {
+:root[data-color-mode='dark'] .card-stack-btn.is-active,
+:root[data-color-mode='dark'] .card-stack-chip.is-visible {
   background: rgba(59, 130, 246, 0.22);
   border-color: rgba(96, 165, 250, 0.5);
   color: #dbeafe;
+}
+
+:root[data-color-mode='dark'] .card-stack-icon-btn:hover,
+:root[data-color-mode='dark'] .card-stack-empty-title {
+  color: #f1f5f9;
+}
+
+:root[data-color-mode='dark'] .card-stack-icon-btn,
+:root[data-color-mode='dark'] .card-stack-tile-time,
+:root[data-color-mode='dark'] .card-stack-empty,
+:root[data-color-mode='dark'] .card-stack-badge {
+  color: #94a3b8;
 }
 
 .card-stack-tile-bar .resource-card-tools {

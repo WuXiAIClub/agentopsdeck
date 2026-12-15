@@ -1,3 +1,4 @@
+import { isPlainEnter } from './lib/ime';
 import './lib/crypto-compat';
 import { useI18n, translate } from './lib/i18n';
 import { secureRandomHex } from './lib/random-id';
@@ -2671,7 +2672,7 @@ function NewSessionDialog({ open, creating, environments, optionsForEnvironment,
             const value = event.currentTarget.value;
             setDraft((current) => editNewSessionTitle(current, value));
           }} onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey && canCreate) {
+            if (isPlainEnter(event) && canCreate) {
               event.preventDefault();
               void onCreate(target(selection.groupId), title || selected?.label || groupLabel(selection.groupId) || 'New web session');
             }

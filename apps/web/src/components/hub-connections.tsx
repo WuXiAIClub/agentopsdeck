@@ -1,3 +1,4 @@
+import { isPlainEnter } from '../lib/ime';
 import { useI18n } from '../lib/i18n';
 /**
  * HubConnectionsPanel — Multi-environment connection management UI
@@ -548,7 +549,7 @@ function ConnectionRow({
               autoFocus
               onChange={(event) => setRenameValue(event.currentTarget.value)}
               onKeyDown={(event) => {
-                if (event.key === 'Enter') void handleRename();
+                if (isPlainEnter(event)) void handleRename();
                 if (event.key === 'Escape') { setEditing(false); setRenameValue(envLabel(conn)); }
               }}
             />
@@ -1426,7 +1427,7 @@ export function AccessControlPage({
                           value={editingLabel}
                           onChange={(event) => setEditingLabel(event.currentTarget.value)}
                           onKeyDown={(event) => {
-                            if (event.key === 'Enter') void handleRename(user);
+                            if (isPlainEnter(event)) void handleRename(user);
                             if (event.key === 'Escape') setEditingId(undefined);
                           }}
                         />
@@ -1608,7 +1609,7 @@ function ConnectorUsersConnectionCard({
               disabled={savingNew}
               maxLength={120}
               onChange={(event) => setNewLabel(event.currentTarget.value)}
-              onKeyDown={(event) => { if (event.key === 'Enter') void handleCreate(); }}
+              onKeyDown={(event) => { if (isPlainEnter(event)) void handleCreate(); }}
             />
             <Button type="button" className="h-9 rounded-2xl px-3 text-xs font-black" disabled={savingNew || !newLabel.trim()} onClick={() => void handleCreate()}>
               {savingNew ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />} {tr("Add")}
@@ -1637,7 +1638,7 @@ function ConnectorUsersConnectionCard({
                       value={editingLabel}
                       onChange={(event) => setEditingLabel(event.currentTarget.value)}
                       onKeyDown={(event) => {
-                        if (event.key === 'Enter') void handleRename(user);
+                        if (isPlainEnter(event)) void handleRename(user);
                         if (event.key === 'Escape') setEditingId(undefined);
                       }}
                     />

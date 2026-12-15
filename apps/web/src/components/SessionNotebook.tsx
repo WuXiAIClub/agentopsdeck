@@ -1,3 +1,4 @@
+import { isPlainEnter } from '../lib/ime';
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction, type ReactNode, type PointerEvent } from 'react';
 import { NotebookPopover } from './NotebookPopover';
 import { RenderRecoveryBoundary } from './RenderRecoveryBoundary';
@@ -500,7 +501,7 @@ function Notebook({ sessionKey, globalId, title, renderTrigger, layout, onLayout
             onChange={event => setNameDraft(event.target.value)}
             onBlur={saveName}
             onKeyDown={event => {
-              if (event.key === 'Enter') { event.preventDefault(); saveName(); }
+              if (isPlainEnter(event)) { event.preventDefault(); saveName(); }
               if (event.key === 'Escape') { event.stopPropagation(); setRenaming(false); }
             }}
           />
@@ -528,7 +529,7 @@ function Notebook({ sessionKey, globalId, title, renderTrigger, layout, onLayout
         {dedicatedMobile && <span className="notebook-mobile-kind-badge">{t(global ? 'Global notes' : 'Session notes')}</span>}
         <div className="notebook-title">{renaming ? <input name="sessionnotebook-input-1" autoFocus aria-label={t('Notebook name')} maxLength={120} value={nameDraft}
           onChange={event => setNameDraft(event.target.value)} onBlur={saveName}
-          onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); saveName(); } if (event.key === 'Escape') { event.stopPropagation(); setRenaming(false); } }} />
+          onKeyDown={event => { if (isPlainEnter(event)) { event.preventDefault(); saveName(); } if (event.key === 'Escape') { event.stopPropagation(); setRenaming(false); } }} />
           : <button type="button" {...(embedded || dedicatedMobile ? {} : titleDrag)} onDoubleClick={rename} onKeyDown={event => { if (event.key === 'F2' || event.key === 'Enter') { event.preventDefault(); rename(); } }} title={t('Double-click to rename')}><strong>{noteTitle}</strong></button>}</div>
         {dedicatedMobile && !renaming && <button type="button" className="notebook-mobile-rename" aria-label={t('Rename')} title={t('Rename')} onClick={rename}><Pencil size={13} /></button>}
         <button ref={appearanceTrigger} type="button" aria-label={t('Notebook appearance')} title={t('Notebook appearance')} aria-expanded={menu} onClick={() => setMenu(value => !value)}><Palette size={14} /></button>
