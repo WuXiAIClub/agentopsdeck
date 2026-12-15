@@ -316,3 +316,12 @@ export function buildRoleContextPreamble(
 
   return lines.join('\n');
 }
+
+const DIRECTIVE_MARKER_RE = /(`{3,}|~{3,})(\s*)aod-(dispatch|report)|\[\[aod:/gi;
+
+/** Neutralize orchestration directive markers in third-party text forwarded into another agent's prompt. */
+export function defangOrchestrationDirectives(text: string): string {
+  return text.replace(DIRECTIVE_MARKER_RE, (_m, fence?: string, space = '', kind?: string) =>
+    fence ? `${fence}${space}aod\u2011${kind}` : '[[aod\u200b:',
+  );
+}

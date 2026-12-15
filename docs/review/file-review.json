@@ -34887,8 +34887,8 @@
     },
     {
       "path": "apps/server/src/hub/workspace-orchestration-engine.ts",
-      "size": 45672,
-      "sha256": "c8051946c8d85c4f9665ac6e5a4d0f7ef8f43733dd4bf00345c047cf1b58e0b2",
+      "size": 47070,
+      "sha256": "e2438c78c1f5bbee60dd58ef6931c80fdcc81b643519c7ee6ef22fdc0301e9c5",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -64122,8 +64122,8 @@
     },
     {
       "path": "packages/shared/src/orchestration-protocol.ts",
-      "size": 12398,
-      "sha256": "78c8558b6c54727577025b5b070912ca9c466171e742f1230364119cbc1a2281",
+      "size": 12827,
+      "sha256": "e2320c05016f8b7f2c51ea22e73389e71d8690f4c959886d6d7e91d7bf314cd7",
       "module": "shared",
       "kind": "runtime",
       "depth": "semantic",
