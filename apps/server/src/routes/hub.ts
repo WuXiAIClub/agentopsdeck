@@ -408,7 +408,7 @@ export function registerHubRoutes(app: Hono, deps: {
     const expectedScope = c.req.header('x-agentopsdeck-recovery-scope')
       ?? (path.endsWith('/events/stream') && path.startsWith(`${base}/`) ? c.req.query('recoveryScope') : undefined);
     if (expectedScope !== undefined && expectedScope !== deps.hubStore.identities.recoveryScope(actor)) {
-      return c.json({ error: 'Authenticated account or Hub changed; reload before continuing' }, 409);
+      return c.json({ error: 'Authenticated account or Hub changed; reload before continuing', code: 'auth_scope_changed' }, 409);
     }
     c.set('hubPrincipal', actor);
     c.set('hubAuthorize', authority.check);

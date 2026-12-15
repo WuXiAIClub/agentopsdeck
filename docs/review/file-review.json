@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3752,
+    "totalFiles": 3754,
     "byKind": {
       "config": 62,
       "docs": 65,
       "asset": 8,
-      "test": 1803,
-      "runtime": 1800,
+      "test": 1804,
+      "runtime": 1801,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 66,
+      "web": 67,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -52,18 +52,18 @@
       "docs": 8,
       "final-docs": 3,
       "integration": 1,
-      "shared": 10,
+      "shared": 11,
       "scripts": 18,
       "web-css-fixture": 1,
       "external": 2
     },
     "byDepth": {
-      "semantic": 3698,
+      "semantic": 3700,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3717,
+      "no-finding": 3719,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -42429,8 +42429,8 @@
     },
     {
       "path": "apps/server/src/routes/hub.ts",
-      "size": 98353,
-      "sha256": "44ebaa5a3bd9d24717710b13e32bdba00227f4c65f6bbd49981fe57a9da8715d",
+      "size": 98381,
+      "sha256": "8f31a6c09a512564131f6e87ad123deafe1f51f1d234911708b578eca5f90ffc",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -45737,8 +45737,8 @@
     },
     {
       "path": "apps/web/src/api.ts",
-      "size": 129696,
-      "sha256": "bc95986c0112f27fa33ea0598b0548531af16fabfbf33dbbd900a26c384d5d7a",
+      "size": 129984,
+      "sha256": "1e40802dc406ca0d0f31fa472d52d6b94962ab3db5167d5ec3449b87ee981419",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -51288,6 +51288,20 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/lib/i18n-maybe.test.ts",
+      "size": 839,
+      "sha256": "95c96108762055d70a6d5e16f09741e04413d7525a54c9da0a16ff328de6fe76",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/lib/i18n.test.ts",
       "size": 6129,
       "sha256": "94912f53ce7518d9415e8b13f8bffca33c7c3d72543ec3ab160600c5119ecaa3",
@@ -51306,8 +51320,8 @@
     },
     {
       "path": "apps/web/src/lib/i18n.ts",
-      "size": 3399,
-      "sha256": "ccb5d69db892f203638eb90ac22ba62a2eed74ebdcb658ca7f7ddd8bc6781c59",
+      "size": 3897,
+      "sha256": "4dfe672b7d576ceddd3f9df9485f7188a180f872bed065724cc2115f971094cd",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -63874,6 +63888,20 @@
       }
     },
     {
+      "path": "packages/shared/src/error-codes.ts",
+      "size": 1004,
+      "sha256": "ff1d289919b499c6a9cfccbaa6509c95342670e5452fc3996775ef66cfea5e88",
+      "module": "shared",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "packages/shared/src/git-repo-status.ts",
       "size": 1645,
       "sha256": "3f47b241674b3a3ce8336fd4285ed2f8d05055d37a70c01130aff61488cb0859",
@@ -63936,8 +63964,8 @@
     },
     {
       "path": "packages/shared/src/index.ts",
-      "size": 20874,
-      "sha256": "2cd83edadc154d309141f15a99db4323a12170095e5aef07a62e70eacba11cd0",
+      "size": 20908,
+      "sha256": "4ae3b1411aa2c77897ab37aaf67d759b6580e469bd9a609f89a28a1d5de8344a",
       "module": "governance",
       "kind": "runtime",
       "depth": "structural",
