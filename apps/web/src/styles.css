@@ -20051,3 +20051,12 @@ html[data-color-mode="dark"] .desktop-tool-ellipsis-btn:focus-visible {
     font-size: 11.5px;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
