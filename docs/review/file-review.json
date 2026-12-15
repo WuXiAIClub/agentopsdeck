@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3750,
+    "totalFiles": 3752,
     "byKind": {
       "config": 62,
       "docs": 65,
       "asset": 8,
-      "test": 1802,
-      "runtime": 1799,
+      "test": 1803,
+      "runtime": 1800,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 64,
+      "web": 66,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3696,
+      "semantic": 3698,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3715,
+      "no-finding": 3717,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -46710,8 +46710,8 @@
     },
     {
       "path": "apps/web/src/components/NotebooksPage.tsx",
-      "size": 37237,
-      "sha256": "7e014fdcc3906bb6655a09d325b372b18bba9a6e1056ce3bf5afb466c9c1b0b3",
+      "size": 37320,
+      "sha256": "d14d68aec1a5158724720c0f81f148a4ae7881ca0d54abfd7f0642187116ae6c",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -47232,8 +47232,8 @@
     },
     {
       "path": "apps/web/src/components/SessionNotebook.tsx",
-      "size": 49402,
-      "sha256": "cc2e9d8a8b66c9bd0aec9b7b58af96373868f0c685248d18a038539d792cce9e",
+      "size": 49441,
+      "sha256": "918b733f2071ab98b9a5b130911ec4d81f9e22268b7f26ce69d6ef9b278b53b5",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -48172,8 +48172,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceModeratorControl.tsx",
-      "size": 40539,
-      "sha256": "9b606d118396c37820ef7043b1b9b3cc98c0bab6c6d42f8d6ca2454088f67ea2",
+      "size": 40561,
+      "sha256": "bab0d08777d1e6e63ea6777c4189ffc534d683ab88c49afe1c930595900e7fe1",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -48803,8 +48803,8 @@
     },
     {
       "path": "apps/web/src/components/hub-connections.tsx",
-      "size": 113084,
-      "sha256": "632eca93f46e35e09349d32820254f3f1a53f61ab9f243d1c2a5fa5819846e29",
+      "size": 113119,
+      "sha256": "7d9f5ad3384889de6c0ba85dbdf46efb873cd7961e1e3e326c54cf02597e257d",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -49204,8 +49204,8 @@
     },
     {
       "path": "apps/web/src/components/workspace-card-stack.css",
-      "size": 6886,
-      "sha256": "0dd6c07163d039eaa150ac8e73cd9c5f1fe051aac737fc9f5b73cd1cb62816ba",
+      "size": 7029,
+      "sha256": "b53ddf7fff248b6a30dbaacedc773d4b1b8c6784c984364c8c27662e8a8ae3a1",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -51356,6 +51356,34 @@
       "path": "apps/web/src/lib/image-upload-compress.ts",
       "size": 8644,
       "sha256": "e30f8b387b8671c32b23a03693480abf6cc51abe033d500623621f5eb69d3e4b",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/ime.test.ts",
+      "size": 1105,
+      "sha256": "9887313ab0104e96137bfcab70fe40eae8f7d0a21b22cbb7b74380df6cba03d5",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/ime.ts",
+      "size": 753,
+      "sha256": "d02135efc9fdcd3f53799e298149802b21c3d8f5e835f34f0f09145c391aad16",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -56856,8 +56884,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "84d18409304bdb3f564282101f1ea11ec9b609dc5e86a423d86ccee32119cf34",
-      "size": 427309,
+      "sha256": "4bd0e7c3e62d6f47ce9bb3eb18f5176093fc1dad121166e224019dbf19b750ae",
+      "size": 427330,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
@@ -56876,8 +56904,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "f3af918d408443905808c06b60544428aafab0b06fc30f2247c8fa0b48d08ede",
-      "size": 665191,
+      "sha256": "57660ff4252dee75c620c5190db31c232d091f70bfcd0ab61de6ff6302ebb535",
+      "size": 665719,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"

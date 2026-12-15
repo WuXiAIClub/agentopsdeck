@@ -1,3 +1,4 @@
+import { isPlainEnter } from '../lib/ime';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Mic, Pause, Play, Radio, Send, Sparkles, Volume2 } from 'lucide-react';
 import { workspaceFileCardResource, type BoardSummary, type SessionSummary } from '@agentopsdeck/shared';
@@ -573,7 +574,7 @@ export function WorkspaceModeratorControl({
             value={manualInput}
             onChange={event => setManualInput(event.target.value)}
             onKeyDown={event => {
-              if (event.key === 'Enter' && !event.shiftKey && manualInput.trim()) {
+              if (isPlainEnter(event) && manualInput.trim()) {
                 event.preventDefault();
                 const now = Date.now();
                 const text = manualInput.trim();
