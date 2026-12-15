@@ -5248,8 +5248,8 @@
     },
     {
       "path": "apps/server/src/auth/connector-token-owner.test.ts",
-      "size": 13471,
-      "sha256": "39d975ec6698d5b76b659ffee28d6ad61fff661322b98d844b8861cc3225ea2a",
+      "size": 14604,
+      "sha256": "9c9b9f58c80449cad44b98c28e1fd16e4331613ca9f7e6778e584706c9b65669",
       "module": "api-auth",
       "kind": "test",
       "depth": "semantic",
@@ -5282,8 +5282,8 @@
     },
     {
       "path": "apps/server/src/auth/connector-token.ts",
-      "size": 15031,
-      "sha256": "256f72753687a2997b290ab9ee5020605bf9971c1f48303d86eaad37cf5a86c8",
+      "size": 15379,
+      "sha256": "aa99c11b2f096c644254bd8eb6dc19fb4d7d4d9f83fac2d9f78486db3dd2e321",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",

@@ -216,33 +216,38 @@ export class ConnectorTokenStore {
 
   private ensureBootstrapToken(token: string) {
     this.assertCurrent();
+    const bootstrapIdPattern = /^tok_bootstrap(?:_[A-Za-z0-9_-]{10})?$/;
     const hash = hashToken(token);
-    const existing = this.records.find((record) => safeEqual(record.hash, hash));
-    if (existing) {
-      // Do not silently migrate or expand authority for ambiguous history.
-      // The independent operator can inspect/revoke it and issue a fresh ID.
-      if (this.ambiguousIds.has(existing.id)) return;
+    const now = Date.now();
+    // Rotation: a replaced environment bootstrap credential stops authenticating.
+    // Tombstones keep durable identity history, exactly like revoke().
+    let records = this.records.map(record => (
+      bootstrapIdPattern.test(record.id) && record.revokedAt === undefined && !safeEqual(record.hash, hash)
+        ? { ...record, revokedAt: now }
+        : record
+    ));
+    const existing = records.find((record) => safeEqual(record.hash, hash));
+    if (existing && !this.ambiguousIds.has(existing.id)) {
       const mergedScopes = [...new Set([...existing.scopes, ...DEFAULT_SCOPES])];
       if (mergedScopes.length !== existing.scopes.length) {
-        const candidate = this.records.map(record => record === existing ? { ...record, scopes: mergedScopes } : record);
-        this.save(candidate);
-        this.records = candidate;
+        records = records.map(record => record === existing ? { ...record, scopes: mergedScopes } : record);
       }
-      return;
+    } else if (!existing) {
+      const id = records.some(record => record.id === 'tok_bootstrap') ? `tok_bootstrap_${nanoid(10)}` : 'tok_bootstrap';
+      this.assertUnusedIdentity(id);
+      records = [...records, {
+        // Retain historical duplicate bootstrap IDs on load, but do not create
+        // more: an old durable identity must not acquire a rotated token's scope.
+        id,
+        label: 'Bootstrap local Hub token',
+        hash,
+        scopes: [...DEFAULT_SCOPES],
+        createdAt: now,
+      }];
     }
-    const id = this.records.some(record => record.id === 'tok_bootstrap') ? `tok_bootstrap_${nanoid(10)}` : 'tok_bootstrap';
-    this.assertUnusedIdentity(id);
-    const candidate = [...this.records, {
-      // Retain historical duplicate bootstrap IDs on load, but do not create
-      // more: an old durable identity must not acquire a rotated token's scope.
-      id,
-      label: 'Bootstrap local Hub token',
-      hash,
-      scopes: [...DEFAULT_SCOPES],
-      createdAt: Date.now(),
-    }];
-    this.save(candidate);
-    this.records = candidate;
+    if (records.length === this.records.length && records.every((record, i) => record === this.records[i])) return;
+    this.save(records);
+    this.records = records;
   }
 
   private redact(record: TokenRecord) {
