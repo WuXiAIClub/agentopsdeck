@@ -25,6 +25,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  actions: write
 
 concurrency:
   group: aod-release-prepare
@@ -49,21 +50,25 @@ jobs:
           INPUT_BUMP: ${{ github.event.inputs.bump || 'patch' }}
           INPUT_VERSION: ${{ github.event.inputs.version || '' }}
         run: |
-          ARGS=(prepare --bump "$INPUT_BUMP" --write-notes /tmp/release-pr-notes.md)
+          ARGS=(prepare --bump "$INPUT_BUMP" --write-notes "$RUNNER_TEMP/release-pr-notes.md")
           if [ -n "$INPUT_VERSION" ]; then
             ARGS+=(--version "$INPUT_VERSION")
           fi
-          OUTPUT="$(node scripts/release.mjs "${ARGS[@]}")"
-          echo "$OUTPUT"
-          SKIPPED="$(node -e "const d = JSON.parse(process.argv[1]); console.log(d.skipped ? 'true' : 'false')" "$OUTPUT")"
-          echo "skipped=$SKIPPED" >> "$GITHUB_OUTPUT"
-          if [ "$SKIPPED" != "true" ]; then
-            VERSION="$(node -e "const d = JSON.parse(process.argv[1]); console.log(d.version)" "$OUTPUT")"
-            TAG="$(node -e "const d = JSON.parse(process.argv[1]); console.log(d.tag)" "$OUTPUT")"
-            echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-            echo "branch=release/$TAG" >> "$GITHUB_OUTPUT"
-          fi
+          node scripts/release.mjs "${ARGS[@]}" | tee "$RUNNER_TEMP/prepare.json"
+          node -e '
+            const fs = require("node:fs");
+            const d = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            const out = [`skipped=${d.skipped ? "true" : "false"}`];
+            if (d.skipped) {
+              console.log(`::notice title=Weekly release skipped::${d.reason} (previousTag=${d.previousTag})`);
+              if (process.env.GITHUB_STEP_SUMMARY) {
+                fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Weekly release skipped: ${d.reason}, previousTag=${d.previousTag}\n`);
+              }
+            } else {
+              out.push(`version=${d.version}`, `tag=${d.tag}`, `branch=release/${d.tag}`, `files=${(d.changedFiles ?? []).join(" ")}`);
+            }
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, out.join("\n") + "\n");
+          ' "$RUNNER_TEMP/prepare.json"
       - name: Verify review ledger consistency
         if: steps.prepare.outputs.skipped != 'true'
         run: node scripts/open-source-review.mjs
@@ -74,11 +79,12 @@ jobs:
           RELEASE_BRANCH: ${{ steps.prepare.outputs.branch }}
           RELEASE_TAG: ${{ steps.prepare.outputs.tag }}
           RELEASE_VERSION: ${{ steps.prepare.outputs.version }}
+          RELEASE_FILES: ${{ steps.prepare.outputs.files }}
         run: |
           git config user.name "WuXiAIClub"
           git config user.email "hi@wuxiaiclub.com"
           git checkout -B "$RELEASE_BRANCH"
-          git add package.json packages/shared/package.json apps/server/package.json apps/web/package.json packages/shared/src/protocol.ts CHANGELOG.md CHANGELOG.zh-CN.md docs/review/file-review.json
+          git add -- $RELEASE_FILES
           if git diff --cached --quiet; then
             echo "No release diff to commit."
             exit 0
@@ -86,11 +92,11 @@ jobs:
           git commit -m "chore(release): prepare ${RELEASE_TAG}"
           git push --force-with-lease origin "HEAD:refs/heads/${RELEASE_BRANCH}"
           PR_TITLE="chore(release): prepare ${RELEASE_TAG}"
-          cat > /tmp/release-pr-body.md <<EOF
+          cat > "$RUNNER_TEMP/release-pr-body.md" <<EOF
           ## Weekly Release Preparation: \`${RELEASE_TAG}\`
 
           This Release PR was prepared by the AgentOpsDeck weekly release train:
-          - Synchronized version \`${RELEASE_VERSION}\` across all 4 workspace manifests and \`packages/shared/src/protocol.ts\`.
+          - Synchronized version \`${RELEASE_VERSION}\` across all 4 workspace manifests, \`packages/shared/src/protocol.ts\`, and \`docs/api/openapi.json\`.
           - Updated bilingual \`CHANGELOG.md\` and \`CHANGELOG.zh-CN.md\`.
           - Synchronized \`docs/review/file-review.json\`.
 
@@ -99,10 +105,11 @@ jobs:
           ---
 
           EOF
-          cat /tmp/release-pr-notes.md >> /tmp/release-pr-body.md
+          cat "$RUNNER_TEMP/release-pr-notes.md" >> "$RUNNER_TEMP/release-pr-body.md"
           EXISTING_PR="$(gh pr list --base main --head "$RELEASE_BRANCH" --state open --json number --jq '.[0].number // empty')"
           if [ -n "$EXISTING_PR" ]; then
-            gh pr edit "$EXISTING_PR" --title "$PR_TITLE" --body-file /tmp/release-pr-body.md
+            gh pr edit "$EXISTING_PR" --title "$PR_TITLE" --body-file "$RUNNER_TEMP/release-pr-body.md"
           else
-            gh pr create --base main --head "$RELEASE_BRANCH" --title "$PR_TITLE" --body-file /tmp/release-pr-body.md
+            gh pr create --base main --head "$RELEASE_BRANCH" --title "$PR_TITLE" --body-file "$RUNNER_TEMP/release-pr-body.md"
           fi
+          gh workflow run ci.yml --ref "$RELEASE_BRANCH"
