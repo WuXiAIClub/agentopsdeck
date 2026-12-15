@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { isolatedEnvironment } from './run-source-tests.mjs';
+import { isolatedEnvironment, manifestPath } from './run-source-tests.mjs';
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -18,7 +18,7 @@ export async function discoverScriptTests(root) {
       const path = join(directory, entry.name);
       assert.ok(!entry.isSymbolicLink(), 'Script discovery refuses symbolic links');
       if (entry.isDirectory()) await visit(path);
-      else if (entry.isFile() && entry.name.endsWith('.test.mjs')) files.push(relative(root, path));
+      else if (entry.isFile() && entry.name.endsWith('.test.mjs')) files.push(manifestPath(root, path));
     }
   }
   await visit(root);
@@ -27,9 +27,10 @@ export async function discoverScriptTests(root) {
 }
 
 export function selectScriptTests(files, requested = []) {
-  assert.ok(Array.isArray(requested) && requested.every(file => typeof file === 'string' && files.includes(file)),
+  const normalized = Array.isArray(requested) ? requested.map(file => (typeof file === 'string' ? file.replaceAll('\\', '/') : file)) : [];
+  assert.ok(Array.isArray(requested) && normalized.every(file => typeof file === 'string' && files.includes(file)),
     'Select exact discovered script-relative paths');
-  return requested.length ? [...new Set(requested)].sort() : files;
+  return normalized.length ? [...new Set(normalized)].sort() : files;
 }
 
 export function scriptTestArguments(loader, files) {
@@ -37,7 +38,7 @@ export function scriptTestArguments(loader, files) {
   assert.ok(files.length && new Set(files).size === files.length && files.every(file => isAbsolute(file)),
     'Use a nonempty, unique absolute test manifest');
   // A URL handles Windows drive letters, spaces and URL-significant characters.
-  return ['--import', pathToFileURL(loader).href, '--test', '--test-reporter=tap', '--test-concurrency=1', ...files];
+  return ['--import', pathToFileURL(loader).href, '--test', '--test-timeout=120000', '--test-reporter=tap', '--test-concurrency=1', ...files];
 }
 
 export async function runScriptTests(requested = []) {

@@ -7,13 +7,21 @@ const pixels = (style: CSSStyleDeclaration, property: string) => parseFloat(styl
 
 /** Keep controllers mounted in the same DOM location: resizing must not reload
  * files, lose a notebook draft, or duplicate a session command. */
-export function CaptionOverflow({ children }: { children: ReactNode }) {
+export function CaptionOverflow({
+  children,
+  captionSelector = '.session-pane-caption',
+  titleSelector = '.session-pane-drag-title',
+}: {
+  children: ReactNode;
+  captionSelector?: string;
+  titleSelector?: string;
+}) {
   const { t } = useI18n(), id = useId();
   const host = useRef<HTMLDivElement>(null), tools = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null);
   const [collapsed, setCollapsed] = useState(false), [open, setOpen] = useState(false);
   useLayoutEffect(() => {
-    const root = host.current, content = tools.current, caption = root?.closest('.session-pane-caption');
-    const title = caption?.querySelector<HTMLElement>('.session-pane-drag-title');
+    const root = host.current, content = tools.current, caption = root?.closest<HTMLElement>(captionSelector);
+    const title = caption?.querySelector<HTMLElement>(titleSelector);
     if (!root || !content || !caption || !title) return;
     let frame = 0;
     let resizeTimer: ReturnType<typeof setTimeout> | undefined;
