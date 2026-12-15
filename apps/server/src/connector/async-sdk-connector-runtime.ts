@@ -97,9 +97,10 @@ export class AsyncSdkConnectorRuntime<R extends SdkAgentId, O extends Owned<R>> 
   }
   get status(): AgentReadiness {
     if (this.closed) return 'closed';
-    if (this.faulted || this.owned?.status === 'failed') return 'failed';
+    const owned = this.owned?.status;
+    if (this.faulted || owned === 'failed') return 'failed';
     if (this.pause) return 'maintenance';
-    return this.owned?.status ?? 'starting';
+    return owned ?? 'starting';
   }
   get ready(): boolean { return this.status === 'ready' && this.owned?.ready === true; }
 
