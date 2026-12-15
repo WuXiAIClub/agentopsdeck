@@ -334,3 +334,10 @@
     height: 20px;
   }
 }
+
+.card-stack-tile-bar > .card-stack-tile-title {
+  flex: 0 1 auto;
+}
+.card-stack-tile-bar > .caption-overflow {
+  margin-inline-start: auto;
+}

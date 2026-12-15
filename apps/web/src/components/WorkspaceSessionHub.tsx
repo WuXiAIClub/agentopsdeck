@@ -968,7 +968,7 @@ export default function WorkspaceSessionHub({
                         {activeSession.sessionRef?.runtimeId || activeSession.agentId || activeSession.source || t('Session')}
                       </span>
                     </div>
-                    <CaptionOverflow>
+                    <CaptionOverflow captionSelector=".workspace-session-hub-stage-bar" titleSelector=".workspace-session-hub-stage-title">
                       {statusSlot}
                       {slot}
                     </CaptionOverflow>

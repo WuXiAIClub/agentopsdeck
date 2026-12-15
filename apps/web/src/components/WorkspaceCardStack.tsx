@@ -544,7 +544,7 @@ export default function WorkspaceCardStack({
                         <span className={`card-stack-chip-dot${entry.isActive ? ' is-live' : ''}`} aria-hidden="true" />
                         <span className="card-stack-tile-title" title={label}>{label}</span>
                         {entry.session && <ConnectorMark session={entry.session} compact />}
-                        <CaptionOverflow>
+                        <CaptionOverflow captionSelector=".card-stack-tile-bar" titleSelector=".card-stack-tile-title">
                           {statusSlot}
                           {slot}
                         </CaptionOverflow>
