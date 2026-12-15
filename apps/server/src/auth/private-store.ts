@@ -1,3 +1,4 @@
+import { durableRenameSync } from '../utils/durable-rename.js';
 import { closeSync, fsyncSync, lstatSync, mkdirSync, openSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -59,7 +60,7 @@ export function writePrivateAuthStore(file: string, value: unknown) {
     fsyncSync(fd);
     closeSync(fd);
     fd = undefined;
-    renameSync(temporary, file);
+    durableRenameSync(temporary, file);
     owned = false;
   } catch {
     throw new AuthPersistenceError();
