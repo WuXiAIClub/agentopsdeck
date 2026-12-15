@@ -3852,7 +3852,8 @@ html[data-color-mode="dark"] .connector-mark.is-pane-badge {
 .chat-image-lightbox-scrim {
   position: fixed;
   inset: 0;
-  z-index: 220;
+  z-index: 9000;
+  overflow: auto;
   display: grid;
   place-items: center;
   padding: clamp(16px, 4vw, 48px);
@@ -3871,6 +3872,7 @@ html[data-color-mode="dark"] .connector-mark.is-pane-badge {
   max-height: 92dvh;
   min-width: 0;
   min-height: 0;
+  overflow: auto;
 }
 .chat-image-lightbox-toolbar {
   display: flex;
