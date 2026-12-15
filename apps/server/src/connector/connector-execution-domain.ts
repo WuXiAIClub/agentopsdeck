@@ -26,7 +26,7 @@ export type ConnectorExecutionCommands = {
 };
 export type ConnectorExecutionKind = keyof ConnectorExecutionCommands;
 export const connectorExecutionSteps = Object.freeze({
-  codexExecutionRead: 39, openClawExecutionRead: 40, executionSessionPage: 41, codexAbandonUnboundUnknown: 49,
+  codexExecutionRead: 39, openClawExecutionRead: 40, executionSessionPage: 41, codexAbandonUnboundUnknown: 373,
   codexConnectionRecoveryPage: 42, turnQueuePending: 43,
   openClawRecoveryCandidate: 194,
   codexHistoryObservation: 248,
