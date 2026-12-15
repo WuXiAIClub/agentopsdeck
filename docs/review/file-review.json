@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3756,
+    "totalFiles": 3758,
     "byKind": {
       "config": 62,
       "docs": 65,
       "asset": 8,
-      "test": 1805,
-      "runtime": 1802,
+      "test": 1806,
+      "runtime": 1803,
       "generated": 14
     },
     "byModule": {
@@ -39,7 +39,7 @@
       "api-auth": 392,
       "hub-notebook": 22,
       "codex": 4,
-      "connector": 588,
+      "connector": 590,
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3702,
+      "semantic": 3704,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3721,
+      "no-finding": 3723,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -19427,6 +19427,34 @@
       "findings": []
     },
     {
+      "path": "apps/server/src/connector/native-turn-slots.test.ts",
+      "size": 1188,
+      "sha256": "3fe4d1ed3eb76769d354cd8400f9de069ce837afb537ce43c497f766e0de3ef9",
+      "module": "connector",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/connector/native-turn-slots.ts",
+      "size": 1161,
+      "sha256": "1dd833fd2e286d43ff6cffea779f4c1b641ea69677816ddfef11e9c7444e3a23",
+      "module": "connector",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/server/src/connector/node-identity.test.ts",
       "size": 1052,
       "sha256": "179a2f19bdee35043dcb35aba63f4411940e0855e24a74aba91b7a166209614a",
@@ -19711,8 +19739,8 @@
     },
     {
       "path": "apps/server/src/connector/private-worker-supervision.ts",
-      "size": 4059,
-      "sha256": "b295793b8c43a8edcf5fa698e29cc8e07e7e01cfbfe9bbfcc743f0a12daa1388",
+      "size": 4204,
+      "sha256": "94c0c685cc7f2246422c7111588c25bb6f839d7f9973d5d277da338e334d075c",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
