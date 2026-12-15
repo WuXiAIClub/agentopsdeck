@@ -75,7 +75,7 @@ import { observeCompaction, type CompactionEvidence } from './compaction.js';
 import { backgroundTerminals, BackgroundTerminalDrainError, terminateBackgroundTerminals, type BackgroundTerminal } from './background-terminals.js';
 import { requireInterruptedDispatchSettled, InterruptedDispatchUnconfirmed } from './interrupted-dispatch.js';
 import { inspectCodexMaintenance, NativeMaintenanceInspectionError } from './maintenance.js';
-import { LINUX_PROCESS_GROUP_SIGKILL_GRACE_MS, waitForLinuxProcessGroupExit } from './process-group.js';
+import { LINUX_PROCESS_GROUP_SIGKILL_GRACE_MS, waitForPosixProcessGroupExit } from './process-group.js';
 import { CodexBatchHistoryError, describeBatch, waitingBatch, type CodexBatch } from './queued-batch.js';
 import { expandCodexHistory, type CodexHistoryPlan, type CodexHistoryReader } from './history-plan.js';
 import { codexContextUsage, codexCumulativeUsage, createRolloutUsageAccumulator } from './usage.js';
@@ -4520,7 +4520,7 @@ export class CodexAppServer {
       stdio: process.platform === 'win32' ? ['pipe', 'pipe', 'pipe', 'ipc'] : ['pipe', 'pipe', 'pipe'],
       env: temporary ? windowsControlEnvironment({ TEMP: temporary, TMP: temporary }) : env,
       windowsHide: true,
-      detached: process.platform === 'linux',
+      detached: process.platform !== 'win32',
     }) as ChildProcessWithoutNullStreams;
     // Registered before asynchronous assignment. An unconfirmed assignment
     // must never let a successor bypass this lifetime by closing the launcher.
@@ -4537,7 +4537,7 @@ export class CodexAppServer {
       // sent (even with an unknown IPC result), only job evidence may release.
       if (process.platform === 'win32' && !windowsLaunchAuthorized) resolveWindowsDrain();
       const drained = process.platform === 'win32' ? windowsDrain
-        : process.platform === 'linux' && child.pid ? waitForLinuxProcessGroupExit(child.pid) : Promise.resolve();
+        : child.pid ? waitForPosixProcessGroupExit(child.pid) : Promise.resolve();
       void Promise.all([drained, stdoutDrain]).then(() => { this.childLifetimes.delete(child); resolve(); });
     }));
     this.childLifetimes.set(child, { closed, stopRequested: false });
@@ -6754,7 +6754,7 @@ export class CodexAppServer {
       if (process.platform === 'win32') {
         if (lifetime.job) lifetime.job.stop();
         else child.kill(); // dormant bootstrap only; assignment still owns the lifetime fence
-      } else if (process.platform === 'linux') {
+      } else {
         const pid = child.pid;
         try { process.kill(-pid, 'SIGTERM'); }
         catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error; }
@@ -6763,15 +6763,6 @@ export class CodexAppServer {
           if (child.exitCode !== null || child.signalCode !== null) return;
           console.warn(`[codex] App Server process group ${pid} did not exit after ${LINUX_PROCESS_GROUP_SIGKILL_GRACE_MS}ms; escalating to SIGKILL`);
           try { process.kill(-pid, 'SIGKILL'); } catch { /* already gone or EPERM */ }
-        }, LINUX_PROCESS_GROUP_SIGKILL_GRACE_MS);
-        lifetime.sigkillTimer.unref();
-      } else if (!child.kill('SIGTERM')) {
-        console.warn('[codex] Could not signal App Server; still waiting for child close');
-      } else {
-        lifetime.sigkillTimer = setTimeout(() => {
-          lifetime.sigkillTimer = undefined;
-          if (child.exitCode !== null || child.signalCode !== null) return;
-          try { child.kill('SIGKILL'); } catch { /* already gone */ }
         }, LINUX_PROCESS_GROUP_SIGKILL_GRACE_MS);
         lifetime.sigkillTimer.unref();
       }
