@@ -391,18 +391,17 @@ function gitExec(root, args) {
   }).trim();
 }
 
-export function latestReleaseTag(root = defaultRoot) {
-  try {
-    const raw = gitExec(root, ['tag', '--list', 'v*']);
-    const tags = raw
-      .split(/\r?\n/)
-      .map(line => line.trim())
-      .filter(isValidReleaseTag)
-      .sort((a, b) => compareSemver(a, b));
-    return tags.length > 0 ? tags[tags.length - 1] : undefined;
-  } catch {
-    return undefined;
-  }
+/** Latest release tag reachable from HEAD. Stable changelogs never anchor on preview/rc tags. */
+export function latestReleaseTag(root = defaultRoot, { includePrerelease = false, exclude } = {}) {
+  const raw = gitExec(root, ['tag', '--merged', 'HEAD', '--list', 'v*']);
+  const tags = raw
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(isValidReleaseTag)
+    .filter(tag => tag !== exclude)
+    .filter(tag => includePrerelease || !isPreviewReleaseTag(tag))
+    .sort((a, b) => compareSemver(a, b));
+  return tags.at(-1);
 }
 
 export function collectCommitsSince(root, previousTag) {

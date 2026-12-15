@@ -35,6 +35,8 @@ function makeReleaseRepo(context, initialVersion = '1.0.0') {
   }
   mkdirSync(join(root, 'packages/shared/src'), { recursive: true });
   writeFileSync(join(root, 'packages/shared/src/protocol.ts'), `export const AGENTOPSDECK_VERSION = '${initialVersion}';\n`);
+  mkdirSync(join(root, 'docs/api'), { recursive: true });
+  writeFileSync(join(root, 'docs/api/openapi.json'), `${JSON.stringify({ openapi: '3.1.0', info: { title: 'AgentOpsDeck API', version: initialVersion } }, null, 2)}\n`);
   git(['add', '.']);
   git(['commit', '-m', 'chore: initial release 1.0.0']);
   git(['tag', '-a', `v${initialVersion}`, '-m', `Release v${initialVersion}`]);
@@ -166,6 +168,24 @@ test('prepareRelease synchronizes all 5 version files, renders bilingual changel
 test('syncAllVersionFiles keeps workspace manifests and protocol version aligned', (context) => {
   const { root } = makeReleaseRepo(context, '1.0.0');
   const changed = syncAllVersionFiles(root, '1.2.0');
-  assert.equal(changed.length, 5);
+  assert.equal(changed.length, 6);
   assert.deepEqual(syncAllVersionFiles(root, '1.2.0'), []);
+});
+
+test('stable prepare ignores newer dev preview tags and anchors on the reachable stable tag', (context) => {
+  const { root, git } = makeReleaseRepo(context, '1.0.5');
+  writeFileSync(join(root, 'fix.txt'), 'fix\n');
+  git(['add', 'fix.txt']);
+  git(['commit', '-m', 'fix(web): main-only fix (#145)']);
+  git(['checkout', '-b', 'dev']);
+  writeFileSync(join(root, 'feat.txt'), 'feat\n');
+  git(['add', 'feat.txt']);
+  git(['commit', '-m', 'feat(web): dev-only feature (#159)']);
+  git(['tag', '-a', 'v1.0.6.001', '-m', 'Preview release v1.0.6.001']);
+  git(['checkout', 'main']);
+  const result = prepareRelease({ root, bump: 'patch', date: '2026-12-18', dryRun: false, syncReview: false });
+  assert.equal(result.skipped, false);
+  assert.equal(result.previousTag, 'v1.0.5');
+  assert.equal(result.commitCount, 1);
+  assert.ok(result.changedFiles.includes('docs/api/openapi.json'));
 });
