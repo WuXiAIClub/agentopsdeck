@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3754,
+    "totalFiles": 3756,
     "byKind": {
       "config": 62,
       "docs": 65,
       "asset": 8,
-      "test": 1804,
-      "runtime": 1801,
+      "test": 1805,
+      "runtime": 1802,
       "generated": 14
     },
     "byModule": {
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 49,
+      "server": 51,
       "antigravity": 17,
       "execution": 470,
       "api-auth": 392,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3700,
+      "semantic": 3702,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3719,
+      "no-finding": 3721,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -3851,8 +3851,8 @@
     },
     {
       "path": "apps/server/src/application-http-shell.ts",
-      "size": 3575,
-      "sha256": "833be4bf2cfcc658682302b5be575d3b5a5d14a42e0a37b73b606a6505aece83",
+      "size": 3670,
+      "sha256": "f19218b80a51ff59828c3f13c424d4344861bdaaf0544ed34f8f11fccf17a17e",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -37097,6 +37097,34 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "13 lines; 0 parse diagnostics; structural nodes {\"imports\":1,\"tests\":0,\"awaits\":0,\"sqlCalls\":0,\"fileMutationCalls\":0,\"timers\":0,\"catches\":0}.. No candidates in the four limited privacy-pattern categories; not proof of absence. Complete semantic/control-flow/caller inspection not completed in this bounded pass. Syntax/pattern evidence and any test execution do not establish security approval. Remaining closure: full control-flow/callers/tests and applicable migration/authority/retention/portability/provenance checks for this file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/messages/json-transfer.test.ts",
+      "size": 2106,
+      "sha256": "728483b49306017bc2d325856173bb7deb7993fbb07d3a53fb039ac4e7308c32",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/messages/json-transfer.ts",
+      "size": 1096,
+      "sha256": "9958ef1638c827ac89d481d6085cb4410378cc6f0b2182a4119edd72455b2806",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
