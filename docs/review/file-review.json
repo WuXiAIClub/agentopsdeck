@@ -7778,8 +7778,8 @@
     },
     {
       "path": "apps/server/src/codex/app-server.ts",
-      "sha256": "6bffa0c8e3ada04abb8c6041808e0ff390ab5b56309c7088b315883822833d8a",
-      "size": 451014,
+      "sha256": "1b0867924c85316a2783f6ec0960968d59fe8d8ee90ce935e1e4932b84e25323",
+      "size": 452820,
       "module": "codex",
       "kind": "runtime",
       "depth": "semantic",
