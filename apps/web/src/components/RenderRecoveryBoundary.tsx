@@ -4,7 +4,7 @@ import { isModuleLoadError } from '../lib/module-load-error';
 
 type Props = {
   children: React.ReactNode;
-  scope?: 'app' | 'message' | 'tools' | 'notebook';
+  scope?: 'app' | 'message' | 'tools' | 'notebook' | 'pane';
   plainText?: string | undefined;
   fallback?: React.ReactNode;
 };
@@ -74,6 +74,7 @@ function RecoveryView({ scope, plainText, fallback, error, retrying, retry }: {
         </div>
         <p>{t(scope === 'notebook' ? 'This notebook view could not load. You can close it and continue using the app.' : moduleError ? 'The app may have been updated, or the connection was interrupted. Save any open drafts, then reload. Messages will not be resent.' : app ? 'Messages will not be resent. Your saved text draft stays in this browser.'
           : scope === 'tools' ? 'Only this tool output could not be rendered. The rest of your conversation is available.'
+            : scope === 'pane' ? 'Only this card could not be rendered. Other cards remain available.'
             : 'Only this message could not be rendered. The rest of your conversation is available.')}</p>
         {!app && plainText ? <pre className="render-recovery-text">{plainText}</pre> : null}
         {fallback}
