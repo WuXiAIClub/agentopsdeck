@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "AgentOpsDeck API route inventory",
-    "version": "1.0.5",
+    "version": "1.0.6",
     "description": "Generated from static HTTP registrations. Not a normative SDK contract or authorization specification. No private runtime data, server origin or credentials are included.",
     "contact": {
       "name": "AgentOpsDeck",
@@ -11876,7 +11876,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-workspace-orchestration.ts",
-            "line": 144
+            "line": 148
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/workspace/orchestrations",
@@ -11898,7 +11898,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-workspace-orchestration.ts",
-            "line": 154
+            "line": 158
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/workspace/orchestrations",
@@ -11931,7 +11931,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-workspace-orchestration.ts",
-            "line": 162
+            "line": 166
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/workspace/orchestrations/:groupId",
@@ -11962,7 +11962,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-workspace-orchestration.ts",
-            "line": 168
+            "line": 172
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/workspace/orchestrations/:groupId",
@@ -11993,7 +11993,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-workspace-orchestration.ts",
-            "line": 176
+            "line": 180
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/workspace/orchestrations/:groupId",
@@ -12026,7 +12026,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-workspace-orchestration.ts",
-            "line": 327
+            "line": 331
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/workspace/orchestrations/:groupId/directives/ingest",
@@ -12059,7 +12059,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-workspace-orchestration.ts",
-            "line": 305
+            "line": 309
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/workspace/orchestrations/:groupId/events",
@@ -12092,7 +12092,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-workspace-orchestration.ts",
-            "line": 199
+            "line": 203
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/workspace/orchestrations/:groupId/members",
@@ -12133,7 +12133,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-workspace-orchestration.ts",
-            "line": 208
+            "line": 212
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/workspace/orchestrations/:groupId/members/:sessionId",
@@ -12166,7 +12166,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-workspace-orchestration.ts",
-            "line": 314
+            "line": 318
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/workspace/orchestrations/:groupId/roles/inject",
@@ -12199,7 +12199,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-workspace-orchestration.ts",
-            "line": 185
+            "line": 189
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/workspace/orchestrations/:groupId/state",
@@ -12232,7 +12232,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-workspace-orchestration.ts",
-            "line": 216
+            "line": 220
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/workspace/orchestrations/:groupId/tasks",
@@ -12263,7 +12263,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-workspace-orchestration.ts",
-            "line": 253
+            "line": 257
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/workspace/orchestrations/:groupId/tasks",
@@ -12304,7 +12304,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-workspace-orchestration.ts",
-            "line": 266
+            "line": 270
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/workspace/orchestrations/:groupId/tasks/:taskId",
@@ -12345,7 +12345,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-workspace-orchestration.ts",
-            "line": 275
+            "line": 279
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/workspace/orchestrations/:groupId/tasks/:taskId/dispatch",
@@ -12386,7 +12386,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-workspace-orchestration.ts",
-            "line": 284
+            "line": 288
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/workspace/orchestrations/:groupId/tasks/:taskId/report",
