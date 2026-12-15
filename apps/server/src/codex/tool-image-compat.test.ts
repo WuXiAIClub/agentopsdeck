@@ -85,9 +85,10 @@ test('compatibility is opt-in and overrides only the explicitly selected provide
   assert.deepEqual(redactedConfig(config).codex.toolImageCompatibility, { enabled: true, provider: 'litellm' });
   assert.equal(JSON.stringify(redactedConfig(config)).includes('http://localhost/v1'), false);
   assert.deepEqual(toolImageCompatibilityArguments(config.codex.toolImageCompatibility!, 'http://127.0.0.1:1234/private'), [
-    '-c', 'model_providers.litellm.base_url="http://127.0.0.1:1234/private"',
+    '-c', "model_providers.litellm.base_url='http://127.0.0.1:1234/private'",
   ]);
   assert.throws(() => toolImageCompatibilityArguments({ provider: 'bad.path', upstreamBaseUrl: '' }, ''), /Invalid/);
+  assert.throws(() => toolImageCompatibilityArguments({ provider: 'litellm', upstreamBaseUrl: '' }, "http://127.0.0.1/'bad"), /Invalid/);
 
   const responsesCompat = loadConfig({
     AOD_CODEX_MODEL_PROVIDER: 'litellm',

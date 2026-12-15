@@ -280,7 +280,9 @@ export function normalizeResponsesOverChatItems(body: unknown): unknown {
 
 export function toolImageCompatibilityArguments(options: ToolImageCompatibilityOptions, baseUrl: string) {
   if (!/^[a-zA-Z0-9_-]+$/.test(options.provider)) throw new Error('Invalid tool image compatibility provider');
-  return ['-c', `model_providers.${options.provider}.base_url=${JSON.stringify(baseUrl)}`];
+  // TOML literal string: no escapes and no double quotes, so it also passes the Windows .cmd shim boundary.
+  if (/['\x00-\x1f\x7f]/.test(baseUrl)) throw new Error('Invalid tool image compatibility relay URL');
+  return ['-c', `model_providers.${options.provider}.base_url='${baseUrl}'`];
 }
 
 export function stripStaleConnectionItems(body: unknown): unknown {
