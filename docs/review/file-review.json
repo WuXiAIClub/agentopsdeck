@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3746,
+    "totalFiles": 3748,
     "byKind": {
       "config": 62,
       "docs": 65,
       "asset": 8,
-      "test": 1800,
-      "runtime": 1797,
+      "test": 1801,
+      "runtime": 1798,
       "generated": 14
     },
     "byModule": {
@@ -39,7 +39,7 @@
       "api-auth": 392,
       "hub-notebook": 22,
       "codex": 4,
-      "connector": 586,
+      "connector": 588,
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3692,
+      "semantic": 3694,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3711,
+      "no-finding": 3713,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -181,8 +181,8 @@
     },
     {
       "path": ".github/workflows/preview-release.yml",
-      "size": 2764,
-      "sha256": "9159579870179adce710300f66f274b729c936572a432808e1a6e1391529fcfd",
+      "size": 3449,
+      "sha256": "7537250b94fff2a6d89a7dfb9f447c679dcc45b520355fc54c4412dcd8946328",
       "module": "governance",
       "kind": "config",
       "depth": "semantic",
@@ -195,8 +195,8 @@
     },
     {
       "path": ".github/workflows/release-prepare.yml",
-      "size": 4640,
-      "sha256": "19df211ff057f63de1bdf0bfc6e89b96cf1fa117ceb04b8f04752c04b1f4612b",
+      "size": 4940,
+      "sha256": "d56f0cfcd69a6d02a4da6e40e41be5b4a9471a22af540a67e1e187c00bcea30d",
       "module": "governance",
       "kind": "config",
       "depth": "semantic",
@@ -14731,8 +14731,8 @@
     },
     {
       "path": "apps/server/src/connector/async-sdk-connector-runtime.ts",
-      "size": 10714,
-      "sha256": "a1ca74fae73fa8a2f0bc0d5d07df86f3116710c05451a7879f64671a16aa2378",
+      "size": 10726,
+      "sha256": "e5b05618dd7d5ca43e87b16cfc276766b2eb0323c6c160271f7262db94f11608",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -22117,6 +22117,34 @@
       "findings": []
     },
     {
+      "path": "apps/server/src/connector/windows-acl-cache.test.ts",
+      "size": 1952,
+      "sha256": "5577fdbd838cdf02da66184e5f9fc7ad6ebdb8ee5bf13c6b69135989d962b7d2",
+      "module": "connector",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/connector/windows-acl-cache.ts",
+      "size": 1261,
+      "sha256": "0f8ce0098ceae764047ec7ae3ea67b53044d24e1511cd730cb12815ba6d37d1c",
+      "module": "connector",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/server/src/connector/windows-async-control.test.ts",
       "size": 2285,
       "sha256": "b63dd41658ec1843aba06cb1e2e20b2a038994ad0ab6aae6b98caec3b910ac74",
@@ -22187,8 +22215,8 @@
     },
     {
       "path": "apps/server/src/connector/windows-private-worker.ts",
-      "size": 8367,
-      "sha256": "1044c3acdd25148f8887d1762817602607909bbf8aeec10103febad308dea6b8",
+      "size": 8895,
+      "sha256": "545676c441dac2e741b8403faaddf10219272a339ec75b14a8326986c4ec3d13",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -27329,8 +27357,8 @@
     },
     {
       "path": "apps/server/src/hub/connector-client.test.ts",
-      "size": 40647,
-      "sha256": "b9218c5bf20f98d24b5a739cc37677158f9548196c17a273a2ef5f71d3dbb232",
+      "size": 43609,
+      "sha256": "ca57764d9e2e4340025d49a003c4ed9e203deccce010f6573233743d12c917c1",
       "module": "hub",
       "kind": "test",
       "depth": "semantic",
@@ -27346,8 +27374,8 @@
     },
     {
       "path": "apps/server/src/hub/connector-client.ts",
-      "size": 41198,
-      "sha256": "d804ebf766e71c6a9c4612901a2cf47c0f20a5e9c324546349e8ce4fcff79c35",
+      "size": 43227,
+      "sha256": "16ac3724f0eb3210607060a84e309dd0d30e741aa6be204c50f939b5396aae04",
       "module": "hub",
       "kind": "runtime",
       "depth": "semantic",
@@ -65671,8 +65699,8 @@
     },
     {
       "path": "scripts/github-ci.test.mjs",
-      "size": 2492,
-      "sha256": "8ebe3e5db1812cde0ebed77d1b68df85435fb8b0c6f5aede131fe6909f15f985",
+      "size": 3267,
+      "sha256": "e155f56303eec2324fd5671e93fc6ebf388d9e5eb51368d044d70d85ade073ad",
       "module": "main",
       "kind": "test",
       "depth": "semantic",
@@ -67958,8 +67986,8 @@
     },
     {
       "path": "scripts/release.mjs",
-      "size": 27989,
-      "sha256": "e7abd0fcc88a58d61508b3f41105f6d37d86b975bd91e2e55705782406d7a346",
+      "size": 28155,
+      "sha256": "9f8f98515a034672937d0c374d015741b4d53d7e7e7d04ff9214440f9f4c44f1",
       "module": "scripts",
       "kind": "runtime",
       "depth": "semantic",
@@ -67972,8 +68000,8 @@
     },
     {
       "path": "scripts/release.test.mjs",
-      "size": 8420,
-      "sha256": "a989bd9f5b1dbf6bcfc96d92cf4e28367df74178da7837d17ec2e9d671313b0b",
+      "size": 9537,
+      "sha256": "e6d59a54533e54db595445e6b0f6cb080b425dfa85d4c795d48c07ccf2fdf67b",
       "module": "scripts",
       "kind": "test",
       "depth": "semantic",
