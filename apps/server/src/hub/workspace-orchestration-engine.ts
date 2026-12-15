@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   buildRoleContextPreamble,
+  defangOrchestrationDirectives,
   parseOrchestrationDirectives,
   resolveOrchestrationTargetMember,
   type OrchestrationGroup,
@@ -126,10 +127,10 @@ export function buildReportPrompt(
       `- Status: ${task.status}`,
     );
     if (task.resultSummary) {
-      lines.push(`- Summary: ${task.resultSummary}`);
+      lines.push(`- Summary: ${defangOrchestrationDirectives(task.resultSummary)}`);
     }
     if (task.errorMessage) {
-      lines.push(`- Error: ${task.errorMessage}`);
+      lines.push(`- Error: ${defangOrchestrationDirectives(task.errorMessage)}`);
     }
   }
   lines.push('', 'Review the reported result(s) and decide the next step or dispatch follow-up tasks as needed.');
@@ -496,7 +497,14 @@ export class WorkspaceOrchestrationEngine {
     const output: Array<{ key: string; text: string }> = [];
     for (let index = 0; index < rawMessages.length; index += 1) {
       const entry = rawMessages[index];
-      if (!entry || entry.role !== 'assistant' || typeof entry.text !== 'string' || !entry.text.trim()) {
+      if (
+        !entry
+        || entry.role !== 'assistant'
+        || typeof entry.text !== 'string'
+        || !entry.text.trim()
+        || entry.parentToolUseId !== undefined
+        || entry.contentTruncated === true
+      ) {
         continue;
       }
       const key = typeof entry.id === 'string' && entry.id.trim().length > 0
@@ -513,12 +521,12 @@ export class WorkspaceOrchestrationEngine {
     limit: number,
     request?: Request,
     signal?: AbortSignal,
-  ): Promise<Array<{ id?: string; role?: string; text?: string; timestamp?: string | number }> | null> {
+  ): Promise<Array<{ id?: string; role?: string; text?: string; timestamp?: string | number; parentToolUseId?: string; contentTruncated?: boolean }> | null> {
     const decoded = decodeHubSessionId(hubSessionId);
     if (!decoded) return [];
     const client = await this.resolveClient(userId, decoded.connectionId, request);
     const result = await client.jsonResponse<{
-      messages?: Array<{ id?: string; role?: string; text?: string; timestamp?: string | number }>;
+      messages?: Array<{ id?: string; role?: string; text?: string; timestamp?: string | number; parentToolUseId?: string; contentTruncated?: boolean }>;
     }>(
       `/sessions/${encodeURIComponent(decoded.remoteSessionKey)}/messages?limit=${encodeURIComponent(String(limit))}`,
       {
@@ -1112,6 +1120,31 @@ export class WorkspaceOrchestrationEngine {
           skippedReasons.push('self_dispatch_loop');
           continue;
         }
+        if (sender.role !== 'moderator' && target.role === 'moderator') {
+          skippedReasons.push('cannot_dispatch_to_moderator');
+          continue;
+        }
+        const ownInflight = existingTasks.filter(t =>
+          t.toSessionId === fromSessionId && (t.status === 'dispatched' || t.status === 'running'),
+        );
+        let derivedParentTaskId: string | undefined;
+        if (sender.role !== 'moderator') {
+          if (directive.parentTaskId) {
+            if (ownInflight.some(t => t.id === directive.parentTaskId)) {
+              derivedParentTaskId = directive.parentTaskId;
+            } else {
+              skippedReasons.push('forged_parent_task');
+              continue;
+            }
+          } else if (ownInflight.length === 1) {
+            derivedParentTaskId = ownInflight[0]!.id;
+          }
+        } else if (
+          directive.parentTaskId
+          && existingTasks.some(t => t.id === directive.parentTaskId && t.fromSessionId === fromSessionId)
+        ) {
+          derivedParentTaskId = directive.parentTaskId;
+        }
         // Loop guard: reject duplicate active dispatch with identical (from, to, title).
         const duplicateActive = existingTasks.some(entry =>
           this.store.isActiveStatus(entry.status)
@@ -1144,7 +1177,7 @@ export class WorkspaceOrchestrationEngine {
               title: directive.title,
               prompt: directive.prompt,
               ...(directive.priority ? { priority: directive.priority } : {}),
-              ...(directive.parentTaskId ? { parentTaskId: directive.parentTaskId } : {}),
+              ...(derivedParentTaskId ? { parentTaskId: derivedParentTaskId } : {}),
             },
             options,
           );
