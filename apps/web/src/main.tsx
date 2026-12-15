@@ -1,5 +1,5 @@
-import { unwrapFastFrame } from './lib/sse-fast-path';
 import './lib/crypto-compat';
+import { unwrapFastFrame } from './lib/sse-fast-path';
 import { useI18n, translate } from './lib/i18n';
 import { secureRandomHex } from './lib/random-id';
 
