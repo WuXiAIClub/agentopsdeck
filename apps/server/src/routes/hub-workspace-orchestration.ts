@@ -47,6 +47,7 @@ export function registerHubOrchestrationRoutes(
     diagnostics?: PerformanceDiagnostics;
     asyncConnectorClient?: AsyncConnectorClientResolver;
     connectorClient?: ConnectorClientResolver;
+    backgroundHarvestIntervalMs?: number;
   },
 ) {
   validateWorkspaceToolDependencies(deps);
@@ -57,6 +58,9 @@ export function registerHubOrchestrationRoutes(
     ...(deps.asyncConnectorClient ? { asyncConnectorClient: deps.asyncConnectorClient } : {}),
     ...(deps.connectorClient ? { connectorClient: deps.connectorClient } : {}),
   });
+  if (deps.backgroundHarvestIntervalMs !== 0) {
+    engine.startBackgroundLoop(deps.backgroundHarvestIntervalMs ?? 5_000);
+  }
 
   const base = '/api/hub/v1/workspace/orchestrations';
   const scopes = new WeakMap<Context, { user: string; check: () => void | Promise<void> }>();
@@ -348,6 +352,7 @@ export function registerHubOrchestrationRoutes(
     engine,
     close: () => (closing ??= (async () => {
       closed = true;
+      await engine.stopBackgroundLoop();
       while (work.size) await Promise.allSettled([...work]);
       try { await store.flush?.(); } catch { /* ignore */ }
       await drainAccess?.();

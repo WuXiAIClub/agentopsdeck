@@ -142,6 +142,9 @@ export class WorkspaceOrchestrationEngine {
   private readonly harvestInFlight = new Map<string, Promise<OrchestrationDirectiveProcessingResult>>();
   private readonly lastHarvestAt = new Map<string, number>();
   private readonly injectedRoleRevisions = new Map<string, string>();
+  private backgroundTimer: ReturnType<typeof setInterval> | undefined;
+  private backgroundTickInFlight: Promise<void> | undefined;
+  private backgroundStopped = false;
 
   constructor(
     private readonly store: OrchestrationStoreLike,
@@ -188,6 +191,60 @@ export class WorkspaceOrchestrationEngine {
         listener(notification);
       } catch {
         /* Observer errors must not break orchestration state transitions. */
+      }
+    }
+  }
+
+  startBackgroundLoop(intervalMs = 5_000): void {
+    if (this.backgroundTimer || !this.hasTransport()) return;
+    if (typeof this.store.listRunningGroups !== 'function') return;
+    this.backgroundStopped = false;
+    const effectiveInterval = Math.max(500, intervalMs);
+    this.backgroundTimer = setInterval(() => {
+      void this.runBackgroundHarvestTick(effectiveInterval);
+    }, effectiveInterval);
+    this.backgroundTimer.unref?.();
+  }
+
+  async stopBackgroundLoop(): Promise<void> {
+    this.backgroundStopped = true;
+    if (this.backgroundTimer) {
+      clearInterval(this.backgroundTimer);
+      this.backgroundTimer = undefined;
+    }
+    if (this.backgroundTickInFlight) {
+      await this.backgroundTickInFlight.catch(() => {});
+    }
+  }
+
+  async runBackgroundHarvestTick(intervalMs = 5_000): Promise<void> {
+    if (this.backgroundStopped || !this.hasTransport()) return;
+    if (typeof this.store.listRunningGroups !== 'function') return;
+    if (this.backgroundTickInFlight) return this.backgroundTickInFlight;
+    const tick = (async () => {
+      let running: Array<{ userId: string; groupId: string }>;
+      try {
+        running = this.store.listRunningGroups!();
+      } catch {
+        return;
+      }
+      if (running.length === 0) return;
+      const minIntervalMs = Math.max(250, Math.floor(intervalMs * 0.5));
+      await Promise.allSettled(
+        running.map(({ userId, groupId }) =>
+          this.harvestGroupDirectives(userId, groupId, {
+            limitPerSession: 8,
+            minIntervalMs,
+          }).catch(() => undefined),
+        ),
+      );
+    })();
+    this.backgroundTickInFlight = tick;
+    try {
+      await tick;
+    } finally {
+      if (this.backgroundTickInFlight === tick) {
+        this.backgroundTickInFlight = undefined;
       }
     }
   }
