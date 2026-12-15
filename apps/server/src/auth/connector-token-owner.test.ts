@@ -204,3 +204,23 @@ for (const revokedAt of [undefined, 0] as const) test(`historical duplicate IDs 
   assert.equal(events[0].unknown, undefined);
   for (const secret of [first.token, second.token, first.record.id, file, 'hub-test']) assert.equal(JSON.stringify(events).includes(secret), false);
 });
+
+test('rotating the configured bootstrap token revokes every previous bootstrap credential while keeping normal tokens', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'aod-bootstrap-rotate-'));
+  try {
+    const file = join(dir, 'tokens.json');
+    const first = new ConnectorTokenStore(file, 'synthetic-first-bootstrap');
+    const issued = first.create({ label: 'Remote Hub', scopes: ['sessions:read'] });
+    const req = (token: string) => new Request('http://localhost/api/connector/v1/health', { headers: { authorization: `Bearer ${token}` } });
+    assert.ok(first.authenticate(req('synthetic-first-bootstrap')));
+
+    const second = new ConnectorTokenStore(file, 'synthetic-second-bootstrap');
+    assert.equal(second.authenticate(req('synthetic-first-bootstrap')), undefined);
+    assert.ok(second.authenticate(req('synthetic-second-bootstrap')));
+    assert.ok(second.authenticate(req(issued.token)));
+    const oldBootstrap = second.list().find(record => record.id === 'tok_bootstrap');
+    assert.equal(typeof oldBootstrap?.revokedAt, 'number');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
