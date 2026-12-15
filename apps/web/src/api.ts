@@ -285,7 +285,16 @@ export class AuthRequiredError extends Error {
 }
 
 export class ApiResponseError extends Error {
-  constructor(message: string, readonly status: number, readonly retryAfterMs?: number) { super(message); this.name = 'ApiResponseError'; }
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly retryAfterMs?: number,
+    readonly code?: string,
+    readonly serverMessage?: string,
+  ) {
+    super(message);
+    this.name = 'ApiResponseError';
+  }
 }
 
 async function readJson<T>(path: string, init?: RequestInit & { timeoutMs?: number; conditionalHistory?: boolean; calibration?: boolean; itemPriority?: number }, snapshot = false): Promise<T> {
@@ -466,7 +475,7 @@ export async function json<T>(path: string, init?: RequestInit & { timeoutMs?: n
     throw new HistoryPreparing(body.retryAfterMs);
   }
   if (historyKey && !response.ok && response.status !== 304) conditionalHistoryCache.remove(historyKey);
-  if (response.status === 409 && body.error === 'Authenticated account or Hub changed; reload before continuing') {
+  if (response.status === 409 && (body.code === 'auth_scope_changed' || body.error === 'Authenticated account or Hub changed; reload before continuing')) {
     window.dispatchEvent(new CustomEvent('agentopsdeck:auth-required'));
     throw new AuthRequiredError(body.error);
   }
@@ -478,7 +487,7 @@ export async function json<T>(path: string, init?: RequestInit & { timeoutMs?: n
   if (!response.ok && !(response.status === 304 && conditionalHistory)) {
     if (historyKey) conditionalHistoryCache.remove(historyKey);
     if (body.command?.state === 'rejected') throw new CommandRejectedError(body.error ?? response.statusText);
-    throw new ApiResponseError(body.error ?? response.statusText, response.status, retryAfterMilliseconds(response.headers.get('retry-after')));
+    throw new ApiResponseError(body.error ?? response.statusText, response.status, retryAfterMilliseconds(response.headers.get('retry-after')), typeof body.code === 'string' ? body.code : undefined, typeof body.message === 'string' ? body.message : undefined);
   }
   if (historyKey && response.status !== 304 && snapshotEpoch === snapshotGeneration && baseVersion?.valid) conditionalHistoryCache.put(historyKey, response.headers.get('etag'), body);
   return body as T;
@@ -747,7 +756,7 @@ async function fileResponse<T>(
       const parsed = await response.json().catch(() => ({}));
       const body = parsed && typeof parsed === 'object' ? parsed : {};
       current();
-      if (response.status === 409 && body.error === 'Authenticated account or Hub changed; reload before continuing') {
+      if (response.status === 409 && (body.code === 'auth_scope_changed' || body.error === 'Authenticated account or Hub changed; reload before continuing')) {
         window.dispatchEvent(new CustomEvent('agentopsdeck:auth-required'));
         throw new AuthRequiredError(body.error);
       }

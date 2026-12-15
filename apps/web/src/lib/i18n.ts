@@ -41,11 +41,22 @@ locale = preferredLocale();
 if (typeof document !== 'undefined') document.documentElement.lang = locale;
 if (locale === 'zh-CN') void ensureChineseLoaded().catch(() => {});
 
+export type Msg = { key: TranslationKey; params?: TranslationParams };
+
 export function translate(text: string, language: Locale = locale, params?: TranslationParams): string {
   if (language === 'zh-CN' && !loadedChinese && !chineseLoadFailed) void ensureChineseLoaded().catch(() => {});
   const template: string = language === 'zh-CN' && loadedChinese && Object.hasOwn(loadedChinese, text) ? loadedChinese[text]! : text;
   if (!params) return template;
   return template.replace(/\{(\w+)\}/g, (match, name: string) => Object.hasOwn(params, name) ? String(params[name]) : match);
+}
+
+/** Transitional: known server/runtime English. Untranslated text is returned unchanged. */
+export function translateMaybe(text: string | null | undefined, language: Locale = locale, params?: TranslationParams): string {
+  return text ? translate(text, language, params) : '';
+}
+
+export function formatMsg(msg: Msg, t: (key: TranslationKey, params?: TranslationParams) => string): string {
+  return t(msg.key, msg.params);
 }
 
 export function setLocale(value: Locale) {
