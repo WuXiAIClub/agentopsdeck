@@ -59,7 +59,7 @@ export function registerHubOrchestrationRoutes(
     ...(deps.connectorClient ? { connectorClient: deps.connectorClient } : {}),
   });
   if (deps.backgroundHarvestIntervalMs !== 0) {
-    engine.startBackgroundLoop(deps.backgroundHarvestIntervalMs ?? 5_000);
+    engine.startBackgroundLoop(deps.backgroundHarvestIntervalMs ?? 60_000);
   }
 
   const base = '/api/hub/v1/workspace/orchestrations';
