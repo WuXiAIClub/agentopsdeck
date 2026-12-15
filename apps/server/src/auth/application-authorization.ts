@@ -62,9 +62,9 @@ export function registerApplicationAuthorization(app: Hono, deps: {
         const hubSession = ['PATCH', 'DELETE'].includes(c.req.method)
           && /^\/api\/sessions\/[^/]+(?:\/(?:visibility|archive|pin))?$/.test(path);
         const publicAuth = ['/api/auth/status', '/api/auth/login', '/api/auth/logout'].includes(path);
-        if (!path.startsWith('/api/hub/v1/') && !hubSession && !publicAuth && path !== '/api/health') return c.json({ error: 'forbidden' }, 403);
+        if (!path.startsWith('/api/hub/v1/') && !hubSession && !publicAuth && path !== '/api/health' && path !== '/api/health/ready') return c.json({ error: 'forbidden' }, 403);
       }
-      if (actor && c.req.method !== 'OPTIONS' && path !== '/api/health' && !path.startsWith('/api/connector/v1/')) {
+      if (actor && c.req.method !== 'OPTIONS' && path !== '/api/health' && path !== '/api/health/ready' && !path.startsWith('/api/connector/v1/')) {
         // A write ACK is never subject to an HTTP read deadline. Abort cannot
         // release its budget, replay it or let the request reach the handler.
         const activity = await persistence.run(30, async () => {
@@ -82,7 +82,7 @@ export function registerApplicationAuthorization(app: Hono, deps: {
         const current = await principal(c.req.raw);
         if (!current || current.userId !== actor.userId || current.admin !== actor.admin) return c.json({ error: 'unauthorized' }, 401);
       }
-      if (c.req.method === 'OPTIONS' || path === '/api/health' || path.startsWith('/api/auth/') || path.startsWith('/api/connector/v1/')) return next();
+      if (c.req.method === 'OPTIONS' || (path === '/api/health' || path === '/api/health/ready') || path.startsWith('/api/auth/') || path.startsWith('/api/connector/v1/')) return next();
       // Hub's original principal already embodies its administrator/member
       // decision. Do not run a second, differently scoped grant or treat an
       // unresolved Promise as true. Standalone authority remains independent.
