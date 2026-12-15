@@ -1,3 +1,4 @@
+import { RenderRecoveryBoundary } from './RenderRecoveryBoundary';
 import type { RemoteTarget } from '@agentopsdeck/shared';
 import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type Ref, type PointerEvent, type KeyboardEvent, type DragEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -1877,7 +1878,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
           <FileLinkButton id={pane.id} />
           <CoBoundSessionsBar id={pane.id} activeSessionKey={selected?.sessionKey} sessionTitles={sessionTitleMap} onSelectSession={handleSelectCoBoundSession} />
           {!pane.session && <CardConnectionsButton />}
-          <div className="session-pane-content" hidden={collapsed}>{renderPaneBody(pane, collapsed)}</div>
+          <div className="session-pane-content" hidden={collapsed}><RenderRecoveryBoundary scope="pane">{renderPaneBody(pane, collapsed)}</RenderRecoveryBoundary></div>
           </WorkspaceFileCardScope>
           {!locked && !floating && !enlarged && rect ? (['left', 'right', 'top', 'bottom'] as const).map(edge => <div key={edge} className="session-pane-resize-edge" data-edge={edge} role="separator" tabIndex={0} aria-orientation={edge === 'left' || edge === 'right' ? 'vertical' : 'horizontal'} aria-label={t(edge === 'left' || edge === 'right' ? 'Resize pane width' : 'Resize pane height')} aria-valuenow={Math.round(edge === 'left' || edge === 'right' ? rect.width : rect.height)}
             onPointerDown={event => start(event, (dx, dy) => resizeDocked(edge, dx, dy))} onKeyDown={event => keyboardDelta(event, (dx, dy) => resizeDocked(edge, dx, dy))} {...pointerHandlers} />) : null}

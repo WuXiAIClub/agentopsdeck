@@ -1560,6 +1560,7 @@ export const chinese = {
   'Restoring view…': '正在恢复视图…', 'This view needs a fresh start': '此视图需要重新加载',
   'Simplified view': '简化视图', 'Try again': '重试', 'Reload page': '重新加载页面',
   'Messages will not be resent. Your saved text draft stays in this browser.': '不会重新发送消息。已保存的文字草稿仍保留在此浏览器中。',
+  'Only this card could not be rendered. Other cards remain available.': '仅此卡片未能渲染，其他卡片仍可正常使用。',
   'Only this tool output could not be rendered. The rest of your conversation is available.': '仅此工具输出无法显示，对话的其他部分仍可查看。',
   'Only this message could not be rendered. The rest of your conversation is available.': '仅此消息无法显示，对话的其他部分仍可查看。',
   'Connector lifecycle': 'Connector 重启与升级',

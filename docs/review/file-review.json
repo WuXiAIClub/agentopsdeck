@@ -46840,8 +46840,8 @@
     },
     {
       "path": "apps/web/src/components/RenderRecoveryBoundary.tsx",
-      "size": 4442,
-      "sha256": "e999cff896d6f6c842b40850bfa6f6177a26364bf67b11cc52b62eb925ad8375",
+      "size": 4554,
+      "sha256": "654867ee344c12c912ffc09cb32e29db1e06482dfe3f8d00068cb8d5fa0a907e",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -47424,8 +47424,8 @@
     },
     {
       "path": "apps/web/src/components/SessionWorkspaceView.tsx",
-      "size": 148256,
-      "sha256": "a0bcecada3b600f9ed19a6efa70f9264fcfecdfc2785c48e9c63cbde88f3d288",
+      "size": 148385,
+      "sha256": "81f4317e3ef29813f04f8f827d1dc6fe293275e28458d7a890b2434f824d54b2",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -55340,8 +55340,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 330606,
-      "sha256": "22d57367b7e965d44bfd0e45d14ef63e542c5e0c424c85008d84eee6a9ef270e",
+      "size": 330743,
+      "sha256": "0d1ae3216be891bf2f35ba889293407cbe963549cb2d55c79f3ac21d51a61125",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
