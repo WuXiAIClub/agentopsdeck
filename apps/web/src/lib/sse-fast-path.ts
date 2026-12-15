@@ -183,3 +183,24 @@ export function applyFastSessionPatchToSelected(
   }
   return applyFastSessionPatchToSummary(selected, rawPatch);
 }
+
+/** Unwrap a Hub/Connector SSE fast-path envelope (or accept a bare patch) into a patch payload. */
+export function unwrapFastFrame(data: string): { sessionKey?: string; patch: unknown } | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(data);
+  } catch {
+    return undefined;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
+  const envelope = parsed as { payload?: unknown; sessionKey?: unknown };
+  const patch = envelope.payload !== undefined ? envelope.payload : envelope;
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return undefined;
+  const patchRecord = patch as { sessionKey?: unknown };
+  const sessionKey = typeof patchRecord.sessionKey === 'string'
+    ? patchRecord.sessionKey
+    : typeof envelope.sessionKey === 'string'
+      ? envelope.sessionKey
+      : undefined;
+  return { ...(sessionKey !== undefined ? { sessionKey } : {}), patch };
+}
