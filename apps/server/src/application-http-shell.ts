@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { isLoopbackListenHost, type ServerConfig } from './config.js';
 import { authRequestSource, isForwardedProtoTrusted } from './auth/request-source.js';
+import { openModeProxyGuard } from './auth/open-mode-proxy-guard.js';
 import { registerRequestDrain } from './lifecycle/request-drain.js';
 import { historyTransfer } from './messages/history-transfer.js';
 import { registerVoiceMessages } from './voice-messages.js';
@@ -21,6 +22,7 @@ export function createApplicationHttpShell(config: ServerConfig, voiceOptions: P
     return c.json({ error: 'internal server error' }, 500);
   });
   app.use('/api/*', authRequestSource(config.authTrustedProxies));
+  app.use('/api/*', openModeProxyGuard(config.accessKey));
   const stopAdmissions = registerRequestDrain(app);
   app.use('/api/*', historyTransfer);
   app.get('/api.ts', c => c.body(null, 204, {

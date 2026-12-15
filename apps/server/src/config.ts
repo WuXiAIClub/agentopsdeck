@@ -63,6 +63,7 @@ export type ServerConfig = {
   localOpenClawCli: boolean;
   publicBaseUrl: string | undefined;
   allowedOrigins: string[];
+  allowedHosts?: string[];
   sourcePreview?: { allowedDirs: string[]; approvalDirs?: string[] };
   /** Explicit per-agent workspace roots. Never inferred from a remote session. */
   fileBrowserRoots?: Record<string, string>;
@@ -236,6 +237,7 @@ export function loadConfig(env = process.env): ServerConfig {
   }
   const publicBaseUrl = normalizePublicBaseUrl(emptyToUndefined(env.AOD_PUBLIC_BASE_URL));
   const allowedOrigins = parseCsv(emptyToUndefined(env.AOD_ALLOWED_ORIGINS));
+  const allowedHosts = parseCsv(emptyToUndefined(env.AOD_ALLOWED_HOSTS));
   const hermes = hermesConfig(env);
   const claude = claudeConfig(env);
   const copilot = copilotConfig(env);
@@ -288,6 +290,7 @@ export function loadConfig(env = process.env): ServerConfig {
     localOpenClawCli: env.AOD_LOCAL_OPENCLAW_CLI === 'true',
     publicBaseUrl,
     allowedOrigins,
+    allowedHosts,
     sourcePreview: { allowedDirs: parseSourcePreviewRoots(env.AOD_SOURCE_PREVIEW_ROOTS),
       ...(env.AOD_SOURCE_APPROVAL_ROOTS ? { approvalDirs: parseSourcePreviewRoots(env.AOD_SOURCE_APPROVAL_ROOTS, 'AOD_SOURCE_APPROVAL_ROOTS') } : {}) },
     fileBrowserRoots: parseFileBrowserRoots(env.AOD_FILE_ROOTS_JSON),
