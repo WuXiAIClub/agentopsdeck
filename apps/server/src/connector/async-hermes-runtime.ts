@@ -428,12 +428,35 @@ export class AsyncHermesRuntime {
       this.trace('hermes-execution-protection', 1, failed);
     }));
   }
+  private restarts: number[] = [];
+  private scheduleNativeRestart() {
+    if (this.stopped) return;
+    const now = Date.now();
+    this.restarts = this.restarts.filter(at => now - at < 600_000);
+    if (this.restarts.length >= 5) return;
+    const delay = Math.min(60_000, 1_500 * 2 ** this.restarts.length);
+    this.restarts.push(now);
+    const previous = this.native;
+    setTimeout(() => this.background(this.track((async () => {
+      await Promise.resolve(previous?.close()).catch(() => {});
+      await Promise.allSettled([...this.finishing.values()]);
+      if (this.stopped) return;
+      const native = this.factory(event => this.event(event), () => this.disconnected());
+      this.native = native;
+      await native.start();
+      if (this.stopped || native.ready !== true || !native.epoch) throw new ConnectorOwnerUnavailable();
+      this.faulted = false;
+      await this.lifecycle.refreshProjection();
+      this.background(this.wake());
+    })())), delay).unref();
+  }
   private disconnected() {
     if (this.stopped || this.faulted) return;
     this.faulted = true; this.refreshed.clear(); this.live.clear(); this.sequences.clear();
     for (const execution of this.active.values()) this.background(this.freeze(execution));
     if (this.lifecycle.recovered) this.background(this.track(this.lifecycle.refreshProjection()));
     this.trace('hermes-execution-protection', 2, true);
+    this.scheduleNativeRestart();
   }
   pauseQueueWorker() {
     this.paused = true; const pause = this.dispatcher.pause();
