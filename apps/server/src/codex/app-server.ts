@@ -1114,8 +1114,8 @@ export class CodexAppServer {
     }
   }
 
-  private modelCatalogCache: { at: number; models: ModelChoice[] } | undefined;
-  private lastKnownModelCatalog: ModelChoice[] | undefined;
+  private modelCatalogCache: { at: number; key: string; models: ModelChoice[] } | undefined;
+  private lastKnownModelCatalog: { at: number; key: string; source: 'native-list' | 'provider-http'; models: ModelChoice[] } | undefined;
   private modelCatalogErrorUntil = 0;
   private readonly providerModelCatalog = new ProviderModelCatalog();
   private readonly skillsCache = new SessionSkillsCache();
@@ -1149,17 +1149,60 @@ export class CodexAppServer {
       await this.ensureStarted();
       const connection = this.connectionId;
       const config = await this.request('config/read', { includeLayers: false, cwd: null });
-      const provider = configuredModelProvider(config, this.options.modelProvider, this.effectiveModelProviderEnvironment());
       const check = () => { if (this.closed || connection !== this.connectionId) throw new Error('Codex model catalog changed'); };
       check();
-      if (provider) { const models = await this.providerModelCatalog.read(provider); check(); return models; }
-      if (this.modelCatalogCache && Date.now() - this.modelCatalogCache.at < 60_000) return structuredClone(this.modelCatalogCache.models);
+      const provider = configuredModelProvider(config, this.options.modelProvider, this.effectiveModelProviderEnvironment());
+      const key = provider?.fingerprint ?? 'native';
+      if (this.lastKnownModelCatalog && this.lastKnownModelCatalog.key !== key) {
+        this.lastKnownModelCatalog = undefined;
+      }
+      if (provider) {
+        const models = await this.providerModelCatalog.read(provider);
+        check();
+        this.lastKnownModelCatalog = { at: Date.now(), key, source: 'provider-http', models: structuredClone(models) };
+        return models;
+      }
+      if (this.modelCatalogCache && this.modelCatalogCache.key === key && Date.now() - this.modelCatalogCache.at < 60_000) {
+        return structuredClone(this.modelCatalogCache.models);
+      }
       const models = await readModelCatalog(params => this.request('model/list', params));
       check();
-      this.modelCatalogCache = { at: Date.now(), models };
+      const fetchedAt = Date.now();
+      this.modelCatalogCache = { at: fetchedAt, key, models: structuredClone(models) };
+      this.lastKnownModelCatalog = { at: fetchedAt, key, source: 'native-list', models: structuredClone(models) };
       return models;
     })().finally(() => { this.modelCatalogInflight = undefined; });
     return this.modelCatalogInflight;
+  }
+
+  /** Freshness-aware model catalog with 24h stale-while-error fallback scoped to the same provider key. */
+  async listModelCatalog(): Promise<{ models: ModelChoice[]; source: 'native-list' | 'provider-http'; fetchedAt: number; stale: boolean }> {
+    if (this.closed) throw new Error('Codex App Server closed');
+    const lastKnown = () => {
+      const last = this.lastKnownModelCatalog;
+      return last && Date.now() - last.at < 24 * 3_600_000
+        ? { models: structuredClone(last.models), source: last.source, fetchedAt: last.at, stale: true }
+        : undefined;
+    };
+    if (Date.now() < this.modelCatalogErrorUntil) {
+      const cached = lastKnown();
+      if (cached) return cached;
+    }
+    try {
+      const models = await this.listModels();
+      const last = this.lastKnownModelCatalog;
+      return {
+        models,
+        source: last?.source ?? 'native-list',
+        fetchedAt: last?.at ?? Date.now(),
+        stale: false,
+      };
+    } catch (error) {
+      this.modelCatalogErrorUntil = Date.now() + 5_000;
+      const cached = lastKnown();
+      if (cached) return cached;
+      throw error;
+    }
   }
 
   isSessionListReady() { return !this.enabled || (!this.closed && this.refreshedAt > 0 && !this.refreshInflight); }
