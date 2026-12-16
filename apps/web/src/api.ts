@@ -1618,7 +1618,7 @@ export const api = {
     );
   },
   createOrchestrationTask: (groupId: string, payload: OrchestrationTaskInput & { autoDispatch?: boolean }) =>
-    json<{ task: OrchestrationTask; dispatched: boolean; blockedReason?: string }>(
+    json<{ task: OrchestrationTask; delivered?: boolean; error?: string; dispatched?: boolean; blockedReason?: string }>(
       `/api/hub/v1/workspace/orchestrations/${encodeURIComponent(groupId)}/tasks`,
       { method: 'POST', body: JSON.stringify(payload), timeoutMs: LONG_TIMEOUT_MS },
     ),
@@ -1628,7 +1628,7 @@ export const api = {
       { method: 'PATCH', body: JSON.stringify(patch) },
     ),
   dispatchOrchestrationTask: (groupId: string, taskId: string) =>
-    json<{ task: OrchestrationTask; dispatched: boolean; blockedReason?: string }>(
+    json<{ task: OrchestrationTask; delivered?: boolean; error?: string; dispatched?: boolean; blockedReason?: string }>(
       `/api/hub/v1/workspace/orchestrations/${encodeURIComponent(groupId)}/tasks/${encodeURIComponent(taskId)}/dispatch`,
       { method: 'POST', timeoutMs: LONG_TIMEOUT_MS },
     ),
@@ -1647,7 +1647,7 @@ export const api = {
       signal ? { signal } : undefined,
     ),
   injectOrchestrationRoles: (groupId: string, sessionIds?: string[]) =>
-    json<{ injected: string[]; failed: Array<{ sessionId: string; error: string }> }>(
+    json<{ injectedSessionIds?: string[]; failedSessionIds?: string[]; injected?: string[]; failed?: Array<{ sessionId: string; error: string }> }>(
       `/api/hub/v1/workspace/orchestrations/${encodeURIComponent(groupId)}/roles/inject`,
       { method: 'POST', body: JSON.stringify(sessionIds ? { sessionIds } : {}), timeoutMs: LONG_TIMEOUT_MS },
     ),
