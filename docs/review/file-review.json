@@ -34943,8 +34943,8 @@
     },
     {
       "path": "apps/server/src/hub/workspace-orchestration.ts",
-      "size": 53193,
-      "sha256": "25a77383e7e1ef785f324d8eabc1ec87bddac2cc8f0e625de8c1c16fae21f794",
+      "size": 53988,
+      "sha256": "366f40d59fd22ba177dbbe00d9c2148285ca813210bc166a8444004080234aef",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
