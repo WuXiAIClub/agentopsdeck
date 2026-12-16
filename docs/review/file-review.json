@@ -45821,8 +45821,8 @@
     },
     {
       "path": "apps/web/src/api.ts",
-      "size": 129984,
-      "sha256": "1e40802dc406ca0d0f31fa472d52d6b94962ab3db5167d5ec3449b87ee981419",
+      "size": 130122,
+      "sha256": "a6da8b68eeeece81e99bb253ace3ba73a9c232bef2df2998a9fef15c608d92a9",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -48353,8 +48353,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceOrchestrationDrawer.tsx",
-      "size": 35444,
-      "sha256": "63ff57a2bfd4a3a9e3fa297b6847255b31e1982541e7ca134f132af90b43db86",
+      "size": 35680,
+      "sha256": "9831de3ea6e2002bbfa83b2ab2cdfb1f6c7bebb674261fd8eb3496c02bd16e7e",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
