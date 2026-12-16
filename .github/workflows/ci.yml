@@ -11,9 +11,7 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   dev-fast-check:
-    if: >-
-      (github.event_name == 'pull_request' && github.base_ref == 'dev') ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/dev')
+    if: github.event_name == 'pull_request' && github.base_ref == 'dev'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -37,11 +35,7 @@ jobs:
       - run: node scripts/run-script-tests.mjs
       - run: node scripts/run-source-tests.mjs web
   validate:
-    if: >-
-      !(
-        (github.event_name == 'pull_request' && github.base_ref == 'dev') ||
-        (github.event_name == 'push' && github.ref == 'refs/heads/dev')
-      )
+    if: "!(github.event_name == 'pull_request' && github.base_ref == 'dev')"
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -70,11 +64,7 @@ jobs:
         run: pnpm audit --audit-level=high
         continue-on-error: true
   server-source:
-    if: >-
-      !(
-        (github.event_name == 'pull_request' && github.base_ref == 'dev') ||
-        (github.event_name == 'push' && github.ref == 'refs/heads/dev')
-      )
+    if: "!(github.event_name == 'pull_request' && github.base_ref == 'dev')"
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:

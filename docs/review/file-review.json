@@ -163,8 +163,8 @@
     },
     {
       "path": ".github/workflows/ci.yml",
-      "size": 3582,
-      "sha256": "b78bdde447213704b168958eb51c3c4d89206abab257fe7a689d42c127317016",
+      "size": 3298,
+      "sha256": "918ead18a886f2201d0b5032ed556c8852f6232b63f6b00b5f6ae5d6fd86580d",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -181,8 +181,8 @@
     },
     {
       "path": ".github/workflows/preview-release.yml",
-      "size": 3449,
-      "sha256": "7537250b94fff2a6d89a7dfb9f447c679dcc45b520355fc54c4412dcd8946328",
+      "size": 4299,
+      "sha256": "0ea81a24f3e00dd481ffde4edf6ec4eb35327f34769890d1a3d613c71c019ac9",
       "module": "governance",
       "kind": "config",
       "depth": "semantic",

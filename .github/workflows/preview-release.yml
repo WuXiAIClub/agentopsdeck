@@ -37,8 +37,22 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '22.22.1'
+      - name: Require a successful full CI run for dev HEAD
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHA="$(git rev-parse HEAD)"
+          STATE="$(gh run list --workflow ci.yml --branch dev --commit "$SHA" --event push --limit 1 --json status,conclusion --jq '.[0] | "\(.status):\(.conclusion)"')"
+          echo "CI for $SHA: ${STATE:-missing}"
+          case "$STATE" in
+            completed:success) echo "ok=true" >> "$GITHUB_OUTPUT" ;;
+            completed:*) echo "::error::dev HEAD $SHA failed CI ($STATE); refusing to tag a preview."; exit 1 ;;
+            *) echo "::notice::CI for $SHA not finished (${STATE:-missing}); skipping this preview slot."; echo "ok=false" >> "$GITHUB_OUTPUT" ;;
+          esac
       - name: Compute and push next preview tag on dev
         id: tag
+        if: steps.gate.outputs.ok == 'true'
         env:
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
           BASE_VERSION: ${{ github.event.inputs.base_version || '' }}
@@ -80,7 +94,7 @@ jobs:
             console.log('Pushed preview tag:', next.tag);
           "
       - name: Dispatch release packaging (GITHUB_TOKEN tag pushes do not trigger workflows)
-        if: steps.tag.outputs.pushed == 'true'
+        if: steps.gate.outputs.ok == 'true' && steps.tag.outputs.pushed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.tag.outputs.tag }}
