@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3804,
+    "totalFiles": 3806,
     "byKind": {
       "config": 64,
       "docs": 65,
       "asset": 8,
-      "test": 1831,
-      "runtime": 1822,
+      "test": 1832,
+      "runtime": 1823,
       "generated": 14
     },
     "byModule": {
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 69,
+      "server": 71,
       "antigravity": 17,
       "execution": 470,
       "api-auth": 392,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3750,
+      "semantic": 3752,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3769,
+      "no-finding": 3771,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -4850,6 +4850,34 @@
         "关闭原始 drain 与启动日志类别"
       ],
       "notes": "Hub store 拒绝缺少 administrator key 的成员组合；WeakMap 内部 principal 不由 HTTP 布尔授予。原始 native/auth observations 接入，Hub Connector 错误使用固定外部 envelope。shutdown 先同步 latch，再 allSettled 原始 lanes、要求 native Promise/exact void ACK，unknown 时不声称 cleanup 完成。启动打印 web-dist 路径（部署目录类别），没有在本文件启动日志直接输出密钥。不是对所有已注册 Hub 业务路由的批准。",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/auth-p2-hardening.test.ts",
+      "size": 995,
+      "sha256": "c3f2d8ce8d4961728f367ae6205398b5d8197919d4d75e0899ccbbc293a68ebb",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/auth-p2-hardening.ts",
+      "size": 1935,
+      "sha256": "f1f92322ec634d2ab647bac59f750cf6018217391fcc74e4475e173ccdcd9a47",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
