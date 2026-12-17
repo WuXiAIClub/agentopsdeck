@@ -91,6 +91,7 @@ export function registerWebBundle(app: Hono, directory: string, options?: { fall
       c.header('Cache-Control', 'no-store');
       if (!c.res.headers.has('X-Frame-Options')) c.header('X-Frame-Options', 'DENY');
       if (!c.res.headers.has('Content-Security-Policy')) c.header('Content-Security-Policy', "frame-ancestors 'none'");
+      if (!c.res.headers.has('Referrer-Policy')) c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
     }
     // Vite content hashes change with the bundle; only successful build assets
     // get long-lived caching. Preserve explicit policies and missing chunks.
