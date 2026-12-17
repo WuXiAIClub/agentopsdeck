@@ -27977,8 +27977,8 @@
     },
     {
       "path": "apps/server/src/hub/event-broker.ts",
-      "size": 33304,
-      "sha256": "45d1d7baa167bca8b3039cd2aaa40e55f100c55373e0a79c0442911070f7b856",
+      "size": 33652,
+      "sha256": "931f62eaa63d4dac06ece96ee726915983ba0cfa68b7a151d5679afa29f7e133",
       "module": "hub",
       "kind": "runtime",
       "depth": "semantic",
@@ -38538,8 +38538,8 @@
     },
     {
       "path": "apps/server/src/projection/fast-path-bus.ts",
-      "size": 7606,
-      "sha256": "b9de02f35faf93ebad6de025e8e87aa2a0e132eaea55baae4e8e566c215fb2c7",
+      "size": 7903,
+      "sha256": "01526de9c8549ba1a013130ea8864f9b3ea3b725941ba5a2d2120f06385115f1",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -56982,8 +56982,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "4bd0e7c3e62d6f47ce9bb3eb18f5176093fc1dad121166e224019dbf19b750ae",
-      "size": 427330,
+      "sha256": "99852508dca8a605aa8266c23914217d6ee11188fb4a2191886f4d3c15409c36",
+      "size": 427627,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",

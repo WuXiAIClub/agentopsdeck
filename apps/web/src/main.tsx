@@ -6611,16 +6611,20 @@ function createFastPatchBatcher(
 ) {
   let pending: unknown[] = [];
   let frame: number | undefined;
+  let overflowed = false;
   const flush = () => {
     frame = undefined;
-    if (isCancelled() || pending.length === 0) {
+    if (isCancelled() || (pending.length === 0 && !overflowed)) {
       pending = [];
+      overflowed = false;
       return;
     }
     const batch = pending;
     pending = [];
+    const hadOverflow = overflowed;
+    overflowed = false;
     if (hasSelection()) return;
-    let needsReconcile = false;
+    let needsReconcile = hadOverflow;
     setMessageState((current) => {
       if (current.sessionKey !== sessionKey && current.sessionKey !== undefined) return current;
       let items = current.items;
@@ -6640,6 +6644,11 @@ function createFastPatchBatcher(
   };
   return {
     push(payload: unknown) {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (pending.length >= 512) {
+        pending = [];
+        overflowed = true;
+      }
       pending.push(payload);
       if (frame === undefined) {
         frame = typeof requestAnimationFrame === 'function'

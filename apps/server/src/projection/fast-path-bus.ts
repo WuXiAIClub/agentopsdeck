@@ -100,6 +100,7 @@ export class EphemeralFastPathBus {
   readonly changes = new ChangeSignal();
   private readonly buffer: EphemeralDeckFrame[] = [];
   private seq = 0;
+  private droppedThrough = 0;
 
   constructor(private readonly maxBuffer = DEFAULT_MAX_BUFFER) {}
 
@@ -188,16 +189,18 @@ export class EphemeralFastPathBus {
     }
     this.buffer.push({ seq: nextSeq, event });
     if (this.buffer.length > this.maxBuffer) {
-      this.buffer.splice(0, this.buffer.length - this.maxBuffer);
+      const removed = this.buffer.splice(0, this.buffer.length - this.maxBuffer);
+      const maxRemoved = removed[removed.length - 1]?.seq ?? 0;
+      if (maxRemoved > this.droppedThrough) this.droppedThrough = maxRemoved;
     }
     this.changes.notify();
   }
 
-  since(afterSeq: number): { cursor: number; frames: EphemeralDeckFrame[] } {
+  since(afterSeq: number): { cursor: number; frames: EphemeralDeckFrame[]; overflowed: boolean } {
     if (afterSeq >= this.seq || this.buffer.length === 0) {
-      return { cursor: this.seq, frames: [] };
+      return { cursor: this.seq, frames: [], overflowed: afterSeq < this.droppedThrough };
     }
     const frames = this.buffer.filter(frame => frame.seq > afterSeq);
-    return { cursor: this.seq, frames };
+    return { cursor: this.seq, frames, overflowed: afterSeq < this.droppedThrough };
   }
 }
