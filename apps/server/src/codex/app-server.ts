@@ -315,12 +315,13 @@ export class CodexAppServer {
   private readonly goalDiagnostics = new GoalDiagnostics();
   private readonly runtimeDiagnostics = new RuntimeDiagnostics();
   private readonly historyDiagnostics = new HistoryDiagnostics();
-  private goalWriteReceipts = new Map<number, { connection: string; acknowledge: (raw: unknown) => void | Promise<void>; trace?: GoalDiagnosticTrace; timer?: NodeJS.Timeout }>();
+  private goalWriteReceipts = new Map<number, { connection: string; acknowledge: (raw: unknown) => void | Promise<void>; trace?: GoalDiagnosticTrace; timer?: NodeJS.Timeout | undefined }>();
   private readonly goalAcknowledgementDrains = new Set<Promise<void>>();
   private assistantText = new Map<string, string>();
   private assistantTextBytes = new Map<string, number>();
   private readonly assistantRetention = new Map<string, { identity: string; bytes: number; items: Map<string, number> }>();
   private readonly outputBudgetExceeded = new Set<string>();
+  private reconnectState: { failures: number[]; timer?: NodeJS.Timeout } = { failures: [] };
   private assistantRetainedBytes = 0;
   private assistantRetainedItems = 0;
   private readonly modelProviderEnvironment: Readonly<Record<string, string | undefined>>;
@@ -3688,6 +3689,22 @@ export class CodexAppServer {
     } catch { /* Diagnostics cannot fail a committed runtime publication. */ }
   }
 
+
+  private scheduleReconnect() {
+    if (this.closed || this.executionUnavailable || this.reconnectState.timer) return;
+    const now = Date.now();
+    this.reconnectState.failures = this.reconnectState.failures.filter(at => now - at < 300_000);
+    if (this.reconnectState.failures.length >= 5) return;
+    const delay = Math.min(30_000, 1_000 * 2 ** this.reconnectState.failures.length);
+    this.reconnectState.failures.push(now);
+    this.reconnectState.timer = setTimeout(() => {
+      delete this.reconnectState.timer;
+      if (this.closed || this.executionUnavailable || this.child) return;
+      void this.ensureStarted().catch(() => {});
+    }, delay);
+    this.reconnectState.timer.unref();
+  }
+
   private markDisconnected(error: Error) {
     this.modelCatalogCache = undefined;
     if (this.executionUnavailable) return;
@@ -4554,6 +4571,7 @@ export class CodexAppServer {
       this.activeTurnIds.clear();
       this.clearTransientBuffers();
       this.rejectAll(new Error(`Codex App Server exited${code === null ? '' : ` (${code})`}`));
+      this.scheduleReconnect();
     });
     child.stdin.on('error', (error) => this.recycleChild(child, error));
     child.stdout.on('error', (error) => this.recycleChild(child, error));
