@@ -87,7 +87,11 @@ export function registerWebBundle(app: Hono, directory: string, options?: { fall
     await next();
     c.header('X-Content-Type-Options', 'nosniff');
     // An entry page pins all lazy chunk names. Never reuse it after a release.
-    if (c.res.headers.get('content-type')?.includes('text/html')) c.header('Cache-Control', 'no-store');
+    if (c.res.headers.get('content-type')?.includes('text/html')) {
+      c.header('Cache-Control', 'no-store');
+      if (!c.res.headers.has('X-Frame-Options')) c.header('X-Frame-Options', 'DENY');
+      if (!c.res.headers.has('Content-Security-Policy')) c.header('Content-Security-Policy', "frame-ancestors 'none'");
+    }
     // Vite content hashes change with the bundle; only successful build assets
     // get long-lived caching. Preserve explicit policies and missing chunks.
     else if ((c.req.method === 'GET' || c.req.method === 'HEAD') && c.res.status === 200

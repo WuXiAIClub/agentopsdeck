@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3790,
+    "totalFiles": 3795,
     "byKind": {
       "config": 63,
       "docs": 65,
       "asset": 8,
-      "test": 1824,
-      "runtime": 1816,
+      "test": 1827,
+      "runtime": 1818,
       "generated": 14
     },
     "byModule": {
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 61,
+      "server": 63,
       "antigravity": 17,
       "execution": 470,
       "api-auth": 392,
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 79,
+      "web": 82,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3736,
+      "semantic": 3741,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3755,
+      "no-finding": 3760,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -43233,6 +43233,34 @@
       "findings": []
     },
     {
+      "path": "apps/server/src/sse-idle-watchdog.test.ts",
+      "size": 585,
+      "sha256": "82b48e373957d93cfd45081b0ecbea6e7d31a3cc279c6f36ba69298240c261a1",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/sse-idle-watchdog.ts",
+      "size": 816,
+      "sha256": "81b453878b93c480196ad7fe5e48fcfb3448976162d740a4f86f49fea155fd64",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/server/src/storage/admission-callback-regressions.test.ts",
       "size": 3547,
       "sha256": "83e56f4e546096f9f0ca2fedc6b09362ef8f893cbb5d3f7e0991b69b98854025",
@@ -45647,8 +45675,8 @@
     },
     {
       "path": "apps/server/src/web-bundle.ts",
-      "size": 6652,
-      "sha256": "c1b74e507ae4a57ed5b4962430d310b5fdafa101cdaa828e2cb05a4947e02d1c",
+      "size": 6872,
+      "sha256": "1ba846ba560be0d6ef2a3fefc64706ee6d6944b577eaa97f2bdffd4c5a3480e0",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -50873,6 +50901,20 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/lib/device-layout-hysteresis.test.ts",
+      "size": 758,
+      "sha256": "5efe24b0843b74fbddee735a76899210f45ebd1c2d5a11a45caefe0a5a38bc2d",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/lib/device-layout.test.ts",
       "size": 2315,
       "sha256": "9ced8704ca4e6ec8026d25ad8c13447f64ddfda3bb4a1f804f87e0c638eafc60",
@@ -50892,8 +50934,8 @@
     },
     {
       "path": "apps/web/src/lib/device-layout.ts",
-      "size": 1051,
-      "sha256": "aa6428aef948d8f46ffec686fb0ec13a9721663b3829367df6dc52d6db9c1505",
+      "size": 1329,
+      "sha256": "ebac8e890fe128f66dfd84c9be6fd04b053854e2609ef48c7e163e11de8c0860",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -51934,6 +51976,34 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "仅自动结构检查，未据此宣称完整语义：6行；语法诊断0；导出1个（partialUnreadCoverage:2）；导入0个；test/it调用点0个；AST未识别直接网络/存储/计时器调用（不含间接调用）。完整人工阅读或相关契约未完成；语义审查待续。",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/lazy-with-retry.test.ts",
+      "size": 829,
+      "sha256": "13a65926d6a7599c5837bd431f4ad93308aa311ca02a8c43653766cd4999f9fb",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/lazy-with-retry.ts",
+      "size": 1216,
+      "sha256": "fe6d3f41fe62b39bd65096228052a008a3af7ac965937d8c15c1906dc8e160d3",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -57291,8 +57361,8 @@
     },
     {
       "path": "apps/web/src/styles/tokens.css",
-      "size": 1949,
-      "sha256": "4cf713694ae1ab42253fb6bb19771d1a29e2e763a9941a0db7e988acdfd155f8",
+      "size": 2228,
+      "sha256": "0253245244ab24e3a84f8866724e48f1c5360412ff63c42b68d3940904386cfd",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
