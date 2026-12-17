@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3767,
+    "totalFiles": 3769,
     "byKind": {
       "config": 62,
       "docs": 65,
       "asset": 8,
-      "test": 1811,
-      "runtime": 1807,
+      "test": 1812,
+      "runtime": 1808,
       "generated": 14
     },
     "byModule": {
@@ -53,17 +53,17 @@
       "final-docs": 3,
       "integration": 1,
       "shared": 11,
-      "scripts": 18,
+      "scripts": 20,
       "web-css-fixture": 1,
       "external": 2
     },
     "byDepth": {
-      "semantic": 3713,
+      "semantic": 3715,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3732,
+      "no-finding": 3734,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -67915,6 +67915,34 @@
         "GOV-S3-002",
         "GOV-S3-003"
       ]
+    },
+    {
+      "path": "scripts/precompress-web.mjs",
+      "size": 1584,
+      "sha256": "12ce98cbe6dea852c5be709c4a49313f157ed50ad913b4bca4fb90abc07fae41",
+      "module": "scripts",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "scripts/precompress-web.test.mjs",
+      "size": 1178,
+      "sha256": "84146c111704ee1c3c090f02f57a7083666f45dfcd804e357c72d3de338101cf",
+      "module": "scripts",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
     },
     {
       "path": "scripts/prepare-connector-main.mjs",
