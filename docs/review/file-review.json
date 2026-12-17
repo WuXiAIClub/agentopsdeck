@@ -70703,8 +70703,8 @@
     },
     {
       "path": "scripts/web-bundle-budget.mjs",
-      "size": 2973,
-      "sha256": "5a3ea806ef14e2c6219c0ca8a32afbf5b170d1eff25e8872cac226e672510f33",
+      "size": 3071,
+      "sha256": "9454261fa57af594d973228ac0979f11a29e8a0aeff1fad8db49690ebad613e3",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",

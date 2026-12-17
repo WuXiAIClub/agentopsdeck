@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve, relative, isAbsolute, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { brotliCompressSync, gzipSync } from 'node:zlib';
 
 export function staticClosure(manifest, entry) {
   const visited = new Set();
@@ -18,13 +18,15 @@ export function bundleBudget(manifest, readAsset) {
   const initial = staticClosure(manifest, 'index.html');
   const optional = ['hub-connections', 'NotebookEditor', 'NotebookArchive', 'MediaLibrary', 'WorkspaceDrawing', 'WorkspaceTerminal', 'WorkspaceBrowser', 'SessionGoalPanel', 'WorkspaceTaskboard', 'QuickChatPanel', 'NotebookAgentAccess', 'SourceReferencePreviewContent', 'SessionFilePanel', 'GatewayStatus', 'SharedSessionView', 'SessionSharing', 'SessionPeek', 'QuickSessionMessage', 'MessageVideoPreview', 'VideoPlayer', 'ResendMessage', 'CommandRecoveryNotice', 'SessionGoal', 'SessionSubagents', 'CardVersionHistoryModal', 'MultiScreenToolbar', 'WorkspaceOsDesktop'];
   const metrics = keys => {
-    let bytes = 0, gzip = 0;
+    let bytes = 0, gzip = 0, brotli = 0;
     const files = [...new Set([...keys].map(key => manifest[key].file))];
     for (const file of files) {
       const content = readAsset(file);
-      bytes += content.length; gzip += gzipSync(content).length;
+      bytes += content.length;
+      gzip += gzipSync(content).length;
+      brotli += brotliCompressSync(content).length;
     }
-    return { files, bytes, gzip };
+    return { files, bytes, gzip, brotli };
   };
   const first = metrics(initial), entry = metrics(['index.html']);
   const features = {};
