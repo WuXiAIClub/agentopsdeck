@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3795,
+    "totalFiles": 3797,
     "byKind": {
       "config": 63,
       "docs": 65,
       "asset": 8,
-      "test": 1827,
-      "runtime": 1818,
+      "test": 1828,
+      "runtime": 1819,
       "generated": 14
     },
     "byModule": {
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 63,
+      "server": 65,
       "antigravity": 17,
       "execution": 470,
       "api-auth": 392,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3741,
+      "semantic": 3743,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3760,
+      "no-finding": 3762,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -35391,6 +35391,34 @@
       "historicalFindingReferences": [
         "AOD-AUTH-002"
       ]
+    },
+    {
+      "path": "apps/server/src/json-body-limit.test.ts",
+      "size": 785,
+      "sha256": "9e7ceaa5f8cd46cb537d9fa2c74d87e7a4b09be7e0b7807845c94cfaf6679e26",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/json-body-limit.ts",
+      "size": 1126,
+      "sha256": "c6d6abe1e4c6b8e7f770e2940be3b8e8e2a7d332db5c76fdaa5e42770bd99a40",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
     },
     {
       "path": "apps/server/src/lifecycle/async-maintenance-journal.test.ts",
