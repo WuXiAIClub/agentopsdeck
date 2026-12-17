@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3806,
+    "totalFiles": 3832,
     "byKind": {
       "config": 64,
       "docs": 65,
       "asset": 8,
-      "test": 1832,
-      "runtime": 1823,
+      "test": 1845,
+      "runtime": 1836,
       "generated": 14
     },
     "byModule": {
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 71,
+      "server": 87,
       "antigravity": 17,
       "execution": 470,
       "api-auth": 392,
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 86,
+      "web": 94,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3752,
+      "semantic": 3778,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3771,
+      "no-finding": 3797,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -38740,6 +38740,34 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/server/src/openclaw/turn-queue.ts (execution/runtime); all historical findings and license/security/correctness checks are verified.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/perf-latency-budget.test.ts",
+      "size": 427,
+      "sha256": "886366b67fca38ee6fbec4efe4e3b15ef523bb10b3caad4c02c3a3732a683e54",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/perf-latency-budget.ts",
+      "size": 751,
+      "sha256": "293f2b685fffa52ce3e915813afe271e2b226650f2b36cb39b001d128687e81b",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
