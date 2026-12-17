@@ -6678,6 +6678,34 @@
       "findings": []
     },
     {
+      "path": "apps/server/src/bounded-lru-map.test.ts",
+      "size": 474,
+      "sha256": "de0468c7e94acae819261e71911d08af9b5db6b3d5a67b776ab489c378f7781b",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/bounded-lru-map.ts",
+      "size": 1178,
+      "sha256": "b58b21ebd889f0bf5a8985720deca04c6298a3b4b4f4df62b20402722aaa277b",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/server/src/claude/async-execution-driver.ts",
       "size": 1367,
       "sha256": "fe5803960ce7387b42470442f163a6d2a5d5b5404897a2c8285d38d30e49066c",
