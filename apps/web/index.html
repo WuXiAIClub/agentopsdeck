@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#1d4ed8" />
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#1d4ed8" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f172a" />
-    <meta name="color-scheme" content="light" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="application-name" content="AgentOpsDeck" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -16,6 +16,7 @@
     <link rel="icon" href="/pwa-icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/pwa-icon-180.png" />
     <title>AgentOpsDeck</title>
+    <script>(function(){try{var m=localStorage.getItem('agentopsdeck:color-mode:v1');if(m==='dark'||(!m&&matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)){var r=document.documentElement;r.dataset.colorMode='dark';r.classList.add('theme-dark');r.style.colorScheme='dark';}}catch(e){}})();</script>
   </head>
   <body>
     <div id="root"></div>
