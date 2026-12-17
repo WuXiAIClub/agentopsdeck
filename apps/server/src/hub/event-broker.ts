@@ -33,6 +33,7 @@ export class HubEventBroker {
   private readonly pumps = new Map<Promise<void>, { id: string; upstream: Upstream }>();
   private readonly observedRotations = new WeakSet<Promise<void>>();
   private readonly ephemeralBuffer: EphemeralHubEvent[] = [];
+  private ephemeralDroppedThrough = 0;
   private ephemeralSeq = 0;
   private drainFlight: Promise<void> | undefined;
   private reconcileFlight: Promise<void> | undefined;
@@ -307,13 +308,14 @@ export class HubEventBroker {
     for (const listener of [...this.listeners]) listener();
   }
 
-  ephemeralSince(afterSeq: number): { cursor: number; events: EphemeralHubEvent[] } {
+  ephemeralSince(afterSeq: number): { cursor: number; events: EphemeralHubEvent[]; overflowed: boolean } {
     if (afterSeq >= this.ephemeralSeq || this.ephemeralBuffer.length === 0) {
-      return { cursor: this.ephemeralSeq, events: [] };
+      return { cursor: this.ephemeralSeq, events: [], overflowed: afterSeq < this.ephemeralDroppedThrough };
     }
     return {
       cursor: this.ephemeralSeq,
       events: this.ephemeralBuffer.filter(entry => entry.seq > afterSeq),
+      overflowed: afterSeq < this.ephemeralDroppedThrough,
     };
   }
 
@@ -333,8 +335,10 @@ export class HubEventBroker {
       }
     }
     this.ephemeralBuffer.push({ seq: nextSeq, domain: upstream.domain, event });
-    if (this.ephemeralBuffer.length > 128) {
-      this.ephemeralBuffer.splice(0, this.ephemeralBuffer.length - 128);
+    if (this.ephemeralBuffer.length > 256) {
+      const removed = this.ephemeralBuffer.splice(0, this.ephemeralBuffer.length - 256);
+      const maxRemoved = removed[removed.length - 1]?.seq ?? 0;
+      if (maxRemoved > this.ephemeralDroppedThrough) this.ephemeralDroppedThrough = maxRemoved;
     }
     this.changedEphemeral();
   }
