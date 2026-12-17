@@ -11148,8 +11148,8 @@
     },
     {
       "path": "apps/server/src/codex/tool-image-compat.test.ts",
-      "size": 17665,
-      "sha256": "3e65b0c2347896fd981e0c0d9908df234511ed4bf4df7624523967830a3b23e9",
+      "size": 17675,
+      "sha256": "153dca28fad73ebaaccde640d0c2d39e16e2fd7cce627dc1188487d03b3c7729",
       "module": "execution",
       "kind": "test",
       "depth": "semantic",
@@ -48456,8 +48456,8 @@
     },
     {
       "path": "apps/web/src/components/UsageAggregationPanel.tsx",
-      "size": 14870,
-      "sha256": "2ec838b391db150975bff43511bc2bb838635223211cb142d01559d4a0329aca",
+      "size": 14877,
+      "sha256": "a20418776d0d76fe29b8cbd08af22c219a62b4721cac0b70ee2b27d23cf432a2",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
