@@ -8953,7 +8953,7 @@ html[data-os-desktop-immersive="true"] .desktop-session-main,
 }
 .os-desktop-window > .os-window-titlebar .os-window-title {
   color: #f8fafc;
-  max-width: calc(100% - 310px);
+  max-width: calc(100% - min(310px, 45%));
 }
 .os-desktop-window > .os-window-titlebar .os-window-controls button {
   color: #cbd5e1;
@@ -8975,7 +8975,7 @@ html[data-os-desktop-immersive="true"] .desktop-session-main,
   right: 154px !important;
   height: 32px !important;
   min-height: 32px !important;
-  max-width: calc(100% - 310px) !important;
+  max-width: calc(100% - min(310px, 45%)) !important;
   padding: 0 4px !important;
   margin: 0 !important;
   background: transparent !important;
