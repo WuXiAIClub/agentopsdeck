@@ -18,7 +18,7 @@ test('creates one private access key without changing application defaults', con
   const root = fixture(context);
   createLocalConfig(root);
   const file = join(root, '.env');
-  assert.match(readFileSync(file, 'utf8'), /^AOD_PORT=8890\nAOD_ACCESS_KEY=[a-f0-9]{64}\n$/);
+  assert.match(readFileSync(file, 'utf8'), /^AOD_PORT=8890\nAOD_ACCESS_KEY=[a-f0-9]{64}\nAOD_HUB_VAULT_SECRET=[a-f0-9]{64}\n$/);
   if (process.platform !== 'win32') assert.equal(statSync(file).mode & 0o777, 0o600);
 });
 
