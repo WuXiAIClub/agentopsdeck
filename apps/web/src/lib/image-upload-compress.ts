@@ -256,3 +256,15 @@ export async function compressImageUpload(
     decoded.close();
   }
 }
+
+/** Process image uploads sequentially (1 at a time) to bound mobile canvas/decode peak memory (IMG-02). */
+export async function compressImagesSequentially<T, R>(
+  files: readonly T[],
+  compressOne: (file: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = [];
+  for (const file of files) {
+    results.push(await compressOne(file));
+  }
+  return results;
+}

@@ -49011,8 +49011,8 @@
     },
     {
       "path": "apps/web/src/components/messages.tsx",
-      "size": 91289,
-      "sha256": "86a80e71d632f71323fb7c78ed90fa37b2f71a2845a39d8641cc276f1f73ec7b",
+      "size": 91272,
+      "sha256": "3c4390a081614409046026f176190f32e09a67b0510685b8b952ef3ee54e97d3",
       "lineCount": 1281,
       "module": "web-ui",
       "kind": "runtime",
@@ -51578,8 +51578,8 @@
     },
     {
       "path": "apps/web/src/lib/image-upload-compress.ts",
-      "size": 8644,
-      "sha256": "e30f8b387b8671c32b23a03693480abf6cc51abe033d500623621f5eb69d3e4b",
+      "size": 9014,
+      "sha256": "b6c65d99a39a22177a9a256056033e955380c7c8f6b961d8fe78f3f15a087b23",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
