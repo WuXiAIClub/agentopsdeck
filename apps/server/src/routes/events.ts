@@ -73,6 +73,7 @@ export function registerEventRoutes(app: Hono, store: DeckStore, isAuthorizedReq
     if (admission !== 'authorized') return c.json({ error: 'unauthorized' }, 401);
     if (c.req.raw.signal.aborted) return c.json({ error: 'request_cancelled' }, 408);
     c.header('X-Accel-Buffering', 'no');
+    if (streams.size >= 128) return c.json({ error: 'stream_capacity' }, 503, { 'Retry-After': '5', 'Cache-Control': 'no-store' });
     const response = streamSSE(c, async (stream) => {
       if (closed) { stream.abort(); return; }
       let finish!: () => void;
