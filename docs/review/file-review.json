@@ -408,8 +408,8 @@
     },
     {
       "path": "README.md",
-      "size": 8420,
-      "sha256": "1c715d14449cfd0742995ffc9a4d470a51e5dcd314ce25635e8b5731d281079a",
+      "size": 8425,
+      "sha256": "5a19deb66b15219eded3ade00d06d8d9e8c393873ecc741bcbeb0bb42e3c9bd9",
       "module": "main",
       "kind": "docs",
       "depth": "semantic",
@@ -455,8 +455,8 @@
     },
     {
       "path": "README.zh-CN.md",
-      "size": 7826,
-      "sha256": "8618dd8987e7565b300433afb5357179bd6f49a1b680bfe6cbbdea10a3fa6290",
+      "size": 7849,
+      "sha256": "fa1a314fee3941d62586d82528a6f59ab60bb220d905043bf167fa72bccab409",
       "module": "main",
       "kind": "docs",
       "depth": "semantic",

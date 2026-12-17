@@ -4,8 +4,7 @@
 
 A bilingual, self-hosted operations deck for agent sessions. AgentOpsDeck 1.0.0
 starts from a source-only predecessor snapshot, with a new Git history
-and isolated application configuration. This repository is a **pre-publication
-source draft**; see [license status](LICENSE-STATUS.md) before distributing it.
+and isolated application configuration. Stable releases follow the weekly release train (see [CHANGELOG.md](CHANGELOG.md) and [license status](LICENSE-STATUS.md)).
 
 **Release blocked:** the [detailed source audit](docs/open-source-review-1.0.0.md)
 records unresolved risks and incomplete semantic coverage despite clean dependency audits.
