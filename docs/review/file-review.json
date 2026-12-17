@@ -61511,8 +61511,8 @@
     },
     {
       "path": "docs/i18n.md",
-      "size": 2377,
-      "sha256": "ed95a69ed9272c05238b7d3d275e2069c1f9046d50fb334f710bbcab9514fb85",
+      "size": 2873,
+      "sha256": "516d1a88e26ef17d5139aa1e077ca0960a6ddeeeea17ef5bd80de41ec36e9d0e",
       "module": "governance",
       "kind": "docs",
       "depth": "semantic",
@@ -61528,8 +61528,8 @@
     },
     {
       "path": "docs/i18n.zh-CN.md",
-      "size": 1859,
-      "sha256": "2e47fe7abfd56f68764ff8fe59d62738ad92543aa23c5f5449d5e8981da801d2",
+      "size": 2338,
+      "sha256": "0e9a04a1252a3c4616489baebbe5bdb783a6857cafda643b89820252ee4113fd",
       "module": "governance",
       "kind": "docs",
       "depth": "semantic",
