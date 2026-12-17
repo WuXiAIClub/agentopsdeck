@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3804,
+    "totalFiles": 3806,
     "byKind": {
       "config": 64,
       "docs": 65,
       "asset": 8,
-      "test": 1831,
-      "runtime": 1822,
+      "test": 1832,
+      "runtime": 1823,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 84,
+      "web": 86,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3750,
+      "semantic": 3752,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3769,
+      "no-finding": 3771,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -51784,6 +51784,34 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "仅自动结构检查，未据此宣称完整语义：27行；语法诊断0；导出1个（createIdleToolDetailCache:5）；导入0个；test/it调用点0个；AST未识别直接网络/存储/计时器调用（不含间接调用）。完整人工阅读或相关契约未完成；语义审查待续。",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/image-attachment-policy.test.ts",
+      "size": 560,
+      "sha256": "1bba640c60884d378a9915e9b99fdeef6972c820d5a2d38789c5451f07232878",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/image-attachment-policy.ts",
+      "size": 1252,
+      "sha256": "1e793ad3b7683b3cf105a3a03d366bcad364bfd29fe5eb291c4d53a445dc864c",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
