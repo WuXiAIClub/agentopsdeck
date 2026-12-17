@@ -17,12 +17,12 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3766,
+    "totalFiles": 3767,
     "byKind": {
       "config": 62,
       "docs": 65,
       "asset": 8,
-      "test": 1810,
+      "test": 1811,
       "runtime": 1807,
       "generated": 14
     },
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 71,
+      "web": 72,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3712,
+      "semantic": 3713,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3731,
+      "no-finding": 3732,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -103,8 +103,8 @@
     },
     {
       "path": ".env.example",
-      "size": 612,
-      "sha256": "f5cb393e800813ab324c755917b85b21587fd8364f01eff2db7c1c0c23804975",
+      "size": 893,
+      "sha256": "52de86b17aff1b555ca0ea12599bf454916f128e60dc14137d3a2631bb3dffd7",
       "module": "governance",
       "kind": "config",
       "depth": "semantic",
@@ -3191,8 +3191,8 @@
     },
     {
       "path": "apps/server/src/antigravity/sdk-runtime.ts",
-      "size": 61116,
-      "sha256": "208cf654e69ef7b3617fcb927313a39d5baad613aeb314a2d1d6e70a5fd8e7b3",
+      "size": 61187,
+      "sha256": "bda4dfca875ef6d73b419b895aaf70d2431fb70a5cc3426c4c06212f82b51ccd",
       "module": "antigravity",
       "kind": "runtime",
       "depth": "semantic",
@@ -7778,8 +7778,8 @@
     },
     {
       "path": "apps/server/src/codex/app-server.ts",
-      "sha256": "af6fcb42cff2d76206e863a7158eefebbd3237c09994e594c6127b1be39e98e1",
-      "size": 453574,
+      "sha256": "bf622433899f5c38a225c0f0b6d0d1bac6824a0f530258dcd7679c5a008fa669",
+      "size": 453645,
       "module": "codex",
       "kind": "runtime",
       "depth": "semantic",
@@ -18965,8 +18965,8 @@
     },
     {
       "path": "apps/server/src/connector/local-terminal-access.ts",
-      "size": 7727,
-      "sha256": "348ff132320a7597c8db5aa5fea96f30572be341d6381a0b91b6d142a931dd6a",
+      "size": 7798,
+      "sha256": "b709ca1d8e59217549129e9fa4b61a66a5cd732c5fef5ed993579d936401c187",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -47840,8 +47840,8 @@
     },
     {
       "path": "apps/web/src/components/UsageAggregationPanel.tsx",
-      "size": 14822,
-      "sha256": "680da2afe5e88df5e44deac5d3cecf88398b80c3f33be5971571a6fb911f057e",
+      "size": 14870,
+      "sha256": "2ec838b391db150975bff43511bc2bb838635223211cb142d01559d4a0329aca",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -49364,8 +49364,8 @@
     },
     {
       "path": "apps/web/src/components/workspace-notebook-group.css",
-      "size": 8139,
-      "sha256": "3facc9bfc12dc56a6a60c6cd21bafbb0ed961b16cb2d57d05099e6e25d7f4742",
+      "size": 7883,
+      "sha256": "42e0737d2d122422b86c14b0e0a9574e4589be56190d13a2ea46142687ba7ac6",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -55338,6 +55338,20 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/lib/theme-selectors.test.ts",
+      "size": 965,
+      "sha256": "b2a0cff6882b9291f95bc8dccdd27079b02d1745c2e94e792b0e115184aa58e8",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/lib/token-growth-fx.test.ts",
       "size": 2384,
       "sha256": "a19434d96287118d626284f3cf792055b2e5366437e8c3e3085603989637f972",
@@ -57086,8 +57100,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "1112f18d143b2337755e99a963d943dad62f58b2e09bf826459efaafc6ce8b58",
-      "size": 666874,
+      "sha256": "e00eae300c74e5503c6f73b0c3e7480a805b25401beadc3e0c8239ebcbba3148",
+      "size": 667040,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"

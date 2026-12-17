@@ -1,3 +1,4 @@
+import { durableRenameSync } from '../utils/durable-rename.js';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { tmpdir } from 'node:os';
@@ -4398,7 +4399,7 @@ export class CodexAppServer {
       if (process.platform !== 'win32') fchmodSync(descriptor, mode);
       fsyncSync(descriptor);
       closeSync(descriptor); descriptor = undefined;
-      renameSync(temporary, target); owned = false;
+      durableRenameSync(temporary, target); owned = false;
     } catch { throw new SessionPreferencePersistenceError(); }
     finally {
       if (descriptor !== undefined) { try { closeSync(descriptor); } catch {} }

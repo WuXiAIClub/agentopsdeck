@@ -1,3 +1,4 @@
+import { durableRenameSync } from '../utils/durable-rename.js';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute } from 'node:path';
 import os from 'node:os';
@@ -100,7 +101,7 @@ function writePersistedEnabled(stateFile: string | undefined, enabled: boolean):
     mkdirSync(dirname(stateFile), { recursive: true });
     const tempFile = `${stateFile}.tmp.${process.pid}.${Date.now()}`;
     writeFileSync(tempFile, JSON.stringify({ enabled, updatedAt: new Date().toISOString() }, null, 2), { mode: 0o600 });
-    renameSync(tempFile, stateFile);
+    durableRenameSync(tempFile, stateFile);
   } catch {
     // Persistence failure must not crash the running connector; in-memory state still applies.
   }
