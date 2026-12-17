@@ -107,7 +107,12 @@ export class AuthAuditLog {
   }
 
   private prune() {
-    this.db?.prepare('DELETE FROM hub_auth_audit WHERE ts < ? OR sequence IN (SELECT sequence FROM hub_auth_audit ORDER BY sequence DESC LIMIT -1 OFFSET ?)')
+    if (!this.db) return;
+    const authzFailureLimit = Math.max(100, Math.floor(this.limit / 10));
+    this.db.prepare(
+      "DELETE FROM hub_auth_audit WHERE sequence IN (SELECT sequence FROM hub_auth_audit WHERE json_extract(record, '$.event') = 'api_authz' AND json_extract(record, '$.outcome') = 'failure' ORDER BY sequence DESC LIMIT -1 OFFSET ?)",
+    ).run(authzFailureLimit);
+    this.db.prepare('DELETE FROM hub_auth_audit WHERE ts < ? OR sequence IN (SELECT sequence FROM hub_auth_audit ORDER BY sequence DESC LIMIT -1 OFFSET ?)')
       .run(Date.now() - 90 * 24 * 60 * 60 * 1000, this.limit);
   }
 

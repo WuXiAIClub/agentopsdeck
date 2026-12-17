@@ -5971,8 +5971,8 @@
     },
     {
       "path": "apps/server/src/auth/security.ts",
-      "size": 14644,
-      "sha256": "8353f76813570f506ea1cbcc27e4941f92f647f88f5a4c2b6d36b793b8ecc138",
+      "size": 15029,
+      "sha256": "ac1ed37f811ca6857a9635a33287e611b6772fbd870f1b8da3259a64c04c45d7",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -35317,8 +35317,8 @@
     },
     {
       "path": "apps/server/src/index.ts",
-      "size": 3327,
-      "sha256": "bafb65e82ffc5a2ea49a21ea1d6c59b995d2cb36a82125fdc69d5c9f1c98f191",
+      "size": 3545,
+      "sha256": "b0cb5421e5109ea6ce33affcdc89b556f64d9dc104af30a9203b1b033fbe0203",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
