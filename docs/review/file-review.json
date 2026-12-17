@@ -45566,6 +45566,34 @@
       "findings": []
     },
     {
+      "path": "apps/server/src/update-manifest-security.test.ts",
+      "size": 627,
+      "sha256": "60152e5db5c0ec0c07651b16fbaf6e2ce8c7d5256356d0cbc502b555af63bd37",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/update-manifest-security.ts",
+      "size": 751,
+      "sha256": "bfba7db4eeb24c21c380e273279ecca6e515d28f0ce1f08bdc91d5404da0c2aa",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/server/src/utils/change-signal.test.ts",
       "size": 2375,
       "sha256": "380d49205a2d1d932ef103382a6fd7b8682f73b54479b9ae7def69381eb1a6f9",
