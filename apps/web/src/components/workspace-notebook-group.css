@@ -368,3 +368,13 @@
   border-color: rgba(96, 165, 250, 0.5);
   color: #dbeafe;
 }
+
+:root[data-color-mode="dark"] .notebook-group-empty-title,
+:root[data-color-mode="dark"] .notebook-group-pane-close:hover {
+  color: #f1f5f9;
+}
+
+:root[data-color-mode="dark"] .notebook-group-empty,
+:root[data-color-mode="dark"] .notebook-group-pane-close {
+  color: #94a3b8;
+}
