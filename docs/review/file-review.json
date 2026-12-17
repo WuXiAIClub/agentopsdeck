@@ -61601,8 +61601,8 @@
     },
     {
       "path": "docs/installation.md",
-      "size": 6512,
-      "sha256": "b66c1f905e54afe02bb9aa624599fcbf63743446743a4b67ae7a4bed73f61d95",
+      "size": 6834,
+      "sha256": "006d3d5df42e6b83f38572bbb84910a8fc5a5da2ab7e8e05d24dbd6adb588e0f",
       "module": "governance",
       "kind": "docs",
       "depth": "structural",
@@ -61632,8 +61632,8 @@
     },
     {
       "path": "docs/installation.zh-CN.md",
-      "size": 5973,
-      "sha256": "056ebfbdd23c7f2a92d4054e2e08fa257ed51be9997989674f05a30f9d58bf88",
+      "size": 6332,
+      "sha256": "34aab1d8a50e685dc5cc3370863904765a42a7f212af317b9f36c70babd5aadc",
       "module": "governance",
       "kind": "docs",
       "depth": "structural",
