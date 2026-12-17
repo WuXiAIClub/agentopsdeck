@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3804,
+    "totalFiles": 3806,
     "byKind": {
       "config": 64,
       "docs": 65,
       "asset": 8,
-      "test": 1831,
-      "runtime": 1822,
+      "test": 1832,
+      "runtime": 1823,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 84,
+      "web": 86,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3750,
+      "semantic": 3752,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3769,
+      "no-finding": 3771,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -53308,6 +53308,34 @@
       "path": "apps/web/src/lib/orchestration-stage.ts",
       "size": 10527,
       "sha256": "fcfea1f90653357b9c857eeadee3cb7361cc7aa352f4e855aa6339b27be4b360",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/osc-7501-policy.test.ts",
+      "size": 426,
+      "sha256": "3893a5abe53ba8f1b6f76c2a6603b0a918dee984e678e8dc2e7b21b1b9705163",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/osc-7501-policy.ts",
+      "size": 407,
+      "sha256": "1df14f6bcc5ff32384accbe92861e71062c7d3124752a5ad83b36bd733b2781e",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
