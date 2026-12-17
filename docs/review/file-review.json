@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3781,
+    "totalFiles": 3788,
     "byKind": {
       "config": 63,
       "docs": 65,
       "asset": 8,
-      "test": 1819,
-      "runtime": 1812,
+      "test": 1823,
+      "runtime": 1815,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 75,
+      "web": 79,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -52,18 +52,18 @@
       "docs": 8,
       "final-docs": 3,
       "integration": 1,
-      "shared": 11,
-      "scripts": 22,
+      "shared": 13,
+      "scripts": 23,
       "web-css-fixture": 1,
       "external": 2
     },
     "byDepth": {
-      "semantic": 3727,
+      "semantic": 3734,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3746,
+      "no-finding": 3753,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -49213,6 +49213,20 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/components/ui/StatusBadge.tsx",
+      "size": 1284,
+      "sha256": "d12f946ac1ec8433c2a7bb04fd9aceb21e6a24754d53ee8396da96b8a5f81946",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/components/ui/action-menu.tsx",
       "size": 3445,
       "sha256": "35129f85588034f33875528883a028594f432c0b12f65539a2696ad2beeb0888",
@@ -50722,6 +50736,20 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "仅自动结构检查，未据此宣称完整语义：73行；语法诊断0；导出9个（currentLayoutKey:6、legacyCurrentLayoutKey:9、layoutSnapshot:10、parseCurrentLayout:14、osDesktopLayoutKey:25、readOsDesktopLayout:28）；导入2个（./saved-layouts.js、./workspace-layout.js）；test/it调用点0个；相关操作点：localStorage.getItem:32、localStorage.setItem:41。完整人工阅读或相关契约未完成；语义审查待续。",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/design-tokens.test.ts",
+      "size": 847,
+      "sha256": "110944e209c8505a5307f22aa38584987713323a7d6c1aae54a711ced951b066",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -55399,6 +55427,20 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/lib/terminal-osc-status-rev04.test.ts",
+      "size": 935,
+      "sha256": "1949feb4ac1fd2877eb18f34e40a69b17828ac6896c7dff942c9526f09cbf725",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/lib/terminal-osc-status.test.ts",
       "size": 3053,
       "sha256": "2388e6b6b1dffc8b4576ac335843602c4761f7ff73491b9aec67f9a0d549d708",
@@ -55414,8 +55456,8 @@
     },
     {
       "path": "apps/web/src/lib/terminal-osc-status.ts",
-      "size": 5120,
-      "sha256": "7774904e6b9b33b39f51c18066f30c532b8072b78f37fe835e606fce45f3962b",
+      "size": 6464,
+      "sha256": "f1170d07c13788a9d5e67f27e3da72e9f6305aa3103df805025468f315c34651",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -57240,12 +57282,26 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "f5dfe6e2dcad8b7ca9c06bb3de457f636d385666611a09cea28f826522d0f396",
-      "size": 667042,
+      "sha256": "9503564fe86c573399919e4624093079c2c5b9ce1c6bd80436e6298b45ff8ac3",
+      "size": 667073,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"
       ]
+    },
+    {
+      "path": "apps/web/src/styles/tokens.css",
+      "size": 1949,
+      "sha256": "4cf713694ae1ab42253fb6bb19771d1a29e2e763a9941a0db7e988acdfd155f8",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
     },
     {
       "path": "apps/web/tests/README.md",
@@ -64286,8 +64342,8 @@
     },
     {
       "path": "packages/shared/src/index.ts",
-      "size": 20908,
-      "sha256": "4ae3b1411aa2c77897ab37aaf67d759b6580e469bd9a609f89a28a1d5de8344a",
+      "size": 20945,
+      "sha256": "e40e0135486121bf4fc98153ac6ec130d5a899e161f19c3286c0969076a4e072",
       "module": "governance",
       "kind": "runtime",
       "depth": "structural",
@@ -64768,6 +64824,34 @@
         "notes": "未读取共享源文件完整内容及其调用契约；本轮范围收敛，不声称输入/授权/协议安全。",
         "findings": []
       }
+    },
+    {
+      "path": "packages/shared/src/wire-contracts.test.ts",
+      "size": 774,
+      "sha256": "1f0460f23ccb89df0947108a0533df5a176e31e5771498fa005f9670698aeae3",
+      "module": "shared",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "packages/shared/src/wire-contracts.ts",
+      "size": 1112,
+      "sha256": "3efeac91f25b8890c2e34096552d4f8649d3d62309abd545018f312665565c21",
+      "module": "shared",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
     },
     {
       "path": "packages/shared/src/workspace-board.ts",
@@ -68602,8 +68686,8 @@
     },
     {
       "path": "scripts/run-source-tests.mjs",
-      "size": 9776,
-      "sha256": "559a18a9a2eeb87a231c6116df04de27a2fb18ca6412d80208b2380208b22c3c",
+      "size": 10025,
+      "sha256": "e65fa2288e9c1469d81541f9931a9777bca3482f36270f908b600556ef133b06",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",
@@ -68993,6 +69077,20 @@
       "path": "scripts/sync-review-ledger.test.mjs",
       "size": 2449,
       "sha256": "c824fa9fe4055877f6cbd6db9a7e33e73d8c857c2270f3ceb1a74191e4101a41",
+      "module": "scripts",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "scripts/test-coverage-and-orphan-guard.test.mjs",
+      "size": 1547,
+      "sha256": "5caff966b659542d1a23177ddfbfc90475bb81124cddfd1e109458fd6f621640",
       "module": "scripts",
       "kind": "test",
       "depth": "semantic",
