@@ -20077,6 +20077,7 @@ html[data-color-mode="dark"] .desktop-tool-ellipsis-btn:focus-visible {
 }
 :root[data-color-mode="dark"] :where(button, a, input, select, textarea, [tabindex]):focus-visible {
   outline-color: #60a5fa;
+}
 
 /* UX-06: CJK-friendly font stack & neutral letter-spacing for Chinese headings */
 html[lang^="zh"] body,

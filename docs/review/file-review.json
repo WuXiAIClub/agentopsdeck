@@ -17,12 +17,12 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3774,
+    "totalFiles": 3775,
     "byKind": {
       "config": 62,
       "docs": 65,
       "asset": 8,
-      "test": 1816,
+      "test": 1817,
       "runtime": 1809,
       "generated": 14
     },
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 74,
+      "web": 75,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3720,
+      "semantic": 3721,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3739,
+      "no-finding": 3740,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -55620,6 +55620,20 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/lib/ui-regression-guards.test.ts",
+      "size": 606,
+      "sha256": "57e073bf3ef0859db6fe8fa81c0ccb0a5b15892a933e74df02c4ad96e75dd5cb",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/lib/usage-credits.test.ts",
       "size": 9011,
       "sha256": "e24db7fd93fe3a3fd9cdf07a91863c6bc1540a8b3eaaf689fdc86c4efe711c10",
@@ -57170,8 +57184,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "e00eae300c74e5503c6f73b0c3e7480a805b25401beadc3e0c8239ebcbba3148",
-      "size": 667040,
+      "sha256": "f5dfe6e2dcad8b7ca9c06bb3de457f636d385666611a09cea28f826522d0f396",
+      "size": 667042,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"
