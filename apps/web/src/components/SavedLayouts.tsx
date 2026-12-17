@@ -13,6 +13,7 @@ import { bindDisplay, displayKey, matchingDisplayLayout, parseDisplayBindings, t
 import { useDisplayProfile } from '../lib/use-display-profile';
 import { useLayoutUnread } from '../lib/use-layout-unread';
 import { AppBuildLabel } from './AppBuildLabel';
+import { SharedLayouts } from './SharedLayouts';
 import { CardKindIcon } from './CardKindIcon';
 import { useViewportPopover } from '../lib/layout-popover';
 import type { WorkspaceTemplateId } from '../lib/layout-templates';
@@ -372,6 +373,20 @@ function ScopedSavedLayouts({ workspace, collapsedKeys, onRestore, onApplyTempla
     </summary>
     <div ref={menuRef} className="saved-layouts-menu">
       <div className="saved-layouts-header"><strong>{t('Saved layouts')}</strong><LayoutSyncStatus sync={sync} /></div>
+      {menuOpen && scope && document.querySelector('meta[name="aod-federation-import"][content="enabled"]') &&
+        <SharedLayouts scope={scope} workspace={workspace} onCopy={(name, copy) => {
+          if (syncPhase === 'loading' || syncPhase === 'conflict' || recoveryScope() !== scope) return false;
+          const latest = read();
+          const preserve = workspace.panes.length && !latest.some(row =>
+            layoutFingerprint(row.workspace, new Set(row.collapsedKeys)) === signature);
+          if (latest.length + (preserve ? 2 : 1) > 50) { setError(t('Saved layout limit reached.')); return false; }
+          if (preserve) latest.push({ id: crypto.randomUUID(), name: t('Before opening shared layout'),
+            workspace: structuredClone(workspace), collapsedKeys: [...collapsedKeys] });
+          const item = { id: crypto.randomUUID(), name: name.slice(0, 80), workspace: copy, collapsedKeys: [] };
+          save([...latest, item]);
+          restore(item);
+          return true;
+        }} />}
       <small>{t('Sessions and arrangement · synced to your account')}</small>
       <div className="saved-layout-display-settings">
         <label><input name="savedlayouts-autosave-active" type="checkbox" checked={autoSaveActive} disabled={!key} onChange={event => {

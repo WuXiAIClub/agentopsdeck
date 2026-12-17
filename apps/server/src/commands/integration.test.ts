@@ -1,23 +1,38 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
-import { ConnectorTokenStore } from '../auth/connector-token.js';
-import { loadConfig } from '../config.js';
-import { ConnectorUserStore } from '../connector/connector-user-store.js';
-import { CodexAppServer } from '../codex/app-server.js';
-import { HubStore } from '../hub/hub-store.js';
-import { createConnectorClientResolver } from '../hub/connector-client.js';
-import { DeckStore } from '../projection/deck-store.js';
-import { registerConnectorRoutes } from '../routes/connector.js';
-import { encodeHubSessionId, registerHubRoutes } from '../routes/hub.js';
+import { ConnectorTokenStore as currentConnectorTokenStore } from '../auth/connector-token.js';
+import { loadConfig as currentloadConfig } from '../config.js';
+import { ConnectorUserStore as currentConnectorUserStore } from '../connector/connector-user-store.js';
+import { CodexAppServer as currentCodexAppServer } from '../codex/app-server.js';
+import { HubStore as currentHubStore } from '../hub/hub-store.js';
+import { createConnectorClientResolver as currentcreateConnectorClientResolver } from '../hub/connector-client.js';
+import { DeckStore as currentDeckStore } from '../projection/deck-store.js';
+import { registerConnectorRoutes as currentregisterConnectorRoutes } from '../routes/connector.js';
+import { encodeHubSessionId as currentencodeHubSessionId, registerHubRoutes as currentregisterHubRoutes } from '../routes/hub.js';
 
-for (const transport of ['local', 'http'] as const) {
-  test(`${transport}: both receipt boundaries recover lost ACK across restart without running Codex twice`, async () => {
+const baseline = process.env.AOD_TEST_BASELINE_SRC;
+for (const mode of ['local', 'http', ...(baseline ? ['baseline Hub', 'baseline Connector'] : [])]) {
+  test(`${mode}: both receipt boundaries recover lost ACK across restart without running Codex twice`, async t => {
+    const transport = mode === 'local' ? 'local' : 'http';
+    const oldHub = mode === 'baseline Hub', oldConnector = mode === 'baseline Connector';
+    const previous = (name: string) => import(pathToFileURL(join(baseline!, name)).href);
+    const { ConnectorTokenStore } = oldConnector ? await previous('auth/connector-token.ts') as typeof import('../auth/connector-token.js') : { ConnectorTokenStore: currentConnectorTokenStore };
+    const { loadConfig } = oldConnector ? await previous('config.ts') as typeof import('../config.js') : { loadConfig: currentloadConfig };
+    const { ConnectorUserStore } = oldConnector ? await previous('connector/connector-user-store.ts') as typeof import('../connector/connector-user-store.js') : { ConnectorUserStore: currentConnectorUserStore };
+    const { CodexAppServer } = oldConnector ? await previous('codex/app-server.ts') as typeof import('../codex/app-server.js') : { CodexAppServer: currentCodexAppServer };
+    const { HubStore } = oldHub ? await previous('hub/hub-store.ts') as typeof import('../hub/hub-store.js') : { HubStore: currentHubStore };
+    const { createConnectorClientResolver } = oldHub ? await previous('hub/connector-client.ts') as typeof import('../hub/connector-client.js') : { createConnectorClientResolver: currentcreateConnectorClientResolver };
+    const { DeckStore } = oldConnector ? await previous('projection/deck-store.ts') as typeof import('../projection/deck-store.js') : { DeckStore: currentDeckStore };
+    const { registerConnectorRoutes } = oldConnector ? await previous('routes/connector.ts') as typeof import('../routes/connector.js') : { registerConnectorRoutes: currentregisterConnectorRoutes };
+    const { encodeHubSessionId, registerHubRoutes } = oldHub ? await previous('routes/hub.ts') as typeof import('../routes/hub.js') : { encodeHubSessionId: currentencodeHubSessionId, registerHubRoutes: currentregisterHubRoutes };
     const dir = mkdtempSync(join(tmpdir(), 'agentopsdeck-command-integration-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
     const config = loadConfig({ HOME: dir, AOD_SERVER_ROLE: 'all',
       AOD_HUB_DATABASE_FILE: join(dir, 'hub.sqlite'), AOD_HUB_VAULT_SECRET: 'test-vault',
       AOD_SESSION_TITLES_FILE: join(dir, 'titles.json'),
@@ -29,7 +44,7 @@ for (const transport of ['local', 'http'] as const) {
     let token = tokens.createTransient(undefined, 'local:daily').token;
     let sends = 0, dropAck = true;
     let queuedId = '';
-    let codexInstance: CodexAppServer;
+    let codexInstance: currentCodexAppServer;
     const sessionKey = 'codex:session/with unicode 空格';
     function connector() {
       const app = new Hono();
@@ -64,7 +79,8 @@ for (const transport of ['local', 'http'] as const) {
       return app;
     }
     let connectorApp = connector();
-    const server = transport === 'http' ? serve({ fetch: (request) => connectorApp.fetch(request), hostname: '127.0.0.1', port: 0 }) : undefined;
+    let networkRequests = 0;
+    const server = transport === 'http' ? serve({ fetch: request => { networkRequests++; return connectorApp.fetch(request); }, hostname: '127.0.0.1', port: 0 }) : undefined;
     if (server && !server.listening) await new Promise<void>((resolve) => server.once('listening', resolve));
     const address = server?.address();
     const origin = address && typeof address !== 'string' ? `http://127.0.0.1:${address.port}` : 'http://connector.example.invalid';
@@ -77,7 +93,7 @@ for (const transport of ['local', 'http'] as const) {
         connectorClient: createConnectorClientResolver(hubStore, { connectionId: 'node', token, dispatch: (request) => connectorApp.fetch(request) }),
         normalizeError: () => 'test error',
       });
-      return { app, close: () => { routes?.close(); hubStore.close(); } };
+      return { app, close: async () => { await routes?.close(); await hubStore.close(); } };
     }
     let current = hub();
     const path = `/api/hub/v1/sessions/${encodeHubSessionId('node', sessionKey)}`;
@@ -89,7 +105,8 @@ for (const transport of ['local', 'http'] as const) {
       assert.equal((await lost.json() as any).command.state, 'outcome_unknown');
       assert.equal(sends, 1);
       assert.equal(users.turns.list('codex').length, 1);
-      current.close(); await codexInstance!.close(); users.close();
+      if (server) assert.ok(networkRequests > 0);
+      await current.close(); await codexInstance!.close(); users.close();
       hubStore = new HubStore(config.hub.databaseFile, config.hub.vaultSecret);
       users = new ConnectorUserStore(config.connector.usersDatabaseFile);
       tokens = new ConnectorTokenStore(config.connector.tokenFile);
@@ -110,7 +127,7 @@ for (const transport of ['local', 'http'] as const) {
       const denied = await connectorApp.request(`/api/connector/v1/sessions/${encodeURIComponent(sessionKey)}/commands/stable`, { headers: { authorization: `Bearer ${wrongActor.token}` } });
       assert.equal(denied.status, 404);
     } finally {
-      current.close(); await codexInstance!.close(); users.close();
+      await current.close(); await codexInstance!.close(); users.close();
       if (server) { if ('closeAllConnections' in server) server.closeAllConnections(); await new Promise<void>((resolve) => server.close(() => resolve())); }
     }
   });

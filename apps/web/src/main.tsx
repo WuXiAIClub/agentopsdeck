@@ -1895,6 +1895,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
       <div className="min-h-0 flex-1 overflow-auto p-2 xl:p-4">
         {tab === 'dashboard' ? <DashboardSummary sessions={sessionsState} agents={agents} gateway={gateway} compact /> : null}
         {tab === 'sessions' ? <div className="grid gap-2">
+          {document.querySelector('meta[name="aod-federation-import"][content="enabled"]') && <MountedSessionsGroup desktop />}
           {sessionsState.updatedAt === 0 ? <LoadingCard text="Loading sessions…" /> : null}
           {sessionsState.updatedAt !== 0 && allSessions.length === 0 ? <Card className="p-5 text-sm text-slate-500">{tr("No sessions yet. Create a new web session to begin.")}</Card> : null}
           {allSessions.length > 0 && filteredSessions.length === 0 ? <Card className="p-5 text-sm text-slate-500">{deferredSessionSearch.trim() ? tr(envFilter !== 'all' ? 'No sessions match “{query}” in this environment.' : 'No sessions match “{query}”.', { query: deferredSessionSearch.trim() }) : tr('No sessions in this environment.')}</Card> : null}
@@ -4170,6 +4171,7 @@ function MobileApp() {
   );
 }
 
+import { MountedSessionsGroup } from './components/MountedSessionsGroup';
 function SessionsPage({ state, agents, gateway, creating, newGroupId, onOpen, onCreate, onRenamed }: { state: HubSessionsState; agents: AgentSummary[]; gateway?: GatewayHealth; creating: boolean; newGroupId: string; onOpen: (session: SessionSummary) => void; onCreate: (target: NewSessionTarget, title: string) => Promise<void>; onRenamed: (session: SessionEdit) => Promise<void> | void }) {
   const { t: tr } = useI18n();
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
@@ -4214,6 +4216,7 @@ function SessionsPage({ state, agents, gateway, creating, newGroupId, onOpen, on
       </div>}
 
       <section className="mobile-session-list" aria-label={tr("All chats")}>
+        {document.querySelector('meta[name="aod-federation-import"][content="enabled"]') && <MountedSessionsGroup />}
         {allSessions.length === 0 ? <div className="mobile-session-empty"><p>{tr("No chats yet.")}</p><Button size="sm" disabled={creating} onClick={() => setCreateDialogOpen(true)}><Plus size={16} /> {creating ? tr("Creating…") : tr("New chat")}</Button></div> : null}
         {allSessions.length > 0 && filteredSessions.length === 0 ? <div className="mobile-session-empty">{tr('No chats match “{query}”.', { query: deferredSessionSearch.trim() })}</div> : null}
         <OrganizedSessions sessions={filteredSessions}>{session => <SessionCard key={session.sessionKey} session={session} now={now} onClick={() => onOpen(session)} onRenamed={onRenamed} />}</OrganizedSessions>

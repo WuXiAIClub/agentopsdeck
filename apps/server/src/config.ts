@@ -31,6 +31,7 @@ export type ServerRole = 'all' | 'hub' | 'connector';
 export type NativeFileRoots = Readonly<{ home: string; configFile: string; configRequired: boolean }>;
 
 export type ServerConfig = {
+  federation?: { file: string; database: string; importEnabled: boolean; exportEnabled: boolean };
   inboundMediaDir: string;
   nativeFileRoots: NativeFileRoots;
   hermes?: HermesConfig;
@@ -258,6 +259,11 @@ export function loadConfig(env = process.env): ServerConfig {
     throw new Error('Website gateway requires an enabled Hub and a separate listening port');
   }
   return {
+    ...(env.AOD_FEDERATION_ENABLED === 'true' && env.AOD_FEDERATION_FILE &&
+      (env.AOD_FEDERATION_IMPORT_ENABLED === 'true' || env.AOD_FEDERATION_EXPORT_ENABLED === 'true')
+      ? { federation: { file: env.AOD_FEDERATION_FILE, database: join(stateDirectory, '.agentopsdeck-federation.sqlite'),
+        importEnabled: env.AOD_FEDERATION_IMPORT_ENABLED === 'true',
+        exportEnabled: env.AOD_FEDERATION_EXPORT_ENABLED === 'true' } } : {}),
     inboundMediaDir: join(stateDirectory, 'media', 'inbound'),
     nativeFileRoots: nativeFileRoots(env),
     ...(websiteGateway ? { websiteGateway } : {}),

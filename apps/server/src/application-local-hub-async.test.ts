@@ -3,6 +3,9 @@ import test, { type TestContext } from 'node:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { createServer } from 'node:net';
+import { encodeHubSessionId } from './hub/session-id.js';
 import { loadConfig } from './config.js';
 import { createAsyncHubApplication, createAsyncLocalHubLayer } from './application-hub-async.js';
 import { AsyncConnectorOwner } from './connector/async-connector-owner.js';
@@ -98,7 +101,13 @@ async function fixture(t: TestContext, mode: 'json' | 'sqlite' = 'sqlite', withK
       paths.push(new URL(request.url).pathname); await hooks.dispatch?.(request); return link.local.dispatch(request);
     } },
   }) };
-  const open = async () => { const layer = await createAsyncLocalHubLayer(config, borrowed); layers.push(layer); return layer; };
+  const open = async () => {
+    const layer = await createAsyncLocalHubLayer(config, borrowed, {
+      publication: { nodeId: connector.nodeId, deck: connector.deck, ready: () => connector.ready, connectionId },
+    });
+    layers.push(layer);
+    return layer;
+  };
   const request = (layer: Awaited<ReturnType<typeof open>>, path: string, key: string | undefined = withKey ? admin : undefined,
     init: RequestInit = {}) => layer.app.request(path, { ...init, headers: {
       ...(key ? { 'x-agentopsdeck-key': key } : {}), ...init.headers,
@@ -107,6 +116,118 @@ async function fixture(t: TestContext, mode: 'json' | 'sqlite' = 'sqlite', withK
     nativeEffects: () => nativeEffects, updateSession: () => updateSession(),
     issuerPath: `${base}/connections/${encodeURIComponent(connectionId)}/execution-issuer` };
 }
+
+test('paired Hubs: publish, accept, resume after restart, read updates and revoke over mutual TLS', async t => {
+  const f = await fixture(t);
+  const host = '127.0.0.1';
+  const socket = createServer();
+  await new Promise<void>(resolve => socket.listen(0, host, resolve));
+  const address = socket.address();
+  assert.ok(address && typeof address !== 'string');
+  const port = address.port;
+  await new Promise<void>(resolve => socket.close(() => resolve()));
+  function tls(name: string) {
+    const key = join(f.root, name + '.key'), cert = join(f.root, name + '.crt');
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+      '-subj', '/CN=' + name, '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', key, '-out', cert], { stdio: 'ignore' });
+    return { key, cert };
+  }
+  const a = tls('issuer'), b = tls('recipient');
+  const receiverFile = join(f.root, 'receiver.json');
+  const config = loadConfig({ AOD_DATA_DIR: f.root, AOD_SERVER_ROLE: 'hub',
+    AOD_HUB_DATABASE_FILE: join(f.root, 'other.sqlite'), AOD_HUB_VAULT_SECRET: vault,
+    AOD_ACCESS_KEY: admin, AOD_FEDERATION_ENABLED: 'true', AOD_FEDERATION_IMPORT_ENABLED: 'true',
+    AOD_FEDERATION_FILE: receiverFile });
+  const seed = new HubStore(config.hub.databaseFile, vault);
+  const hubId = seed.identities.hubId;
+  const scope = seed.identities.recoveryScope({ userId: 'default', admin: true });
+  await seed.close();
+  const original = new HubStore(f.config.hub.databaseFile, vault);
+  const ownerScope = original.identities.recoveryScope({ userId: 'default', admin: true });
+  const memberScope = original.identities.recoveryScope({ userId: f.memberId, admin: false });
+  await original.close();
+  const pair = { bindingId: 'team', subject: 'default' };
+  const sessionKey = 'codex:example';
+  const { deck, nodeId } = f.connector;
+  deck.upsertSession({ sessionKey, agentId: 'codex', title: 'personal', status: 'idle' });
+  const append = (n: number) => deck.addMessage({ sessionKey, role: 'user', text: 'row ' + n, id: String(n), createdAt: n });
+  for (let n = 1; n <= 51; n++) append(n);
+  f.config.federation = { file: join(f.root, 'publisher.json'), database: join(f.root, 'exports.sqlite'),
+    importEnabled: false, exportEnabled: true };
+  writeFileSync(f.config.federation.file, JSON.stringify({ publication: { host, port, ...a, ca: b.cert,
+    recipients: [{ ...pair, hubId, certificate: b.cert, sessions: { example: sessionKey } }] } }));
+  writeFileSync(receiverFile, JSON.stringify({ imports: [{ ...pair, ...b, nodeId, ca: a.cert,
+    certificate: a.cert, origin: 'https://' + host + ':' + port }] }));
+  const layer = await f.open();
+  const root = base + '/federation';
+  const post = (path: string, member = false) => f.request(layer, root + path, member ? f.memberKey : admin,
+    { method: 'POST', headers: { 'x-agentopsdeck-recovery-scope': member ? memberScope : ownerScope } });
+  const offer = '/sharing/team/offer/example/1';
+  assert.equal((await post(offer, true)).status, 404);
+  assert.equal((await post('/sharing/team/offer/other/1')).status, 404);
+  const response = await post(offer);
+  assert.equal(response.status, 200);
+  const { id } = await response.json() as { id: string };
+  let other = await createAsyncHubApplication(config);
+  const request = (path: string, method = 'GET') => other.app.request(root + path, { method,
+    headers: { 'x-agentopsdeck-key': admin, 'x-agentopsdeck-recovery-scope': scope } });
+  try {
+    const content = { slots: [{ ref: encodeHubSessionId(f.connectionId, sessionKey), frame: null, floating: null,
+      title: 'private-title' }, { ref: 'private-key', frame: null, floating: null }],
+      dock: { axis: 'horizontal', ratio: 0.4, first: 0, second: 1 } };
+    const publish = (layoutId: string, version: number, data: typeof content | null, member = false) =>
+      f.request(layer, root + '/sharing/team/layouts/' + layoutId + '/' + version, member ? f.memberKey : admin, {
+        method: 'POST', headers: { 'content-type': 'application/json',
+          'x-agentopsdeck-recovery-scope': member ? memberScope : ownerScope }, body: JSON.stringify({ content: data }),
+      });
+    const catalog = async () => {
+      const response = await request('/layouts');
+      assert.equal(response.status, 200);
+      const body = await response.text();
+      assert.ok(!body.includes('private-') && !body.includes(sessionKey) && !body.includes(id));
+      return (JSON.parse(body) as { incoming: { layouts: { revision: number; content: { slots: { ref: string | null }[] } }[] }[] })
+        .incoming[0]!.layouts;
+    };
+    assert.equal((await publish('new', 0, content, true)).status, 404);
+    const created = await publish('new', 0, content);
+    assert.equal(created.status, 200);
+    const layoutId = (await created.json() as { id: string }).id;
+    assert.deepEqual((await catalog())[0]?.content.slots.map(slot => slot.ref), [null, null]);
+    const accepted = await request('/publishers/team/invitations/' + id + '/accept', 'POST');
+    assert.equal(accepted.status, 200);
+    const { mountId } = await accepted.json() as { mountId: string };
+    const permission = '/sharing/team/participation/' + id;
+    const status = await f.request(layer, root + permission, admin,
+      { headers: { 'x-agentopsdeck-recovery-scope': ownerScope } });
+    assert.deepEqual(await status.json(), { version: 0, enabled: false, available: false });
+    assert.equal((await post(permission + '/0/enable', true)).status, 404);
+    assert.equal((await post(permission + '/0/enable')).status, 404);
+    assert.equal((await post(permission + '/-1/enable')).status, 400);
+    await other.close();
+    other = await createAsyncHubApplication(config);
+    const list = await (await request('/mounts')).json() as { sessions: { mountId: string }[] };
+    assert.equal(list.sessions[0]?.mountId, mountId);
+    assert.deepEqual((await catalog())[0]?.content.slots.map(slot => slot.ref), [mountId, null]);
+    assert.equal((await publish(layoutId, 1, content)).status, 200);
+    assert.equal((await publish(layoutId, 1, content)).status, 409);
+    assert.equal((await catalog())[0]?.revision, 2);
+    assert.equal((await publish(layoutId, 2, null)).status, 200);
+    assert.deepEqual(await catalog(), []);
+    assert.equal((await publish('new', 0, content)).status, 200);
+    const path = '/mounts/' + mountId + '/messages';
+    const first = await (await request(path)).json() as { cursor: number; checkpoint: string };
+    assert.equal(first.cursor, 50);
+    append(52);
+    const second = await (await request(path + '?after=50&checkpoint=' + first.checkpoint)).json() as { cursor: number };
+    assert.equal(second.cursor, 52);
+    assert.equal((await post('/sharing/team/revoke/' + id)).status, 200);
+    assert.deepEqual((await catalog())[0]?.content.slots.map(slot => slot.ref), [null, null]);
+    assert.equal((await request(path)).status, 404);
+    assert.equal((await request('/publishers/team/invitations/' + id + '/accept', 'POST')).status, 404);
+    assert.equal((await f.request(layer, base + '/connections')).status, 200);
+    assert.equal(f.nativeEffects(), 0);
+  } finally { await other.close(); }
+});
 
 for (const mode of ['json', 'sqlite'] as const) test(`local Hub layer ${mode}: forwards original Connector events through authenticated Hub SSE`, { timeout: 20_000 }, async t => {
   const f = await fixture(t, mode), layer = await f.open();

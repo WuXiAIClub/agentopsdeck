@@ -876,6 +876,7 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
       system: binding.system,
       media: binding.media,
       get prepared() { return prepared && (state === 'prepared' || state === 'ready'); },
+      historyReady: (key: string) => ready() && assembly!.agents.historyReady(key) === true,
       get ready() { return ready(); }, get state() { return state; } };
   } catch {
     report(9, true); try { await close(); } catch { /* Original failure remains unavailable. */ }

@@ -28,6 +28,8 @@ import { arrangeDock, emptyWorkspace, equalizeDock, closeWorkspacePane, dockPane
   resizeDock, previewSessionCardDrop, previewResourceDrop, isSessionPane, paneKey, pruneWorkspaceSessions, closePreviewPanes, openDashboardPane, openResourcePane, selectWorkspaceSession, canPlaceWorkspacePane, MAX_RESOURCE_PANES, type DockDrop, type PaneRect, type FloatingPane, type WorkspacePreset, type NotebookPane } from '../lib/workspace-layout';
 import { currentSessionCardDrag, endSessionCardDrag, sessionCardDragType } from '../lib/session-card-drag';
 import { useVisibleSessions } from '../lib/visible-sessions';
+import { Transcript } from './MountedSessionsGroup';
+import { withinWorkspaceBudget } from '../lib/workspace-layout';
 const SavedLayouts = lazy(() => import('./SavedLayouts').then(m => ({ default: m.SavedLayouts })));
 import { CaptionOverflow } from './CaptionOverflow';
 import { WorkspaceContextMenu } from './WorkspaceContextMenu';
@@ -470,7 +472,10 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
     if (next === current && !current.panes.some(pane => pane.kind === kind && pane.resourceId === resourceId)) setLayoutNotice(t('Workspace resource limit reached. Close a panel before opening another.'));
     else setLayout(next);
   };
-  const visible = current.panes.flatMap<{ id: string; sessionKey: string; files?: 'file-browser' | 'file-editor' | 'image-viewer'; session?: SessionSummary; unavailableSessionKey?: string; browser?: boolean; report?: { resourceId: string }; media?: boolean; moderator?: boolean; docker?: boolean; subagents?: boolean; research?: boolean; terminal?: boolean; antigravityQuota?: { resourceId: string }; gitRepoStatus?: { resourceId: string }; sessionHub?: { resourceId: string }; orchestrationStage?: { resourceId: string }; cardStack?: { resourceId: string; stackConfig?: Record<string, unknown> }; notebookGroup?: { resourceId: string; groupConfig?: Record<string, unknown> }; metricCard?: { resourceId: string }; website?: { resourceId: string }; notebook?: NotebookPane; drawing?: { resourceId: string }; nativeDrawio?: { resourceId: string }; board?: { kind: 'taskboard' | 'statuscard'; resourceId: string }; title: string }>(pane => {
+  const visible = current.panes.flatMap<{ id: string; sessionKey: string; mounted?: string; vacancy?: boolean; files?: 'file-browser' | 'file-editor' | 'image-viewer'; session?: SessionSummary; unavailableSessionKey?: string; browser?: boolean; report?: { resourceId: string }; media?: boolean; moderator?: boolean; docker?: boolean; subagents?: boolean; research?: boolean; terminal?: boolean; antigravityQuota?: { resourceId: string }; gitRepoStatus?: { resourceId: string }; sessionHub?: { resourceId: string }; orchestrationStage?: { resourceId: string }; cardStack?: { resourceId: string; stackConfig?: Record<string, unknown> }; notebookGroup?: { resourceId: string; groupConfig?: Record<string, unknown> }; metricCard?: { resourceId: string }; website?: { resourceId: string }; notebook?: NotebookPane; drawing?: { resourceId: string }; nativeDrawio?: { resourceId: string }; board?: { kind: 'taskboard' | 'statuscard'; resourceId: string }; title: string }>(pane => {
+    if (pane.kind === 'mounted-chat') return [{ id: pane.id, sessionKey: paneKey(pane), mounted: pane.resourceId,
+      title: t('Shared chat {id}', { id: pane.resourceId.slice(0, 8) }) }];
+    if (pane.kind === 'shared-slot') return [{ id: pane.id, sessionKey: paneKey(pane), vacancy: true, title: t('Empty shared slot') }];
     if (pane.kind === 'file-browser' || pane.kind === 'file-editor' || pane.kind === 'image-viewer') return [{ id: pane.id, sessionKey: paneKey(pane), files: pane.kind, title: t(fileCardLabel(pane.kind)) }];
     if (pane.kind === 'report') return [{ id: pane.id, sessionKey: paneKey(pane), report: pane, title: t('Report') }];
     if (pane.kind === 'git-tree') return [{ id: pane.id, sessionKey: paneKey(pane), title: t('Repository tree') }];
@@ -586,6 +591,18 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
   }, [completed, completionEffect]);
   const openSessionKeysList = useMemo<string[]>(() => JSON.parse(visibleKeys), [visibleKeys]);
   useEffect(() => { onOpenKeys(JSON.parse(visibleKeys)); }, [visibleKeys, onOpenKeys]);
+  useEffect(() => {
+    function open(event: Event) {
+      const detail = (event as CustomEvent).detail;
+      if (!scope || scope !== recoveryScope() || detail?.scope !== scope || !document.querySelector('meta[name="aod-federation-import"]')) return;
+      const resourceId = detail.id;
+      setLayout(value => openResourcePane(value, { id: 'pane:' + crypto.randomUUID(), kind: 'mounted-chat', resourceId }, size.width, size.height));
+      setMaximizedId(undefined);
+      setCollapsedKeys(keys => { const next = new Set(keys); next.delete('\0mounted-chat:' + resourceId); return next; });
+    }
+    window.addEventListener('aod:open-mounted', open);
+    return () => window.removeEventListener('aod:open-mounted', open);
+  }, [scope, size.width, size.height]);
   useEffect(() => {
     if (!scope) return;
     const onOpenCompanion = (event: Event) => {
@@ -1404,6 +1421,25 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
     }
   }, [selected?.sessionKey, size.width, size.height, preset, openSession, openAntigravityQuota, openGitRepoStatus, notebooks, scope, t, updateNotebookCatalog]);
   const renderPaneBody = (pane: typeof visible[number], collapsed: boolean) => (
+    pane.mounted ? (document.querySelector('meta[name="aod-federation-import"]')
+      ? <Transcript key={pane.mounted} id={pane.mounted} desktop /> : <p>{t('Session unavailable')}</p>) :
+    pane.vacancy ? <select className="m-2 max-w-full rounded border p-2" aria-label={t('Fill with my chat')} value=""
+      onChange={event => {
+        const sessionKey = event.target.value;
+        if (!available.has(sessionKey)) return;
+        setLayout(value => {
+          if (value.panes.some(p => p.sessionKey === sessionKey)) return value;
+          const next = {
+          ...value, panes: value.panes.map(p => p.id === pane.id && p.kind === 'shared-slot'
+            ? { id: p.id, sessionKey, ...(p.dockFrame ? { dockFrame: p.dockFrame } : {}) } : p),
+          };
+          return withinWorkspaceBudget(next) ? next : value;
+        });
+      }}>
+      <option value="">{t('Fill with my chat')}</option>
+      {overviewSessions.filter(s => !current.panes.some(p => p.sessionKey === s.sessionKey))
+        .map(s => <option key={s.sessionKey} value={s.sessionKey}>{displayTitle(s)}</option>)}
+    </select> :
     pane.antigravityQuota ? <Suspense fallback={<p role="status">{t('Loading…')}</p>}><AntigravityUsagePanel key={`${scope}:${pane.antigravityQuota.resourceId}`} scope={scope ?? ''} cardId={pane.antigravityQuota.resourceId} /></Suspense> :
     pane.gitRepoStatus ? <Suspense fallback={<p role="status">{t('Loading…')}</p>}><GitRepoStatusPanel key={`${scope}:${pane.gitRepoStatus.resourceId}`} scope={scope ?? ''} cardId={pane.gitRepoStatus.resourceId} /></Suspense> :
     pane.sessionHub ? <Suspense fallback={<p role="status">{t('Loading…')}</p>}><WorkspaceSessionHub key={`${scope}:${pane.sessionHub.resourceId}`} scope={scope ?? ''} cardId={pane.sessionHub.resourceId} sessions={overviewSessions} completedSessionKeys={osDesktopCompletedSet} initialSessionKey={selected?.sessionKey} visible={!collapsed && (!maximized || maximized === pane.id)} active={!collapsed && (!maximized || maximized === pane.id) && active?.id === pane.id} renderPane={renderPane} onOpenStandalone={openSession} onCreateSession={onCreateSession} onRequestCreateSession={onCreateSessionInHub} sessionActions={sessionHubActions} onActiveSessionChange={sessionKey => handleHubActiveSessionChange(pane.id, sessionKey)} /></Suspense> :

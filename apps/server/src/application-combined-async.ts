@@ -35,7 +35,9 @@ import { registerApplicationMediaHttp } from './application-media-http.js';
 type HubLayer = Awaited<ReturnType<typeof createAsyncLocalHubLayer>>;
 type Surface = Awaited<ReturnType<typeof createAsyncConnectorSurface>>;
 export type CombinedAsyncLayerOptions = Omit<AsyncConnectorSurfaceOptions,
-  'config' | 'legacyReads' | 'committedPreferences' | 'projectionConsumersDrain'>;
+  'config' | 'legacyReads' | 'committedPreferences' | 'projectionConsumersDrain'> & {
+    federationImport?: import('./application-hub-async.js').FederationImport;
+  };
 
 /** Borrowed-owner all-role composition, selected by the owned process factory.
  * Original application evidence crosses the private transaction gate, never
@@ -137,6 +139,9 @@ export async function createAsyncCombinedLayer(config: ServerConfig, options: Co
         assertLive(); await originalSurface.prepare(); assertLive(); report(1);
         startupStage = 2;
         assemblingHub = createAsyncLocalHubLayer(config, originalSurface, { deferActivation: true,
+          federationImport: options.federationImport,
+          publication: { nodeId: originalSurface.nodeId, deck: originalSurface.deck, ready: originalSurface.historyReady,
+            connectionId: config.hub.defaultConnectionId },
           ...(applicationTransactions ? { applicationTransactions } : {}),
           signedStream: request => originalSurface.media?.library.isSignedStreamRequest(request) === true,
           legacyConsumersDrain: async () => { await Promise.all([messages?.close(), queue?.close(), sdkLocal?.close(), nativeCreation?.close(), codexSettings?.close(), sessionTitles?.close(), deletions?.close(), interactions?.close(), files?.close(), usage?.close(), metadata?.close(), systemReads?.close(), fileBrowser?.close(), media?.close(), originalSurface.closeLegacyReads()]); },
@@ -233,7 +238,7 @@ export async function createAsyncCombinedLayer(config: ServerConfig, options: Co
         for (const path of ['/api/connector/v1/*', '/api/sessions/*', '/api/agents', '/api/events/stream', '/api/attention']) {
           hub.app.all(path, c => originalSurface.app.fetch(c.req.raw));
         }
-        registerWebBundle(hub.app, join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'web', 'dist'), { publicBaseUrl: config.publicBaseUrl });
+        registerWebBundle(hub.app, join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'web', 'dist'), { publicBaseUrl: config.publicBaseUrl, importReady: hub.importReady });
         started = true; report(5);
       });
       return starting = physicalStart.catch(async () => {

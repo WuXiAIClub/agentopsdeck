@@ -43,7 +43,7 @@ async function findSiblingReleaseAsset(roots: readonly string[], fileName: strin
   return undefined;
 }
 
-export function registerWebBundle(app: Hono, directory: string, options?: { fallbackAssetDirectories?: readonly string[]; publicBaseUrl?: string | undefined }) {
+export function registerWebBundle(app: Hono, directory: string, options?: { fallbackAssetDirectories?: readonly string[]; publicBaseUrl?: string | undefined; importReady?: boolean }) {
   const index = join(directory, 'index.html');
   if (!existsSync(index)) return false;
   let resourceOrigin = '';
@@ -57,7 +57,9 @@ export function registerWebBundle(app: Hono, directory: string, options?: { fall
     if (cachedEntryHtml && cachedEntryHtml.mtimeMs === info.mtimeMs && cachedEntryHtml.size === info.size) {
       return cachedEntryHtml.html;
     }
-    const raw = await readFile(index, 'utf8');
+    const entry = await readFile(index, 'utf8');
+    const raw = options?.importReady === true
+      ? entry.replace(/<\/head\s*>/i, '<meta name="aod-federation-import" content="enabled"></head>') : entry;
     const html = resourceOrigin
       ? raw.replace(/<\/head\s*>/i, () => `<meta name="agentopsdeck-resource-origin" content="${resourceOrigin.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}"></head>`)
       : raw;

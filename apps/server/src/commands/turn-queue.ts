@@ -59,7 +59,8 @@ export class TurnQueue {
     private readonly sessionStartAvailable: (sessionKey: string) => boolean = () => true,
     private readonly storageAdmission?: TurnStorageAdmission,
     private readonly asyncStorageAdmission?: AsyncTurnStorageAdmission,
-    private readonly diagnostics: PerformanceDiagnostics = performanceDiagnostics) {
+    private readonly diagnostics: PerformanceDiagnostics = performanceDiagnostics,
+    private readonly verifyParticipation?: (db: DatabaseSync, proof: string, runtime: string, sessionKey: string) => boolean) {
     db.exec(`CREATE TABLE IF NOT EXISTS connector_turns (
       sequence INTEGER PRIMARY KEY AUTOINCREMENT, runtime TEXT NOT NULL, id TEXT NOT NULL,
       session_key TEXT NOT NULL, created_at INTEGER NOT NULL, state TEXT NOT NULL, payload TEXT NOT NULL,
@@ -89,6 +90,7 @@ export class TurnQueue {
     END`);
     const columns = db.prepare('PRAGMA table_info(connector_turns)').all() as { name: string }[];
     if (!columns.some(column => column.name === 'revision')) db.exec('ALTER TABLE connector_turns ADD COLUMN revision INTEGER NOT NULL DEFAULT 1');
+    if (!columns.some(column => column.name === 'participation')) db.exec('ALTER TABLE connector_turns ADD COLUMN participation TEXT');
   }
 
   // Pending admission/preparation only. Unknown/blocked turns cannot be
@@ -227,14 +229,22 @@ export class TurnQueue {
 
   /** Claim an exact FIFO prefix in one transaction. No member remains editable
    * once any of the batch may be handed to the native runtime. */
+  private canDispatch(runtime: string, sessionKey: string, id: string, proof: string | null) {
+    if (proof === null) return true;
+    if (this.verifyParticipation?.(this.db, proof, runtime, sessionKey) === true) return true;
+    this.block(runtime, id);
+    return false;
+  }
+
   startBatch(runtime: string, sessionKey: string, ids: string[]) {
     if (!ids.length || new Set(ids).size !== ids.length) return false;
     let changed = false;
     const claim = () => {
       if (!this.sessionAvailable(sessionKey) || !this.sessionStartAvailable(sessionKey)) return;
-      const rows = this.db.prepare('SELECT id,state FROM connector_turns WHERE runtime = ? AND session_key = ? ORDER BY sequence LIMIT ?')
-        .all(runtime, sessionKey, ids.length) as { id: string; state: TurnState }[];
+      const rows = this.db.prepare('SELECT id,state,participation FROM connector_turns WHERE runtime = ? AND session_key = ? ORDER BY sequence LIMIT ?')
+        .all(runtime, sessionKey, ids.length) as { id: string; state: TurnState; participation: string | null }[];
       if (rows.length !== ids.length || rows.some((row, i) => row.id !== ids[i] || row.state !== 'queued')) return;
+      if (!rows.every(row => this.canDispatch(runtime, sessionKey, row.id, row.participation))) return;
       const update = this.db.prepare("UPDATE connector_turns SET state = 'dispatching', revision = revision + 1 WHERE runtime = ? AND id = ?");
       for (const id of ids) update.run(runtime, id);
       changed = true;
@@ -399,17 +409,7 @@ export class TurnQueue {
 
   // Atomic FIFO admission: an uncertain older turn blocks only this session.
   start(runtime: string, sessionKey: string, id: string) {
-    let changed = false;
-    const update = () => {
-      if (!this.sessionAvailable(sessionKey) || !this.sessionStartAvailable(sessionKey)) return;
-      changed = this.db.prepare(`UPDATE connector_turns SET state = 'dispatching', revision = revision + 1 WHERE runtime = ? AND session_key = ? AND id = ? AND state = 'queued'
-      AND sequence = (SELECT min(sequence) FROM connector_turns WHERE runtime = ? AND session_key = ?)`)
-      .run(runtime, sessionKey, id, runtime, sessionKey).changes === 1;
-    };
-    // An execution.begin callback can already own this exact database's
-    // transaction; do not commit or roll back that caller's larger unit.
-    if (this.db.isTransaction) update(); else this.transaction(update);
-    return changed;
+    return this.startBatch(runtime, sessionKey, [id]);
   }
   defer(runtime: string, id: string) { this.transition(runtime, id, 'queued'); }
   uncertain(runtime: string, id: string) { this.transition(runtime, id, 'outcome_unknown'); }
