@@ -20086,3 +20086,9 @@ html[lang^="zh"] .desktop-workspace-shell {
 html[lang^="zh"] :is(h1, h2, h3, h4, .session-pane-drag-title, .card-stack-tile-title) {
   letter-spacing: 0;
 }
+
+/* UI-05: dark-mode native scrollbars */
+:root[data-color-mode="dark"] {
+  color-scheme: dark;
+  scrollbar-color: rgba(148, 163, 184, 0.35) rgba(15, 23, 42, 0.6);
+}
