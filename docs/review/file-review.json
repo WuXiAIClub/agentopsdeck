@@ -45171,8 +45171,8 @@
     },
     {
       "path": "apps/server/src/system/self-update.ts",
-      "size": 58036,
-      "sha256": "c18bbe3ec7c40e52b40c3218f221fc2e616da7e4dfcd052b0ad8352ed62f3c00",
+      "size": 58121,
+      "sha256": "027cc4372a50b310d3efad51b2793d3e7e962b31f7957cfd22b3f61136251624",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -46096,8 +46096,8 @@
     },
     {
       "path": "apps/web/src/components/CaptionOverflow.tsx",
-      "size": 15074,
-      "sha256": "b91b098e738aabcb942b7c434618460776e24e37c0af8ad6990d51f8bd96841c",
+      "size": 15357,
+      "sha256": "ee0437360c94b7348caec8ab59f6dabb116a89739af24dea9e41fa25b6c375b8",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",

@@ -1,3 +1,4 @@
+import { durableRenameSync } from '../utils/durable-rename.js';
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -300,11 +301,11 @@ function defaultSwapSymlink(targetDir: string, symlinkPath: string): void {
     } catch (error) {
       if ((error as NodeJS.ErrnoException)?.code !== 'ENOENT') throw error;
     }
-    renameSync(tempLink, symlinkPath);
+    durableRenameSync(tempLink, symlinkPath);
     return;
   }
   symlinkSync(targetDir, tempLink);
-  renameSync(tempLink, symlinkPath);
+  durableRenameSync(tempLink, symlinkPath);
 }
 
 function defaultScheduleRestart(unit: string): void {
@@ -705,7 +706,7 @@ export class AodSelfUpdateService {
       mkdirSync(dirname(this.config.stateFile), { recursive: true, mode: 0o700 });
       const tmp = `${this.config.stateFile}.${randomUUID()}.tmp`;
       writeFileSync(tmp, JSON.stringify(this.state, null, 2), { mode: 0o600 });
-      renameSync(tmp, this.config.stateFile);
+      durableRenameSync(tmp, this.config.stateFile);
     } catch {
       /* State persistence is best-effort and must not abort update flow */
     }
