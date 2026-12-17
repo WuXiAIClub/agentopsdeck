@@ -3,7 +3,7 @@
  */
 
 export class BoundedLruMap<K, V> {
-  private readonly store = new Map<K, { value: V; expiresAt?: number }>();
+  private readonly store = new Map<K, { value: V; expiresAt?: number | undefined }>();
 
   constructor(
     private readonly maxEntries: number,

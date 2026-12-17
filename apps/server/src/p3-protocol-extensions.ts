@@ -25,7 +25,7 @@ export function projectAodStateToOsc7501(aodState: 'idle' | 'running' | 'waiting
 export function resolveUniqueOrchestrationTarget<T extends { id: string; displayLabel: string; role?: string }>(
   candidates: readonly T[],
   query: string,
-): { target?: T; ambiguous: boolean } {
+): { target?: T | undefined; ambiguous: boolean } {
   const byId = candidates.find((c) => c.id === query && c.role !== 'moderator');
   if (byId) return { target: byId, ambiguous: false };
   const matches = candidates.filter((c) => c.displayLabel === query && c.role !== 'moderator');
