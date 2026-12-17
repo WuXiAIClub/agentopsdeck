@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3762,
+    "totalFiles": 3764,
     "byKind": {
       "config": 62,
       "docs": 65,
       "asset": 8,
-      "test": 1808,
-      "runtime": 1805,
+      "test": 1809,
+      "runtime": 1806,
       "generated": 14
     },
     "byModule": {
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 53,
+      "server": 55,
       "antigravity": 17,
       "execution": 470,
       "api-auth": 392,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3708,
+      "semantic": 3710,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3727,
+      "no-finding": 3729,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -36406,6 +36406,34 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/server/src/lifecycle/maintenance-systemd.ts (execution/runtime); all historical findings and license/security/correctness checks are verified.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/lifecycle/owned-temp-root.test.ts",
+      "size": 1014,
+      "sha256": "62b82a805a84051149747a15bce44a624fbaa8aa6dc430b83d8b2de0ddac6c48",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/lifecycle/owned-temp-root.ts",
+      "size": 1228,
+      "sha256": "800249744f31ff992093fd1c800957bcdff9373e2e4b8c30d1d3cef0e5d4bce4",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
