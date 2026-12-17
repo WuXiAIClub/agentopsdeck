@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3795,
+    "totalFiles": 3797,
     "byKind": {
       "config": 63,
       "docs": 65,
       "asset": 8,
-      "test": 1827,
-      "runtime": 1818,
+      "test": 1828,
+      "runtime": 1819,
       "generated": 14
     },
     "byModule": {
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 63,
+      "server": 65,
       "antigravity": 17,
       "execution": 470,
       "api-auth": 392,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3741,
+      "semantic": 3743,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3760,
+      "no-finding": 3762,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -43189,6 +43189,34 @@
       "path": "apps/server/src/runtime/daemon-bridge.ts",
       "size": 31071,
       "sha256": "1f2fc2fad163de8ce8370dca5be260e08df03043155c212893e90fa59025a53c",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/sensitive-file-filter.test.ts",
+      "size": 733,
+      "sha256": "1e3a0ba823919ffcc0537aae092090166d60c77890b7cdea205fcc2891db0492",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/sensitive-file-filter.ts",
+      "size": 867,
+      "sha256": "dee5b05d6ce9971a7a84370de934bbafc0c5a438127a151805e790855f731842",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
