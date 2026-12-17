@@ -3591,7 +3591,7 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
       await submitMessage();
     }}>
       {queueDraft && !renderedMessages.some(message => message.id === queueDraft.id && hasQueuedMessageControls(message, queueActive)) ? <QueuedMessageActions maxMessageChars={COMPOSER_MAX_MESSAGE_CHARS} messages={[]} sessionKey={session.sessionKey} onSent={onSent} draft={queueDraft} setDraft={setQueueDraft} /> : null}
-      <input name="main-input-3" ref={fileInputRef} className="hidden" type="file" accept={sessionRuntimeUi(session).sdk ? sdkAttachmentAccept : COMPOSER_ACCEPTED_ATTACHMENTS} multiple onChange={(event) => {
+      <input name="main-input-3" ref={fileInputRef} className="hidden" type="file" accept={sessionRuntimeUi(session).sdk ? sdkAttachmentAccept : session.agentId === 'codex' ? 'image/*' : COMPOSER_ACCEPTED_ATTACHMENTS} multiple onChange={(event) => {
         const files = [...(event.currentTarget.files ?? [])];
         event.currentTarget.value = '';
         void uploads.add(files);
@@ -4942,7 +4942,7 @@ function SessionDetail({ syncError, olderHistoryError, maxMessageChars, session,
         event.currentTarget.value = '';
         void uploads.add(files);
       }} />
-      <input name="main-input-6" ref={fileInputRef} className="hidden" type="file" accept={sessionRuntimeUi(session).sdk ? sdkAttachmentAccept : COMPOSER_ACCEPTED_ATTACHMENTS} multiple onChange={(event) => {
+      <input name="main-input-6" ref={fileInputRef} className="hidden" type="file" accept={sessionRuntimeUi(session).sdk ? sdkAttachmentAccept : session.agentId === 'codex' ? 'image/*' : COMPOSER_ACCEPTED_ATTACHMENTS} multiple onChange={(event) => {
         const files = [...(event.currentTarget.files ?? [])];
         event.currentTarget.value = '';
         void uploads.add(files);
