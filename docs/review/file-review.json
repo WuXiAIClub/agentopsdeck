@@ -47840,8 +47840,8 @@
     },
     {
       "path": "apps/web/src/components/UsageAggregationPanel.tsx",
-      "size": 14822,
-      "sha256": "680da2afe5e88df5e44deac5d3cecf88398b80c3f33be5971571a6fb911f057e",
+      "size": 14870,
+      "sha256": "2ec838b391db150975bff43511bc2bb838635223211cb142d01559d4a0329aca",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
