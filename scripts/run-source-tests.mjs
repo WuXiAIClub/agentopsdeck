@@ -102,11 +102,17 @@ export function resolveTestTimeout(target, environment = process.env) {
   return parsed;
 }
 
+export function resolveCoverageFlags(environment = process.env) {
+  if (environment?.AOD_TEST_COVERAGE !== '1') return [];
+  return ['--experimental-test-coverage'];
+}
+
 export function testArguments(target, files, environment = process.env) {
   const concurrency = resolveTestConcurrency(target, environment);
   const timeout = resolveTestTimeout(target, environment);
-  if (target === 'server') return ['--import', 'tsx', '--test', `--test-timeout=${timeout}`, '--test-reporter=tap', `--test-concurrency=${concurrency}`, ...files];
-  if (target === 'web') return ['--test', `--test-timeout=${timeout}`, '--test-reporter=tap', `--test-concurrency=${concurrency}`, ...files];
+  const coverage = resolveCoverageFlags(environment);
+  if (target === 'server') return ['--import', 'tsx', '--test', ...coverage, `--test-timeout=${timeout}`, '--test-reporter=tap', `--test-concurrency=${concurrency}`, ...files];
+  if (target === 'web') return ['--test', ...coverage, `--test-timeout=${timeout}`, '--test-reporter=tap', `--test-concurrency=${concurrency}`, ...files];
   throw new Error('Unknown test target');
 }
 
