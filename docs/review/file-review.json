@@ -17,12 +17,12 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3778,
+    "totalFiles": 3779,
     "byKind": {
       "config": 63,
       "docs": 65,
       "asset": 8,
-      "test": 1818,
+      "test": 1819,
       "runtime": 1810,
       "generated": 14
     },
@@ -53,17 +53,17 @@
       "final-docs": 3,
       "integration": 1,
       "shared": 11,
-      "scripts": 22,
+      "scripts": 23,
       "web-css-fixture": 1,
       "external": 2
     },
     "byDepth": {
-      "semantic": 3724,
+      "semantic": 3725,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3743,
+      "no-finding": 3744,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -68560,8 +68560,8 @@
     },
     {
       "path": "scripts/run-source-tests.mjs",
-      "size": 9776,
-      "sha256": "559a18a9a2eeb87a231c6116df04de27a2fb18ca6412d80208b2380208b22c3c",
+      "size": 10025,
+      "sha256": "e65fa2288e9c1469d81541f9931a9777bca3482f36270f908b600556ef133b06",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",
@@ -68951,6 +68951,20 @@
       "path": "scripts/sync-review-ledger.test.mjs",
       "size": 2449,
       "sha256": "c824fa9fe4055877f6cbd6db9a7e33e73d8c857c2270f3ceb1a74191e4101a41",
+      "module": "scripts",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "scripts/test-coverage-and-orphan-guard.test.mjs",
+      "size": 1547,
+      "sha256": "5caff966b659542d1a23177ddfbfc90475bb81124cddfd1e109458fd6f621640",
       "module": "scripts",
       "kind": "test",
       "depth": "semantic",
