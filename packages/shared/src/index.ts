@@ -545,3 +545,4 @@ export * from './automation-configuration.js';
 export type { CodexSubagentObservation, CodexSubagentStep } from './codex-subagent.js';
 export * from './token-estimation.js';
 export * from './error-codes.js';
+export * from './wire-contracts.js';

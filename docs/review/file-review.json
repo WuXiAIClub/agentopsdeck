@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3782,
+    "totalFiles": 3784,
     "byKind": {
       "config": 63,
       "docs": 65,
       "asset": 8,
-      "test": 1820,
-      "runtime": 1812,
+      "test": 1821,
+      "runtime": 1813,
       "generated": 14
     },
     "byModule": {
@@ -52,18 +52,18 @@
       "docs": 8,
       "final-docs": 3,
       "integration": 1,
-      "shared": 11,
+      "shared": 13,
       "scripts": 23,
       "web-css-fixture": 1,
       "external": 2
     },
     "byDepth": {
-      "semantic": 3728,
+      "semantic": 3730,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3747,
+      "no-finding": 3749,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -64286,8 +64286,8 @@
     },
     {
       "path": "packages/shared/src/index.ts",
-      "size": 20908,
-      "sha256": "4ae3b1411aa2c77897ab37aaf67d759b6580e469bd9a609f89a28a1d5de8344a",
+      "size": 20945,
+      "sha256": "e40e0135486121bf4fc98153ac6ec130d5a899e161f19c3286c0969076a4e072",
       "module": "governance",
       "kind": "runtime",
       "depth": "structural",
@@ -64768,6 +64768,34 @@
         "notes": "未读取共享源文件完整内容及其调用契约；本轮范围收敛，不声称输入/授权/协议安全。",
         "findings": []
       }
+    },
+    {
+      "path": "packages/shared/src/wire-contracts.test.ts",
+      "size": 774,
+      "sha256": "1f0460f23ccb89df0947108a0533df5a176e31e5771498fa005f9670698aeae3",
+      "module": "shared",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "packages/shared/src/wire-contracts.ts",
+      "size": 1112,
+      "sha256": "3efeac91f25b8890c2e34096552d4f8649d3d62309abd545018f312665565c21",
+      "module": "shared",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
     },
     {
       "path": "packages/shared/src/workspace-board.ts",
