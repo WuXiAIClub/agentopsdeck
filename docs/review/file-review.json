@@ -17,12 +17,12 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3767,
+    "totalFiles": 3768,
     "byKind": {
       "config": 62,
       "docs": 65,
       "asset": 8,
-      "test": 1811,
+      "test": 1812,
       "runtime": 1807,
       "generated": 14
     },
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 55,
+      "server": 56,
       "antigravity": 17,
       "execution": 470,
       "api-auth": 392,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3713,
+      "semantic": 3714,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3732,
+      "no-finding": 3733,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -32296,6 +32296,20 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "TypeScript AST 结构检查：164 行、parse diagnostic 0；声明 NotebookSnapshotRead@12, NotebookVersion@14, NotebookSearch@15, NotebookSnapshot@17, validNotebookSnapshotRead@26, document@35, validNotebookSnapshot@42, scopes@79, notebookSnapshotVersions@85, readNotebookSnapshot@106, readNotebookSnapshotInTransaction@111, notebookSnapshot@114；函数型节点 24；await 0（行 无该类 AST 节点）；throw 11；try-finally 0；数据库构造 无该类 AST 节点；生命周期调用 无该类 AST 节点。notebook-snapshot-read.ts 的这些行号/计数仅是语法结构证据，未逐句人工解释其函数体、fixture 业务含义或完整 caller/contract；调用计数不证明测试覆盖/cleanup 正确，也不是 typecheck。",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/hub/orchestration-defang.test.ts",
+      "size": 670,
+      "sha256": "dd47bd39a5b504f1d29a75dd96728c12a6a502e341b84abda8072f2a6869afa6",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
