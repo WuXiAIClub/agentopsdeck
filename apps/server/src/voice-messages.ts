@@ -107,7 +107,7 @@ export function registerVoiceMessages(app: Hono, options: Options = {}) {
     const denied = await authorize();
     if (denied) return denied;
     if (process.env.AOD_VOICE_ENABLED === 'false') return context.json({ error: 'voice_disabled' }, 503);
-    if (inputs >= 4) return context.json({ error: 'voice_capacity_exceeded' }, 503);
+    if (inputs >= 4) return context.json({ error: 'voice_capacity_exceeded' }, 503, { 'Retry-After': '5', 'Cache-Control': 'no-store' });
     inputs++;
     let locked: string | undefined;
     try {
@@ -137,7 +137,7 @@ export function registerVoiceMessages(app: Hono, options: Options = {}) {
       if (record && (record.digest !== digest || record.deliveryMode !== mode))
         return context.json({ error: 'voice_request_conflict' }, 409);
       if (!record) {
-        if (transcribing) return context.json({ error: 'voice_transcription_busy' }, 503);
+        if (transcribing) return context.json({ error: 'voice_transcription_busy' }, 503, { 'Retry-After': '5', 'Cache-Control': 'no-store' });
         transcribing = true;
         let transcript: string;
         try { transcript = (await transcribe(audio, mime, original.signal)).trim(); }
