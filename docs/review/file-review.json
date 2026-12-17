@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3804,
+    "totalFiles": 3806,
     "byKind": {
       "config": 64,
       "docs": 65,
       "asset": 8,
-      "test": 1831,
-      "runtime": 1822,
+      "test": 1832,
+      "runtime": 1823,
       "generated": 14
     },
     "byModule": {
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 69,
+      "server": 71,
       "antigravity": 17,
       "execution": 470,
       "api-auth": 392,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3750,
+      "semantic": 3752,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3769,
+      "no-finding": 3771,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -45499,6 +45499,34 @@
       "path": "apps/server/src/tunnel-ingress-policy.ts",
       "size": 1732,
       "sha256": "5c267c23ee4963b9c2d49a82d98f8d7d6243f11a63a3d33e45063b6c551cc2bf",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/tunnel-lifecycle-p2.test.ts",
+      "size": 570,
+      "sha256": "657914902104a534119a3b7585a66f6d71becc7a9ddfbb9800de3f465471da33",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/tunnel-lifecycle-p2.ts",
+      "size": 603,
+      "sha256": "e290045626206aa269ce892ef0dbf94232cc9cbad97e4d1e41c46405b1e679d8",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
