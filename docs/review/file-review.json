@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3778,
+    "totalFiles": 3779,
     "byKind": {
       "config": 63,
       "docs": 65,
       "asset": 8,
       "test": 1818,
-      "runtime": 1810,
+      "runtime": 1811,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 75,
+      "web": 76,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3724,
+      "semantic": 3725,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3743,
+      "no-finding": 3744,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -49168,6 +49168,20 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "[\"文本封装117行，.css；未自动将封装扫描提升为语义审查。\"]",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/components/ui/StatusBadge.tsx",
+      "size": 1284,
+      "sha256": "d12f946ac1ec8433c2a7bb04fd9aceb21e6a24754d53ee8396da96b8a5f81946",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
