@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3760,
+    "totalFiles": 3762,
     "byKind": {
       "config": 62,
       "docs": 65,
       "asset": 8,
-      "test": 1807,
-      "runtime": 1804,
+      "test": 1808,
+      "runtime": 1805,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 67,
+      "web": 69,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3706,
+      "semantic": 3708,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3725,
+      "no-finding": 3727,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -50906,6 +50906,34 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "仅自动结构检查，未据此宣称完整语义：19行；语法诊断0；导出2个（scaledFontSize:5、fontScaleCss:11）；导入0个；test/it调用点0个；AST未识别直接网络/存储/计时器调用（不含间接调用）。完整人工阅读或相关契约未完成；语义审查待续。",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/format.test.ts",
+      "size": 834,
+      "sha256": "5c05b352b95e201744ddce7948a4e616cafe272bde88d5c46bf9cb6777cddf44",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/format.ts",
+      "size": 2025,
+      "sha256": "3cd5df2e74f7c553c2f03136e536b95c278a97b8f514def173ff72b5641e945f",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
