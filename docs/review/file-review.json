@@ -55087,8 +55087,8 @@
     },
     {
       "path": "apps/web/src/lib/sse-fast-path.ts",
-      "size": 9150,
-      "sha256": "0d40520ed2ec6b18a83b89d9a84d1c799d57426936f497d149c129734b67f876",
+      "size": 9332,
+      "sha256": "420c990387fab4874f54a5d8705864b52bad4daaf2b2cbf98ee8e7717d88994c",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",

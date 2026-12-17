@@ -69,7 +69,11 @@ export function applyFastMessagePatch(
     return { items: next, applied: true, needsReconcile: true };
   }
 
-  const index = items.findIndex(item => item.id === rawPatch.id);
+  let index = -1;
+  for (let i = items.length - 1, end = Math.max(0, items.length - 16); i >= end; i -= 1) {
+    if (items[i]!.id === rawPatch.id) { index = i; break; }
+  }
+  if (index < 0) index = items.findIndex(item => item.id === rawPatch.id);
   const existing = index >= 0 ? items[index] : undefined;
 
   if (rawPatch.kind === 'delta') {
