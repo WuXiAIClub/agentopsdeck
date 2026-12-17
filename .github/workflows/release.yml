@@ -115,8 +115,8 @@ jobs:
             "release-assets/SHA256SUMS.txt"
           )
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" "${ASSETS[@]}" --clobber
-            gh release edit "$RELEASE_TAG" --title "AgentOpsDeck ${RELEASE_TAG}" --notes-file release-assets/RELEASE_NOTES.md
+            echo "::error::Release ${RELEASE_TAG} already exists; refusing to overwrite published immutable assets."
+            exit 1
           else
             gh release create "$RELEASE_TAG" "${ASSETS[@]}" \
               --title "AgentOpsDeck ${RELEASE_TAG}" \
