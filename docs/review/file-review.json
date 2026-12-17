@@ -49222,8 +49222,8 @@
     },
     {
       "path": "apps/web/src/components/ui/input.tsx",
-      "size": 602,
-      "sha256": "8fe4db4d33cb3aa0072cc7693c06f778df02292695f48d8a28d60367a008843c",
+      "size": 974,
+      "sha256": "d26e0d9d07bca3543c059fcff4dcd20c2e82aec455349b870076b2fdb2362f1e",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
