@@ -49039,8 +49039,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceOsDesktop.tsx",
-      "size": 413408,
-      "sha256": "932e2337b53bc0153c779ce1bf3cd8d58cb958bcb17cb04580497da3a0447365",
+      "size": 413617,
+      "sha256": "d28872fb7439c8290dac5f5fb52e255a077e1e2ad9878e336ceaab5eee2d5c1f",
       "lineCount": 9609,
       "module": "web-ui",
       "kind": "runtime",
