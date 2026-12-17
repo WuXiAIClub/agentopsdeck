@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3768,
+    "totalFiles": 3772,
     "byKind": {
       "config": 62,
       "docs": 65,
       "asset": 8,
-      "test": 1812,
-      "runtime": 1807,
+      "test": 1815,
+      "runtime": 1808,
       "generated": 14
     },
     "byModule": {
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 56,
+      "server": 58,
       "antigravity": 17,
       "execution": 470,
       "api-auth": 392,
@@ -53,17 +53,17 @@
       "final-docs": 3,
       "integration": 1,
       "shared": 11,
-      "scripts": 18,
+      "scripts": 20,
       "web-css-fixture": 1,
       "external": 2
     },
     "byDepth": {
-      "semantic": 3714,
+      "semantic": 3718,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3733,
+      "no-finding": 3737,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -21619,8 +21619,8 @@
     },
     {
       "path": "apps/server/src/connector/update-journal.ts",
-      "size": 2029,
-      "sha256": "d5d4c8e0fa81548bd800a861d008ea89b97fa944b256b760b066e6ecfa7b1480",
+      "size": 2096,
+      "sha256": "3ef7ebfd6ebbd18fcbf18d07879d00b26f39f19859eb9a32b0347081dfa2edac",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -22724,8 +22724,8 @@
     },
     {
       "path": "apps/server/src/connector/workspace-file-write.ts",
-      "size": 8013,
-      "sha256": "d074dbf17f7bbdee18726752cf260b40cde92e20a29e2d0f8f9f75dda7ec838d",
+      "size": 8080,
+      "sha256": "e761acd475181dfe89d51db1f2eaf90011cd1fc10979bc7aa7c3afbe3b591791",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -32122,6 +32122,20 @@
       "findings": []
     },
     {
+      "path": "apps/server/src/hub/normalize-prompt.test.ts",
+      "size": 766,
+      "sha256": "68eceb6b504fbbad777916b44faa254c5c8dfcec843feeb11c6eadcb0de01a0c",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/server/src/hub/notebook-capabilities.test.ts",
       "size": 6596,
       "sha256": "5ac314355540191087cbf19acf501327f930fc9b77d8e15530414d5b0e9e1fd0",
@@ -32296,6 +32310,20 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "TypeScript AST 结构检查：164 行、parse diagnostic 0；声明 NotebookSnapshotRead@12, NotebookVersion@14, NotebookSearch@15, NotebookSnapshot@17, validNotebookSnapshotRead@26, document@35, validNotebookSnapshot@42, scopes@79, notebookSnapshotVersions@85, readNotebookSnapshot@106, readNotebookSnapshotInTransaction@111, notebookSnapshot@114；函数型节点 24；await 0（行 无该类 AST 节点）；throw 11；try-finally 0；数据库构造 无该类 AST 节点；生命周期调用 无该类 AST 节点。notebook-snapshot-read.ts 的这些行号/计数仅是语法结构证据，未逐句人工解释其函数体、fixture 业务含义或完整 caller/contract；调用计数不证明测试覆盖/cleanup 正确，也不是 typecheck。",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/hub/orchestration-defang.test.ts",
+      "size": 670,
+      "sha256": "dd47bd39a5b504f1d29a75dd96728c12a6a502e341b84abda8072f2a6869afa6",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -39366,8 +39394,8 @@
     },
     {
       "path": "apps/server/src/routes/files.ts",
-      "size": 45620,
-      "sha256": "40fe906ae462db53053e310aab884a7174080163fe45e09e4053ede5f086a306",
+      "size": 45694,
+      "sha256": "672700b164784ec4a5e64ab8e1d561d3163b40d43c17d21cccc90d397716107f",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -49236,8 +49264,8 @@
     },
     {
       "path": "apps/web/src/components/ui/input.tsx",
-      "size": 602,
-      "sha256": "8fe4db4d33cb3aa0072cc7693c06f778df02292695f48d8a28d60367a008843c",
+      "size": 974,
+      "sha256": "d26e0d9d07bca3543c059fcff4dcd20c2e82aec455349b870076b2fdb2362f1e",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -57094,8 +57122,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "40b85ecb078a3d6025fe29e4e5ae375f7f1cff069e64dc9c9517ec66787760c6",
-      "size": 427711,
+      "sha256": "dd8c5a9f6da0a940e12f68b63ed671d503acab0666b487001b37c3c9eec5f13c",
+      "size": 427551,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
@@ -67929,6 +67957,34 @@
         "GOV-S3-002",
         "GOV-S3-003"
       ]
+    },
+    {
+      "path": "scripts/precompress-web.mjs",
+      "size": 1584,
+      "sha256": "12ce98cbe6dea852c5be709c4a49313f157ed50ad913b4bca4fb90abc07fae41",
+      "module": "scripts",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "scripts/precompress-web.test.mjs",
+      "size": 1178,
+      "sha256": "84146c111704ee1c3c090f02f57a7083666f45dfcd804e357c72d3de338101cf",
+      "module": "scripts",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
     },
     {
       "path": "scripts/prepare-connector-main.mjs",
