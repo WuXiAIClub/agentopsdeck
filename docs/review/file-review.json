@@ -55358,8 +55358,8 @@
     },
     {
       "path": "apps/web/src/lib/terminal-osc-status.ts",
-      "size": 4889,
-      "sha256": "2b46608574a583582e35491a91e2ec1658413c73e43d75880c1e65318ef4394d",
+      "size": 5120,
+      "sha256": "7774904e6b9b33b39f51c18066f30c532b8072b78f37fe835e606fce45f3962b",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
