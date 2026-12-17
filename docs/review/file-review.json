@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3804,
+    "totalFiles": 3806,
     "byKind": {
       "config": 64,
       "docs": 65,
       "asset": 8,
-      "test": 1831,
-      "runtime": 1822,
+      "test": 1832,
+      "runtime": 1823,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 84,
+      "web": 86,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3750,
+      "semantic": 3752,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3769,
+      "no-finding": 3771,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -55504,6 +55504,34 @@
       "path": "apps/web/src/lib/stream-reconnect-backoff.ts",
       "size": 872,
       "sha256": "34559c35c4d2168d65bb8bd8897d20d31930205f4142b1643f1a0b4c99c2f86f",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/stream-ring-buffer.test.ts",
+      "size": 494,
+      "sha256": "e8f5f349e982e15350bea30c17541494b6bfd2492a8752f2f5e78eac8e33411c",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/stream-ring-buffer.ts",
+      "size": 844,
+      "sha256": "f70a23954bdace6c74c4492e599d50521be7edddacdca897be56519b586044ff",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
