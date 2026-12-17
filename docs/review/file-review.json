@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3844,
+    "totalFiles": 3846,
     "byKind": {
       "config": 64,
       "docs": 65,
       "asset": 8,
-      "test": 1851,
-      "runtime": 1842,
+      "test": 1852,
+      "runtime": 1843,
       "generated": 14
     },
     "byModule": {
@@ -53,17 +53,17 @@
       "final-docs": 3,
       "integration": 1,
       "shared": 15,
-      "scripts": 25,
+      "scripts": 27,
       "web-css-fixture": 1,
       "external": 2
     },
     "byDepth": {
-      "semantic": 3790,
+      "semantic": 3792,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3809,
+      "no-finding": 3811,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -66856,6 +66856,34 @@
         "actual-local-checks-with-explicit-limitations"
       ],
       "notes": "Reviewed eight isolated config-generation tests including retained settings/key refusal, nonregular paths and deterministic cross-process contention. Defect before fix allowed two successes; after fix one writer succeeds without key rotation.",
+      "findings": []
+    },
+    {
+      "path": "scripts/dead-code-ratchet.mjs",
+      "size": 338,
+      "sha256": "dfeaf8b5fd5e614ec76d7dd0e2f2983bb466afaae031a4860dd7ccafeec17751",
+      "module": "scripts",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "scripts/dead-code-ratchet.test.mjs",
+      "size": 394,
+      "sha256": "d85e72e3c123d0f687ddad170daa6fa442575d3f13413ab0f492a37688cf9735",
+      "module": "scripts",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
