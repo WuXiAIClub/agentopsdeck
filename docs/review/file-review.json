@@ -17,12 +17,12 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3767,
+    "totalFiles": 3768,
     "byKind": {
       "config": 62,
       "docs": 65,
       "asset": 8,
-      "test": 1811,
+      "test": 1812,
       "runtime": 1807,
       "generated": 14
     },
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 55,
+      "server": 56,
       "antigravity": 17,
       "execution": 470,
       "api-auth": 392,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3713,
+      "semantic": 3714,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3732,
+      "no-finding": 3733,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -32119,6 +32119,20 @@
         "savepoint、递归撤销与同步 callback 合同"
       ],
       "notes": "完整读取 375 行：owner/connection FK、generation 和 10000 quota；递归撤销子 grant。createSession 将 proof/child/ownership/original callback 放在 savepoint；share 上限 100、不得扩张 parent actions；CAS/current roles/node epoch 核验。测试覆盖 decorated Promise、rollback、owner/runtime/session、reopen 和容量。测试目录清理问题另见 HUB-002，不是 grant 授权漏洞。 结构补充：376 行，14 个命名声明、0 个 await、3 个 test/it AST 调用。",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/hub/normalize-prompt.test.ts",
+      "size": 766,
+      "sha256": "68eceb6b504fbbad777916b44faa254c5c8dfcec843feeb11c6eadcb0de01a0c",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
