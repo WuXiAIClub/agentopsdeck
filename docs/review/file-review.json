@@ -57291,8 +57291,8 @@
     },
     {
       "path": "apps/web/src/styles/tokens.css",
-      "size": 1949,
-      "sha256": "4cf713694ae1ab42253fb6bb19771d1a29e2e763a9941a0db7e988acdfd155f8",
+      "size": 2228,
+      "sha256": "0253245244ab24e3a84f8866724e48f1c5360412ff63c42b68d3940904386cfd",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
