@@ -45675,8 +45675,8 @@
     },
     {
       "path": "apps/server/src/web-bundle.ts",
-      "size": 6872,
-      "sha256": "1ba846ba560be0d6ef2a3fefc64706ee6d6944b577eaa97f2bdffd4c5a3480e0",
+      "size": 6985,
+      "sha256": "adec4a26cd64e3ef6791cb478192aebf55b9706176e2d7cdb3bd93faa4ec5d04",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
