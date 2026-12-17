@@ -19963,8 +19963,8 @@
     },
     {
       "path": "apps/server/src/connector/public-reads-http.ts",
-      "size": 15054,
-      "sha256": "1c4d96edfc90a8435e1f42c0ea4169803313f3ededec0cd9109a3e9f3dd9a56d",
+      "size": 15122,
+      "sha256": "cb6ac7a7d81c9dde445d9f555326d874b14e73bc3b55b02578281ed427258cdc",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
