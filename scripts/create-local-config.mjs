@@ -27,7 +27,9 @@ function createLockedConfig(root) {
   const retained = lines.filter(line => !/^\s*AOD_ACCESS_KEY\s*=/.test(line)).join('\n').trimEnd();
   const temporary = join(root, `.env.${randomBytes(8).toString('hex')}.tmp`);
   try {
-    writeFileSync(temporary, `${retained}\nAOD_ACCESS_KEY=${randomBytes(32).toString('hex')}\n`, { mode: 0o600, flag: 'wx' });
+    const hasVaultSecret = lines.some(line => /^\s*AOD_HUB_VAULT_SECRET\s*=\s*[^\s]/.test(line) && !/^\s*AOD_HUB_VAULT_SECRET\s*=\s*(?:''|"")\s*$/.test(line));
+    const vaultLine = hasVaultSecret ? '' : `AOD_HUB_VAULT_SECRET=${randomBytes(32).toString('hex')}\n`;
+    writeFileSync(temporary, `${retained}\nAOD_ACCESS_KEY=${randomBytes(32).toString('hex')}\n${vaultLine}`, { mode: 0o600, flag: 'wx' });
     chmodSync(temporary, 0o600);
     renameSync(temporary, file);
   } finally { rmSync(temporary, { force: true }); }

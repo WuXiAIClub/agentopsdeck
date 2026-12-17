@@ -35345,8 +35345,8 @@
     },
     {
       "path": "apps/server/src/index.ts",
-      "size": 3545,
-      "sha256": "b0cb5421e5109ea6ce33affcdc89b556f64d9dc104af30a9203b1b033fbe0203",
+      "size": 3843,
+      "sha256": "312acf8a160bee4e3c10cbe196a5cad738761f60740e011b90649e3667af31da",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -65876,8 +65876,8 @@
     },
     {
       "path": "scripts/create-local-config.mjs",
-      "size": 3363,
-      "sha256": "a67474cd2a7c27d310a7e8a5792c791a23e159ace9c196c98bd26ce9d2046962",
+      "size": 3640,
+      "sha256": "75485e0ae9b2efe6c37a40f962352dddf82b99e4810f963fb76a0f7117545cc5",
       "module": "main",
       "kind": "runtime",
       "depth": "semantic",
@@ -65892,8 +65892,8 @@
     },
     {
       "path": "scripts/create-local-config.test.mjs",
-      "size": 5561,
-      "sha256": "083147ddcfe5344ffdc634b1d017a51b8b94c55a6f1da44c9b0dc8332d42a3f5",
+      "size": 5596,
+      "sha256": "0cf87d8e8d6ea55d4bd7a7dd30df455e4d78fdc217eb1d10a14fccb4c8094ab8",
       "module": "main",
       "kind": "test",
       "depth": "semantic",
