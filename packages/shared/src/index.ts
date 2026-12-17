@@ -547,3 +547,4 @@ export * from './token-estimation.js';
 export * from './error-codes.js';
 export * from './wire-contracts.js';
 export * from './common-utils.js';
+export * from './type-guards-p2.js';
