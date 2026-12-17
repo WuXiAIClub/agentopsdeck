@@ -1029,7 +1029,7 @@ function ChatImage({ item, className, onLoad }: { item: NonNullable<ChatMessage[
       className={cn('chat-image-zoomable', className)}
       src={resolvedUrl}
       alt={item.name}
-      loading="lazy"
+      loading="lazy" decoding="async"
       decoding="async"
       referrerPolicy="no-referrer"
       onLoad={onLoad}
