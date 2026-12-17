@@ -51927,6 +51927,34 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/lib/image-attachment-policy.test.ts",
+      "size": 560,
+      "sha256": "1bba640c60884d378a9915e9b99fdeef6972c820d5a2d38789c5451f07232878",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/image-attachment-policy.ts",
+      "size": 1252,
+      "sha256": "1e793ad3b7683b3cf105a3a03d366bcad364bfd29fe5eb291c4d53a445dc864c",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/lib/image-upload-compress.test.ts",
       "size": 8614,
       "sha256": "cd7f2442368ba38c14d99245032d4ef6bec39520280b71bd84693910fb886fab",
