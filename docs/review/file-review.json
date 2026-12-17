@@ -344,8 +344,8 @@
     },
     {
       "path": "Dockerfile",
-      "size": 616,
-      "sha256": "31c8efb67c7535cf861865b6125f4fc81efbdf76cab92003e5efb85f2f4bc402",
+      "size": 752,
+      "sha256": "aff14b7d58b4bd47c9c6e94114ce62c79853685e8c7d5a769ea86d0a590c0ff6",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
