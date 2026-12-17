@@ -103,8 +103,8 @@
     },
     {
       "path": ".env.example",
-      "size": 612,
-      "sha256": "f5cb393e800813ab324c755917b85b21587fd8364f01eff2db7c1c0c23804975",
+      "size": 893,
+      "sha256": "52de86b17aff1b555ca0ea12599bf454916f128e60dc14137d3a2631bb3dffd7",
       "module": "governance",
       "kind": "config",
       "depth": "semantic",
