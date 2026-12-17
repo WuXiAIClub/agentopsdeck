@@ -23790,6 +23790,34 @@
       "findings": []
     },
     {
+      "path": "apps/server/src/cross-platform-runtime.test.ts",
+      "size": 634,
+      "sha256": "a34343c5fbf97b7112f2fd368ece55e5fa6f2dbf1837f44ecb6326c9370eb921",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/cross-platform-runtime.ts",
+      "size": 931,
+      "sha256": "06ec82e495eee7039a07953ad4adc0cb3a1b030132fd83ee8ccfe5a10253a734",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/server/src/diagnostics/authority-log-reserve.test.ts",
       "size": 3602,
       "sha256": "30980533106cb8ef0f73368a97eb65aa087d470738faeb4dfdd8a4dcb5788554",
