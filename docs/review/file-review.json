@@ -9184,8 +9184,8 @@
     },
     {
       "path": "apps/server/src/codex/model-catalog.ts",
-      "size": 1290,
-      "sha256": "7cb7dfa39ecbcfee0644cc84b8652267a98cf970e987c6dbca6f2133c991faf9",
+      "size": 1412,
+      "sha256": "c3ffb0847e9ea2b924cae8a331943be2d4e0bbbacca633518bbf5c2ce487ce53",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -36452,8 +36452,8 @@
     },
     {
       "path": "apps/server/src/lifecycle/owned-temp-root.ts",
-      "size": 1228,
-      "sha256": "800249744f31ff992093fd1c800957bcdff9373e2e4b8c30d1d3cef0e5d4bce4",
+      "size": 1236,
+      "sha256": "78c03af8f46a3f1ecb488f8b869ab0a5af93eba16aedd84f9fd3b7d1dc48e4ea",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
