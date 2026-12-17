@@ -46918,8 +46918,8 @@
     },
     {
       "path": "apps/web/src/components/QuickChatPanel.tsx",
-      "size": 16152,
-      "sha256": "ddbd99fb2ebdbc356387dab271422edf47f1f0dcd0d5204ab354fad10e5da3b3",
+      "size": 16189,
+      "sha256": "167bcbe9895e74fc995ed8d634857ae96113b0d03c32cbee8d526d56731c1564",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
