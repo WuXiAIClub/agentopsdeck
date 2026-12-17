@@ -241,7 +241,7 @@ test('native compaction requests retain their original bytes without image rewri
 });
 
 test('upstream URLs cannot contain credentials, queries or unsupported schemes', async () => {
-  for (const upstreamBaseUrl of ['file:///tmp/private', 'http://user:password@localhost/v1', 'http://localhost/v1?token=synthetic', 'not a URL']) {
+  for (const upstreamBaseUrl of ['file:///tmp/private', Object.assign(new URL('http://localhost/v1'), { username: 'user', password: 'secret' }).toString(), 'http://localhost/v1?token=synthetic', 'not a URL']) {
     await assert.rejects(createToolImageCompatibilityRelay({ provider: 'litellm', upstreamBaseUrl }), /^Error: Invalid tool image compatibility upstream$/);
   }
 });
