@@ -48256,8 +48256,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceModeratorControl.tsx",
-      "size": 40561,
-      "sha256": "bab0d08777d1e6e63ea6777c4189ffc534d683ab88c49afe1c930595900e7fe1",
+      "size": 40646,
+      "sha256": "06bd131d886709cc7befe2f814c831ab5b24922c6f502a2519b3d3c29f03489c",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
