@@ -11148,8 +11148,8 @@
     },
     {
       "path": "apps/server/src/codex/tool-image-compat.test.ts",
-      "size": 17675,
-      "sha256": "153dca28fad73ebaaccde640d0c2d39e16e2fd7cce627dc1188487d03b3c7729",
+      "size": 17728,
+      "sha256": "951ccd5ade2ddf9633735e0b0ad2edf1521f79ffce9b8e9298f09110a1ec1707",
       "module": "execution",
       "kind": "test",
       "depth": "semantic",
