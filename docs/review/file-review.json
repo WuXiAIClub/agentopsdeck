@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3796,
+    "totalFiles": 3804,
     "byKind": {
       "config": 64,
       "docs": 65,
       "asset": 8,
-      "test": 1827,
-      "runtime": 1818,
+      "test": 1831,
+      "runtime": 1822,
       "generated": 14
     },
     "byModule": {
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 63,
+      "server": 69,
       "antigravity": 17,
       "execution": 470,
       "api-auth": 392,
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 82,
+      "web": 84,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3742,
+      "semantic": 3750,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3761,
+      "no-finding": 3769,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -23706,6 +23706,34 @@
       "findings": []
     },
     {
+      "path": "apps/server/src/cross-platform-path.test.ts",
+      "size": 612,
+      "sha256": "7a9433e84dfd7a973327026d86ac3f47e1a46e3b097f802049795776cd0bf8f4",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/cross-platform-path.ts",
+      "size": 1090,
+      "sha256": "da56b311d16fecbfa09f10752e6cb4bc62e4c6fd83fda5a5e868a6ad3b6820c1",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/server/src/diagnostics/authority-log-reserve.test.ts",
       "size": 3602,
       "sha256": "30980533106cb8ef0f73368a97eb65aa087d470738faeb4dfdd8a4dcb5788554",
@@ -35407,6 +35435,34 @@
       ]
     },
     {
+      "path": "apps/server/src/json-body-limit.test.ts",
+      "size": 785,
+      "sha256": "9e7ceaa5f8cd46cb537d9fa2c74d87e7a4b09be7e0b7807845c94cfaf6679e26",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/json-body-limit.ts",
+      "size": 1126,
+      "sha256": "c6d6abe1e4c6b8e7f770e2940be3b8e8e2a7d332db5c76fdaa5e42770bd99a40",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/server/src/lifecycle/async-maintenance-journal.test.ts",
       "size": 39234,
       "sha256": "6d815051dae5fdce471510d059a51abb84c76b8ae3a2d2346c70505c3ea4f3a8",
@@ -43214,6 +43270,34 @@
       "findings": []
     },
     {
+      "path": "apps/server/src/sensitive-file-filter.test.ts",
+      "size": 733,
+      "sha256": "1e3a0ba823919ffcc0537aae092090166d60c77890b7cdea205fcc2891db0492",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/sensitive-file-filter.ts",
+      "size": 867,
+      "sha256": "dee5b05d6ce9971a7a84370de934bbafc0c5a438127a151805e790855f731842",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/server/src/server-role.test.ts",
       "size": 3300,
       "sha256": "8fbc9c23e779a0a7861e70e65e527fec4fdb72d561ee3e02bd1b5fb12687792f",
@@ -45689,8 +45773,8 @@
     },
     {
       "path": "apps/server/src/web-bundle.ts",
-      "size": 6872,
-      "sha256": "1ba846ba560be0d6ef2a3fefc64706ee6d6944b577eaa97f2bdffd4c5a3480e0",
+      "size": 6985,
+      "sha256": "adec4a26cd64e3ef6791cb478192aebf55b9706176e2d7cdb3bd93faa4ec5d04",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -55400,6 +55484,34 @@
         "relevant-callers-and-contracts-inspected-as-noted"
       ],
       "notes": "完整阅读启动认证解析：严格boolean及可选64位小写hex scope；await前后abort；网络故障不触发logout。结合StartupAuth入口与7项回归；不代表服务端cookie/CSRF已审。",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/stream-reconnect-backoff.test.ts",
+      "size": 690,
+      "sha256": "0e49f5801e2d3e26565a9c58745e9e19894fe713a0f2df04a95b54b1280b35b5",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/stream-reconnect-backoff.ts",
+      "size": 872,
+      "sha256": "34559c35c4d2168d65bb8bd8897d20d31930205f4142b1643f1a0b4c99c2f86f",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
