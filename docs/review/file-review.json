@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 84,
+      "web": 86,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -56497,6 +56497,34 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "仅自动结构检查，未据此宣称完整语义：11行；语法诊断0；导出1个（useWorkspaceBoardRevision:4）；导入2个（react、./workspace-resource-events）；test/it调用点0个；AST未识别直接网络/存储/计时器调用（不含间接调用）。完整人工阅读或相关契约未完成；语义审查待续。",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/ux-dismiss-stack.test.ts",
+      "size": 613,
+      "sha256": "d0f7e9a57792660d43ea6672087f8f17f0ae64c0ca346b4159dc9385d67b0117",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/ux-dismiss-stack.ts",
+      "size": 1099,
+      "sha256": "6b32e0df7e90b678c5c73e4ddddbd886c0dba1bcd8c6331f8de639f1332a0eb9",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
