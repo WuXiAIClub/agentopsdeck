@@ -2766,6 +2766,34 @@
       "findings": []
     },
     {
+      "path": "apps/server/src/agent-connection-p2.test.ts",
+      "size": 567,
+      "sha256": "2dfb91f602eaf0b4c03c46c5f65e21872f1885a2a117a9ec83dec5edf119d238",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/agent-connection-p2.ts",
+      "size": 781,
+      "sha256": "f991c486e2b1f9bb995229020e7658545b7645e68378c80e83670bc8b08ff25f",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/server/src/ahp-protocol-negotiation.ts",
       "size": 801,
       "sha256": "2cb1376e74d0544e0a22539ba5ea4e992047b596f822f7644c0c25d2ed926a48",
