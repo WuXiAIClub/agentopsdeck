@@ -90,7 +90,7 @@ export function registerWebBundle(app: Hono, directory: string, options?: { fall
     if (c.res.headers.get('content-type')?.includes('text/html')) {
       c.header('Cache-Control', 'no-store');
       if (!c.res.headers.has('X-Frame-Options')) c.header('X-Frame-Options', 'DENY');
-      if (!c.res.headers.has('Content-Security-Policy')) c.header('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: wss:; worker-src 'self' blob:; frame-ancestors 'none'");
+      if (!c.res.headers.has('Content-Security-Policy')) c.header('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: wss:; worker-src 'self' blob:; frame-ancestors 'none'");
       if (!c.res.headers.has('Referrer-Policy')) c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
     }
     // Vite content hashes change with the bundle; only successful build assets
