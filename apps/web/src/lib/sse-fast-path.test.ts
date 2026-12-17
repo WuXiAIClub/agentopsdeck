@@ -243,3 +243,20 @@ test('unwrapFastFrame extracts patch from Hub/Connector envelopes and accepts ba
   assert.equal(unwrapFastFrame('not-json'), undefined);
   assert.equal(unwrapFastFrame(JSON.stringify({ payload: [1, 2, 3] })), undefined);
 });
+
+test('applyFastMessagePatch deduplicates recent identical/prefix messages with different IDs across fast and durable paths', () => {
+  const durable: ChatMessage[] = [
+    { id: 'durable-1', sessionKey: 's1', role: 'assistant', text: 'Hello world', createdAt: 1000 },
+  ];
+  const fastDup = applyFastMessagePatch(durable, 's1', {
+    kind: 'snapshot',
+    id: 'fast-temp-1',
+    sessionKey: 's1',
+    role: 'assistant',
+    text: 'Hello world',
+    textLength: 11,
+    createdAt: 1005,
+  });
+  assert.equal(fastDup.items.length, 1);
+  assert.equal(fastDup.items[0]?.text, 'Hello world');
+});
