@@ -38743,6 +38743,34 @@
       "findings": []
     },
     {
+      "path": "apps/server/src/platform-agent-matrix.test.ts",
+      "size": 477,
+      "sha256": "78c3bb791a6fc05e96b3e34851f31b835144b62a94c5cd43460ebbd65fa14660",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/platform-agent-matrix.ts",
+      "size": 598,
+      "sha256": "900534806be15f8576bb0c16d783ed521ad2b8c64629fb4aa3cc94d35287168d",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/server/src/projection/deck-store-memory.test.ts",
       "size": 8189,
       "sha256": "4c1d6425fa50d8d42328284a614aad178bf355bb0eb0fcdebca522260bdb1a90",
