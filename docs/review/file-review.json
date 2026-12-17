@@ -45645,8 +45645,8 @@
     },
     {
       "path": "apps/web/index.html",
-      "size": 1104,
-      "sha256": "da6a0002a2c2516d375f0432fe0324e41963348fb6ca53a4406176a01d4a3102",
+      "size": 1421,
+      "sha256": "2bb075e469d7e8f509ee46f1319dfe389bc7d250bb487f58883e6cd45b65d7b9",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -57030,8 +57030,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "634adb933b08417cd26608f0df71dbcf2fe3a2b5688432cdaa60536783c8a1a8",
-      "size": 666002,
+      "sha256": "2df7114e8580bc5b6d93c99f403f8c13604919dc28a08f24b6675d97eaf69722",
+      "size": 666435,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"
