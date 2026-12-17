@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3859,
+    "totalFiles": 3861,
     "byKind": {
       "config": 64,
       "docs": 68,
       "asset": 8,
-      "test": 1857,
-      "runtime": 1848,
+      "test": 1858,
+      "runtime": 1849,
       "generated": 14
     },
     "byModule": {
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 95,
+      "server": 97,
       "antigravity": 17,
       "execution": 470,
       "api-auth": 392,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3805,
+      "semantic": 3807,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3824,
+      "no-finding": 3826,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -38788,6 +38788,34 @@
       "path": "apps/server/src/orchestration-p2.ts",
       "size": 662,
       "sha256": "04963d64c9233371a1cfad8be5e869a652442cc60efa0d399e0cc2d30d3e1593",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/p3-protocol-extensions.test.ts",
+      "size": 1067,
+      "sha256": "e0b0a4695bf498f38749ecd3615f6e37cef818784772826820d165ad35659b9b",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/p3-protocol-extensions.ts",
+      "size": 1441,
+      "sha256": "7a706fce91a5b54c833ef21ad61c10ef63266a261a1d7fd942242250819ba0e1",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
