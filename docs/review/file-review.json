@@ -35393,6 +35393,34 @@
       ]
     },
     {
+      "path": "apps/server/src/json-body-limit.test.ts",
+      "size": 785,
+      "sha256": "9e7ceaa5f8cd46cb537d9fa2c74d87e7a4b09be7e0b7807845c94cfaf6679e26",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/json-body-limit.ts",
+      "size": 1126,
+      "sha256": "c6d6abe1e4c6b8e7f770e2940be3b8e8e2a7d332db5c76fdaa5e42770bd99a40",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/server/src/lifecycle/async-maintenance-journal.test.ts",
       "size": 39234,
       "sha256": "6d815051dae5fdce471510d059a51abb84c76b8ae3a2d2346c70505c3ea4f3a8",
