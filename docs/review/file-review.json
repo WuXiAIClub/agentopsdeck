@@ -56082,6 +56082,34 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/lib/ui-polish.test.ts",
+      "size": 416,
+      "sha256": "8b596efdb52ab37701fde0c43415c711428c0a82f7353ec7877885a9dab410cd",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/ui-polish.ts",
+      "size": 495,
+      "sha256": "987a6d4ac3e80ddf3461ca31e02e34610a5c2f342a8d15ca33ab26c9368fbb3c",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/lib/ui-regression-guards.test.ts",
       "size": 606,
       "sha256": "57e073bf3ef0859db6fe8fa81c0ccb0a5b15892a933e74df02c4ad96e75dd5cb",
