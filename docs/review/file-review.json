@@ -3191,8 +3191,8 @@
     },
     {
       "path": "apps/server/src/antigravity/sdk-runtime.ts",
-      "size": 61116,
-      "sha256": "208cf654e69ef7b3617fcb927313a39d5baad613aeb314a2d1d6e70a5fd8e7b3",
+      "size": 61187,
+      "sha256": "bda4dfca875ef6d73b419b895aaf70d2431fb70a5cc3426c4c06212f82b51ccd",
       "module": "antigravity",
       "kind": "runtime",
       "depth": "semantic",
@@ -7778,8 +7778,8 @@
     },
     {
       "path": "apps/server/src/codex/app-server.ts",
-      "sha256": "af6fcb42cff2d76206e863a7158eefebbd3237c09994e594c6127b1be39e98e1",
-      "size": 453574,
+      "sha256": "bf622433899f5c38a225c0f0b6d0d1bac6824a0f530258dcd7679c5a008fa669",
+      "size": 453645,
       "module": "codex",
       "kind": "runtime",
       "depth": "semantic",
@@ -18965,8 +18965,8 @@
     },
     {
       "path": "apps/server/src/connector/local-terminal-access.ts",
-      "size": 7727,
-      "sha256": "348ff132320a7597c8db5aa5fea96f30572be341d6381a0b91b6d142a931dd6a",
+      "size": 7798,
+      "sha256": "b709ca1d8e59217549129e9fa4b61a66a5cd732c5fef5ed993579d936401c187",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
