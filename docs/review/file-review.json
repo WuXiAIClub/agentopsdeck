@@ -37977,6 +37977,34 @@
       "findings": []
     },
     {
+      "path": "apps/server/src/model-metadata-p2.test.ts",
+      "size": 513,
+      "sha256": "6b75af45f752436b6c0dec34ba0a251a57b2364271db1287d0814e638621e3a5",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/model-metadata-p2.ts",
+      "size": 579,
+      "sha256": "6467e38900b71dd5f33bd5f6dba1f786c7935ca5de502f54f9fd743b393a386a",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/server/src/node-adapter-security.test.ts",
       "size": 5830,
       "sha256": "462cfb2ca3170cadcbfae3ee77f39cb829083d15e0d4c16f241edb5dfdb2beff",
