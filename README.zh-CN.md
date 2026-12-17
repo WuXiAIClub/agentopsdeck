@@ -4,7 +4,7 @@
 
 面向智能体会话的双语、自托管运维工作台。AgentOpsDeck 1.0.0 从已整合的
 前身项目的纯源码快照独立出来，使用新的 Git 历史和独立的应用配置。
-当前是**公开发布前的源码草稿**，分发前必须确认 [许可状态](LICENSE-STATUS.md)。
+稳定版本遵循周度发布列车（见 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md) 与 [许可状态](LICENSE-STATUS.md)）。
 
 **发布阻断：**[详细源码审查](docs/open-source-review-1.0.0.zh-CN.md)记录了未修复风险
 和未完成的语义覆盖；依赖零告警不等于源码安全通过。
