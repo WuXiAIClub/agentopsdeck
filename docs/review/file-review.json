@@ -17,12 +17,12 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3764,
+    "totalFiles": 3765,
     "byKind": {
       "config": 62,
       "docs": 65,
       "asset": 8,
-      "test": 1809,
+      "test": 1810,
       "runtime": 1806,
       "generated": 14
     },
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 69,
+      "web": 70,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3710,
+      "semantic": 3711,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3729,
+      "no-finding": 3730,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -49364,8 +49364,8 @@
     },
     {
       "path": "apps/web/src/components/workspace-notebook-group.css",
-      "size": 8139,
-      "sha256": "3facc9bfc12dc56a6a60c6cd21bafbb0ed961b16cb2d57d05099e6e25d7f4742",
+      "size": 7883,
+      "sha256": "42e0737d2d122422b86c14b0e0a9574e4589be56190d13a2ea46142687ba7ac6",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -55335,6 +55335,20 @@
         "relevant-callers-and-contracts-inspected-as-noted"
       ],
       "notes": "完整阅读JSON tuple(scope,card) sessionStorage、12小时TTL、字段白名单无PTY/input，consume先resume=false且在网络前；future/invalid拒绝，写失败禁resume。WorkspaceTerminal preflight/abort/late-created stop路径已追踪；完整4项回归。",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/theme-selectors.test.ts",
+      "size": 965,
+      "sha256": "b2a0cff6882b9291f95bc8dccdd27079b02d1745c2e94e792b0e115184aa58e8",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
