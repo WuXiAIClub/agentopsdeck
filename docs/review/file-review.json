@@ -49364,8 +49364,8 @@
     },
     {
       "path": "apps/web/src/components/workspace-notebook-group.css",
-      "size": 7883,
-      "sha256": "42e0737d2d122422b86c14b0e0a9574e4589be56190d13a2ea46142687ba7ac6",
+      "size": 8161,
+      "sha256": "6b62abd1b422d9b0ea51456eecd1525146d5dafd1b5e50d4529cf2166d44a136",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
