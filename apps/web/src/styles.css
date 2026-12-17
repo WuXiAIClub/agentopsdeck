@@ -20062,3 +20062,12 @@ html[data-color-mode="dark"] .desktop-tool-ellipsis-btn:focus-visible {
     scroll-behavior: auto !important;
   }
 }
+
+/* UX-06: CJK-friendly font stack & neutral letter-spacing for Chinese headings */
+html[lang^="zh"] body,
+html[lang^="zh"] .desktop-workspace-shell {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI", Roboto, sans-serif;
+}
+html[lang^="zh"] :is(h1, h2, h3, h4, .session-pane-drag-title, .card-stack-tile-title) {
+  letter-spacing: 0;
+}
