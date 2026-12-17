@@ -55927,8 +55927,8 @@
     },
     {
       "path": "apps/web/src/lib/sse-fast-path.test.ts",
-      "size": 7775,
-      "sha256": "38f50221851942a0615a5713c43cf5076c363cf0262235eb309b2ce81b05aea4",
+      "size": 8368,
+      "sha256": "6217cfdee3678f52e0b5c4e24baf14c022d7be45548b0a44ded8964e9f4f6c95",
       "module": "web",
       "kind": "test",
       "depth": "semantic",
@@ -55941,8 +55941,8 @@
     },
     {
       "path": "apps/web/src/lib/sse-fast-path.ts",
-      "size": 9332,
-      "sha256": "420c990387fab4874f54a5d8705864b52bad4daaf2b2cbf98ee8e7717d88994c",
+      "size": 10392,
+      "sha256": "b7a5020c9c9aa74c01d228ad17299dea140e4f2d489184d50da589bc636bc4db",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
