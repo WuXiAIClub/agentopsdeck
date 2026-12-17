@@ -137,3 +137,10 @@ docker run --rm --name agentopsdeck \
 不能复用现有实例的卷。Docker 管理员可以检查容器环境，包括密钥，因此
 需要保护宿主机访问权。镜像不安装原生 CLI；镜像及 OS 声明审计、容器运行
 验收仍待完成。反向连接蓝图不属于这一安装路径。
+
+## 5 分钟快速开始
+
+1. 环境自检：`node scripts/aod-doctor.mjs`（确认 Node `>=22.16.0` 与 `git`）。
+2. 生成本地访问密钥与保险库密钥：`node scripts/create-local-config.mjs`。
+3. 安装依赖并构建：`pnpm install --frozen-lockfile && pnpm build`。
+4. 启动服务：`pnpm start`，浏览器打开 `http://127.0.0.1:8890`。
