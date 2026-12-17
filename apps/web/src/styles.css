@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./styles/tokens.css";
 
 /* Use the app's light surface/ink tokens, not translucent dark-theme fallbacks. */
 .workspace-metric-card { --card-accent: #475569; height: 100%; overflow: auto; padding: 14px; color: var(--ink); color-scheme: light; background: var(--surface-solid); background: color-mix(in srgb, var(--card-accent) 5%, var(--surface-solid)); }
