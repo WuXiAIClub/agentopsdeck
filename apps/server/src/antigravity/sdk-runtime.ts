@@ -1,3 +1,4 @@
+import { durableRenameSync } from '../utils/durable-rename.js';
 import { randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
@@ -217,7 +218,7 @@ export function writeAntigravitySessionBinding(config: AntigravityConfig, native
   }
   const temporary = `${target}.${randomUUID()}.tmp`;
   writeFileSync(temporary, JSON.stringify({ nativeSessionId, agySessionId }), { mode: 0o600, flag: 'wx' });
-  renameSync(temporary, target);
+  durableRenameSync(temporary, target);
 }
 
 export function readAntigravitySessionBinding(config: AntigravityConfig, nativeSessionId: string): string | undefined {
