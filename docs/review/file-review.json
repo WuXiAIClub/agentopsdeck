@@ -17,17 +17,17 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3775,
+    "totalFiles": 3778,
     "byKind": {
-      "config": 62,
+      "config": 63,
       "docs": 65,
       "asset": 8,
-      "test": 1817,
-      "runtime": 1809,
+      "test": 1818,
+      "runtime": 1810,
       "generated": 14
     },
     "byModule": {
-      "governance": 270,
+      "governance": 271,
       "main": 65,
       "release-boundary": 13,
       "native": 143,
@@ -53,17 +53,17 @@
       "final-docs": 3,
       "integration": 1,
       "shared": 11,
-      "scripts": 20,
+      "scripts": 22,
       "web-css-fixture": 1,
       "external": 2
     },
     "byDepth": {
-      "semantic": 3721,
+      "semantic": 3724,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3740,
+      "no-finding": 3743,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -178,6 +178,20 @@
       "findings": [],
       "bytes": 1872,
       "lines": 58
+    },
+    {
+      "path": ".github/workflows/cross-platform-smoke.yml",
+      "size": 816,
+      "sha256": "e745fe22a7dfeece91e7760bf6a60406371a4b575f4f5bce4a42d1b6e2700486",
+      "module": "governance",
+      "kind": "config",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
     },
     {
       "path": ".github/workflows/preview-release.yml",
@@ -65012,6 +65026,34 @@
         "actual-local-checks-with-explicit-limitations"
       ],
       "notes": "Reviewed workspace globs matching apps/* and packages/* declarations; frozen installation resolves shared workspace dependencies with no private registry or local path declarations.",
+      "findings": []
+    },
+    {
+      "path": "scripts/aod-doctor.mjs",
+      "size": 1422,
+      "sha256": "a91437fa6b9cf545dfe2a8fc740c36789c05c126fca4ed8e4dc232fe4aafe59b",
+      "module": "scripts",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "scripts/aod-doctor.test.mjs",
+      "size": 492,
+      "sha256": "badd81b9146e667b52b2403cad9650a247c18707dc1dbeb26313c80646e4ba4d",
+      "module": "scripts",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
