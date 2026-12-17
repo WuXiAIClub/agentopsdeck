@@ -50,3 +50,9 @@ test('release-prepare and preview-release workflows stage changedFiles and dispa
   assert.match(pr, /actions: write/);
   assert.match(pr, /gh workflow run release\.yml --ref dev -f tag="\$TAG"/);
 });
+
+test('release.yml refuses to overwrite already-published GitHub Release assets', () => {
+  const rel = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
+  assert.doesNotMatch(rel, /--clobber/);
+  assert.match(rel, /refusing to overwrite published immutable assets/);
+});
