@@ -38,6 +38,14 @@
   --surface-subtle: var(--aod-surface-subtle);
   --surface-hover: var(--aod-surface-hover);
   --surface-canvas: var(--aod-surface-canvas);
+  --surface: var(--aod-surface);
+  --bg: var(--aod-surface);
+  --card-bg: var(--aod-surface);
+  --border-subtle: var(--aod-border);
+  --accent: var(--aod-accent);
+  --success: var(--aod-status-ok-fg);
+  --warning: var(--aod-status-warn-fg);
+  --danger: var(--aod-status-err-fg);
 }
 
 :root[data-color-mode="dark"] {
