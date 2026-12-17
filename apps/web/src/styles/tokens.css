@@ -1,0 +1,63 @@
+/* AgentOpsDeck Design System Tokens & Z-Index Layering Contract (UI-03, UI-04, UX-07) */
+:root {
+  /* Semantic surfaces & ink */
+  --aod-surface: #ffffff;
+  --aod-surface-subtle: #f8fafc;
+  --aod-surface-hover: #f1f5f9;
+  --aod-surface-canvas: #f1f5f9;
+  --aod-ink: #0f172a;
+  --aod-ink-muted: #475569;
+  --aod-border: rgba(15, 23, 42, 0.12);
+  --aod-accent: #2563eb;
+
+  /* Unified semantic status tones (WCAG AA >= 4.5:1 on light) */
+  --aod-status-ok-bg: #dcfce7;
+  --aod-status-ok-fg: #166534;
+  --aod-status-warn-bg: #fef3c7;
+  --aod-status-warn-fg: #92400e;
+  --aod-status-err-bg: #fee2e2;
+  --aod-status-err-fg: #991b1b;
+  --aod-status-info-bg: #dbeafe;
+  --aod-status-info-fg: #1e40af;
+  --aod-status-neutral-bg: #f1f5f9;
+  --aod-status-neutral-fg: #334155;
+
+  /* Z-index layering contract (UX-07) */
+  --z-base: 0;
+  --z-sticky: 20;
+  --z-dropdown: 100;
+  --z-overlay: 400;
+  --z-modal: 1000;
+  --z-toast: 5000;
+  --z-lightbox: 9000;
+
+  /* Compatibility aliases for legacy/feature stylesheets (UI-04 step 0) */
+  --text: var(--aod-ink);
+  --text-muted: var(--aod-ink-muted);
+  --border: var(--aod-border);
+  --surface-subtle: var(--aod-surface-subtle);
+  --surface-hover: var(--aod-surface-hover);
+  --surface-canvas: var(--aod-surface-canvas);
+}
+
+:root[data-color-mode="dark"] {
+  --aod-surface: #0f172a;
+  --aod-surface-subtle: #1e293b;
+  --aod-surface-hover: #334155;
+  --aod-surface-canvas: #0b1120;
+  --aod-ink: #f8fafc;
+  --aod-ink-muted: #94a3b8;
+  --aod-border: rgba(148, 163, 184, 0.22);
+  --aod-accent: #60a5fa;
+
+  --aod-status-ok-bg: rgba(16, 185, 129, 0.22);
+  --aod-status-ok-fg: #6ee7b7;
+  --aod-status-warn-bg: rgba(245, 158, 11, 0.22);
+  --aod-status-warn-fg: #fcd34d;
+  --aod-status-err-bg: rgba(239, 68, 68, 0.24);
+  --aod-status-err-fg: #fca5a5;
+  --aod-status-info-bg: rgba(59, 130, 246, 0.24);
+  --aod-status-info-fg: #93c5fd;
+  --aod-status-neutral-bg: rgba(148, 163, 184, 0.16);
+  --aod-status-neutral-fg: #cbd5e1;
+}
