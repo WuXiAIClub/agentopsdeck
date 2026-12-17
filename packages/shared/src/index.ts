@@ -546,3 +546,4 @@ export type { CodexSubagentObservation, CodexSubagentStep } from './codex-subage
 export * from './token-estimation.js';
 export * from './error-codes.js';
 export * from './wire-contracts.js';
+export * from './common-utils.js';
