@@ -39296,8 +39296,8 @@
     },
     {
       "path": "apps/server/src/routes/events.ts",
-      "size": 9550,
-      "sha256": "6bdefac2c8e852c36bf66aef810275651aeff54fd850a2954f412829994ded6e",
+      "size": 9682,
+      "sha256": "b5fdf18e1ff42c192c4f93407334abd3725714f5167dd2d81aec8a5b6e4dd172",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
