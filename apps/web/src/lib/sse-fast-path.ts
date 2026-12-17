@@ -69,7 +69,33 @@ export function applyFastMessagePatch(
     return { items: next, applied: true, needsReconcile: true };
   }
 
-  const index = items.findIndex(item => item.id === rawPatch.id);
+  let index = -1;
+  for (let i = items.length - 1, end = Math.max(0, items.length - 16); i >= end; i -= 1) {
+    if (items[i]!.id === rawPatch.id) { index = i; break; }
+  }
+  if (index < 0) index = items.findIndex(item => item.id === rawPatch.id);
+  // Deduplicate fast-path vs durable-path messages that represent the same
+  // recent message under different IDs (prevents temporary double rendering).
+  if (index < 0) {
+    const incomingText = rawPatch.kind === 'delta' ? rawPatch.delta : rawPatch.text;
+    const trimmedIncoming = typeof incomingText === 'string' ? incomingText.trim() : '';
+    if (trimmedIncoming.length > 0) {
+      for (let i = items.length - 1, end = Math.max(0, items.length - 4); i >= end; i -= 1) {
+        const candidate = items[i]!;
+        if (candidate.role !== rawPatch.role) continue;
+        if (Math.abs(candidate.createdAt - rawPatch.createdAt) > 60_000) continue;
+        const candidateText = typeof candidate.text === 'string' ? candidate.text.trim() : '';
+        if (!candidateText) continue;
+        if (
+          candidateText === trimmedIncoming ||
+          (rawPatch.kind === 'snapshot' && (trimmedIncoming.startsWith(candidateText) || candidateText.startsWith(trimmedIncoming)))
+        ) {
+          index = i;
+          break;
+        }
+      }
+    }
+  }
   const existing = index >= 0 ? items[index] : undefined;
 
   if (rawPatch.kind === 'delta') {
@@ -182,4 +208,25 @@ export function applyFastSessionPatchToSelected(
     return selected;
   }
   return applyFastSessionPatchToSummary(selected, rawPatch);
+}
+
+/** Unwrap a Hub/Connector SSE fast-path envelope (or accept a bare patch) into a patch payload. */
+export function unwrapFastFrame(data: string): { sessionKey?: string; patch: unknown } | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(data);
+  } catch {
+    return undefined;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
+  const envelope = parsed as { payload?: unknown; sessionKey?: unknown };
+  const patch = envelope.payload !== undefined ? envelope.payload : envelope;
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return undefined;
+  const patchRecord = patch as { sessionKey?: unknown };
+  const sessionKey = typeof patchRecord.sessionKey === 'string'
+    ? patchRecord.sessionKey
+    : typeof envelope.sessionKey === 'string'
+      ? envelope.sessionKey
+      : undefined;
+  return { ...(sessionKey !== undefined ? { sessionKey } : {}), patch };
 }

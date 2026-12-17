@@ -13,15 +13,32 @@ type Options = {
   transcribe?: (audio: Buffer, mime: string, signal: AbortSignal) => Promise<string>;
 };
 const hash = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
+export function resolveVoiceRuntimeConfig(env: NodeJS.ProcessEnv = process.env) {
+  const rawDevice = (env.AOD_VOICE_DEVICE || 'cpu').trim().toLowerCase();
+  const device = rawDevice === 'cuda' || rawDevice === 'auto' ? rawDevice : 'cpu';
+  const computeType = (env.AOD_VOICE_COMPUTE_TYPE || (device === 'cuda' ? 'float16' : 'int8')).trim();
+  const parsedThreads = Number(env.AOD_VOICE_THREADS);
+  const cpuThreads = Number.isInteger(parsedThreads) && parsedThreads >= 1 && parsedThreads <= 16 ? parsedThreads : 2;
+  const parsedBeam = Number(env.AOD_VOICE_BEAM_SIZE);
+  const beamSize = Number.isInteger(parsedBeam) && parsedBeam >= 1 && parsedBeam <= 10 ? parsedBeam : 3;
+  const rawLang = (env.AOD_VOICE_LANGUAGE ?? 'zh').trim();
+  const language = rawLang === '' || rawLang.toLowerCase() === 'auto' ? '' : rawLang.split('-')[0]!.toLowerCase();
+  const initialPrompt = env.AOD_VOICE_PROMPT !== undefined ? env.AOD_VOICE_PROMPT : (language === 'zh' ? '以下是普通话的句子。' : '');
+  return { device, computeType, cpuThreads, beamSize, language, initialPrompt };
+}
+
 const worker = `
 import sys,json,av
 from faster_whisper import WhisperModel
-file,model_name=sys.argv[1:3]
+file,model_name,device,compute_type,cpu_threads,beam_size,lang,prompt=sys.argv[1:9]
 with av.open(file) as container:
     duration=(container.duration or 0)/av.time_base
     if duration <= 0 or duration > 65: raise ValueError('invalid audio duration')
-model=WhisperModel(model_name,device='cpu',compute_type='int8',cpu_threads=2,local_files_only=True)
-segments,info=model.transcribe(file,language='zh',vad_filter=True,beam_size=3,condition_on_previous_text=False)
+model=WhisperModel(model_name,device=device,compute_type=compute_type,cpu_threads=int(cpu_threads),local_files_only=True)
+kwargs={'vad_filter':True,'beam_size':int(beam_size),'condition_on_previous_text':False}
+if lang: kwargs['language']=lang
+if prompt: kwargs['initial_prompt']=prompt
+segments,info=model.transcribe(file,**kwargs)
 text=''.join(s.text for s in segments if s.no_speech_prob < 0.6).strip()
 print(json.dumps({'text':text},ensure_ascii=False),flush=True)
 `;
@@ -33,8 +50,9 @@ export async function transcribeLocalAudio(audio: Buffer, mime: string, signal: 
     await writeFile(file, audio);
     signal.throwIfAborted();
     return await new Promise<string>((resolve, reject) => {
+      const voiceCfg = resolveVoiceRuntimeConfig();
       const child = spawn(process.env.AOD_VOICE_PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), ['-u', '-c', worker, file,
-        process.env.AOD_VOICE_MODEL || 'small'], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+        process.env.AOD_VOICE_MODEL || 'small', voiceCfg.device, voiceCfg.computeType, String(voiceCfg.cpuThreads), String(voiceCfg.beamSize), voiceCfg.language, voiceCfg.initialPrompt], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
         env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
       let output = '', failure: Error | undefined;
       const abort = () => { failure = new Error('voice_cancelled'); child.kill(); };
@@ -89,7 +107,7 @@ export function registerVoiceMessages(app: Hono, options: Options = {}) {
     const denied = await authorize();
     if (denied) return denied;
     if (process.env.AOD_VOICE_ENABLED === 'false') return context.json({ error: 'voice_disabled' }, 503);
-    if (inputs >= 4) return context.json({ error: 'voice_capacity_exceeded' }, 503);
+    if (inputs >= 4) return context.json({ error: 'voice_capacity_exceeded' }, 503, { 'Retry-After': '5', 'Cache-Control': 'no-store' });
     inputs++;
     let locked: string | undefined;
     try {
@@ -119,7 +137,7 @@ export function registerVoiceMessages(app: Hono, options: Options = {}) {
       if (record && (record.digest !== digest || record.deliveryMode !== mode))
         return context.json({ error: 'voice_request_conflict' }, 409);
       if (!record) {
-        if (transcribing) return context.json({ error: 'voice_transcription_busy' }, 503);
+        if (transcribing) return context.json({ error: 'voice_transcription_busy' }, 503, { 'Retry-After': '5', 'Cache-Control': 'no-store' });
         transcribing = true;
         let transcript: string;
         try { transcript = (await transcribe(audio, mime, original.signal)).trim(); }

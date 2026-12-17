@@ -143,3 +143,9 @@ HOME 必须已存在，且与环境中继承的提供商 HOME、源码及工作�
   公网或多租户 Hub 建议显式开启。
 - `AOD_COOKIE_DOMAIN`：可选 Cookie 域名覆盖，用于跨子域部署；单主机部署默认保持
   host-only Cookie。
+
+## 安全控制项（v1.0.7+）
+
+| 环境变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `AOD_ALLOWED_HOSTS` | 空 | 主 HTTP 监听器的 Host 白名单（逗号分隔；开放模式下默认强制，配置 `AOD_ACCESS_KEY` 时按需启用）。 |

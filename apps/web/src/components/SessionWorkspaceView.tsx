@@ -1,3 +1,4 @@
+import { RenderRecoveryBoundary } from './RenderRecoveryBoundary';
 import type { RemoteTarget } from '@agentopsdeck/shared';
 import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type Ref, type PointerEvent, type KeyboardEvent, type DragEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -178,12 +179,18 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
       window.removeEventListener(boardSavedEvent, onBoardSaved);
     };
   }, [scope, uiMode]);
+  const viewportDowngradedRef = useRef(false);
+  const renderedUiModeRef = useRef(uiMode);
+  const modeChangedThisRender = renderedUiModeRef.current !== uiMode;
+  useLayoutEffect(() => { renderedUiModeRef.current = uiMode; });
+
   useLayoutEffect(() => {
     if (typeof document === 'undefined') return;
     if (uiMode === 'os-desktop') {
       if (isMobileViewport()) {
-        setUiMode('classic');
+        viewportDowngradedRef.current = true;
         syncDesktopImmersiveDataset('classic');
+        applyUiModeRef.current('classic', false);
         return;
       }
       syncDesktopImmersiveDataset('os-desktop');
@@ -193,8 +200,15 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
       syncDesktopImmersiveDataset('classic');
     }
     const onResize = () => {
-      if (uiMode === 'os-desktop' && isMobileViewport()) {
-        setUiMode('classic');
+      const narrow = isMobileViewport();
+      if (narrow && uiMode === 'os-desktop') {
+        viewportDowngradedRef.current = true;
+        applyUiModeRef.current('classic', false);
+      } else if (!narrow && viewportDowngradedRef.current) {
+        viewportDowngradedRef.current = false;
+        if (readWorkspaceUiMode(scope, Number.MAX_SAFE_INTEGER) === 'os-desktop') {
+          applyUiModeRef.current('os-desktop', false);
+        }
       }
     };
     const onRouteCheck = () => {
@@ -241,37 +255,44 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
   // in a passive effect changes the surface height after cached panes render.
   useLayoutEffect(() => { setToolsHost(document.getElementById('workspace-layout-tools')); }, []);
   const [collapsedKeys, setCollapsedKeys] = useState<ReadonlySet<string>>(() => new Set(restored?.collapsedKeys));
-  const toggleUiMode = useCallback((next?: WorkspaceUiMode) => {
-    setUiMode(prev => {
-      const requested = next ?? (prev === 'os-desktop' ? 'classic' : 'os-desktop');
-      const mode = requested === 'os-desktop' && isMobileViewport() ? 'classic' : requested;
-      if (mode === prev) return prev;
-      try {
-        if (prev === 'os-desktop') {
-          writeOsDesktopLayout(scope, layout, collapsedKeys);
-          const classicRaw = classicStorageKey ? localStorage.getItem(classicStorageKey) ?? localStorage.getItem(legacyCurrentLayoutKey(scope)!) : null;
-          const classicSaved = parseCurrentLayout(classicRaw);
-          if (classicSaved) {
-            setLayout(classicSaved.workspace);
-            setCollapsedKeys(new Set(classicSaved.collapsedKeys));
-          }
-        } else {
-          if (classicStorageKey) {
-            localStorage.setItem(classicStorageKey, JSON.stringify(layoutSnapshot(layout, collapsedKeys)));
-          }
-          const osSaved = readOsDesktopLayout(scope);
-          if (osSaved) {
-            setLayout(osSaved.workspace);
-            setCollapsedKeys(new Set(osSaved.collapsedKeys));
-          }
+  const layoutRef = useRef(layout); layoutRef.current = layout;
+  const collapsedRef = useRef(collapsedKeys); collapsedRef.current = collapsedKeys;
+  const uiModeRef = useRef(uiMode); uiModeRef.current = uiMode;
+  const applyUiMode = useCallback((mode: WorkspaceUiMode, persist: boolean) => {
+    const prev = uiModeRef.current;
+    if (mode === prev) return;
+    try {
+      if (prev === 'os-desktop') {
+        writeOsDesktopLayout(scope, layoutRef.current, collapsedRef.current);
+        const classicRaw = classicStorageKey ? localStorage.getItem(classicStorageKey) ?? localStorage.getItem(legacyCurrentLayoutKey(scope)!) : null;
+        const classicSaved = parseCurrentLayout(classicRaw);
+        // Never keep the OS tree in classic mode: an empty canvas lets layout sync adopt the account layout.
+        setLayout(classicSaved?.workspace ?? emptyWorkspace());
+        setCollapsedKeys(new Set(classicSaved?.collapsedKeys));
+      } else {
+        if (classicStorageKey) {
+          localStorage.setItem(classicStorageKey, JSON.stringify(layoutSnapshot(layoutRef.current, collapsedRef.current)));
         }
-      } catch {
-        // Ignore storage errors
+        const osSaved = readOsDesktopLayout(scope);
+        if (osSaved) {
+          setLayout(osSaved.workspace);
+          setCollapsedKeys(new Set(osSaved.collapsedKeys));
+        }
       }
-      writeWorkspaceUiMode(scope, mode);
-      return mode;
-    });
-  }, [scope, classicStorageKey, layout, collapsedKeys]);
+    } catch {
+      // Ignore storage errors
+    }
+    if (persist) writeWorkspaceUiMode(scope, mode);
+    uiModeRef.current = mode;
+    setUiMode(mode);
+  }, [scope, classicStorageKey]);
+  const applyUiModeRef = useRef(applyUiMode); applyUiModeRef.current = applyUiMode;
+  const toggleUiMode = useCallback((next?: WorkspaceUiMode) => {
+    const requested = next ?? (uiModeRef.current === 'os-desktop' ? 'classic' : 'os-desktop');
+    const mode = requested === 'os-desktop' && isMobileViewport() ? 'classic' : requested;
+    viewportDowngradedRef.current = false;
+    applyUiMode(mode, true);
+  }, [applyUiMode]);
   const [layoutNotice, setNotice] = useState<{ message: string; transient: boolean }>();
   const setLayoutNotice = useCallback((message: string, transient = true) => setNotice(message ? { message, transient } : undefined), []);
   useEffect(() => {
@@ -736,7 +757,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
     return true;
   }, {
     enabled: uiMode !== 'os-desktop',
-    paused: placement !== null,
+    paused: placement !== null || modeChangedThisRender,
     debounceMs: 2400,
     equivalent: areCurrentLayoutsEquivalent,
     merge: reconcileCurrentLayoutConflict,
@@ -1857,7 +1878,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
           <FileLinkButton id={pane.id} />
           <CoBoundSessionsBar id={pane.id} activeSessionKey={selected?.sessionKey} sessionTitles={sessionTitleMap} onSelectSession={handleSelectCoBoundSession} />
           {!pane.session && <CardConnectionsButton />}
-          <div className="session-pane-content" hidden={collapsed}>{renderPaneBody(pane, collapsed)}</div>
+          <div className="session-pane-content" hidden={collapsed}><RenderRecoveryBoundary scope="pane">{renderPaneBody(pane, collapsed)}</RenderRecoveryBoundary></div>
           </WorkspaceFileCardScope>
           {!locked && !floating && !enlarged && rect ? (['left', 'right', 'top', 'bottom'] as const).map(edge => <div key={edge} className="session-pane-resize-edge" data-edge={edge} role="separator" tabIndex={0} aria-orientation={edge === 'left' || edge === 'right' ? 'vertical' : 'horizontal'} aria-label={t(edge === 'left' || edge === 'right' ? 'Resize pane width' : 'Resize pane height')} aria-valuenow={Math.round(edge === 'left' || edge === 'right' ? rect.width : rect.height)}
             onPointerDown={event => start(event, (dx, dy) => resizeDocked(edge, dx, dy))} onKeyDown={event => keyboardDelta(event, (dx, dy) => resizeDocked(edge, dx, dy))} {...pointerHandlers} />) : null}

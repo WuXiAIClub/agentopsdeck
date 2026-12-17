@@ -240,10 +240,12 @@ export function WorkspaceOrchestrationDrawer({
     if (!activeGroup) return;
     void runAction(async () => {
       const result = await api.injectOrchestrationRoles(activeGroup.id);
-      if (result.failed.length > 0) {
-        setError(t('Injected {ok} sessions; {fail} failed.', { ok: result.injected.length, fail: result.failed.length }));
+      const injectedCount = result.injectedSessionIds?.length ?? result.injected?.length ?? 0;
+      const failedCount = result.failedSessionIds?.length ?? result.failed?.length ?? 0;
+      if (failedCount > 0) {
+        setError(t('Injected {ok} sessions; {fail} failed.', { ok: injectedCount, fail: failedCount }));
       } else {
-        setNotice(t('Role context injected into {count} sessions.', { count: result.injected.length }));
+        setNotice(t('Role context injected into {count} sessions.', { count: injectedCount }));
       }
     });
   };
@@ -316,9 +318,10 @@ export function WorkspaceOrchestrationDrawer({
       });
       setTaskTitle('');
       setTaskPrompt('');
-      if (result.blockedReason) {
-        setNotice(t('Task queued (guard: {reason}).', { reason: result.blockedReason }));
-      } else if (result.dispatched) {
+      const blocked = result.error ?? result.blockedReason;
+      if (blocked) {
+        setNotice(t('Task queued (guard: {reason}).', { reason: blocked }));
+      } else if (result.delivered ?? result.dispatched) {
         setNotice(t('Task dispatched to worker session.'));
       } else {
         setNotice(t('Task created in pending queue.'));
@@ -330,8 +333,9 @@ export function WorkspaceOrchestrationDrawer({
     if (!activeGroup) return;
     void runAction(async () => {
       const result = await api.dispatchOrchestrationTask(activeGroup.id, taskId);
-      if (result.blockedReason) {
-        setError(t('Dispatch blocked: {reason}', { reason: result.blockedReason }));
+      const blocked = result.error ?? result.blockedReason;
+      if (blocked) {
+        setError(t('Dispatch blocked: {reason}', { reason: blocked }));
       }
     }, t('Task dispatched.'));
   };

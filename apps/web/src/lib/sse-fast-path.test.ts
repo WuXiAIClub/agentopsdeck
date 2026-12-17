@@ -1,3 +1,4 @@
+import { unwrapFastFrame } from './sse-fast-path.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ChatMessage, FastMessagePatch, FastSessionPatch, SessionSummary } from '@agentopsdeck/shared';
@@ -206,4 +207,56 @@ test('applyFastMessagePatch recovers from overlapping delta prefixes and clears 
   const afterSnapshot = applyFastMessagePatch(afterOverlap.items, 's1', snapshot);
   assert.equal(afterSnapshot.applied, true);
   assert.equal(afterSnapshot.items[0]?.status, undefined);
+});
+
+test('unwrapFastFrame extracts patch from Hub/Connector envelopes and accepts bare patches', () => {
+  const bare = {
+    kind: 'delta',
+    id: 'm1',
+    sessionKey: 'hub:s1',
+    role: 'assistant',
+    baseLength: 0,
+    delta: 'Hello',
+    textLength: 5,
+    createdAt: 10,
+    updatedAt: 20,
+  };
+  const hubEnvelope = JSON.stringify({
+    envConnectionId: 'local',
+    hubSessionId: 'hub:s1',
+    sessionKey: 'hub:s1',
+    type: 'message.fast',
+    ts: 20,
+    payload: bare,
+  });
+  const connectorEnvelope = JSON.stringify({ id: '', type: 'message.fast', ts: 20, sessionKey: 'hub:s1', payload: bare });
+
+  for (const raw of [hubEnvelope, connectorEnvelope, JSON.stringify(bare)]) {
+    const unwrapped = unwrapFastFrame(raw);
+    assert.ok(unwrapped);
+    assert.equal(unwrapped.sessionKey, 'hub:s1');
+    const applied = applyFastMessagePatch([], 'hub:s1', unwrapped.patch);
+    assert.equal(applied.applied, true);
+    assert.equal(applied.items[0]?.text, 'Hello');
+  }
+
+  assert.equal(unwrapFastFrame('not-json'), undefined);
+  assert.equal(unwrapFastFrame(JSON.stringify({ payload: [1, 2, 3] })), undefined);
+});
+
+test('applyFastMessagePatch deduplicates recent identical/prefix messages with different IDs across fast and durable paths', () => {
+  const durable: ChatMessage[] = [
+    { id: 'durable-1', sessionKey: 's1', role: 'assistant', text: 'Hello world', createdAt: 1000 },
+  ];
+  const fastDup = applyFastMessagePatch(durable, 's1', {
+    kind: 'snapshot',
+    id: 'fast-temp-1',
+    sessionKey: 's1',
+    role: 'assistant',
+    text: 'Hello world',
+    textLength: 11,
+    createdAt: 1005,
+  });
+  assert.equal(fastDup.items.length, 1);
+  assert.equal(fastDup.items[0]?.text, 'Hello world');
 });

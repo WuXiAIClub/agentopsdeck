@@ -1,7 +1,10 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { readFile, readdir } from 'node:fs/promises';
 
 const scans = new Map<number, Promise<boolean>>();
 const PROC_READ_CONCURRENCY = 16;
+const execFileAsync = promisify(execFile);
 
 export async function linuxProcessGroupRunning(groupId: number) {
   if (!Number.isSafeInteger(groupId) || groupId <= 0) throw new Error('Invalid native process group');
@@ -48,6 +51,21 @@ async function inspectProcessGroup(groupId: number) {
   return false;
 }
 
+export async function posixProcessGroupRunning(groupId: number): Promise<boolean> {
+  if (process.platform === 'linux') return linuxProcessGroupRunning(groupId);
+  if (!Number.isSafeInteger(groupId) || groupId <= 0) throw new Error('Invalid native process group');
+  try { process.kill(-groupId, 0); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false;
+    throw error;
+  }
+  const { stdout } = await execFileAsync('/bin/ps', ['-A', '-o', 'pid=,pgid=,stat='], { timeout: 5_000, maxBuffer: 4 * 1024 * 1024 });
+  return stdout.split('\n').some(line => {
+    const [pid, pgid, stat] = line.trim().split(/\s+/);
+    return Number(pgid) === groupId && /^\d+$/.test(pid ?? '') && !!stat && !stat.startsWith('Z');
+  });
+}
+
 export const LINUX_PROCESS_GROUP_SIGKILL_GRACE_MS = 10_000;
 
 export async function waitForLinuxProcessGroupExit(
@@ -60,7 +78,7 @@ export async function waitForLinuxProcessGroupExit(
   let warned = false;
   let escalated = false;
   for (;;) {
-    try { if (!await linuxProcessGroupRunning(groupId)) return; }
+    try { if (!await posixProcessGroupRunning(groupId)) return; }
     catch {
       if (!warned) console.warn('[codex] Cannot verify native process group drain; retaining runtime ownership');
       warned = true;
@@ -76,3 +94,5 @@ export async function waitForLinuxProcessGroupExit(
     await new Promise(resolve => setTimeout(resolve, pollMs));
   }
 }
+
+export const waitForPosixProcessGroupExit = waitForLinuxProcessGroupExit;

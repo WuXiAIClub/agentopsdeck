@@ -73,7 +73,9 @@ export async function privateWorkerGroupEmpty(): Promise<boolean> {
   for (const name of await readdir('/proc')) {
     if (!/^\d+$/.test(name) || Number(name) === process.pid) continue;
     try {
-      if (linuxProcessGroup(await readFile(`/proc/${name}/stat`, 'utf8')) === process.pid) return false;
+      const stat = await readFile(`/proc/${name}/stat`, 'utf8');
+      const state = stat.slice(stat.lastIndexOf(') ') + 2).trim().split(/\s+/)[0];
+      if (!['Z', 'X'].includes(state ?? '') && linuxProcessGroup(stat) === process.pid) return false;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT' && (error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
     }

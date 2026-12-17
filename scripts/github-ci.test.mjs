@@ -36,3 +36,23 @@ test('GitHub CI is hosted, pinned, read-only and runs security/i18n/API/full-sou
   assert.ok(mirror.includes('pnpm --workspace-concurrency=1 -r typecheck'));
   assert.ok(mirror.includes('pnpm check:review'));
 });
+
+test('release-prepare and preview-release workflows stage changedFiles and dispatch downstream workflows', () => {
+  const rp = readFileSync(new URL('../.github/workflows/release-prepare.yml', import.meta.url), 'utf8');
+  assert.doesNotMatch(rp, /git add package\.json/);
+  assert.match(rp, /steps\.prepare\.outputs\.files/);
+  assert.match(rp, /git add -- \$RELEASE_FILES/);
+  assert.match(rp, /actions: write/);
+  assert.match(rp, /gh workflow run ci\.yml --ref "\$RELEASE_BRANCH"/);
+  assert.match(rp, /::notice title=Weekly release skipped::/);
+
+  const pr = readFileSync(new URL('../.github/workflows/preview-release.yml', import.meta.url), 'utf8');
+  assert.match(pr, /actions: write/);
+  assert.match(pr, /gh workflow run release\.yml --ref dev -f tag="\$TAG"/);
+});
+
+test('release.yml refuses to overwrite already-published GitHub Release assets', () => {
+  const rel = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
+  assert.doesNotMatch(rel, /--clobber/);
+  assert.match(rel, /refusing to overwrite published immutable assets/);
+});

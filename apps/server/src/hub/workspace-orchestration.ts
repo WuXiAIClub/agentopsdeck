@@ -552,6 +552,11 @@ export class WorkspaceOrchestrationStore implements OrchestrationStoreLike {
       SET members_json = ?, revision = revision + 1, updated_at = ?
       WHERE id = ? AND user_id = ?
     `).run(JSON.stringify(nextMembers), now, groupId, userId);
+    this.db.prepare(`
+      UPDATE hub_orchestration_tasks
+      SET status = 'cancelled', error_message = 'member_removed', updated_at = ?
+      WHERE group_id = ? AND user_id = ? AND to_session_id = ? AND status IN ('pending', 'dispatched', 'running')
+    `).run(now, groupId, userId, trimmed);
     this.appendEvent(
       userId,
       groupId,
@@ -1131,6 +1136,19 @@ export class AsyncWorkspaceOrchestrationStore implements OrchestrationStoreLike 
       userId,
       group: { ...group, members: nextMembers, revision: group.revision + 1, updatedAt: now },
     });
+    for (const [taskId, entry] of this.tasks.entries()) {
+      if (
+        entry.userId === userId
+        && entry.task.groupId === groupId
+        && entry.task.toSessionId === trimmed
+        && (entry.task.status === 'pending' || entry.task.status === 'dispatched' || entry.task.status === 'running')
+      ) {
+        this.tasks.set(taskId, {
+          userId,
+          task: { ...entry.task, status: 'cancelled', errorMessage: 'member_removed', updatedAt: now },
+        });
+      }
+    }
     this.appendEvent(
       userId,
       groupId,

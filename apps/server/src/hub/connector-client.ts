@@ -374,10 +374,7 @@ export class ConnectorClient {
       await response.body?.cancel();
       throw new ConnectorClientError(502, 'Invalid Connector media response');
     }
-    for (const key of ['content-type', 'content-length', 'content-disposition', 'accept-ranges', 'content-range']) {
-      const value = response.headers.get(key);
-      if (value) headers.set(key, value);
-    }
+    projectConnectorMediaHeaders(response.headers, headers);
     const body = guardedBody(response.body!, { authorize: check, drain: () => drain.wait(), ...(signal ? { signal } : {}), ...(expectedBytes !== undefined ? { expectedBytes, maxBytes: expectedBytes } : {}) });
     return new Response(body, { status: response.status, headers });
   }
@@ -634,3 +631,44 @@ export const CONNECTOR_MEDIA_MESSAGE_DEADLINE_MS = 90_000;
 export type ConnectorJsonRequestInit = RequestInit & {
   deadlineMs?: number;
 };
+
+// Keep in sync with utils/mime.ts and messages/send-message.ts ALLOWED_MEDIA_MIME_TYPES.
+const CONNECTOR_INLINE_MEDIA = new Set([
+  'image/png', 'image/jpeg', 'image/gif', 'image/webp',
+  'video/mp4', 'video/webm', 'video/quicktime',
+  'audio/mpeg', 'audio/mp4', 'audio/wav',
+]);
+const CONNECTOR_DOWNLOAD_MEDIA = new Set([
+  'application/pdf', 'text/plain', 'text/markdown', 'text/csv',
+  'application/json', 'application/yaml', 'application/zip', 'application/x-zip-compressed',
+  'application/gzip', 'application/x-tar', 'video/x-matroska', 'video/x-msvideo',
+  'application/msword', 'application/vnd.ms-excel', 'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+]);
+
+/** Connector bytes are untrusted on the Hub origin: the Hub decides how they render. */
+export function projectConnectorMediaHeaders(upstream: Headers, target: Headers) {
+  const essence = (upstream.get('content-type') ?? '').split(';', 1)[0]!.trim().toLowerCase();
+  const inline = CONNECTOR_INLINE_MEDIA.has(essence);
+  target.set('content-type', inline || CONNECTOR_DOWNLOAD_MEDIA.has(essence) ? essence : 'application/octet-stream');
+  target.set('content-disposition', `${inline ? 'inline' : 'attachment'}; filename="${connectorMediaFilename(upstream.get('content-disposition'))}"`);
+  if (!inline) target.set('content-security-policy', "sandbox; default-src 'none'");
+  for (const key of ['content-length', 'accept-ranges', 'content-range']) {
+    const value = upstream.get(key);
+    if (value) target.set(key, value);
+  }
+}
+
+function connectorMediaFilename(disposition: string | null) {
+  let name = '';
+  const encoded = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(disposition ?? '')?.[1];
+  try {
+    name = encoded ? decodeURIComponent(encoded) : /filename\s*=\s*"([^"]*)"/i.exec(disposition ?? '')?.[1] ?? '';
+  } catch {
+    name = '';
+  }
+  const base = name.split(/[\\/]/).at(-1) ?? '';
+  return base.normalize('NFKD').replace(/[^\x20-\x7e]|["\\;]/g, '_').slice(0, 120) || 'download';
+}

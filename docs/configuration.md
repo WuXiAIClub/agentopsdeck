@@ -200,3 +200,9 @@ AOD 的端口、数据目录和原生 HOME 均与其他实例分离。只使用 
 容器镜像必须自行从当前源码构建，不能假设已存在公开的 1.0.0 镜像。
 反向连接与临时沙箱是保留的蓝图，依赖自行提供的适配器；本仓库不提供该 CLI，
 不能将其视为已可用的安装入口。默认 Android 源码不含任何 LAN 白名单。
+
+## Security Controls (v1.0.7+)
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `AOD_ALLOWED_HOSTS` | empty | Comma-separated Host allowlist for the main HTTP listener (always enforced in open mode; opt-in when `AOD_ACCESS_KEY` is set). |

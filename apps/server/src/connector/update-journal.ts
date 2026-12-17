@@ -1,3 +1,4 @@
+import { durableRename } from '../utils/durable-rename.js';
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, mkdir, open, rename, unlink } from 'node:fs/promises';
@@ -45,7 +46,7 @@ export async function writeUpdateJournal(file: string, text: string, assertOwner
     try { assertOwner(); await handle.writeFile(text); assertOwner(); await handle.sync(); }
     finally { await handle.close(); }
     assertOwner();
-    await rename(temporary, file);
+    await durableRename(temporary, file);
     created = false;
     await syncUpdateParents(file);
     assertOwner();

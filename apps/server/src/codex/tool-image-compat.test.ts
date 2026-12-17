@@ -85,9 +85,10 @@ test('compatibility is opt-in and overrides only the explicitly selected provide
   assert.deepEqual(redactedConfig(config).codex.toolImageCompatibility, { enabled: true, provider: 'litellm' });
   assert.equal(JSON.stringify(redactedConfig(config)).includes('http://localhost/v1'), false);
   assert.deepEqual(toolImageCompatibilityArguments(config.codex.toolImageCompatibility!, 'http://127.0.0.1:1234/private'), [
-    '-c', 'model_providers.litellm.base_url="http://127.0.0.1:1234/private"',
+    '-c', "model_providers.litellm.base_url='http://127.0.0.1:1234/private'",
   ]);
   assert.throws(() => toolImageCompatibilityArguments({ provider: 'bad.path', upstreamBaseUrl: '' }, ''), /Invalid/);
+  assert.throws(() => toolImageCompatibilityArguments({ provider: 'litellm', upstreamBaseUrl: '' }, "http://127.0.0.1/'bad"), /Invalid/);
 
   const responsesCompat = loadConfig({
     AOD_CODEX_MODEL_PROVIDER: 'litellm',
@@ -240,7 +241,7 @@ test('native compaction requests retain their original bytes without image rewri
 });
 
 test('upstream URLs cannot contain credentials, queries or unsupported schemes', async () => {
-  for (const upstreamBaseUrl of ['file:///tmp/private', 'http://user:password@localhost/v1', 'http://localhost/v1?token=synthetic', 'not a URL']) {
+  for (const upstreamBaseUrl of ['file:///tmp/private', Object.assign(new URL('http://localhost/v1'), { username: 'user', password: 'secret' }).toString(), 'http://localhost/v1?token=synthetic', 'not a URL']) {
     await assert.rejects(createToolImageCompatibilityRelay({ provider: 'litellm', upstreamBaseUrl }), /^Error: Invalid tool image compatibility upstream$/);
   }
 });

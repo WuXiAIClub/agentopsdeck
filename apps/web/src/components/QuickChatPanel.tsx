@@ -1,3 +1,4 @@
+import { isImeComposing } from '../lib/ime';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MessageSquare, Plus, Send, Settings2, X } from 'lucide-react';
@@ -158,7 +159,7 @@ export default function QuickChatPanel({ close }: { close: () => void }) {
       {error && <p role="alert">{t('Quick question unavailable. Reload settings or inspect the original request; do not resend.')} <button type="button" disabled={busy} onClick={() => void act(pending ? 'inspect' : 'reload')}>{t(pending ? 'Check original receipt' : 'Refresh')}</button></p>}
     </div>
     <form className="quick-chat-composer" onSubmit={e => { e.preventDefault(); void act('send'); }}>
-      <textarea name="quickchatpanel-textarea-4" ref={composer} autoFocus aria-label={t('Question')} placeholder={t('Write a message…')} rows={3} value={input} maxLength={8000} disabled={busy || !!pending} onChange={e => setInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void act('send'); } }} />
+      <textarea name="quickchatpanel-textarea-4" ref={composer} autoFocus aria-label={t('Question')} placeholder={t('Write a message…')} rows={3} value={input} maxLength={8000} disabled={busy || !!pending} onChange={e => setInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !isImeComposing(e) && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void act('send'); } }} />
       <footer><small>{t('Only this temporary conversation is included.')}</small><button className="quick-chat-send" type="submit" disabled={busy || !!pending || !compatible || !input.trim() || !storageOk || !name.trim() || (!profile && (config?.profiles.length ?? 0) >= 32)}><Send size={16} />{t(busy ? 'Sending…' : 'Send')}</button></footer>
     </form>
   </dialog>, document.body);

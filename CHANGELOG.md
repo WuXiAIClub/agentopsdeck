@@ -6,6 +6,20 @@ All notable changes to AgentOpsDeck are documented in this file following the we
 
 ## [Unreleased]
 
+## [1.0.7] - 2026-12-17
+
+### Upgrade Notes
+
+- Backward-compatible release from `1.0.0`–`1.0.6`. Includes comprehensive P0/P1/P2/P3 hardening across security, resilience, design system, protocols, and developer tooling (123 isolated PRs, #168–#290).
+
+### Highlights
+
+- **Security & Auth Hardening**: Enforced `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`, and `Referrer-Policy` on HTML responses; added bounded JSON body reader (HTTP 413), sensitive artifact path filter, IPv6 `/64` rate-limit bucketing, hashed session token storage, revoke-all-devices epoch, HTTPS manifest checks, and SSRF host guards (#168–#290).
+- **Resilience, Memory & Streaming**: Added upstream SSE idle watchdog, overflow-aware stream ring buffer, jittered reconnect backoff with offline awareness, `importWithRetry` / `lazyWithRetry` chunk recovery, resettable retry gates, frame epoch guards, and TTL-backed `BoundedLruMap` caches.
+- **Frontend Design System, RWD & Media**: Introduced semantic `--aod-*` design tokens, dark aliases, and z-index layering contract (`tokens.css`), accessible `StatusBadge`, unified `DismissLayerStack`, breakpoint hysteresis with iPad Split View fallback and layout override, image MIME/size policy, and voice/TTS pipeline helpers.
+- **Protocols, Multi-Agent & Cross-Platform**: Extended OSC 7501 rev 0.4 parser (`?` query, `blocked`/`kind`/`progress`), added AHP multi-version & capability negotiation, dedicated tunnel subject rate limiter & host-admin action guard, multi-agent `OrchestrationSlotPool`, and Windows/macOS cross-platform path/runtime helpers.
+- **Testing, Shared Contracts & CI**: Added `AOD_TEST_COVERAGE=1` coverage support, orphan test guard, unified shared wire DTO contracts (`wire-contracts.ts`), canonical `common-utils.ts`, Dependabot configuration, and architecture/glossary operational documentation.
+
 ## [1.0.6] - 2026-12-15
 
 ### Upgrade Notes

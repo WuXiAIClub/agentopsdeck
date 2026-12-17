@@ -1,3 +1,4 @@
+import { isPlainEnter } from '../lib/ime';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Mic, Pause, Play, Radio, Send, Sparkles, Volume2 } from 'lucide-react';
 import { workspaceFileCardResource, type BoardSummary, type SessionSummary } from '@agentopsdeck/shared';
@@ -410,7 +411,10 @@ export function WorkspaceModeratorControl({
     window.addEventListener('agentopsdeck:auth-required', expire);
     window.addEventListener('pagehide', expire);
     void pollModeratorDirectives();
-    const timer = window.setInterval(() => void pollModeratorDirectives(), 4500);
+    const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      void pollModeratorDirectives();
+    }, 4500);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
@@ -573,7 +577,7 @@ export function WorkspaceModeratorControl({
             value={manualInput}
             onChange={event => setManualInput(event.target.value)}
             onKeyDown={event => {
-              if (event.key === 'Enter' && !event.shiftKey && manualInput.trim()) {
+              if (isPlainEnter(event) && manualInput.trim()) {
                 event.preventDefault();
                 const now = Date.now();
                 const text = manualInput.trim();

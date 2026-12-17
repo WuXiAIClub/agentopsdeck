@@ -4,7 +4,7 @@
 
 ## 1. Requirements and scope
 
-- Node.js **22.13.0 or newer**, as declared in `package.json`.
+- Node.js **22.16.0 or newer**, as declared in `package.json`.
 - pnpm **9.15.0**, matching `packageManager` and the lockfile.
 - Python 3, make and a C++ compiler for the `node-pty` native dependency.
 - A browser and a writable, independent runtime data directory.
@@ -152,3 +152,10 @@ Do not reuse an existing instance's volume. Docker administrators can inspect
 container environment values, including keys. Protect host access accordingly.
 No native CLI is installed by this image. Image/OS notices and Docker runtime
 acceptance remain pending; reverse-connect blueprints are not this installation path.
+
+## 5-Minute Quickstart
+
+1. Verify prerequisites: `node scripts/aod-doctor.mjs` (Node `>=22.16.0` and `git`).
+2. Generate local access & vault keys: `node scripts/create-local-config.mjs`.
+3. Install & build: `pnpm install --frozen-lockfile && pnpm build`.
+4. Start locally: `pnpm start` and open `http://127.0.0.1:8890`.

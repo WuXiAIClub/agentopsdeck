@@ -103,3 +103,34 @@ export function nativeCacheHitRate(accounting: NativeTokenUsage['inputAccounting
   const total = accounting === 'includes-cache' ? counts.inputTokens : counts.inputTokens + counts.cacheReadTokens + counts.cacheWriteTokens!;
   return Number.isSafeInteger(total) && total > 0 && counts.cacheReadTokens <= total ? counts.cacheReadTokens / total : null;
 }
+
+export type NormalizedPrompt = {
+  promptTotal: number | null;
+  promptUncached: number | null;
+};
+
+/**
+ * Normalize prompt token counts across runtimes with different cache-accounting semantics.
+ * promptTotal = all prompt tokens processed by the model (including cache read/write).
+ * promptUncached = non-cached prompt tokens. Unknown components remain null.
+ */
+export function normalizePrompt(
+  accounting: NativeTokenUsage['inputAccounting'],
+  row: { inputTokens: number; cacheReadTokens: number | null; cacheWriteTokens: number | null },
+): NormalizedPrompt {
+  if (accounting === 'includes-cache') {
+    return {
+      promptTotal: row.inputTokens,
+      promptUncached: row.cacheReadTokens === null ? null : Math.max(0, row.inputTokens - row.cacheReadTokens),
+    };
+  }
+  if (accounting === 'excludes-cache') {
+    return {
+      promptTotal: row.cacheReadTokens === null || row.cacheWriteTokens === null
+        ? null
+        : row.inputTokens + row.cacheReadTokens + row.cacheWriteTokens,
+      promptUncached: row.cacheWriteTokens === null ? null : row.inputTokens + row.cacheWriteTokens,
+    };
+  }
+  return { promptTotal: null, promptUncached: null };
+}

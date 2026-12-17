@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./styles/tokens.css";
 
 /* Use the app's light surface/ink tokens, not translucent dark-theme fallbacks. */
 .workspace-metric-card { --card-accent: #475569; height: 100%; overflow: auto; padding: 14px; color: var(--ink); color-scheme: light; background: var(--surface-solid); background: color-mix(in srgb, var(--card-accent) 5%, var(--surface-solid)); }
@@ -3047,6 +3048,23 @@ h1 {
    text inputs, which disappears against the composer’s white background. */
 :root {
   --agentopsdeck-text-cursor-dark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='17' height='24' viewBox='0 0 17 24'%3E%3Cpath d='M8.5 2v20M5.5 2h6M5.5 22h6' stroke='%230f172a' stroke-width='2' stroke-linecap='round'/%3E%3Cpath d='M8.5 2v20M5.5 2h6M5.5 22h6' stroke='%23ffffff' stroke-width='0.75' stroke-linecap='round'/%3E%3C/svg%3E") 8 12, text;
+  --agentopsdeck-text-cursor-light: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='17' height='24' viewBox='0 0 17 24'%3E%3Cpath d='M8.5 2v20M5.5 2h6M5.5 22h6' stroke='%23f8fafc' stroke-width='2' stroke-linecap='round'/%3E%3Cpath d='M8.5 2v20M5.5 2h6M5.5 22h6' stroke='%230f172a' stroke-width='0.75' stroke-linecap='round'/%3E%3C/svg%3E") 8 12, text;
+  --aod-input-ink: #0f172a;
+  --aod-input-caret: #2563eb;
+  --aod-input-cursor: var(--agentopsdeck-text-cursor-dark);
+}
+:root[data-color-mode="dark"] {
+  --aod-input-ink: #f8fafc;
+  --aod-input-caret: #38bdf8;
+  --aod-input-cursor: var(--agentopsdeck-text-cursor-light);
+}
+/* Deliberate light islands inside dark mode restore dark input ink. */
+.session-notebook:not(.notebook-dark),
+.os-desktop-shell.color-mode-light,
+.source-inline-card {
+  --aod-input-ink: #0f172a;
+  --aod-input-caret: #2563eb;
+  --aod-input-cursor: var(--agentopsdeck-text-cursor-dark);
 }
 
 .desktop-composer-textarea,
@@ -3054,26 +3072,10 @@ h1 {
 input[type='text'],
 input[type='search'],
 textarea {
-  cursor: var(--agentopsdeck-text-cursor-dark);
-  caret-color: #2563eb !important;
-  color: #0f172a !important;
-  -webkit-text-fill-color: #0f172a !important;
-}
-
-.desktop-composer-textarea:hover,
-.desktop-composer-textarea:focus,
-.mobile-composer-textarea:hover,
-.mobile-composer-textarea:focus,
-input[type='text']:hover,
-input[type='text']:focus,
-input[type='search']:hover,
-input[type='search']:focus,
-textarea:hover,
-textarea:focus {
-  cursor: var(--agentopsdeck-text-cursor-dark);
-  caret-color: #2563eb !important;
-  color: #0f172a !important;
-  -webkit-text-fill-color: #0f172a !important;
+  cursor: var(--aod-input-cursor);
+  caret-color: var(--aod-input-caret) !important;
+  color: var(--aod-input-ink) !important;
+  -webkit-text-fill-color: var(--aod-input-ink) !important;
 }
 /* Source references open outside the chat scroller; no layout/auto-scroll jump. */
 .source-inline-card { display: block; min-width: 0; max-width: 100%; margin: 10px 0; overflow: hidden; border: 1px solid #cbd5e1; border-radius: 12px; background: #f8fafc; color: #1e293b; color-scheme: light; box-shadow: 0 2px 8px #0f172a08; font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; text-align: left; }
@@ -3851,7 +3853,8 @@ html[data-color-mode="dark"] .connector-mark.is-pane-badge {
 .chat-image-lightbox-scrim {
   position: fixed;
   inset: 0;
-  z-index: 220;
+  z-index: 9000;
+  overflow: auto;
   display: grid;
   place-items: center;
   padding: clamp(16px, 4vw, 48px);
@@ -3870,6 +3873,7 @@ html[data-color-mode="dark"] .connector-mark.is-pane-badge {
   max-height: 92dvh;
   min-width: 0;
   min-height: 0;
+  overflow: auto;
 }
 .chat-image-lightbox-toolbar {
   display: flex;
@@ -8950,7 +8954,7 @@ html[data-os-desktop-immersive="true"] .desktop-session-main,
 }
 .os-desktop-window > .os-window-titlebar .os-window-title {
   color: #f8fafc;
-  max-width: calc(100% - 310px);
+  max-width: calc(100% - min(310px, 45%));
 }
 .os-desktop-window > .os-window-titlebar .os-window-controls button {
   color: #cbd5e1;
@@ -8972,7 +8976,7 @@ html[data-os-desktop-immersive="true"] .desktop-session-main,
   right: 154px !important;
   height: 32px !important;
   min-height: 32px !important;
-  max-width: calc(100% - 310px) !important;
+  max-width: calc(100% - min(310px, 45%)) !important;
   padding: 0 4px !important;
   margin: 0 !important;
   background: transparent !important;
@@ -20049,4 +20053,44 @@ html[data-color-mode="dark"] .desktop-tool-ellipsis-btn:focus-visible {
     padding-inline: 8px;
     font-size: 11.5px;
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+::selection {
+  background: rgba(37, 99, 235, 0.22);
+  color: inherit;
+}
+:root[data-color-mode="dark"] ::selection {
+  background: rgba(96, 165, 250, 0.34);
+  color: #f8fafc;
+}
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+:root[data-color-mode="dark"] :where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline-color: #60a5fa;
+}
+
+/* UX-06: CJK-friendly font stack & neutral letter-spacing for Chinese headings */
+html[lang^="zh"] body,
+html[lang^="zh"] .desktop-workspace-shell {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI", Roboto, sans-serif;
+}
+html[lang^="zh"] :is(h1, h2, h3, h4, .session-pane-drag-title, .card-stack-tile-title) {
+  letter-spacing: 0;
+}
+
+/* UI-05: dark-mode native scrollbars */
+:root[data-color-mode="dark"] {
+  color-scheme: dark;
+  scrollbar-color: rgba(148, 163, 184, 0.35) rgba(15, 23, 42, 0.6);
 }

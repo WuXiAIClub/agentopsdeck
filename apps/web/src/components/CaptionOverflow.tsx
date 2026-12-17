@@ -4,16 +4,26 @@ import { useI18n } from '../lib/i18n';
 import { captionSelection, captionTitleBudget } from '../lib/caption-priority';
 
 const pixels = (style: CSSStyleDeclaration, property: string) => parseFloat(style.getPropertyValue(property)) || 0;
+const isPopoverOpen = (el: HTMLElement): boolean => { try { return el.matches(':popover-open'); } catch { return false; } };
+const safeHidePopover = (el: HTMLElement) => { if (typeof (el as { hidePopover?: () => void }).hidePopover === 'function') { try { el.hidePopover(); } catch { /* ignore */ } } };
 
 /** Keep controllers mounted in the same DOM location: resizing must not reload
  * files, lose a notebook draft, or duplicate a session command. */
-export function CaptionOverflow({ children }: { children: ReactNode }) {
+export function CaptionOverflow({
+  children,
+  captionSelector = '.session-pane-caption',
+  titleSelector = '.session-pane-drag-title',
+}: {
+  children: ReactNode;
+  captionSelector?: string;
+  titleSelector?: string;
+}) {
   const { t } = useI18n(), id = useId();
   const host = useRef<HTMLDivElement>(null), tools = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null);
   const [collapsed, setCollapsed] = useState(false), [open, setOpen] = useState(false);
   useLayoutEffect(() => {
-    const root = host.current, content = tools.current, caption = root?.closest('.session-pane-caption');
-    const title = caption?.querySelector<HTMLElement>('.session-pane-drag-title');
+    const root = host.current, content = tools.current, caption = root?.closest<HTMLElement>(captionSelector);
+    const title = caption?.querySelector<HTMLElement>(titleSelector);
     if (!root || !content || !caption || !title) return;
     let frame = 0;
     let resizeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -53,14 +63,14 @@ export function CaptionOverflow({ children }: { children: ReactNode }) {
     };
     const measure = () => {
       frame = 0;
-      if (content.matches(':popover-open')) {
+      if (isPopoverOpen(content)) {
         // Resize/move closes the popup before a fresh inline measurement.
         // Popup dimensions must never become input to priority selection.
         // Flex layout can round a pinned fractional width by a subpixel when
         // the popover leaves normal flow. This is not a resize or navigation.
         const current = layout();
         if (current.length !== openLayout.length || current.some((rect, index) =>
-          rect.some((value, axis) => Math.abs(value - openLayout[index]![axis]!) > 0.5))) content.hidePopover();
+          rect.some((value, axis) => Math.abs(value - openLayout[index]![axis]!) > 0.5))) safeHidePopover(content);
         return;
       }
       // Unified OS desktop window bars are right-aligned action clusters overlaid in the titlebar;
@@ -196,7 +206,7 @@ export function CaptionOverflow({ children }: { children: ReactNode }) {
       // Nested panels and their text may update while More is open. Closing
       // their ancestor would dismiss them; only changed actions/priorities
       // require a fresh selection, not every descendant mutation.
-      if (changed && content.matches(':popover-open')) content.hidePopover();
+      if (changed && isPopoverOpen(content)) safeHidePopover(content);
       schedule();
     });
     const textChanges = { childList: true, subtree: true, characterData: true };
@@ -205,7 +215,7 @@ export function CaptionOverflow({ children }: { children: ReactNode }) {
     const events: [EventTarget, string, EventListener, boolean?][] = [
       [title, 'input', schedule], [title, 'captionchange', schedule],
       [content, 'toggle', schedule], [content, 'beforetoggle', beforeToggle as EventListener],
-      [window, 'resize', () => { if (content.matches(':popover-open')) content.hidePopover(); scheduleResize(); }],
+      [window, 'resize', () => { if (isPopoverOpen(content)) safeHidePopover(content); scheduleResize(); }],
       [window, 'scroll', schedule, true],
     ];
     for (const [target, name, handler, capture] of events) target.addEventListener(name, handler, capture);

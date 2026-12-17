@@ -1,3 +1,4 @@
+import { currentProcessHealth } from '../lifecycle/process-faults.js';
 import { guardedTrace } from '../diagnostics/guarded-trace.js';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -113,7 +114,14 @@ export function registerSystemRoutes(app: Hono, deps: SystemRoutesDependencies |
       clearTimeout(timer); request.signal.removeEventListener('abort', abort); trace.finish(failed);
     }
   };
-  app.get('/api/health', (c) => c.json({ ok: true, service: 'agentopsdeck', ts: Date.now() }));
+  app.get('/api/health', (c) => {
+    const health = currentProcessHealth();
+    return c.json({ ok: true, service: 'agentopsdeck', status: health.status, reasons: health.reasons, ts: Date.now() });
+  });
+  app.get('/api/health/ready', (c) => {
+    const health = currentProcessHealth();
+    return c.json({ ok: !health.fatal, service: 'agentopsdeck', ...health, ts: Date.now() }, health.fatal ? 503 : 200, { 'Cache-Control': 'no-store' });
+  });
 
   app.get('/api/config/debug', (c) =>
     c.json({

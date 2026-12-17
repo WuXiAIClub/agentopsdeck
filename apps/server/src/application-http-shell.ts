@@ -2,8 +2,10 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { isLoopbackListenHost, type ServerConfig } from './config.js';
 import { authRequestSource, isForwardedProtoTrusted } from './auth/request-source.js';
+import { openModeProxyGuard } from './auth/open-mode-proxy-guard.js';
 import { registerRequestDrain } from './lifecycle/request-drain.js';
 import { historyTransfer } from './messages/history-transfer.js';
+import { jsonTransfer } from './messages/json-transfer.js';
 import { registerVoiceMessages } from './voice-messages.js';
 
 /** Wire-only application boundary, shared by the original and worker roots.
@@ -21,8 +23,10 @@ export function createApplicationHttpShell(config: ServerConfig, voiceOptions: P
     return c.json({ error: 'internal server error' }, 500);
   });
   app.use('/api/*', authRequestSource(config.authTrustedProxies));
+  app.use('/api/*', openModeProxyGuard(config.accessKey));
   const stopAdmissions = registerRequestDrain(app);
   app.use('/api/*', historyTransfer);
+  app.use('/api/*', jsonTransfer);
   app.get('/api.ts', c => c.body(null, 204, {
     'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store',
   }));

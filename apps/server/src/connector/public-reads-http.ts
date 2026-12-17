@@ -241,6 +241,7 @@ export function registerConnectorPublicReads(app: Hono, base: string, deps: Conn
             fastCursor = fastPage.cursor;
             if (page.events.length === 0) {
               for (const frame of fastPage.frames) {
+                if (stream.aborted || controller.signal.aborted) break;
                 await write({ event: frame.event.type, data: JSON.stringify({ ...frame.event, connector }) });
                 trace.add('records', 1);
               }

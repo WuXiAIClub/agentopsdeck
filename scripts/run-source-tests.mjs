@@ -1,11 +1,17 @@
 import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { assertNoAdjacentJavaScript } from './source-shadow-guard.mjs';
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+/** Manifest paths are '/'-separated on every OS, so selection, sharding and logs are portable. */
+export function manifestPath(root, file, api = { relative, sep }) {
+  const rel = api.relative(root, file);
+  return api.sep === '/' ? rel : rel.replaceAll(api.sep, '/');
+}
 
 export async function discoverTests(directory, compiled = false) {
   const matches = [];
@@ -14,7 +20,7 @@ export async function discoverTests(directory, compiled = false) {
       const path = join(current, entry.name);
       if (entry.isSymbolicLink()) throw new Error(`Test discovery refuses symbolic links: ${relative(directory, path)}`);
       if (entry.isDirectory()) await visit(path);
-      else if (entry.isFile() && (compiled ? /\.test\.js$/ : /\.test\.tsx?$/).test(entry.name)) matches.push(relative(directory, path));
+      else if (entry.isFile() && (compiled ? /\.test\.js$/ : /\.test\.tsx?$/).test(entry.name)) matches.push(manifestPath(directory, path));
     }
   };
   await visit(directory);
@@ -31,18 +37,43 @@ export function assertCompiledCoverage(sources, compiled) {
   }
 }
 
-export function isolatedEnvironment(directory, environment = process.env) {
-  return { PATH: environment.PATH ?? '/usr/bin:/bin', HOME: join(directory, 'home'), TMPDIR: join(directory, 'tmp'),
-    TMP: join(directory, 'tmp'), TEMP: join(directory, 'tmp'), LANG: 'C.UTF-8',
-    ...(environment.SystemRoot ? { SystemRoot: environment.SystemRoot } : {}) };
+export function isolatedEnvironment(directory, environment = process.env, platform = process.platform) {
+  const home = join(directory, 'home');
+  const tmp = join(directory, 'tmp');
+  const base = {
+    PATH: environment.PATH ?? '/usr/bin:/bin',
+    HOME: home,
+    TMPDIR: tmp,
+    TMP: tmp,
+    TEMP: tmp,
+    LANG: 'C.UTF-8',
+    ...(environment.SystemRoot ? { SystemRoot: environment.SystemRoot } : {}),
+  };
+  if (platform !== 'win32') return base;
+  const passthrough = ['windir', 'ComSpec', 'PATHEXT', 'ProgramData', 'ProgramFiles', 'ProgramFiles(x86)', 'CommonProgramFiles', 'NUMBER_OF_PROCESSORS', 'OS'];
+  const winExtra = {};
+  for (const key of passthrough) {
+    if (environment[key] !== undefined) winExtra[key] = environment[key];
+  }
+  return {
+    ...base,
+    ...winExtra,
+    USERPROFILE: home,
+    APPDATA: join(home, 'AppData', 'Roaming'),
+    LOCALAPPDATA: join(home, 'AppData', 'Local'),
+  };
 }
 
 /** Exact source-relative paths only: typos must fail, never run zero tests. */
 export function selectTests(sources, requested = []) {
-  if (!Array.isArray(requested) || requested.some(path => typeof path !== 'string' || !sources.includes(path))) {
+  if (!Array.isArray(requested)) {
     throw new Error('Test selection must contain exact discovered source-relative paths');
   }
-  return requested.length ? [...new Set(requested)].sort() : sources;
+  const normalized = requested.map(path => (typeof path === 'string' ? path.replaceAll('\\', '/') : path));
+  if (normalized.some(path => typeof path !== 'string' || !sources.includes(path))) {
+    throw new Error('Test selection must contain exact discovered source-relative paths');
+  }
+  return normalized.length ? [...new Set(normalized)].sort() : sources;
 }
 
 export function resolveTestConcurrency(target, environment = process.env) {
@@ -57,10 +88,31 @@ export function resolveTestConcurrency(target, environment = process.env) {
   return parsed;
 }
 
+const DEFAULT_TEST_TIMEOUT_MS = { server: 300_000, shared: 120_000, web: 60_000 };
+
+export function resolveTestTimeout(target, environment = process.env) {
+  const fallback = DEFAULT_TEST_TIMEOUT_MS[target];
+  if (fallback === undefined) throw new Error('Unknown test target');
+  const raw = environment?.AOD_TEST_TIMEOUT_MS;
+  if (raw === undefined || raw === '') return fallback;
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 1_000 || parsed > 900_000) {
+    throw new Error(`Invalid AOD_TEST_TIMEOUT_MS=${raw}; expected integer 1000..900000`);
+  }
+  return parsed;
+}
+
+export function resolveCoverageFlags(environment = process.env) {
+  if (environment?.AOD_TEST_COVERAGE !== '1') return [];
+  return ['--experimental-test-coverage'];
+}
+
 export function testArguments(target, files, environment = process.env) {
   const concurrency = resolveTestConcurrency(target, environment);
-  if (target === 'server') return ['--import', 'tsx', '--test', '--test-reporter=tap', `--test-concurrency=${concurrency}`, ...files];
-  if (target === 'web') return ['--test', '--test-reporter=tap', `--test-concurrency=${concurrency}`, ...files];
+  const timeout = resolveTestTimeout(target, environment);
+  const coverage = resolveCoverageFlags(environment);
+  if (target === 'server') return ['--import', 'tsx', '--test', ...coverage, `--test-timeout=${timeout}`, '--test-reporter=tap', `--test-concurrency=${concurrency}`, ...files];
+  if (target === 'web') return ['--test', ...coverage, `--test-timeout=${timeout}`, '--test-reporter=tap', `--test-concurrency=${concurrency}`, ...files];
   throw new Error('Unknown test target');
 }
 

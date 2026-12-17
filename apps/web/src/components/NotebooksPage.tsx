@@ -1,3 +1,4 @@
+import { isImeComposing, isPlainEnter } from '../lib/ime';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { BookOpen, Check, ChevronDown, ChevronRight, Eye, EyeOff, ExternalLink, FileText, Folder, FolderOpen, Hash, Palette, Pencil, Plus, RefreshCcw, Search, StickyNote, X } from 'lucide-react';
 import {
@@ -636,7 +637,7 @@ function GlobalNotebookDetail({
                 onChange={(event) => setNameDraft(event.target.value)}
                 onBlur={commitRename}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter') { event.preventDefault(); commitRename(); }
+                  if (isPlainEnter(event)) { event.preventDefault(); commitRename(); }
                   if (event.key === 'Escape') { event.stopPropagation(); setRenaming(false); }
                 }}
                 className="w-full max-w-sm rounded-lg border border-blue-400 bg-white px-2.5 py-1 text-sm font-bold text-slate-900 outline-none ring-2 ring-blue-200"
@@ -716,7 +717,7 @@ function GlobalNotebookDetail({
             onChange={(event) => setFolderDraft(event.target.value)}
             onBlur={commitFolder}
             onKeyDown={(event) => {
-              if (event.key === 'Enter') {
+              if (isPlainEnter(event)) {
                 event.preventDefault();
                 commitFolder();
                 event.currentTarget.blur();
@@ -762,7 +763,7 @@ function GlobalNotebookDetail({
               onChange={(event) => setTagDraft(event.target.value)}
               onBlur={() => { if (tagDraft.trim()) addTagsFromDraft(tagDraft); }}
               onKeyDown={(event) => {
-                if (event.key === 'Enter' || event.key === ',' || event.key === '，') {
+                if (!isImeComposing(event) && (event.key === 'Enter' || event.key === ',' || event.key === '，')) {
                   event.preventDefault();
                   addTagsFromDraft(tagDraft);
                 } else if (event.key === 'Backspace' && !tagDraft && currentTags.length > 0) {

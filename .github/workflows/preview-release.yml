@@ -18,6 +18,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: aod-preview-release-dev
@@ -36,20 +37,39 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '22.22.1'
+      - name: Require a successful full CI run for dev HEAD
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHA="$(git rev-parse HEAD)"
+          STATE="$(gh run list --workflow ci.yml --branch dev --commit "$SHA" --event push --limit 1 --json status,conclusion --jq '.[0] | "\(.status):\(.conclusion)"')"
+          echo "CI for $SHA: ${STATE:-missing}"
+          case "$STATE" in
+            completed:success) echo "ok=true" >> "$GITHUB_OUTPUT" ;;
+            completed:*) echo "::error::dev HEAD $SHA failed CI ($STATE); refusing to tag a preview."; exit 1 ;;
+            *) echo "::notice::CI for $SHA not finished (${STATE:-missing}); skipping this preview slot."; echo "ok=false" >> "$GITHUB_OUTPUT" ;;
+          esac
       - name: Compute and push next preview tag on dev
+        id: tag
+        if: steps.gate.outputs.ok == 'true'
         env:
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
           BASE_VERSION: ${{ github.event.inputs.base_version || '' }}
         run: |
           node -e "
             import { execFileSync } from 'node:child_process';
-            import { readFileSync } from 'node:fs';
+            import { appendFileSync, readFileSync } from 'node:fs';
             import { computeNextPreviewTag } from './scripts/release.mjs';
 
             const git = (args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+            const setOutput = (lines) => {
+              if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, lines.join('\n') + '\n');
+            };
             const headTags = git(['tag', '--points-at', 'HEAD']).split('\n').map(s => s.trim()).filter(Boolean);
             if (headTags.length > 0) {
               console.log('dev HEAD is already tagged:', headTags.join(', '), '- skipping preview tag.');
+              setOutput(['pushed=false']);
               process.exit(0);
             }
 
@@ -63,11 +83,19 @@ jobs:
             console.log('Computed preview tag:', next.tag);
             if (process.env.DRY_RUN === 'true') {
               console.log('Dry-run enabled; not creating or pushing tag.');
+              setOutput(['pushed=false', `tag=${next.tag}`]);
               process.exit(0);
             }
             git(['config', 'user.name', 'github-actions[bot]']);
             git(['config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com']);
             git(['tag', '-a', next.tag, '-m', 'Preview release ' + next.tag]);
             git(['push', 'origin', next.tag]);
+            setOutput(['pushed=true', `tag=${next.tag}`]);
             console.log('Pushed preview tag:', next.tag);
           "
+      - name: Dispatch release packaging (GITHUB_TOKEN tag pushes do not trigger workflows)
+        if: steps.gate.outputs.ok == 'true' && steps.tag.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: gh workflow run release.yml --ref dev -f tag="$TAG"

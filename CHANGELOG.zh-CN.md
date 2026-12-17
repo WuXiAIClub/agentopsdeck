@@ -6,6 +6,20 @@
 
 ## [Unreleased]
 
+## [1.0.7] - 2026-12-17
+
+### 升级说明
+
+- 向下兼容 `1.0.0`–`1.0.6`。本版本基于全栈审查与优化报告，累计通过 **123 个独立 PR（#168–#290）** 完成了 P0/P1/P2 及工程类 P3 的全面加固与优化。
+
+### 核心亮点
+
+- **全栈安全与认证加固**：为前端 HTML 响应补齐 `X-Frame-Options: DENY`、`CSP frame-ancestors 'none'` 与 `Referrer-Policy`；新增 JSON 请求体字节上限守卫（HTTP 413）、敏感文件下载过滤器、IPv6 `/64` 限流分桶、Session Token 哈希落盘、全设备注销纪元、更新清单 HTTPS/跨盘路径校验及内网 SSRF 主机防护。
+- **稳定性、流式传输与内存安全**：新增上游 SSE 空闲看门狗、带溢出计数的流式环形缓冲、带全抖动与离线感知的重连退避、前端 `lazyWithRetry` 分片重试、可重置重试门控、子进程帧纪元守卫以及带 TTL 的 `BoundedLruMap` 有界缓存。
+- **前端设计系统、响应式与多媒体**：引入语义化设计 Token、暗色别名与 z-index 层级契约（`tokens.css`）、无障碍高对比度 `StatusBadge`、统一可关闭层栈 `DismissLayerStack`、700px 断点迟滞与 iPad 分屏回退/手动模式覆盖、图片 MIME/尺寸策略及语音/TTS 分片与静音检测工具。
+- **新协议扩展、多 Agent 协作与跨平台**：增强 OSC 7501 rev 0.4 解析器（`?` 查询、`blocked`/`kind`/`progress`），新增 AHP 多版本与能力交集协商、Tunnel 客户端主体限流与主机管理操作保护、多 Agent 并发槽位池 `OrchestrationSlotPool` 及 Windows/macOS 跨平台路径与运行时工具。
+- **测试体系、共享契约与 CI 规范**：支持 `AOD_TEST_COVERAGE=1` 覆盖率采集与孤立测试守卫、统一共享包 Wire DTO 契约与基础工具（`wire-contracts.ts` / `common-utils.ts`）、新增 Dependabot 自动更新配置及架构运维/术语文档。
+
 ## [1.0.6] - 2026-12-15
 
 ### 升级说明

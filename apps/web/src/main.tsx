@@ -1,4 +1,6 @@
 import './lib/crypto-compat';
+import { unwrapFastFrame } from './lib/sse-fast-path';
+import { isPlainEnter } from './lib/ime';
 import { useI18n, translate } from './lib/i18n';
 import { secureRandomHex } from './lib/random-id';
 
@@ -1072,7 +1074,8 @@ const DesktopSessionPane = memo(function DesktopSessionPane({ session, active, r
       setMessageState((current) => {
         if (current.sessionKey !== sessionKey && current.sessionKey !== undefined) return current;
         if (!options.force && hasMessageSnapshotRevision(current, sessionKey, limit, data.revision)) return { ...current, loading: false, maxMessageChars: resolveMessageLimits(data.limits).maxMessageChars };
-        return { ...current, sessionKey, ...refreshHistory(current, data), revision: data.revision, loading: false, loadedLimit: limit, maxMessageChars: resolveMessageLimits(data.limits).maxMessageChars };
+        const { keptLiveText, ...history } = refreshHistory(current, data, { streaming: isSessionBusy(latestSession.current) });
+        return { ...current, sessionKey, ...history, revision: keptLiveText ? undefined : data.revision, loading: false, loadedLimit: limit, maxMessageChars: resolveMessageLimits(data.limits).maxMessageChars };
       });
     } catch (cause) {
       if (mounted.current && currentRequest()) {
@@ -1113,9 +1116,9 @@ const DesktopSessionPane = memo(function DesktopSessionPane({ session, active, r
         if (!cancelled) setMessageState((current) => {
           if (current.sessionKey !== sessionKey && current.sessionKey !== undefined) return current;
           if (hasMessageSnapshotRevision(current, sessionKey, limit, data.revision)) return { ...current, loading: false, maxMessageChars: resolveMessageLimits(data.limits).maxMessageChars };
-          const history = refreshHistory(current, data);
+          const { keptLiveText, ...history } = refreshHistory(current, data, { streaming: isSessionBusy(latestSession.current) });
           return { ...current, sessionKey, ...history, items: preserveSelection ? mergeSelectionSafeMessages(current.items, history.items) : history.items,
-            revision: preserveSelection ? undefined : data.revision, loading: false, loadedLimit: limit, maxMessageChars: resolveMessageLimits(data.limits).maxMessageChars };
+            revision: preserveSelection || keptLiveText ? undefined : data.revision, loading: false, loadedLimit: limit, maxMessageChars: resolveMessageLimits(data.limits).maxMessageChars };
         });
         if (data.historyStatus !== 'cached') void completionDelivery.flush(sessionKey, []);
         return { changed: !unchanged };
@@ -2671,7 +2674,7 @@ function NewSessionDialog({ open, creating, environments, optionsForEnvironment,
             const value = event.currentTarget.value;
             setDraft((current) => editNewSessionTitle(current, value));
           }} onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey && canCreate) {
+            if (isPlainEnter(event) && canCreate) {
               event.preventDefault();
               void onCreate(target(selection.groupId), title || selected?.label || groupLabel(selection.groupId) || 'New web session');
             }
@@ -3588,7 +3591,7 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
       await submitMessage();
     }}>
       {queueDraft && !renderedMessages.some(message => message.id === queueDraft.id && hasQueuedMessageControls(message, queueActive)) ? <QueuedMessageActions maxMessageChars={COMPOSER_MAX_MESSAGE_CHARS} messages={[]} sessionKey={session.sessionKey} onSent={onSent} draft={queueDraft} setDraft={setQueueDraft} /> : null}
-      <input name="main-input-3" ref={fileInputRef} className="hidden" type="file" accept={sessionRuntimeUi(session).sdk ? sdkAttachmentAccept : COMPOSER_ACCEPTED_ATTACHMENTS} multiple onChange={(event) => {
+      <input name="main-input-3" ref={fileInputRef} className="hidden" type="file" accept={sessionRuntimeUi(session).sdk ? sdkAttachmentAccept : session.agentId === 'codex' ? 'image/*' : COMPOSER_ACCEPTED_ATTACHMENTS} multiple onChange={(event) => {
         const files = [...(event.currentTarget.files ?? [])];
         event.currentTarget.value = '';
         void uploads.add(files);
@@ -3620,7 +3623,7 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
           setText(event.target.value);
           if (sendError) setSendError(undefined);
         }} onKeyDown={(event) => {
-          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+          if (isPlainEnter(event)) {
             event.preventDefault();
             void submitMessage();
           }
@@ -3811,7 +3814,8 @@ function MobileApp() {
       setMessageState((current) => {
         if (current.sessionKey !== sessionKey && current.sessionKey !== undefined) return current;
         if (!options.force && hasMessageSnapshotRevision(current, sessionKey, limit, data.revision)) return { ...current, loading: false, maxMessageChars: resolveMessageLimits(data.limits).maxMessageChars };
-        return { ...current, sessionKey, ...refreshHistory(current, data), revision: data.revision, loading: false, loadedLimit: limit, maxMessageChars: resolveMessageLimits(data.limits).maxMessageChars };
+        const { keptLiveText, ...history } = refreshHistory(current, data, { streaming: Boolean(selected && isSessionBusy(selected)) });
+        return { ...current, sessionKey, ...history, revision: keptLiveText ? undefined : data.revision, loading: false, loadedLimit: limit, maxMessageChars: resolveMessageLimits(data.limits).maxMessageChars };
       });
     } catch (cause) {
       if (currentRequest()) {
@@ -3921,9 +3925,9 @@ function MobileApp() {
         if (!cancelled) setMessageState((current) => {
           if (current.sessionKey !== sessionKey && current.sessionKey !== undefined) return current;
           if (hasMessageSnapshotRevision(current, sessionKey, limit, data.revision)) return { ...current, loading: false, maxMessageChars: resolveMessageLimits(data.limits).maxMessageChars };
-          const history = refreshHistory(current, data);
+          const { keptLiveText, ...history } = refreshHistory(current, data, { streaming: Boolean(selected && isSessionBusy(selected)) });
           return { ...current, sessionKey, ...history, items: preserveSelection ? mergeSelectionSafeMessages(current.items, history.items) : history.items,
-            revision: preserveSelection ? undefined : data.revision, loading: false, loadedLimit: limit, maxMessageChars: resolveMessageLimits(data.limits).maxMessageChars };
+            revision: preserveSelection || keptLiveText ? undefined : data.revision, loading: false, loadedLimit: limit, maxMessageChars: resolveMessageLimits(data.limits).maxMessageChars };
         });
         if (data.historyStatus !== 'cached') void completionDelivery.flush(sessionKey, []);
       } catch (err) {
@@ -4938,7 +4942,7 @@ function SessionDetail({ syncError, olderHistoryError, maxMessageChars, session,
         event.currentTarget.value = '';
         void uploads.add(files);
       }} />
-      <input name="main-input-6" ref={fileInputRef} className="hidden" type="file" accept={sessionRuntimeUi(session).sdk ? sdkAttachmentAccept : COMPOSER_ACCEPTED_ATTACHMENTS} multiple onChange={(event) => {
+      <input name="main-input-6" ref={fileInputRef} className="hidden" type="file" accept={sessionRuntimeUi(session).sdk ? sdkAttachmentAccept : session.agentId === 'codex' ? 'image/*' : COMPOSER_ACCEPTED_ATTACHMENTS} multiple onChange={(event) => {
         const files = [...(event.currentTarget.files ?? [])];
         event.currentTarget.value = '';
         void uploads.add(files);
@@ -4981,7 +4985,7 @@ function SessionDetail({ syncError, olderHistoryError, maxMessageChars, session,
             }}
             onFocus={() => { if (autoScrollEnabled) settleScrollToBottom('smooth'); }}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+              if (isPlainEnter(event)) {
                 event.preventDefault();
                 void submitMessage();
               }
@@ -6607,16 +6611,20 @@ function createFastPatchBatcher(
 ) {
   let pending: unknown[] = [];
   let frame: number | undefined;
+  let overflowed = false;
   const flush = () => {
     frame = undefined;
-    if (isCancelled() || pending.length === 0) {
+    if (isCancelled() || (pending.length === 0 && !overflowed)) {
       pending = [];
+      overflowed = false;
       return;
     }
     const batch = pending;
     pending = [];
+    const hadOverflow = overflowed;
+    overflowed = false;
     if (hasSelection()) return;
-    let needsReconcile = false;
+    let needsReconcile = hadOverflow;
     setMessageState((current) => {
       if (current.sessionKey !== sessionKey && current.sessionKey !== undefined) return current;
       let items = current.items;
@@ -6636,6 +6644,11 @@ function createFastPatchBatcher(
   };
   return {
     push(payload: unknown) {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (pending.length >= 512) {
+        pending = [];
+        overflowed = true;
+      }
       pending.push(payload);
       if (frame === undefined) {
         frame = typeof requestAnimationFrame === 'function'
@@ -6669,13 +6682,14 @@ function openDeckEventStream(onEvent: (event: DeckEvent) => void | Promise<unkno
         return; // Resource updates must not invalidate transcripts or notify completion.
       }
       if (message.type === FAST_MESSAGE_EVENT_TYPE || message.type === FAST_SESSION_EVENT_TYPE) {
-        const payload = JSON.parse(message.data) as { sessionKey?: string };
+        const unwrapped = unwrapFastFrame(message.data);
+        if (!unwrapped) return;
         const fastEvent: DeckEvent = {
-          id: `fast-${Date.now()}`,
+          id: 'fast',
           type: message.type as DeckEvent['type'],
-          ...(typeof payload?.sessionKey === 'string' ? { sessionKey: payload.sessionKey } : {}),
+          ...(unwrapped.sessionKey !== undefined ? { sessionKey: unwrapped.sessionKey } : {}),
           ts: Date.now(),
-          payload,
+          payload: unwrapped.patch,
         };
         for (const listener of Array.from(deckEventListeners)) {
           const result = listener(fastEvent);

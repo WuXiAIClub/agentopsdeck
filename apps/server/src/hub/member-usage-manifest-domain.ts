@@ -72,7 +72,7 @@ const uniqueText = (v: unknown, limit: number): v is string[] => Array.isArray(v
   && v.every(text) && new Set(v).size === v.length;
 function validTotals(v: unknown): boolean {
   if (!object(v) || !natural(v.events) || !object(v.metrics)
-    || !fields(v.metrics, ['inputTokens','outputTokens','cacheReadTokens','cacheWriteTokens'])) return false;
+    || !fields(v.metrics, ['inputTokens','outputTokens','cacheReadTokens','cacheWriteTokens','promptTotal','promptUncached'])) return false;
   return Object.values(v.metrics).every(m => object(m) && fields(m, ['knownSubtotal','knownSampleCount','unknownSampleCount'])
     && natural(m.knownSubtotal) && natural(m.knownSampleCount) && natural(m.unknownSampleCount)
     && m.knownSampleCount + m.unknownSampleCount === v.events);
@@ -97,7 +97,7 @@ function validView(v: unknown): boolean {
     || !pin(r.manifestDigest) || !Array.isArray(r.manifest) || r.manifest.length !== members.length
     || !object(r.total) || !fields(r.total, ['events','metrics']) || !validTotals(r.total)
     || !Array.isArray(r.groups) || r.groups.length > 128 * 16 || r.overlappingGroups !== true
-    || JSON.stringify(r.coverageReasons) !== JSON.stringify(['partial-native-coverage','root-agent-only','observed-time-not-native-time'])
+    || !(Array.isArray(r.coverageReasons) && (JSON.stringify(r.coverageReasons) === JSON.stringify(['partial-native-coverage','root-agent-only','observed-time-not-native-time']) || JSON.stringify(r.coverageReasons) === JSON.stringify(['partial-native-coverage','root-agent-only','observed-time-not-native-time','mixed-input-accounting'])))
     || !object(r.creditEstimate) || !fields(r.creditEstimate, ['status','reason']) || r.creditEstimate.status !== 'unavailable'
     || r.creditEstimate.reason !== 'no-verified-versioned-billing-rule') return false;
   const targets = new Set<string>(), groups = new Set<string>();

@@ -1,3 +1,4 @@
+import { createAclCache } from './windows-acl-cache.js';
 import { spawnSync } from 'node:child_process';
 import { lstatSync, mkdirSync, realpathSync } from 'node:fs';
 import { win32 } from 'node:path';
@@ -123,12 +124,27 @@ foreach ($rule in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityId
 }
 [Console]::Write('private')
 } catch { [Console]::Write('4'); exit 1 }`;
-export function assertWindowsPrivatePath(path: string, target?: number) {
-  try {
-    if (process.platform !== 'win32' || !canonicalPrivatePath(path) || lstatSync(path).isSymbolicLink()
-      || windowsPrivateControl(PRIVATE_ACL_SCRIPT, { AOD_PRIVATE_PATH: path }) !== 'private') {
+const privateAcl = createAclCache({
+  identity: (path) => {
+    const stat = lstatSync(path);
+    if (stat.isSymbolicLink()) throw startupFailure(denied(), { controlReason: 5 });
+    return { dev: stat.dev, ino: stat.ino, ctimeMs: stat.ctimeMs };
+  },
+  check: (path) => {
+    if (windowsPrivateControl(PRIVATE_ACL_SCRIPT, { AOD_PRIVATE_PATH: path }) !== 'private') {
       throw startupFailure(denied(), { controlReason: 5 });
     }
+  },
+  ttlMs: /^\d{1,7}$/.test(process.env.AOD_WINDOWS_ACL_CACHE_MS ?? '')
+    ? Number(process.env.AOD_WINDOWS_ACL_CACHE_MS)
+    : 60_000,
+});
+export function assertWindowsPrivatePath(path: string, target?: number) {
+  try {
+    if (process.platform !== 'win32' || !canonicalPrivatePath(path)) {
+      throw startupFailure(denied(), { controlReason: 5 });
+    }
+    privateAcl(path);
   } catch (error) { throw startupFailure(error, { controlTarget: target }); }
 }
 /** Add-Type's Framework compiler needs writable temporary storage. Create it

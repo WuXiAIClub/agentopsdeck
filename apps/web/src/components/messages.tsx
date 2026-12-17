@@ -1029,6 +1029,8 @@ function ChatImage({ item, className, onLoad }: { item: NonNullable<ChatMessage[
       className={cn('chat-image-zoomable', className)}
       src={resolvedUrl}
       alt={item.name}
+      width={480}
+      height={320}
       loading="lazy"
       decoding="async"
       referrerPolicy="no-referrer"
@@ -1294,7 +1296,7 @@ const MarkdownTextContent = React.memo(function MarkdownTextContent({ text, tone
     </Suspense>;
     return element;
   }, [text, tone, components]);
-  return <MarkdownMedia.Provider value={media}><div className={cn('markdown-body min-w-0 max-w-full break-words text-[12px] leading-[1.25] [overflow-wrap:anywhere] [&_*]:max-w-full [&_*]:leading-[1.25]', isUser ? 'text-white' : 'text-slate-800', className)}>
+  return <MarkdownMedia.Provider value={media}><div className={cn('markdown-body min-w-0 max-w-full break-words text-[12px] leading-[1.5] [overflow-wrap:anywhere] [&_*]:max-w-full', isUser ? 'text-white' : 'text-slate-800', className)}>
     {renderedMarkdown}
   </div></MarkdownMedia.Provider>;
 });

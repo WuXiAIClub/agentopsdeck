@@ -3732,7 +3732,7 @@ export default function WorkspaceOsDesktop({
                         return (
                         <figure key={att.id} className="os-desktop-attachment-card">
                           {att.mimeType.startsWith('image/') && safeImageDataUrl ? (
-                            <img src={att.dataUrl} alt={att.name} loading="lazy" />
+                            <img src={att.dataUrl} alt={att.name} width={160} height={120} loading="lazy" decoding="async" />
                           ) : (
                             <div className="os-desktop-attachment-placeholder">
                               <FileText size={24} />
@@ -6662,7 +6662,7 @@ export default function WorkspaceOsDesktop({
                           }));
                         }}
                       />
-                      <input
+                      <input name="workspaceosdesktop-input-1"
                         ref={wallpaperFileInputRef}
                         type="file"
                         accept="image/*"
@@ -7641,7 +7641,7 @@ export default function WorkspaceOsDesktop({
                         </button>
                       </div>
                       <div className="os-settings-preset-row" style={{ marginTop: 8 }}>
-                        <select
+                        <select name="workspaceosdesktop-select-2"
                           aria-label={t('vCPU Limit')}
                           className="os-settings-text-input"
                           value={sbxCpu}
@@ -7652,7 +7652,7 @@ export default function WorkspaceOsDesktop({
                           <option value={4}>{t("4 vCPU")}</option>
                           <option value={8}>{t("8 vCPU")}</option>
                         </select>
-                        <select
+                        <select name="workspaceosdesktop-select-3"
                           aria-label={t('Memory Limit')}
                           className="os-settings-text-input"
                           value={sbxMemMb}
@@ -7663,7 +7663,7 @@ export default function WorkspaceOsDesktop({
                           <option value={4096}>{t("4 GB RAM")}</option>
                           <option value={8192}>{t("8 GB RAM")}</option>
                         </select>
-                        <select
+                        <select name="workspaceosdesktop-select-4"
                           aria-label={t('Network Isolation')}
                           className="os-settings-text-input"
                           value={sbxNetwork}
@@ -8657,12 +8657,12 @@ export default function WorkspaceOsDesktop({
           </div>
 
           {browserEngineMode === 'stream' && <div className="os-browser-bookmarks-bar">
-            <select aria-label={t('Connector')} value={browserConnectionId} disabled={browserBusy || !!browserUnknown.current}
+            <select name="workspaceosdesktop-select-5" aria-label={t('Connector')} value={browserConnectionId} disabled={browserBusy || !!browserUnknown.current}
               onChange={event => { setBrowserConnectionId(event.target.value); setBrowserRoots([]); setBrowserAgentId(''); }}>
               <option value="">{t('Select Connector')}</option>
               {browserConnections.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
             </select>
-            <select aria-label={t('Workspace folder')} value={browserAgentId} disabled={!browserConnectionId || browserBusy || !!browserUnknown.current}
+            <select name="workspaceosdesktop-select-6" aria-label={t('Workspace folder')} value={browserAgentId} disabled={!browserConnectionId || browserBusy || !!browserUnknown.current}
               onChange={event => setBrowserAgentId(event.target.value)}>
               <option value="">{t('Workspace folder')}</option>
               {browserRoots.filter(item => !item.readOnly).map(item => <option key={item.agentId} value={item.agentId}>{item.label}</option>)}

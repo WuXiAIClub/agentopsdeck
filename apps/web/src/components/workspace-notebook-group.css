@@ -334,47 +334,47 @@
   }
 }
 
-:root[data-theme="dark"] .notebook-group-root,
-.dark .notebook-group-root {
+:root[data-color-mode="dark"] .notebook-group-root {
   background: #0f172a;
   color: #e2e8f0;
 }
 
-:root[data-theme="dark"] .notebook-group-header,
-:root[data-theme="dark"] .notebook-group-pane-bar,
-.dark .notebook-group-header,
-.dark .notebook-group-pane-bar {
+:root[data-color-mode="dark"] .notebook-group-header,
+:root[data-color-mode="dark"] .notebook-group-pane-bar {
   background: rgba(30, 41, 59, 0.85);
   border-color: rgba(148, 163, 184, 0.16);
 }
 
-:root[data-theme="dark"] .notebook-group-body,
-.dark .notebook-group-body {
+:root[data-color-mode="dark"] .notebook-group-body {
   background: rgba(15, 23, 42, 0.9);
 }
 
-:root[data-theme="dark"] .notebook-group-pane,
-.dark .notebook-group-pane {
+:root[data-color-mode="dark"] .notebook-group-pane {
   background: #111c32;
   border-color: rgba(148, 163, 184, 0.18);
 }
 
-:root[data-theme="dark"] .notebook-group-select,
-:root[data-theme="dark"] .notebook-group-btn,
-:root[data-theme="dark"] .notebook-group-chip,
-.dark .notebook-group-select,
-.dark .notebook-group-btn,
-.dark .notebook-group-chip {
+:root[data-color-mode="dark"] .notebook-group-select,
+:root[data-color-mode="dark"] .notebook-group-btn,
+:root[data-color-mode="dark"] .notebook-group-chip {
   background: rgba(30, 41, 59, 0.9);
   border-color: rgba(148, 163, 184, 0.22);
   color: #e2e8f0;
 }
 
-:root[data-theme="dark"] .notebook-group-btn.is-active,
-:root[data-theme="dark"] .notebook-group-chip.is-active,
-.dark .notebook-group-btn.is-active,
-.dark .notebook-group-chip.is-active {
+:root[data-color-mode="dark"] .notebook-group-btn.is-active,
+:root[data-color-mode="dark"] .notebook-group-chip.is-active {
   background: rgba(59, 130, 246, 0.22);
   border-color: rgba(96, 165, 250, 0.5);
   color: #dbeafe;
+}
+
+:root[data-color-mode="dark"] .notebook-group-empty-title,
+:root[data-color-mode="dark"] .notebook-group-pane-close:hover {
+  color: #f1f5f9;
+}
+
+:root[data-color-mode="dark"] .notebook-group-empty,
+:root[data-color-mode="dark"] .notebook-group-pane-close {
+  color: #94a3b8;
 }

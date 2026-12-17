@@ -1,3 +1,4 @@
+import { durableRenameSync } from '../utils/durable-rename.js';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { tmpdir } from 'node:os';
@@ -75,7 +76,7 @@ import { observeCompaction, type CompactionEvidence } from './compaction.js';
 import { backgroundTerminals, BackgroundTerminalDrainError, terminateBackgroundTerminals, type BackgroundTerminal } from './background-terminals.js';
 import { requireInterruptedDispatchSettled, InterruptedDispatchUnconfirmed } from './interrupted-dispatch.js';
 import { inspectCodexMaintenance, NativeMaintenanceInspectionError } from './maintenance.js';
-import { LINUX_PROCESS_GROUP_SIGKILL_GRACE_MS, waitForLinuxProcessGroupExit } from './process-group.js';
+import { LINUX_PROCESS_GROUP_SIGKILL_GRACE_MS, waitForPosixProcessGroupExit } from './process-group.js';
 import { CodexBatchHistoryError, describeBatch, waitingBatch, type CodexBatch } from './queued-batch.js';
 import { expandCodexHistory, type CodexHistoryPlan, type CodexHistoryReader } from './history-plan.js';
 import { codexContextUsage, codexCumulativeUsage, createRolloutUsageAccumulator } from './usage.js';
@@ -315,10 +316,13 @@ export class CodexAppServer {
   private readonly goalDiagnostics = new GoalDiagnostics();
   private readonly runtimeDiagnostics = new RuntimeDiagnostics();
   private readonly historyDiagnostics = new HistoryDiagnostics();
-  private goalWriteReceipts = new Map<number, { connection: string; acknowledge: (raw: unknown) => void | Promise<void>; trace?: GoalDiagnosticTrace; timer?: NodeJS.Timeout }>();
+  private goalWriteReceipts = new Map<number, { connection: string; acknowledge: (raw: unknown) => void | Promise<void>; trace?: GoalDiagnosticTrace; timer?: NodeJS.Timeout | undefined }>();
   private readonly goalAcknowledgementDrains = new Set<Promise<void>>();
   private assistantText = new Map<string, string>();
+  private assistantTextBytes = new Map<string, number>();
   private readonly assistantRetention = new Map<string, { identity: string; bytes: number; items: Map<string, number> }>();
+  private readonly outputBudgetExceeded = new Set<string>();
+  private reconnectState: { failures: number[]; timer?: NodeJS.Timeout } = { failures: [] };
   private assistantRetainedBytes = 0;
   private assistantRetainedItems = 0;
   private readonly modelProviderEnvironment: Readonly<Record<string, string | undefined>>;
@@ -1113,8 +1117,8 @@ export class CodexAppServer {
     }
   }
 
-  private modelCatalogCache: { at: number; models: ModelChoice[] } | undefined;
-  private lastKnownModelCatalog: ModelChoice[] | undefined;
+  private modelCatalogCache: { at: number; key: string; models: ModelChoice[] } | undefined;
+  private lastKnownModelCatalog: { at: number; key: string; source: 'native-list' | 'provider-http'; models: ModelChoice[] } | undefined;
   private modelCatalogErrorUntil = 0;
   private readonly providerModelCatalog = new ProviderModelCatalog();
   private readonly skillsCache = new SessionSkillsCache();
@@ -1148,17 +1152,60 @@ export class CodexAppServer {
       await this.ensureStarted();
       const connection = this.connectionId;
       const config = await this.request('config/read', { includeLayers: false, cwd: null });
-      const provider = configuredModelProvider(config, this.options.modelProvider, this.effectiveModelProviderEnvironment());
       const check = () => { if (this.closed || connection !== this.connectionId) throw new Error('Codex model catalog changed'); };
       check();
-      if (provider) { const models = await this.providerModelCatalog.read(provider); check(); return models; }
-      if (this.modelCatalogCache && Date.now() - this.modelCatalogCache.at < 60_000) return structuredClone(this.modelCatalogCache.models);
+      const provider = configuredModelProvider(config, this.options.modelProvider, this.effectiveModelProviderEnvironment());
+      const key = provider?.fingerprint ?? 'native';
+      if (this.lastKnownModelCatalog && this.lastKnownModelCatalog.key !== key) {
+        this.lastKnownModelCatalog = undefined;
+      }
+      if (provider) {
+        const models = await this.providerModelCatalog.read(provider);
+        check();
+        this.lastKnownModelCatalog = { at: Date.now(), key, source: 'provider-http', models: structuredClone(models) };
+        return models;
+      }
+      if (this.modelCatalogCache && this.modelCatalogCache.key === key && Date.now() - this.modelCatalogCache.at < 60_000) {
+        return structuredClone(this.modelCatalogCache.models);
+      }
       const models = await readModelCatalog(params => this.request('model/list', params));
       check();
-      this.modelCatalogCache = { at: Date.now(), models };
+      const fetchedAt = Date.now();
+      this.modelCatalogCache = { at: fetchedAt, key, models: structuredClone(models) };
+      this.lastKnownModelCatalog = { at: fetchedAt, key, source: 'native-list', models: structuredClone(models) };
       return models;
     })().finally(() => { this.modelCatalogInflight = undefined; });
     return this.modelCatalogInflight;
+  }
+
+  /** Freshness-aware model catalog with 24h stale-while-error fallback scoped to the same provider key. */
+  async listModelCatalog(): Promise<{ models: ModelChoice[]; source: 'native-list' | 'provider-http'; fetchedAt: number; stale: boolean }> {
+    if (this.closed) throw new Error('Codex App Server closed');
+    const lastKnown = () => {
+      const last = this.lastKnownModelCatalog;
+      return last && Date.now() - last.at < 24 * 3_600_000
+        ? { models: structuredClone(last.models), source: last.source, fetchedAt: last.at, stale: true }
+        : undefined;
+    };
+    if (Date.now() < this.modelCatalogErrorUntil) {
+      const cached = lastKnown();
+      if (cached) return cached;
+    }
+    try {
+      const models = await this.listModels();
+      const last = this.lastKnownModelCatalog;
+      return {
+        models,
+        source: last?.source ?? 'native-list',
+        fetchedAt: last?.at ?? Date.now(),
+        stale: false,
+      };
+    } catch (error) {
+      this.modelCatalogErrorUntil = Date.now() + 5_000;
+      const cached = lastKnown();
+      if (cached) return cached;
+      throw error;
+    }
   }
 
   isSessionListReady() { return !this.enabled || (!this.closed && this.refreshedAt > 0 && !this.refreshInflight); }
@@ -3643,6 +3690,22 @@ export class CodexAppServer {
     } catch { /* Diagnostics cannot fail a committed runtime publication. */ }
   }
 
+
+  private scheduleReconnect() {
+    if (this.closed || this.executionUnavailable || this.reconnectState.timer) return;
+    const now = Date.now();
+    this.reconnectState.failures = this.reconnectState.failures.filter(at => now - at < 300_000);
+    if (this.reconnectState.failures.length >= 5) return;
+    const delay = Math.min(30_000, 1_000 * 2 ** this.reconnectState.failures.length);
+    this.reconnectState.failures.push(now);
+    this.reconnectState.timer = setTimeout(() => {
+      delete this.reconnectState.timer;
+      if (this.closed || this.executionUnavailable || this.child) return;
+      void this.ensureStarted().catch(() => {});
+    }, delay);
+    this.reconnectState.timer.unref();
+  }
+
   private markDisconnected(error: Error) {
     this.modelCatalogCache = undefined;
     if (this.executionUnavailable) return;
@@ -4336,7 +4399,7 @@ export class CodexAppServer {
       if (process.platform !== 'win32') fchmodSync(descriptor, mode);
       fsyncSync(descriptor);
       closeSync(descriptor); descriptor = undefined;
-      renameSync(temporary, target); owned = false;
+      durableRenameSync(temporary, target); owned = false;
     } catch { throw new SessionPreferencePersistenceError(); }
     finally {
       if (descriptor !== undefined) { try { closeSync(descriptor); } catch {} }
@@ -4475,7 +4538,7 @@ export class CodexAppServer {
       stdio: process.platform === 'win32' ? ['pipe', 'pipe', 'pipe', 'ipc'] : ['pipe', 'pipe', 'pipe'],
       env: temporary ? windowsControlEnvironment({ TEMP: temporary, TMP: temporary }) : env,
       windowsHide: true,
-      detached: process.platform === 'linux',
+      detached: process.platform !== 'win32',
     }) as ChildProcessWithoutNullStreams;
     // Registered before asynchronous assignment. An unconfirmed assignment
     // must never let a successor bypass this lifetime by closing the launcher.
@@ -4492,7 +4555,7 @@ export class CodexAppServer {
       // sent (even with an unknown IPC result), only job evidence may release.
       if (process.platform === 'win32' && !windowsLaunchAuthorized) resolveWindowsDrain();
       const drained = process.platform === 'win32' ? windowsDrain
-        : process.platform === 'linux' && child.pid ? waitForLinuxProcessGroupExit(child.pid) : Promise.resolve();
+        : child.pid ? waitForPosixProcessGroupExit(child.pid) : Promise.resolve();
       void Promise.all([drained, stdoutDrain]).then(() => { this.childLifetimes.delete(child); resolve(); });
     }));
     this.childLifetimes.set(child, { closed, stopRequested: false });
@@ -4509,6 +4572,7 @@ export class CodexAppServer {
       this.activeTurnIds.clear();
       this.clearTransientBuffers();
       this.rejectAll(new Error(`Codex App Server exited${code === null ? '' : ` (${code})`}`));
+      this.scheduleReconnect();
     });
     child.stdin.on('error', (error) => this.recycleChild(child, error));
     child.stdout.on('error', (error) => this.recycleChild(child, error));
@@ -5161,11 +5225,16 @@ export class CodexAppServer {
       if (!delta) return;
       const key = `${sessionKey}:${itemId}`;
       const previousText = this.assistantText.get(key) ?? '';
-      if (!this.retainAssistantOutput(sessionKey, itemId, Buffer.byteLength(previousText) + Buffer.byteLength(delta), execution, notifiedTurnId)) return;
+      const nextBytes = (this.assistantTextBytes.get(key) ?? Buffer.byteLength(previousText)) + Buffer.byteLength(delta);
+      if (!this.retainAssistantOutput(sessionKey, itemId, nextBytes, execution, notifiedTurnId)) return;
       const text = previousText + delta;
       this.assistantText.set(key, text);
+      this.assistantTextBytes.set(key, nextBytes);
       const previous = this.options.store.getMessage(sessionKey, id);
-      this.options.store.addMessage({ ...previous, id, sessionKey, ...(notifiedTurnId ? { turnId: notifiedTurnId } : {}), role: 'assistant', text, createdAt: previous?.createdAt ?? now, updatedAt: now });
+      this.options.store.addMessage(
+        { ...previous, id, sessionKey, ...(notifiedTurnId ? { turnId: notifiedTurnId } : {}), role: 'assistant', text, createdAt: previous?.createdAt ?? now, updatedAt: now },
+        { baseLength: previousText.length, appendedText: delta },
+      );
       return;
     }
     if (method === 'item/completed') {
@@ -5176,7 +5245,7 @@ export class CodexAppServer {
         const assistantText = text || this.assistantText.get(`${sessionKey}:${itemId}`) || '';
         if (!assistantText.trim()) {
           this.completedAssistantItems.add(`${id}:${JSON.stringify([execution?.commandId, notifiedTurnId])}`);
-          this.assistantText.delete(`${sessionKey}:${itemId}`);
+          this.assistantText.delete(`${sessionKey}:${itemId}`); this.assistantTextBytes.delete(`${sessionKey}:${itemId}`);
           this.releaseAssistantItemRetention(sessionKey, itemId);
           const placeholder = this.options.store.getMessage(sessionKey, id);
           if (placeholder && !placeholder.text.trim() && !placeholder.media?.length) {
@@ -5199,7 +5268,7 @@ export class CodexAppServer {
         pending.add(task);
         this.assistantProjections.set(sessionKey, pending);
       }
-      this.assistantText.delete(`${sessionKey}:${itemId}`);
+      this.assistantText.delete(`${sessionKey}:${itemId}`); this.assistantTextBytes.delete(`${sessionKey}:${itemId}`);
       if (isToolItem(item)) {
         this.recordToolCompleted(sessionKey, itemId, item, numberValue(params?.completedAtMs) ?? now);
       }
@@ -6704,7 +6773,7 @@ export class CodexAppServer {
       if (process.platform === 'win32') {
         if (lifetime.job) lifetime.job.stop();
         else child.kill(); // dormant bootstrap only; assignment still owns the lifetime fence
-      } else if (process.platform === 'linux') {
+      } else {
         const pid = child.pid;
         try { process.kill(-pid, 'SIGTERM'); }
         catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error; }
@@ -6713,15 +6782,6 @@ export class CodexAppServer {
           if (child.exitCode !== null || child.signalCode !== null) return;
           console.warn(`[codex] App Server process group ${pid} did not exit after ${LINUX_PROCESS_GROUP_SIGKILL_GRACE_MS}ms; escalating to SIGKILL`);
           try { process.kill(-pid, 'SIGKILL'); } catch { /* already gone or EPERM */ }
-        }, LINUX_PROCESS_GROUP_SIGKILL_GRACE_MS);
-        lifetime.sigkillTimer.unref();
-      } else if (!child.kill('SIGTERM')) {
-        console.warn('[codex] Could not signal App Server; still waiting for child close');
-      } else {
-        lifetime.sigkillTimer = setTimeout(() => {
-          lifetime.sigkillTimer = undefined;
-          if (child.exitCode !== null || child.signalCode !== null) return;
-          try { child.kill('SIGKILL'); } catch { /* already gone */ }
         }, LINUX_PROCESS_GROUP_SIGKILL_GRACE_MS);
         lifetime.sigkillTimer.unref();
       }
@@ -6748,11 +6808,14 @@ export class CodexAppServer {
       || this.assistantRetainedBytes + addedBytes > MAX_ASSISTANT_RETAINED_BYTES
       || this.assistantRetainedItems + addedItems > MAX_ASSISTANT_RETAINED_ITEMS) {
       this.threadRefreshResult.delete(sessionKey);
+      this.outputBudgetExceeded.add(sessionKey);
       try {
         this.options.store.addMessage({ id: `${sessionKey}:codex-output-incomplete-${createHash('sha256').update(identity).digest('hex')}`,
           sessionKey, ...(turnId ? { turnId } : {}), role: 'system', status: 'failed', createdAt: Date.now(),
           text: 'Assistant output budget exceeded; display incomplete; execution outcome unconfirmed' });
-      } finally { this.nativeObservations.unavailable(3); }
+      } catch {
+        // Display-only notice; do not latch the entire Codex runtime for one session's output budget.
+      }
       return false;
     }
     const next = retained ?? { identity, bytes: 0, items: new Map<string, number>() };
@@ -6779,7 +6842,7 @@ export class CodexAppServer {
       this.assistantRetainedBytes = 0;
       this.assistantRetainedItems = 0;
       this.subagentTracker.clearAll();
-      this.assistantText.clear();
+      this.assistantText.clear(); this.assistantTextBytes.clear();
       this.completedAssistantItems.clear();
       this.toolStartedAt.clear();
       this.toolCallText.clear();
@@ -6794,7 +6857,7 @@ export class CodexAppServer {
     }
     const prefix = `${sessionKey}:`;
     for (const key of this.completedAssistantItems) if (key.startsWith(prefix)) this.completedAssistantItems.delete(key);
-    for (const key of this.assistantText.keys()) if (key.startsWith(prefix)) this.assistantText.delete(key);
+    for (const key of this.assistantText.keys()) if (key.startsWith(prefix)) { this.assistantText.delete(key); this.assistantTextBytes.delete(key); }
     for (const key of this.toolStartedAt.keys()) if (key.startsWith(prefix)) this.toolStartedAt.delete(key);
     for (const key of this.toolCallText.keys()) if (key.startsWith(prefix)) this.toolCallText.delete(key);
     for (const key of this.toolOutput.keys()) if (key.startsWith(prefix)) this.toolOutput.delete(key);

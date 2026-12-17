@@ -220,7 +220,7 @@ for (const role of ['hub', 'standalone'] as const) for (const mode of ['sqlite',
       const response = await f.app.request('/api/health', { method });
       assert.equal(response.status, 200);
       assert.equal(response.headers.get('cache-control'), 'no-store');
-      if (method === 'GET') assert.deepEqual(Object.keys(await response.json()).sort(), ['ok', 'service', 'ts']);
+      if (method === 'GET') assert.deepEqual(Object.keys(await response.json()).sort(), ['ok', 'reasons', 'service', 'status', 'ts']);
     }
     f.observed(undefined);
     for (const path of ['config/debug', 'gateway/status'])
