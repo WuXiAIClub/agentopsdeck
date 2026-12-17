@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3795,
+    "totalFiles": 3797,
     "byKind": {
       "config": 63,
       "docs": 65,
       "asset": 8,
-      "test": 1827,
-      "runtime": 1818,
+      "test": 1828,
+      "runtime": 1819,
       "generated": 14
     },
     "byModule": {
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 63,
+      "server": 65,
       "antigravity": 17,
       "execution": 470,
       "api-auth": 392,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3741,
+      "semantic": 3743,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3760,
+      "no-finding": 3762,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -23689,6 +23689,34 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/server/src/copilot/worker-turn.ts (execution/runtime); all historical findings and license/security/correctness checks are verified.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/cross-platform-path.test.ts",
+      "size": 612,
+      "sha256": "7a9433e84dfd7a973327026d86ac3f47e1a46e3b097f802049795776cd0bf8f4",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/cross-platform-path.ts",
+      "size": 1090,
+      "sha256": "da56b311d16fecbfa09f10752e6cb4bc62e4c6fd83fda5a5e868a6ad3b6820c1",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
