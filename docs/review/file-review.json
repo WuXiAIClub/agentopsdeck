@@ -61546,7 +61546,7 @@
     {
       "path": "docs/installation.md",
       "size": 6512,
-      "sha256": "897b71fa1ff5e77fdd53887fdfaf126e69a9ee072b475ad2d46c79934f886aae",
+      "sha256": "b66c1f905e54afe02bb9aa624599fcbf63743446743a4b67ae7a4bed73f61d95",
       "module": "governance",
       "kind": "docs",
       "depth": "structural",
@@ -61577,7 +61577,7 @@
     {
       "path": "docs/installation.zh-CN.md",
       "size": 5973,
-      "sha256": "1791afa4a308406f3fdc03fabf5454fe7d00f03be8dbb5170bf0e521aa8fea25",
+      "sha256": "056ebfbdd23c7f2a92d4054e2e08fa257ed51be9997989674f05a30f9d58bf88",
       "module": "governance",
       "kind": "docs",
       "depth": "structural",
@@ -61970,8 +61970,8 @@
     },
     {
       "path": "docs/operations.md",
-      "size": 6557,
-      "sha256": "4a3beb0b0004e7dc20c93c629daf32d1df01f21e11f993ab444d120025bfd2ca",
+      "size": 7030,
+      "sha256": "1e1ece209520e49925285bbf6d31f45841b340a06dd5184569a171c94936cff3",
       "module": "governance",
       "kind": "docs",
       "depth": "semantic",
@@ -61999,8 +61999,8 @@
     },
     {
       "path": "docs/operations.zh-CN.md",
-      "size": 5686,
-      "sha256": "9fe9c82eca7b5381bca1ff7b1c0dde1e18a96c5190706038b2cc21d0442b7ffd",
+      "size": 6162,
+      "sha256": "16e82ae71de5c53cb2743931eba6af7d087327458c4a325800a983ffdd738000",
       "module": "governance",
       "kind": "docs",
       "depth": "semantic",

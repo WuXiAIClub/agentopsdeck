@@ -95,3 +95,8 @@ AOD_CONFIG_FILE=/etc/agentopsdeck/server.env node apps/server/dist/index.js
 
 1.0.0 在分发权、发行物声明、授权干净提交及部署验收完成前仍是源码草稿。
 发布扫描是启发式检查，不是法律或生产批准。
+
+## 就绪探针与隧道安全（v1.0.7+）
+
+- 存活探测使用 `GET /api/health`（始终返回 HTTP 200，并在响应体附带 `status: 'ok' | 'degraded'` 与 `reasons`）；就绪探测使用 `GET /api/health/ready`（发生进程级致命故障时返回 HTTP 503）。
+- 任何经反向代理或隧道（`cloudflared`、`devtunnel`、`ngrok`、`nginx` 等）的访问都**必须**配置 `AOD_ACCESS_KEY`；开放模式会以 HTTP 403 拒绝携带转发头的请求。

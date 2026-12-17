@@ -4,7 +4,7 @@
 
 ## 1. 环境要求与范围
 
-- Node.js **22.13.0 或更新版本**，与 `package.json` 声明一致。
+- Node.js **22.16.0 或更新版本**，与 `package.json` 声明一致。
 - pnpm **9.15.0**，与 `packageManager` 及锁文件一致。
 - Python 3、make、C++ 编译器，用于 `node-pty` 原生依赖。
 - 浏览器，以及可写且独立的运行数据目录。

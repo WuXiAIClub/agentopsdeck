@@ -115,3 +115,8 @@ tab, the primary navigation update button, or the local administrator API:
 1.0.0 remains a source draft until rights, artifact notices, authorized clean
 commits and deployment acceptance are complete. A publication scan is heuristic,
 not legal or production approval.
+
+## Readiness Probe & Tunnel Security (v1.0.7+)
+
+- Use `GET /api/health` for liveness checks (returns HTTP 200 with `status: 'ok' | 'degraded'` and `reasons`) and `GET /api/health/ready` for readiness checks (returns HTTP 503 when process-level fatal faults occur).
+- Any access through a reverse proxy or tunnel (`cloudflared`, `devtunnel`, `ngrok`, `nginx`, etc.) **must** configure `AOD_ACCESS_KEY`; open mode refuses requests carrying forwarding headers with HTTP 403.

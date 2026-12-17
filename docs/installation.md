@@ -4,7 +4,7 @@
 
 ## 1. Requirements and scope
 
-- Node.js **22.13.0 or newer**, as declared in `package.json`.
+- Node.js **22.16.0 or newer**, as declared in `package.json`.
 - pnpm **9.15.0**, matching `packageManager` and the lockfile.
 - Python 3, make and a C++ compiler for the `node-pty` native dependency.
 - A browser and a writable, independent runtime data directory.
