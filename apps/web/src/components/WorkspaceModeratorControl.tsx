@@ -411,7 +411,10 @@ export function WorkspaceModeratorControl({
     window.addEventListener('agentopsdeck:auth-required', expire);
     window.addEventListener('pagehide', expire);
     void pollModeratorDirectives();
-    const timer = window.setInterval(() => void pollModeratorDirectives(), 4500);
+    const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      void pollModeratorDirectives();
+    }, 4500);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
