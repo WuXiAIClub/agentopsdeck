@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3854,
+    "totalFiles": 3857,
     "byKind": {
       "config": 64,
-      "docs": 67,
+      "docs": 68,
       "asset": 8,
-      "test": 1855,
-      "runtime": 1846,
+      "test": 1856,
+      "runtime": 1847,
       "generated": 14
     },
     "byModule": {
@@ -49,21 +49,21 @@
       "web-menu": 1,
       "web-style-entry-completion": 5,
       "web-notebook-integration": 1,
-      "docs": 10,
+      "docs": 11,
       "final-docs": 3,
       "integration": 1,
       "shared": 17,
-      "scripts": 29,
+      "scripts": 31,
       "web-css-fixture": 1,
       "external": 2
     },
     "byDepth": {
-      "semantic": 3800,
+      "semantic": 3803,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3819,
+      "no-finding": 3822,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -62448,6 +62448,20 @@
       "findings": []
     },
     {
+      "path": "docs/glossary-and-tasks.md",
+      "size": 931,
+      "sha256": "d298eb8477c374eb7a3b8cd7f8e6db26c7e05d63f6406a7879c780c039dd0335",
+      "module": "docs",
+      "kind": "docs",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "docs/i18n.md",
       "size": 2873,
       "sha256": "516d1a88e26ef17d5139aa1e077ca0960a6ddeeeea17ef5bd80de41ec36e9d0e",
@@ -68982,6 +68996,34 @@
         "actual-local-checks-with-explicit-limitations"
       ],
       "notes": "Reviewed six evidence-validation tests: complete valid inventory, structural/open findings remain incomplete, duplicate/missing/stale/malformed and asset-as-runtime contradictions rejected. Uses inert records, not forged approval of project files.",
+      "findings": []
+    },
+    {
+      "path": "scripts/p3-hygiene-checks.mjs",
+      "size": 694,
+      "sha256": "c87fa6739ff6deb5565f883ee8894910a21d7eb4a2e42160b2f5021dd525c6ab",
+      "module": "scripts",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "scripts/p3-hygiene-checks.test.mjs",
+      "size": 582,
+      "sha256": "c6ed73df1ea3dbbe4235e9a4e79fa3bf5f1459fda38af6b0ccd82edfbdbb7b16",
+      "module": "scripts",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
