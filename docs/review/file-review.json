@@ -63770,7 +63770,7 @@
     {
       "path": "package.json",
       "size": 3205,
-      "sha256": "d923a29edbf54ac6c4406e080cd0e135113cfc6753c930621ea2089b8f73e20d",
+      "sha256": "59362da67f8c439506cb4ac818f46ebf3565da413035d887a53af817cb99dda6",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
