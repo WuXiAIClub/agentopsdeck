@@ -1,4 +1,11 @@
-export type ModelChoice = { id: string; label: string };
+export type ModelChoice = {
+  id: string;
+  label: string;
+  contextWindow?: number;
+  reasoningEfforts?: string[];
+  defaultReasoningEffort?: string;
+  modalities?: string[];
+};
 
 /** Bounded native catalog; no credentials, hidden models or arbitrary RPC fields. */
 export async function readModelCatalog(request: (params: Record<string, unknown>) => Promise<unknown>): Promise<ModelChoice[]> {
