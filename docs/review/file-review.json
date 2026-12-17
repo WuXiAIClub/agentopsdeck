@@ -46165,8 +46165,8 @@
     },
     {
       "path": "apps/server/src/web-bundle.ts",
-      "size": 6985,
-      "sha256": "adec4a26cd64e3ef6791cb478192aebf55b9706176e2d7cdb3bd93faa4ec5d04",
+      "size": 7179,
+      "sha256": "fecd3da191039583ccf6fe69b2ec7189ed1b79a287268732a2e9003127058e9e",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -49039,8 +49039,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceOsDesktop.tsx",
-      "size": 413408,
-      "sha256": "932e2337b53bc0153c779ce1bf3cd8d58cb958bcb17cb04580497da3a0447365",
+      "size": 413450,
+      "sha256": "396c099988947b15bfd1a9ab66db30a7c37f99b03995c7931ae95968c1ef80f4",
       "lineCount": 9609,
       "module": "web-ui",
       "kind": "runtime",
@@ -49585,8 +49585,8 @@
     },
     {
       "path": "apps/web/src/components/messages.tsx",
-      "size": 91272,
-      "sha256": "3c4390a081614409046026f176190f32e09a67b0510685b8b952ef3ee54e97d3",
+      "size": 91309,
+      "sha256": "56221b18abc6b15daed731607d625fe818b15d34af1806380fd1f4c2f6afe88a",
       "lineCount": 1281,
       "module": "web-ui",
       "kind": "runtime",

@@ -3732,7 +3732,7 @@ export default function WorkspaceOsDesktop({
                         return (
                         <figure key={att.id} className="os-desktop-attachment-card">
                           {att.mimeType.startsWith('image/') && safeImageDataUrl ? (
-                            <img src={att.dataUrl} alt={att.name} loading="lazy" />
+                            <img src={att.dataUrl} alt={att.name} width={160} height={120} loading="lazy" decoding="async" />
                           ) : (
                             <div className="os-desktop-attachment-placeholder">
                               <FileText size={24} />
