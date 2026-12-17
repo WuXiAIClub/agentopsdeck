@@ -142,3 +142,6 @@ export function terminalOscStatusLabelKey(state: TerminalOscStatusState): Termin
   if (state === 'attention') return 'Needs input';
   return 'Error';
 }
+
+/** Answer to `OSC 7501 ; ? ST` (rev 0.4). Fixed text: report data is never echoed back. */
+export const TERMINAL_OSC_STATUS_QUERY_REPLY = '\x1b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\x1b\\';

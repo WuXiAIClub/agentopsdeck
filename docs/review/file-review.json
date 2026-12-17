@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3773,
+    "totalFiles": 3775,
     "byKind": {
       "config": 62,
       "docs": 65,
       "asset": 8,
-      "test": 1816,
-      "runtime": 1808,
+      "test": 1817,
+      "runtime": 1809,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 73,
+      "web": 75,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3719,
+      "semantic": 3721,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3738,
+      "no-finding": 3740,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -344,8 +344,8 @@
     },
     {
       "path": "Dockerfile",
-      "size": 752,
-      "sha256": "aff14b7d58b4bd47c9c6e94114ce62c79853685e8c7d5a769ea86d0a590c0ff6",
+      "size": 972,
+      "sha256": "b079f5ae270f51a7b89c1eade49df16c497981e913c4a62c114e3b2173647962",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -45537,8 +45537,8 @@
     },
     {
       "path": "apps/server/src/voice-messages.ts",
-      "size": 10431,
-      "sha256": "f30c5a850a71c673e3a608b136f586a5a11f177cf7ecf92fc038b44fd63093c9",
+      "size": 10537,
+      "sha256": "cfb75db717dd35afbc56039e5a94f156e84da008dfadfcea096b2bd7039eba4a",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -49605,6 +49605,34 @@
         "relevant-callers-and-contracts-inspected-as-noted"
       ],
       "notes": "完整阅读URL构造：默认同源；显式基址仅http/https，拒绝credentials/query/hash及HTTPS降级；结合src/api.ts请求构造与10项基址回归。",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/api-error-text.test.ts",
+      "size": 550,
+      "sha256": "c33717738a29e0f6f60338dd4c999dfc121e497f3a415b6a0b0151e557dae8b6",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/api-error-text.ts",
+      "size": 807,
+      "sha256": "ed8dcc0e980b94bac08b71330d585739630f288b145579cbe9640914f42f937e",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -55330,8 +55358,8 @@
     },
     {
       "path": "apps/web/src/lib/terminal-osc-status.ts",
-      "size": 4889,
-      "sha256": "2b46608574a583582e35491a91e2ec1658413c73e43d75880c1e65318ef4394d",
+      "size": 5120,
+      "sha256": "7774904e6b9b33b39f51c18066f30c532b8072b78f37fe835e606fce45f3962b",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -55550,8 +55578,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 330743,
-      "sha256": "0d1ae3216be891bf2f35ba889293407cbe963549cb2d55c79f3ac21d51a61125",
+      "size": 331188,
+      "sha256": "613eee0c167c1673433085c40261dc2ea728fc1e7deb283be3eda09ab77d8640",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -66021,8 +66049,8 @@
     },
     {
       "path": "scripts/github-ci.test.mjs",
-      "size": 3267,
-      "sha256": "e155f56303eec2324fd5671e93fc6ebf388d9e5eb51368d044d70d85ade073ad",
+      "size": 3573,
+      "sha256": "fd5e27c640720a39db0d4cdc45f83cd5e2cedd514bf1eee013d15995518b7440",
       "module": "main",
       "kind": "test",
       "depth": "semantic",
