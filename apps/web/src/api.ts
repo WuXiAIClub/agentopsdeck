@@ -277,6 +277,16 @@ export function setRecoveryScope(scope: string | undefined) {
 export function recoveryScope() { return activeRecoveryScope; }
 export function recoveryEpoch() { return recoveryGeneration; }
 
+export async function openMountedSessions(enabled = false) {
+  const scope = recoveryScope(), epoch = recoveryEpoch();
+  const { mountedSessions } = await import('./lib/mounted-sessions.js');
+  return mountedSessions((path, signal) => readJson<unknown>(path, {
+    signal, timeoutMs: 6000, cache: 'no-store', headers: { 'x-agentopsdeck-recovery-scope': scope! },
+  }), recoveryEpoch, enabled && !!scope && epoch === recoveryEpoch(), (path, signal) =>
+    json<unknown>(path, { method: 'POST', signal, cache: 'no-store', timeoutMs: 8000,
+      headers: { 'x-agentopsdeck-recovery-scope': scope! } }));
+}
+
 export class AuthRequiredError extends Error {
   constructor(message = 'AgentOpsDeck access key required') {
     super(message);

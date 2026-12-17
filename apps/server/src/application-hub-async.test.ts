@@ -7,6 +7,8 @@ import test from 'node:test';
 import { loadConfig } from './config.js';
 import { createProcessApplication } from './application-process.js';
 import { createAsyncHubApplication } from './application-hub-async.js';
+import { DatabaseSync } from 'node:sqlite';
+import { MountStore } from './federation/mount-store.js';
 import { HubStore } from './hub/hub-store.js';
 import { AsyncHubMemberOwner } from './hub/async-member-owner.js';
 import { WeixinService } from './hub/weixin-service.js';
@@ -19,6 +21,32 @@ import { startupApplicationCleanup } from './lifecycle/startup-cleanup.js';
 
 const admin = 'isolated-production-hub-key', vault = 'isolated-production-hub-vault';
 const base = '/api/hub/v1';
+test('optional import uses real Hub identity and closes with the application', async t => {
+  const f = fixture(t, 'json');
+  let closed = 0;
+  const application = await createAsyncHubApplication(f.config, id => {
+    const db = new DatabaseSync(':memory:');
+    return { mounts: new MountStore(db, id),
+      dispatch: async () => assert.fail('unexpected remote request'), close: async () => { db.close(); closed++; } };
+  });
+  try {
+    const path = base + '/federation/mounts';
+    assert.equal((await f.request(application, path, {})).status, 401);
+    const response = await f.request(application, path);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { sessions: [] });
+  } finally { await application.close(); }
+  assert.equal(closed, 1);
+});
+
+test('failed import initialization does not block personal connections', async t => {
+  const f = fixture(t, 'json');
+  const application = await createAsyncHubApplication(f.config, () => { throw Error('offline'); });
+  try {
+    assert.equal((await f.request(application, base + '/connections')).status, 200);
+    assert.equal((await f.request(application, base + '/federation/mounts')).status, 404);
+  } finally { await application.close(); }
+});
 function deferred() {
   let resolve!: () => void;
   const promise = new Promise<void>(ok => { resolve = ok; });

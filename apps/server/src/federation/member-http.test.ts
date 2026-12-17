@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+import { AsyncHubMemberRequests } from '../hub/async-member-request.js';
+import type { AsyncHubMemberOwner } from '../hub/async-member-owner.js';
+import { memberHttp } from './member-http.js';
+import { readHttp } from './read-http.js';
+import { MountStore } from './mount-store.js';
+import { ReadAuthority } from './read-authority.js';
+import { bindingKey, principalKey } from './foundation.js';
+
+test('only the paired account can accept and a changed account prevents attachment', async t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const mounts = new MountStore(db, 'B');
+  const actor = { issuer: 'B', subject: 'alice' };
+  const binding = { hubId: 'B', bindingId: 'pair', nodeId: 'node_00000000-0000-4000-8000-000000000001' };
+  const id = '00000000-0000-4000-8000-000000000002';
+  let user = 'bob', calls = 0;
+  const scope = 'b'.repeat(64);
+  const requests = new AsyncHubMemberRequests({ command: async () => ({
+    principal: { userId: user, admin: false }, recoveryScope: scope,
+  }) } as Pick<AsyncHubMemberOwner, 'command'>);
+  t.after(() => requests.close());
+  const app = memberHttp('B', requests, mounts, async () => assert.fail(), [{
+    recipient: { binding, actor }, dispatch: async () => {
+      if (++calls === 1) user = 'bob';
+      return Response.json({ id, protocol: 1, alias: 'shared', actor: principalKey(actor),
+        binding: bindingKey(binding), deadline: Date.now() + 60000 });
+    },
+  }]);
+  const path = '/publishers/pair/invitations/' + id + '/accept';
+  const accept = () => app.request(path, { method: 'POST', headers: { 'x-agentopsdeck-recovery-scope': scope } });
+  assert.deepEqual(await (await app.request('/publishers')).json(), { publishers: [] });
+  assert.equal((await accept()).status, 404);
+  user = 'alice';
+  assert.equal((await app.request(path, { method: 'POST' })).status, 409);
+  assert.equal(calls, 0);
+  assert.equal((await accept()).status, 401);
+  assert.deepEqual(mounts.candidates(actor, ''), []);
+  user = 'alice';
+  assert.equal((await accept()).status, 200);
+  assert.equal(mounts.candidates(actor, '').length, 1);
+});
+
+test('member routes pin the original account through delivery and never read history for the directory', async t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const nodeId = 'node_00000000-0000-4000-8000-000000000001';
+  const binding = { nodeId, hubId: 'B', bindingId: 'b' };
+  const actor = { issuer: 'B', subject: 'alice' };
+  const resource = { kind: 'session' as const, nodeId, alias: 'shared' };
+  const owner = new ReadAuthority(db, nodeId, () => 1);
+  owner.bind(binding);
+  owner.apply({ binding, actor, resource, grantId: 'g' }, 0, 100, 200);
+  const mounts = new MountStore(db, 'B');
+  const id = mounts.attach(actor, binding, 'g', resource);
+  let user = '';
+  const requests = new AsyncHubMemberRequests({ command: async () => user ? {
+    principal: { userId: user, admin: user === 'bob' }, recoveryScope: 'a'.repeat(64),
+  } : null } as Pick<AsyncHubMemberOwner, 'command'>);
+  t.after(() => requests.close());
+  let reads = 0;
+  const remote = readHttp(owner, async () => ({ binding, actor, resource, grantId: 'g' }),
+    async () => assert.fail('directory must not read history'));
+  const app = memberHttp('B', requests, mounts, async (_, path) => {
+    if (path.endsWith('/access')) return remote.request(path);
+    reads++;
+    user = 'bob';
+    return Response.json({ messages: [{ sequence: 1, role: 'user', text: 'private' }],
+      cursor: 1, checkpoint: 'f'.repeat(64) });
+  });
+  const path = '/mounts/' + id + '/messages';
+  assert.equal((await app.request('/mounts')).status, 401);
+  user = 'bob';
+  assert.deepEqual(await (await app.request('/mounts?subject=alice')).json(), { sessions: [] });
+  assert.equal((await app.request(path)).status, 404);
+  user = 'alice';
+  assert.equal((await app.request('/mounts', { headers: { 'x-agentopsdeck-recovery-scope': 'stale' } })).status, 409);
+  assert.deepEqual(await (await app.request('/mounts')).json(), { sessions: [{ mountId: id, readOnly: true }], cursor: id });
+  assert.equal(reads, 0);
+  const offline = mounts.attach(actor, binding, 'offline', { ...resource, alias: 'offline' });
+  const mixed = memberHttp('B', requests, mounts, async (target, route) => {
+    if (target.grantId === 'offline') throw new Error('offline');
+    return remote.request(route);
+  });
+  const mixedPage = await (await mixed.request('/mounts')).json() as { sessions: unknown };
+  assert.deepEqual(mixedPage.sessions, [{ mountId: id, readOnly: true }]);
+  assert.ok(mounts.resolve(actor, offline), 'temporary outage does not retire the mount');
+  mounts.detach(actor, binding, 'offline');
+  const reply = await app.request(path);
+  assert.equal(reads, 1);
+  assert.equal(reply.status, 401);
+  assert.equal(await reply.text(), '');
+  user = 'alice';
+  owner.revoke(binding, 'g');
+  assert.deepEqual(await (await app.request('/mounts')).json(), { sessions: [], cursor: id });
+});

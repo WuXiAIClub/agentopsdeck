@@ -42,7 +42,8 @@ export type ModeratorPane = { id: string; kind: 'moderator'; resourceId: 'contro
 export type DockerPane = { id: string; kind: 'docker'; resourceId: 'manager'; sessionKey?: never; dockSize?: DockSize };
 export type SubagentsPane = { id: string; kind: 'subagents'; resourceId: 'follow'; sessionKey?: never; dockSize?: DockSize };
 export type FilePane = { id: string; kind: 'file-browser' | 'file-editor' | 'image-viewer' | 'git-tree' | 'issue-source'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
-export type Pane = (SessionPane | DashboardPane | AntigravityQuotaPane | GitRepoStatusPane | SessionHubPane | OrchestrationStagePane
+export type MountedPane = { id: string; kind: 'mounted-chat' | 'shared-slot'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
+export type Pane = (SessionPane | MountedPane | DashboardPane | AntigravityQuotaPane | GitRepoStatusPane | SessionHubPane | OrchestrationStagePane
   | CardStackPane | NotebookGroupPane | NotebookPane | TaskboardPane | DrawingPane | MediaPane | WebsitePane | ResearchPane | TerminalPane | BrowserPane | MetricCardPane | ReportPane | ModeratorPane | DockerPane | SubagentsPane | FilePane) & { dockFrame?: PaneRect; fileLinks?: string[] };
 export const isSessionPane = (pane: Pane): pane is SessionPane => pane.kind === undefined || pane.kind === 'session';
 /** Non-session identities must never enter the message transport. The reserved
@@ -61,6 +62,8 @@ export function validPane(value: unknown): value is Pane {
     || ![pane.dockSize.width, pane.dockSize.height].every(value => Number.isFinite(value) && value > 0 && value <= 1))) return false;
   if (isSessionPane(pane)) return typeof pane.sessionKey === 'string' && !!pane.sessionKey && pane.sessionKey.length <= 4096 && !/[\x00-\x1f]/.test(pane.sessionKey);
   if (pane.kind === 'file-browser' || pane.kind === 'file-editor' || pane.kind === 'image-viewer' || pane.kind === 'git-tree' || pane.kind === 'issue-source') return pane.sessionKey === undefined
+    && typeof pane.resourceId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(pane.resourceId);
+  if (pane.kind === 'mounted-chat' || pane.kind === 'shared-slot') return pane.sessionKey === undefined && pane.fileLinks === undefined
     && typeof pane.resourceId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(pane.resourceId);
   if (pane.kind === 'moderator') return pane.resourceId === 'control' && pane.sessionKey === undefined;
   if (pane.kind === 'antigravity-quota') return pane.sessionKey === undefined
@@ -751,6 +754,7 @@ export function restoreWorkspace(value: unknown, allowed: ReadonlySet<string>): 
       : pane.kind === 'moderator' ? { ...base, kind: 'moderator' as const, resourceId: 'control' as const }
       : pane.kind === 'antigravity-quota' ? { ...base, kind: pane.kind, resourceId: pane.resourceId }
       : pane.kind === 'git-repo-status' ? { ...base, kind: pane.kind, resourceId: pane.resourceId }
+      : pane.kind === 'mounted-chat' || pane.kind === 'shared-slot' ? { ...base, kind: pane.kind, resourceId: pane.resourceId }
       : pane.kind === 'session-hub' ? { ...base, kind: pane.kind, resourceId: pane.resourceId }
       : pane.kind === 'orchestration-stage' ? { ...base, kind: pane.kind, resourceId: pane.resourceId }
       : pane.kind === 'card-stack' ? { ...base, kind: pane.kind, resourceId: pane.resourceId, ...(pane.stackConfig ? { stackConfig: pane.stackConfig } : {}) }

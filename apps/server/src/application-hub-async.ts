@@ -36,7 +36,17 @@ import type { createAsyncConnectorSurface } from './connector/async-connector-su
 
 type ConnectorSurface = Awaited<ReturnType<typeof createAsyncConnectorSurface>>;
 type LocalHubLink = ReturnType<ConnectorSurface['localHubLink']>;
+type MemberRouter = typeof import('./federation/member-http.js').memberHttp;
+export type FederationImport = (hubId: string) => {
+  mounts: Parameters<MemberRouter>[2];
+  dispatch: Parameters<MemberRouter>[3];
+  peers?: Parameters<MemberRouter>[4];
+  management?: Parameters<MemberRouter>[5];
+  close(): Promise<void>;
+} | undefined;
 type LocalHubOptions = {
+  publication?: import('./federation/runtime.js').LocalPublication;
+  federationImport?: FederationImport | undefined;
   deferActivation?: boolean;
   signedStream?: (request: Request) => boolean;
   applicationTransactions?: ApplicationTransactionAuthEndpoint;
@@ -49,11 +59,11 @@ type LocalHubOptions = {
 /** Real Hub-only process root. Auth and Hub retain their original files and
  * one co-located worker owner. Never open a synchronous peer or recover a
  * failed worker startup by entering the legacy application constructor. */
-export async function createAsyncHubApplication(config: ServerConfig) {
+export async function createAsyncHubApplication(config: ServerConfig, federationImport?: FederationImport) {
   if (!shouldRegisterHubRoutes(config) || shouldRegisterConnectorRoutes(config)) {
     throw Error('Async Hub application requires the Hub-only server role');
   }
-  const { app, websiteGateway, close } = await assembleAsyncHub(config);
+  const { app, websiteGateway, close } = await assembleAsyncHub(config, undefined, { federationImport });
   return { app, websiteGateway, close };
 }
 
@@ -199,6 +209,22 @@ async function assembleAsyncHub(config: ServerConfig, link?: LocalHubLink, optio
       revokeMemberSession: (token, request) => administrative.authSessions.revokeMemberSession(token, request),
     });
     drains.push(() => authRoutes.close());
+    let importReady = false;
+    if (options.federationImport || config.federation) {
+      try {
+        const { memberHttp } = await import('./federation/member-http.js');
+        const service = options.federationImport ? options.federationImport(hubId)
+          : await (await import('./federation/runtime.js')).startFederation(config.federation!, hubId, options.publication);
+        if (service) {
+          drains.push(() => service.close());
+          app.route('/api/hub/v1/federation', memberHttp(hubId, administrative.members,
+            service.mounts, service.dispatch, service.peers, service.management, options.publication?.nodeId));
+          importReady = true;
+        }
+      } catch {
+        console.warn('Shared session import unavailable; continuing with personal sessions');
+      }
+    }
     const hub = await registerAsyncHubRoutes(app, { config, hubId, administrative, reads,
       eventFeed: userId => createHubEventFeedPort(owner, userId, link?.local),
       normalizeError: () => 'Connector request failed',
@@ -232,7 +258,7 @@ async function assembleAsyncHub(config: ServerConfig, link?: LocalHubLink, optio
         return c.json({ ok: !health.fatal, role: config.serverRole, connector: false, ...health, ts: Date.now() }, health.fatal ? 503 : 200, { 'Cache-Control': 'no-store' });
       });
       const webDistAbs = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'web', 'dist');
-      if (registerWebBundle(app, webDistAbs, { publicBaseUrl: config.publicBaseUrl })) console.log(`Serving web bundle from ${webDistAbs}`);
+      if (registerWebBundle(app, webDistAbs, { publicBaseUrl: config.publicBaseUrl, importReady })) console.log(`Serving web bundle from ${webDistAbs}`);
     }
     // No reconciliation timer or external route is published before ready and
     // complete assembly. Record every acquired owner before starting its peer.
@@ -257,7 +283,7 @@ async function assembleAsyncHub(config: ServerConfig, link?: LocalHubLink, optio
       });
     };
     if (!options.deferActivation) await activateWork();
-    return { app, websiteGateway, close, activate, observeActor, commands, get ready() { return active && !frozen; } };
+    return { app, websiteGateway, close, activate, observeActor, commands, importReady, get ready() { return active && !frozen; } };
   } catch (error) {
     // Retain exact owners before awaiting. A pending ACK fences construction;
     // cleanup failure never certifies idle or permits replacement/replay.
