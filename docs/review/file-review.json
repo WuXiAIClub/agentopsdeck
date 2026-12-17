@@ -39082,6 +39082,34 @@
       "findings": []
     },
     {
+      "path": "apps/server/src/resilience-p2-guards.test.ts",
+      "size": 814,
+      "sha256": "b616f6bf18819a7966d5c824a26d226ec37d859637c58a3357ac10f0d62a48dd",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/resilience-p2-guards.ts",
+      "size": 1499,
+      "sha256": "0e2351d6b9be214e99a316b8583527b5094c5af65184d877f8684e90b56fb15c",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/server/src/routes/api-completion-body.test.ts",
       "sha256": "bccc3c1f0f04e3b6593aea57a89b9cac0e17138e4ea65bcaf488004405cf5cfd",
       "size": 16131,
