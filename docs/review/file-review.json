@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3838,
+    "totalFiles": 3840,
     "byKind": {
       "config": 64,
       "docs": 65,
       "asset": 8,
-      "test": 1848,
-      "runtime": 1839,
+      "test": 1849,
+      "runtime": 1840,
       "generated": 14
     },
     "byModule": {
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 89,
+      "server": 91,
       "antigravity": 17,
       "execution": 470,
       "api-auth": 392,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3784,
+      "semantic": 3786,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3803,
+      "no-finding": 3805,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -2783,6 +2783,34 @@
       "path": "apps/server/src/agent-connection-p2.ts",
       "size": 781,
       "sha256": "f991c486e2b1f9bb995229020e7658545b7645e68378c80e83670bc8b08ff25f",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/ahp-bridge-p2.test.ts",
+      "size": 544,
+      "sha256": "35efc969b97512cbeffe317322fe1170370d8b54f6924a3715c54e357ae78c24",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/ahp-bridge-p2.ts",
+      "size": 619,
+      "sha256": "92977b1c90d73fc29d7e753102aa52ba27633bf06ea1093cac92ae7169704782",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
