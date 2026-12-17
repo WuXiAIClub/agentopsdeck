@@ -3623,7 +3623,7 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
           setText(event.target.value);
           if (sendError) setSendError(undefined);
         }} onKeyDown={(event) => {
-          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+          if (isPlainEnter(event)) {
             event.preventDefault();
             void submitMessage();
           }
@@ -4985,7 +4985,7 @@ function SessionDetail({ syncError, olderHistoryError, maxMessageChars, session,
             }}
             onFocus={() => { if (autoScrollEnabled) settleScrollToBottom('smooth'); }}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+              if (isPlainEnter(event)) {
                 event.preventDefault();
                 void submitMessage();
               }

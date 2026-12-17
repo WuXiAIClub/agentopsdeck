@@ -1,3 +1,4 @@
+import { durableRename } from '../utils/durable-rename.js';
 import { constants } from 'node:fs';
 import { lstat, open, mkdir, rename, link, unlink, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -105,7 +106,7 @@ export async function writeWorkspaceFile(input: {
     await input.checkpoint?.('prepared');
     await guard();
     if (!same(stagingStat, await directory(staging))) throw new Error('Staging changed');
-    await rename(target, original);
+    await durableRename(target, original);
     await syncDirectory(staging); await syncDirectory(folder);
     await input.checkpoint?.('captured');
     await guard();
