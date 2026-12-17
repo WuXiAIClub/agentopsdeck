@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3791,
+    "totalFiles": 3793,
     "byKind": {
       "config": 63,
       "docs": 65,
       "asset": 8,
-      "test": 1825,
-      "runtime": 1816,
+      "test": 1826,
+      "runtime": 1817,
       "generated": 14
     },
     "byModule": {
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 61,
+      "server": 63,
       "antigravity": 17,
       "execution": 470,
       "api-auth": 392,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3737,
+      "semantic": 3739,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3756,
+      "no-finding": 3758,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -43230,6 +43230,34 @@
         "all/hub/connector 注册条件核对"
       ],
       "notes": "单一角色函数控制 Hub 与 Connector 注册，在 application 和 async 独立工厂调用；all 为兼容组合，connector-only 不应制造 Hub owner。非法角色回落 all 是 config.ts 的部署输入行为，不是 HTTP 可控角色切换；未把默认 role 当作 native 隔离 sandbox。",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/sse-idle-watchdog.test.ts",
+      "size": 585,
+      "sha256": "82b48e373957d93cfd45081b0ecbea6e7d31a3cc279c6f36ba69298240c261a1",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/sse-idle-watchdog.ts",
+      "size": 816,
+      "sha256": "81b453878b93c480196ad7fe5e48fcfb3448976162d740a4f86f49fea155fd64",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
