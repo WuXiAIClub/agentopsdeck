@@ -17,12 +17,12 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3784,
+    "totalFiles": 3785,
     "byKind": {
       "config": 63,
       "docs": 65,
       "asset": 8,
-      "test": 1821,
+      "test": 1822,
       "runtime": 1813,
       "generated": 14
     },
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 78,
+      "web": 79,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3730,
+      "semantic": 3731,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3749,
+      "no-finding": 3750,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -55385,6 +55385,20 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/lib/terminal-osc-status-rev04.test.ts",
+      "size": 935,
+      "sha256": "1949feb4ac1fd2877eb18f34e40a69b17828ac6896c7dff942c9526f09cbf725",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/lib/terminal-osc-status.test.ts",
       "size": 3053,
       "sha256": "2388e6b6b1dffc8b4576ac335843602c4761f7ff73491b9aec67f9a0d549d708",
@@ -55400,8 +55414,8 @@
     },
     {
       "path": "apps/web/src/lib/terminal-osc-status.ts",
-      "size": 5120,
-      "sha256": "7774904e6b9b33b39f51c18066f30c532b8072b78f37fe835e606fce45f3962b",
+      "size": 6464,
+      "sha256": "f1170d07c13788a9d5e67f27e3da72e9f6305aa3103df805025468f315c34651",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
