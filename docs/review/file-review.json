@@ -21619,8 +21619,8 @@
     },
     {
       "path": "apps/server/src/connector/update-journal.ts",
-      "size": 2029,
-      "sha256": "d5d4c8e0fa81548bd800a861d008ea89b97fa944b256b760b066e6ecfa7b1480",
+      "size": 2096,
+      "sha256": "3ef7ebfd6ebbd18fcbf18d07879d00b26f39f19859eb9a32b0347081dfa2edac",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -22724,8 +22724,8 @@
     },
     {
       "path": "apps/server/src/connector/workspace-file-write.ts",
-      "size": 8013,
-      "sha256": "d074dbf17f7bbdee18726752cf260b40cde92e20a29e2d0f8f9f75dda7ec838d",
+      "size": 8080,
+      "sha256": "e761acd475181dfe89d51db1f2eaf90011cd1fc10979bc7aa7c3afbe3b591791",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -39366,8 +39366,8 @@
     },
     {
       "path": "apps/server/src/routes/files.ts",
-      "size": 45620,
-      "sha256": "40fe906ae462db53053e310aab884a7174080163fe45e09e4053ede5f086a306",
+      "size": 45694,
+      "sha256": "672700b164784ec4a5e64ab8e1d561d3163b40d43c17d21cccc90d397716107f",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",

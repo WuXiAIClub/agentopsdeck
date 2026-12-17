@@ -1,3 +1,4 @@
+import { durableRename } from '../utils/durable-rename.js';
 import { constants as fsConstants } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { access, link, lstat, mkdir, open, readdir, realpath, rename, rm, rmdir, stat, unlink } from 'node:fs/promises';
@@ -172,7 +173,7 @@ export function registerFileRoutes(app: Hono, options: FileRoutesOptions = {}) {
         });
         await unlink(existing.realPath);
       } else {
-        await rename(existing.realPath, target.realPath).catch((error: NodeJS.ErrnoException) => {
+        await durableRename(existing.realPath, target.realPath).catch((error: NodeJS.ErrnoException) => {
           if (error.code === 'EEXIST' || error.code === 'ENOTEMPTY') throw Object.assign(new Error('target already exists'), { status: 409 });
           throw error;
         });
@@ -372,7 +373,7 @@ export async function saveWorkspaceText(scope: FileBrowserScope, input: unknown,
       await finalCas();
     }
     check();
-    await rename(temporary, key); created = false;
+    await durableRename(temporary, key); created = false;
     return { revision: textRevision(bytes) };
   } finally { textWrites.delete(key); if (created) await rm(temporary, { force: true }); }
 }
