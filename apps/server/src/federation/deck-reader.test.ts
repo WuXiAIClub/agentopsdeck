@@ -41,8 +41,22 @@ test('DeckStore exports only settled conversation text and detects rewritten vis
   const first = await (await app.request(path)).json() as { messages: unknown; checkpoint: string };
   assert.deepEqual(first.messages, [{ sequence: 1, role: 'user', text: 'hello' }]);
   const next = path + '?after=1&checkpoint=' + first.checkpoint;
+  const waiting = app.request(next + '&wait=1');
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(deck.changes.waiting, 1);
+  deck.addMessage({ ...base, id: 'other-2', sessionKey: 'codex:private' });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(deck.changes.waiting, 1);
   deck.addMessage({ ...base, id: 'reply', text: 'world', createdAt: 3, role: 'assistant', phase: 'final_answer' });
-  const page = await (await app.request(next)).json() as { messages: unknown };
+  const page = await (await waiting).json() as { messages: unknown };
+  assert.equal(deck.changes.waiting, 0);
+  const abort = new AbortController();
+  const interrupted = app.request(path + '?after=2&wait=1&checkpoint=' + (page as { checkpoint?: string }).checkpoint,
+    { signal: abort.signal });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  abort.abort();
+  await interrupted;
+  assert.equal(deck.changes.waiting, 0);
   assert.deepEqual(page.messages, [{ sequence: 2, role: 'assistant', text: 'world' }]);
   deck.addMessage({ ...base, id: 'user', text: 'revised', createdAt: 2 });
   assert.equal((await app.request(next)).status, 409);

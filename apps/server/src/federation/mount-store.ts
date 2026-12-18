@@ -16,6 +16,9 @@ export class MountStore {
         mount_id TEXT NOT NULL REFERENCES federation_mounts(id),
         PRIMARY KEY(binding, actor, grant_id)
       );
+      CREATE TABLE IF NOT EXISTS federation_hidden (
+        mount_id TEXT PRIMARY KEY REFERENCES federation_mounts(id) ON DELETE CASCADE
+      );
       CREATE INDEX IF NOT EXISTS federation_by_mount ON federation_sources(mount_id);
       CREATE TABLE IF NOT EXISTS federation_retired_sources (
         binding TEXT NOT NULL, actor TEXT NOT NULL, grant_id TEXT NOT NULL,
@@ -62,20 +65,41 @@ export class MountStore {
     return typeof row?.mount_id === 'string' ? row.mount_id : null;
   }
 
+  leave(actor: Principal, id: string) {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const sources = this.sources(actor, id);
+      for (const source of sources) this.detach(actor, source.binding, source.grantId);
+      this.db.exec('COMMIT');
+      return sources.length;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
   detach(actor: Principal, binding: Binding, grant: string) {
     return this.db.prepare('INSERT INTO federation_retired_sources VALUES(?,?,?) ON CONFLICT DO NOTHING')
       .run(...this.scope(actor, binding, grant)).changes === 1;
   }
 
   // Page local candidates only; the caller must confirm an active grant before display.
-  candidates(actor: Principal, after = '') {
+  visibility(actor: Principal, id: string, hidden: boolean) {
+    if (!this.resolve(actor, id)) return false;
+    this.db.prepare(hidden ? 'INSERT OR IGNORE INTO federation_hidden VALUES (?)'
+      : 'DELETE FROM federation_hidden WHERE mount_id=?').run(id);
+    return true;
+  }
+
+  candidates(actor: Principal, after = '', hidden = false) {
     return this.db.prepare(`SELECT m.id,m.node,m.alias,s.binding,s.grant_id FROM federation_mounts m
       JOIN federation_sources s ON s.mount_id=m.id AND s.actor=m.actor
       WHERE m.hub=? AND m.actor=? AND m.id IN (
         SELECT p.id FROM federation_mounts p WHERE p.hub=? AND p.actor=? AND p.id>?
+          AND EXISTS (SELECT 1 FROM federation_hidden h WHERE h.mount_id=p.id)=?
           AND EXISTS (SELECT 1 FROM federation_sources x WHERE x.mount_id=p.id)
         ORDER BY p.id LIMIT 50
-      ) ORDER BY m.id`).all(this.hubId, principalKey(actor), this.hubId, principalKey(actor), after)
+      ) ORDER BY m.id`).all(this.hubId, principalKey(actor), this.hubId, principalKey(actor), after, Number(hidden))
       .map(row => {
         const [nodeId, hubId, bindingId] = JSON.parse(String(row.binding));
         const binding = { nodeId, hubId, bindingId };

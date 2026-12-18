@@ -1,8 +1,32 @@
-# Read-only session sharing
+# Session sharing and restricted creation
+
+Standalone Connector (async mode): enable export only, with a separate publication identity and listener. Set `publication.offers` to a list of objects with `id` (fresh lowercase UUID), `binding` (recipient bindingId), `alias` (listed session), and `expires` (absolute Unix milliseconds). Deliver each ID privately to its recipient. On startup the Connector reconciles this entire list; removing an entry retires that ID on restart. Use an empty list to retire all. No creation profiles or remote administration. Configuration is not hot-reloaded.
 
 [简体中文](federation.zh-CN.md) · [Documentation](README.md)
 
-Each person stays on their Hub. A trusted all-in-one publisher exposes only explicitly listed local Codex sessions. A receiving Hub (hub or all role) mounts text under Sessions → Shared chats. There is no remote execution, file access or automatic export of other Connectors. Past and future conversation text can itself contain sensitive data; review before sharing. Trust the receiving Hub operator, who controls the paired client identity.
+Each person stays on their Hub. Only explicitly listed local Codex sessions are published. A receiving Hub (hub or all role) mounts text under Sessions → Shared chats. Sharing is read-only by default, without file access or automatic export of other Connectors. Past and future conversation text can itself contain sensitive data; review before sharing. Trust the receiving Hub operator, who controls the paired client identity.
+
+An all-in-one publisher can optionally set `publication.executionProfiles` to an array. Each entry binds a published `sessionKey` to an isolated service's `id`, `generation` and absolute private Unix socket path `socket`. Rotate the generation when replacing a service. An administrator must separately enable sending on each accepted invitation. Never bind personal execution environments.
+
+For existing sessions provision an isolated service accepting JSON fields profile, generation, commandId, messageId, actorId and text at `POST /submit`. After durable admission deduplicated by commandId, return HTTP 200 with the first four fields unchanged and accepted=true. The service owns execution and reply projection. No confirmation within 3.5 seconds means unknown outcome without automatic replay. Confirmation does not prove Agent execution.
+
+An execution profile may specify `budget: {"payer":"studio","turnsPerDay":100}`. The public payer label shares a single limit across profiles and requires a consistent limit. Each distinct admission counts once per UTC day. This measures admitted turns, not provider charges. Participants see the payer and remaining shared quota.
+
+## Restricted creation (optional)
+
+An administrator can invite 1–32 paired contacts to create one fresh conversation each. In Shared conversations → Creation invitations, select a profile, contacts and duration (1 or 24 hours). Send each contact only their own ID. Check the inventory after a lost response before issuing another batch. On the receiving Hub choose Create from an invitation, select the paired source and enter the ID. Use the same ID to recover the mount after a refresh. An unknown outcome never triggers another creation. Reconcile it with the operator of the isolated service.
+
+Access ends at the original deadline or revocation. Revoking does not delete the conversation or recall delivered text. Creation alone grants no execution, approval, file or account access.
+
+New sessions default to read-only. Optionally set `AOD_ISOLATED_AGENT_SOCKET` on the creation worker to a dedicated Agent's absolute Unix socket path and set `allowParticipation: true` on the matching creationProfiles entry. Administrators then enable sending per invitation. The Agent accepts profile, generation, alias, commandId, messageId and text at `POST /reply`, deduplicates by commandId, isolates context by alias and returns the first five fields unchanged with final text in text within 120 seconds. The worker confirms after storing the reply. Unknown outcomes block subsequent turns pending manual reconciliation. Never attach a personal Agent.
+
+For each profile provision a separate unprivileged service account, private database directory and dedicated Unix socket directory. Both directories must be owned by the service account; restrict socket group access to the publishing process. Do not reuse a personal database, home or credentials. Example entry point after building:
+
+```sh
+node apps/server/dist/federation/creation-worker-main.js review v1 /var/lib/aod-review/store.sqlite /run/aod-review/worker.sock
+```
+
+Add `"creationProfiles":[{"id":"review","generation":"v1","socket":"/run/aod-review/worker.sock"}]` inside the private `publication` object. Omit this field to disable creation. Profile IDs must be unique. Change the generation when replacing an environment; old invitations become unavailable. Keep the private socket and its parent inaccessible to other accounts. A missing worker never routes requests to personal sessions.
 
 ## Mixed desktops and shared layouts
 
@@ -40,4 +64,6 @@ Use a unique binding ID per pair and stable, non-sensitive aliases. Never reuse 
 
 Open the conversation locally to prepare its history. In Shared chats an administrator selects the recipient, alias and duration (1 hour, 24 hours or one week), then creates an invitation. Send its ID privately. The designated member selects the paired source and accepts on their own Hub. Refresh status after an uncertain result; do not blindly repeat a change.
 
-The visible transcript checks every five seconds and retains the latest 100 loaded messages. Only settled user text and final replies are eligible; tools and attachments are excluded. Revoke in the publisher's list to deny further reads. Previously copied text cannot be recalled. A publisher outage beyond the five-minute lease requires a new invitation. To stop, revoke first, disable the flags and safely restart. Keep the separate federation database with its original instance; do not copy it between Hubs.
+Visible chats retain the last 100 loaded messages. For local projections the browser requests incremental updates with a bounded wait of three seconds. Other sources fall back to periodic refresh. Only settled user text and final replies are eligible; tools and attachments are excluded.
+
+Leave shared chat removes all current sources for your account. Rejoining requires a new invitation. Publishers can revoke one invitation or the listed invitations on a pairing. Check the confirmed count; other pairings are independent. Previously copied text cannot be recalled. A publisher outage beyond the five-minute lease requires a new invitation. To stop, revoke first, disable the flags and safely restart. Keep the separate federation database with its original instance; do not copy it between Hubs.

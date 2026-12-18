@@ -12,7 +12,7 @@ its permissions. No public image, installer or GitHub repository is assumed here
 | Install and run from source | [Installation](installation.md) |
 | Log in and use the workspace | [User guide](user-guide.md) |
 | Configure an independent instance | [Configuration](configuration.md) |
-| Share a read-only conversation across Hubs | [Session sharing](federation.md) |
+| Share conversations and issue restricted creation invitations | [Session sharing](federation.md) |
 | Enable agents or separate Hub/Connector | [Integrations](integrations.md) |
 | Understand permissions & Connector token scopes | [Permissions & scopes](permissions.md) |
 | Coordinate multi-session roles across Connectors | [Session orchestration](orchestration.md) |

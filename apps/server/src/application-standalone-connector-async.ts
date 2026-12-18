@@ -72,7 +72,8 @@ export async function createAsyncStandaloneConnectorLayer(config: ServerConfig, 
   const ready = () => !frozen && started && surface?.ready === true;
   const freeze = () => { frozen = true; report(4); };
   const closeAuth = () => authClosing ??= auth ? auth.close() : Promise.resolve();
-  const drains = [freeze, closeAuth, () => surface?.close()];
+  let publication: Promise<{ close(): Promise<void> }> | undefined;
+  const drains = [freeze, closeAuth, async () => { await (await publication?.catch(() => undefined))?.close(); }, () => surface?.close()];
   const close = createShutdownCleanup(createIndependentDrain(drains, 'auth-route-drain', diagnostics), [], diagnostics);
   try {
     auth = await createAsyncStandaloneAuthLayer(config, {
@@ -212,8 +213,18 @@ export async function createAsyncStandaloneConnectorLayer(config: ServerConfig, 
     const start = (): Promise<void> => {
       if (frozen) return Promise.reject(new ConnectorOwnerUnavailable());
       if (starting) return starting;
-      return starting = originalSurface.start().then(() => {
+      return starting = originalSurface.start().then(async () => {
         if (frozen || !originalSurface.ready) throw new ConnectorOwnerUnavailable();
+        const options = config.federation;
+        if (options?.exportEnabled) {
+          const nodeId = originalSurface.nodeId;
+          publication = import('./federation/runtime.js').then(({ startFederation }) =>
+            startFederation({ ...options, importEnabled: false, database: options.database + '.connector' },
+              nodeId, { standalone: true, nodeId, connectionId: nodeId, deck: originalSurface.deck,
+                ready: key => !frozen && started && originalSurface.historyReady(key) }));
+          await publication;
+          if (frozen || !originalSurface.ready) throw new ConnectorOwnerUnavailable();
+        }
         started = true; report(3);
       }).catch(async () => {
         report(5, true);

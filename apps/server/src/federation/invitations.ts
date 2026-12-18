@@ -23,6 +23,15 @@ export class Invitations {
     return id;
   }
 
+  attachCreated(id: string, peer: Recipient, alias: string, expires: number) {
+    if (expires <= this.now()) return false;
+    this.db.prepare("INSERT OR IGNORE INTO federation_invitations VALUES(?,?,?,?,?,'pending')")
+      .run(id, bindingKey(peer.binding), principalKey(peer.actor), identifier(alias), expires);
+    return !!this.db.prepare(`SELECT 1 FROM federation_invitations WHERE id=? AND binding=? AND actor=?
+      AND alias=? AND until_ms=? AND state!='retired'`)
+      .get(id, bindingKey(peer.binding), principalKey(peer.actor), alias, expires);
+  }
+
   accept(id: string, peer: Recipient): ReadTarget | undefined {
     const row = this.db.prepare(`UPDATE federation_invitations SET state='accepted'
       WHERE id=? AND binding=? AND actor=? AND state!='retired' AND until_ms>?
@@ -30,6 +39,27 @@ export class Invitations {
     if (!row || typeof row.alias !== 'string') return;
     return { binding: { ...peer.binding }, actor: { ...peer.actor }, grantId: id,
       resource: { kind: 'session', nodeId: peer.binding.nodeId, alias: row.alias } };
+  }
+
+  reconcile(entries: readonly { id: string; peer: Recipient; alias: string; expires: number }[]) {
+    const ids = new Set<string>();
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const { id, peer, alias, expires } of entries) {
+        if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id) || ids.has(id)
+          || !Number.isSafeInteger(expires) || expires <= 0) throw Error('Invalid connector invitation');
+        ids.add(id);
+        if (expires <= this.now()) { this.retire(id); continue; }
+        if (!this.attachCreated(id, peer, identifier(alias), expires))
+          throw Error('Connector invitation changed or retired');
+      }
+      for (const row of this.db.prepare("SELECT id FROM federation_invitations WHERE state!='retired'").all())
+        if (!ids.has(String(row.id))) this.retire(String(row.id));
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
   }
 
   deadline(id: string, peer: Recipient) {

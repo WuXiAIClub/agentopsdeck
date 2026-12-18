@@ -41,6 +41,16 @@ test('only the paired account can accept and a changed account prevents attachme
   user = 'alice';
   assert.equal((await accept()).status, 200);
   assert.equal(mounts.candidates(actor, '').length, 1);
+  const mount = mounts.candidates(actor)[0]!.mountId;
+  const leave = () => app.request('/mounts/' + mount + '/leave', { method: 'POST',
+    headers: { 'x-agentopsdeck-recovery-scope': scope } });
+  user = 'bob';
+  assert.deepEqual(await (await leave()).json(), { detached: 0 });
+  user = 'alice';
+  assert.deepEqual(await (await leave()).json(), { detached: 1 });
+  assert.deepEqual(await (await leave()).json(), { detached: 0 });
+  assert.equal(mounts.resolve(actor, mount), undefined);
+  assert.notEqual((await accept()).status, 200);
 });
 
 test('member routes pin the original account through delivery and never read history for the directory', async t => {

@@ -5,12 +5,13 @@ import { bindingKey, identifier, principalKey } from './foundation.js';
 
 export type IsolatedWorker = {
   generation: string;
+  budget?: { payer: string; turnsPerDay: number };
   accept(message: { commandId: string; messageId: string; actorId: string; text: string }): Promise<string>;
 };
 import type { Participation } from './participation.js';
 import type { ReadTarget } from './read-authority.js';
 
-type Route = { runtime: string; sessionKey: string };
+type Route = { runtime: string; sessionKey: string; budget?: IsolatedWorker['budget'] };
 type Receipt = { commandId: string; messageId: string; sequence: string; acceptedAt: number };
 
 // Connector-local only. The owner resolves the route; peer input is text and a request ID.
@@ -24,7 +25,43 @@ export class Submissions {
       digest TEXT NOT NULL, command TEXT UNIQUE NOT NULL, message TEXT UNIQUE NOT NULL,
       position INTEGER UNIQUE NOT NULL, accepted INTEGER NOT NULL,
       PRIMARY KEY(source,actor,request)
-    )`);
+    );
+    CREATE TABLE IF NOT EXISTS federation_blocked_receipts (
+      command TEXT PRIMARY KEY, blocked_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS federation_worker_receipts (
+      command TEXT PRIMARY KEY, confirmed INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS federation_turn_budget (
+      command TEXT PRIMARY KEY, payer TEXT NOT NULL, utc_day INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS federation_turn_budget_day ON federation_turn_budget(payer,utc_day)`);
+  }
+
+  budget(target: ReadTarget) {
+    const budget = this.resolve(target)?.budget;
+    if (!budget) return;
+    const day = Math.floor(Date.now() / 86400000);
+    const used = Number(this.db.prepare('SELECT COUNT(*) AS n FROM federation_turn_budget WHERE payer=? AND utc_day=?')
+      .get(budget.payer, day)?.n);
+    return { ...budget, remaining: Math.max(0, budget.turnsPerDay - used), day };
+  }
+
+  receipt(target: ReadTarget, request: string) {
+    const row = this.db.prepare(`SELECT s.command,s.message,s.version,q.state,w.confirmed,b.blocked_at
+      FROM federation_submissions s LEFT JOIN connector_turns q ON q.id=s.command AND q.sequence=s.position
+      LEFT JOIN federation_blocked_receipts b ON b.command=s.command
+      LEFT JOIN federation_worker_receipts w ON w.command=s.command
+      WHERE s.source=? AND s.actor=? AND s.request=? AND s.grant_id=? AND s.alias=?`)
+      .get(bindingKey(target.binding), principalKey(target.actor), identifier(request), target.grantId, target.resource.alias);
+    if (!row || !this.policy.permits(target, Number(row.version))) return;
+    return { commandId: row.command, messageId: row.message,
+      state: row.confirmed != null ? 'accepted' : row.blocked_at != null ? 'blocked' : row.state ?? 'outcome_unknown' };
+  }
+
+  permission(target: ReadTarget) {
+    const state = this.policy.status(target);
+    return state.enabled && this.resolve(target) ? state.version : undefined;
   }
 
   // Called only by the Connector owning the worker. Never fall back to a personal adapter.
@@ -43,11 +80,28 @@ export class Submissions {
     const digest = createHash('sha256').update(JSON.stringify([
       target.grantId, version, target.resource.alias, runtime, sessionKey, text,
     ])).digest('hex');
-    if (current?.runtime !== runtime || current.sessionKey !== sessionKey
-      || row.actor !== actorId || row.actor !== principalKey(target.actor) || row.source !== bindingKey(target.binding)
-      || row.message !== messageId || row.digest !== digest || !this.policy.matches(target, version, worker.generation)) {
+    if (row.actor !== actorId || row.actor !== principalKey(target.actor) || row.source !== bindingKey(target.binding)
+      || row.message !== messageId || row.digest !== digest) {
       this.db.prepare("UPDATE connector_turns SET state='blocked', revision=revision+1 WHERE runtime=? AND id=? AND state='queued'")
         .run(runtime, head.id);
+      return 'blocked';
+    }
+    if (current?.runtime !== runtime || current.sessionKey !== sessionKey
+      || !this.policy.matches(target, version, worker.generation)) {
+      // A revoked, never-dispatched intent has a terminal receipt. Keep its admission
+      // identity and budget charge without fencing other participants behind it.
+      this.db.exec('BEGIN IMMEDIATE');
+      try {
+        const removed = this.db.prepare(`DELETE FROM connector_turns WHERE runtime=? AND session_key=?
+          AND id=? AND sequence=? AND state='queued' AND participation=?`)
+          .run(runtime, sessionKey, head.id, row.position!, row.participation!);
+        if (removed.changes !== 1) throw Error('Turn changed before denial');
+        this.db.prepare('INSERT INTO federation_blocked_receipts VALUES(?,?)').run(head.id, Date.now());
+        this.db.exec('COMMIT');
+      } catch (error) {
+        if (this.db.isTransaction) this.db.exec('ROLLBACK');
+        throw error;
+      }
       return 'blocked';
     }
     if (!this.queue.start(runtime, sessionKey, head.id)) return 'idle';
@@ -57,6 +111,7 @@ export class Submissions {
         this.db.exec('BEGIN IMMEDIATE');
         try {
           this.queue.settleClaimedBatchInTransaction(this.db, runtime, sessionKey, [head.id], 'accepted');
+          this.db.prepare('INSERT INTO federation_worker_receipts VALUES(?,?)').run(head.id, Date.now());
           this.db.exec('COMMIT');
           return 'accepted';
         } catch (error) {
@@ -107,6 +162,11 @@ export class Submissions {
         if (db !== this.db) throw new TurnAuthorizationError();
         check();
         authorize(db, turn);
+        const budget = this.budget(target);
+        if (budget) {
+          if (budget.remaining <= 0) throw new Error('Daily turn limit');
+          db.prepare('INSERT INTO federation_turn_budget VALUES(?,?,?)').run(id, budget.payer, budget.day);
+        }
         const result = db.prepare(`INSERT INTO federation_submissions
           SELECT ?,?,?,?,?,?,?,?,?,sequence,? FROM connector_turns WHERE runtime=? AND id=?`)
           .run(source, actor, request, target.grantId, version, target.resource.alias,

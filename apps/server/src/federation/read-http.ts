@@ -8,7 +8,7 @@ export type ConversationRow = {
   sequence: number; role: 'user' | 'assistant'; text: string;
 };
 export type ConversationReader = (target: ReadTarget, after: number, limit: number,
-  signal: AbortSignal, checkpoint?: string) => Promise<readonly ConversationRow[] |
+  signal: AbortSignal, checkpoint?: string, wait?: boolean) => Promise<readonly ConversationRow[] |
     { rows: readonly ConversationRow[]; checkpoint: string } | 'reset'>;
 
 export function readHttp(owner: ReadAuthority,
@@ -32,7 +32,7 @@ export function readHttp(owner: ReadAuthority,
     const raw = c.req.query('after') ?? '0';
     const after = Number(raw);
     if (!/^(0|[1-9][0-9]*)$/.test(raw) || !Number.isSafeInteger(after)) return c.body(null, 400);
-    const result = await read(target, after, 50, c.req.raw.signal, c.req.query('checkpoint'));
+    const result = await read(target, after, 50, c.req.raw.signal, c.req.query('checkpoint'), c.req.query('wait') === '1');
     if (!acceptsRevision(owner, target, lease.revision)) return c.notFound();
     if (result === 'reset') return c.json({ reset: true }, 409);
     const rows = 'rows' in result ? result.rows : result;

@@ -37,6 +37,7 @@ type Surface = Awaited<ReturnType<typeof createAsyncConnectorSurface>>;
 export type CombinedAsyncLayerOptions = Omit<AsyncConnectorSurfaceOptions,
   'config' | 'legacyReads' | 'committedPreferences' | 'projectionConsumersDrain'> & {
     federationImport?: import('./application-hub-async.js').FederationImport;
+    collaboration?: Pick<import('./federation/runtime.js').LocalPublication, 'isolatedExecution' | 'creationProfiles'>;
   };
 
 /** Borrowed-owner all-role composition, selected by the owned process factory.
@@ -140,7 +141,7 @@ export async function createAsyncCombinedLayer(config: ServerConfig, options: Co
         startupStage = 2;
         assemblingHub = createAsyncLocalHubLayer(config, originalSurface, { deferActivation: true,
           federationImport: options.federationImport,
-          publication: { nodeId: originalSurface.nodeId, deck: originalSurface.deck, ready: originalSurface.historyReady,
+          publication: { ...options.collaboration, nodeId: originalSurface.nodeId, deck: originalSurface.deck, ready: originalSurface.historyReady,
             connectionId: config.hub.defaultConnectionId },
           ...(applicationTransactions ? { applicationTransactions } : {}),
           signedStream: request => originalSurface.media?.library.isSignedStreamRequest(request) === true,

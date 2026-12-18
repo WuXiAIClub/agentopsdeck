@@ -10,15 +10,22 @@ import type { Recipient } from './invitations.js';
 
 export type ImportPeer = {
   recipient: Recipient;
-  dispatch: Parameters<typeof receiverHttp>[2];
+  dispatch: ReturnType<typeof import('./peer-transport.js').peerDispatch>;
 };
 
 export type Management = {
+  disconnect?(hub: string, snapshot: string[]): boolean;
+  withdraw?(hub: string, subject: string | null, ids: string[]): boolean;
+  contact?(owner: string, binding: string, hub: string, subject: string, group: string): boolean;
+  profiles?(): string[];
+  creationInventory?(before: number): ReturnType<import('./creation.js').CreationOffers['inventory']>;
+  createOffers?(bindings: string[], profile: string, hours: number): string[] | undefined;
+  revokeCreation?(id: string): boolean;
   participation?(binding: string, id: string, change?: { expected: number; enabled: boolean }):
     { version: number; enabled: boolean; available: boolean } | 'conflict' | undefined;
   layoutStatus(): { binding: string; sessions: string[]; layouts: { id: string; revision: number }[] }[];
   publish(binding: string, id: string, revision: number, input: unknown): { id: string; revision: number } | undefined;
-  list(): { binding: string; hub: string; subject: string; aliases: string[];
+  list(owner: string): { binding: string; hub: string; subject: string; aliases: string[];
     shares: { id: string; alias: string; expires: number; state: string }[] }[];
   offer(binding: string, alias: string, hours: number): string | undefined;
   revoke(binding: string, id: string): boolean;
@@ -35,6 +42,7 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
   // Body limits can replace the raw Request after authentication.
   const checks = new WeakMap<object, () => Promise<unknown>>();
   const admins = new WeakSet<Request>();
+  const scoped = new WeakMap<object, Principal>();
   app.use('*', async (c, next) => {
     const request = c.req.raw;
     c.header('Cache-Control', 'private, no-store');
@@ -43,6 +51,7 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
       const hint = request.headers.get('x-agentopsdeck-recovery-scope');
       if (hint !== null && hint !== authority.recoveryScope) return c.body(null, 409);
       actors.set(request, { issuer, subject: identifier(authority.principal.userId) });
+      scoped.set(c.req, actors.get(request)!);
       checks.set(c.req, authority.check);
       if (authority.principal.admin) admins.add(request);
       await next();
@@ -53,13 +62,14 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     } finally {
       actors.delete(request);
       checks.delete(c.req);
+      scoped.delete(c.req);
       admins.delete(request);
     }
   });
   app.get('/sharing', c => {
     const admin = admins.has(c.req.raw);
     return c.json({ hub: issuer, subject: actors.get(c.req.raw)!.subject, node: admin ? localNode : undefined,
-      recipients: admin && management ? management.list() : [] });
+      recipients: admin && management ? management.list(JSON.stringify([issuer, actors.get(c.req.raw)!.subject])) : [] });
   });
   app.use('/sharing/*', async (c, next) => {
     if (!management || !admins.has(c.req.raw)) return c.notFound();
@@ -67,6 +77,79 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     await checks.get(c.req)!();
     c.req.raw.signal.throwIfAborted();
     await next();
+  });
+  app.post('/sharing/disconnect', bodyLimit({ maxSize: 65536 }), async c => {
+    const data = await c.req.json().catch(() => null);
+    if (typeof data?.hub !== 'string' || !Array.isArray(data.snapshot)
+      || !data.snapshot.every((value: unknown) => typeof value === 'string')) return c.body(null, 400);
+    await checks.get(c.req)!();
+    c.req.raw.signal.throwIfAborted();
+    return management!.disconnect?.(data.hub, data.snapshot) ? c.json({ disconnected: true }) : c.body(null, 409);
+  });
+  app.post('/sharing/withdraw', bodyLimit({ maxSize: 65536 }), async c => {
+    const data = await c.req.json().catch(() => null);
+    if (typeof data?.hub !== 'string' || !(data.subject === null || typeof data.subject === 'string')
+      || !Array.isArray(data.ids) || !data.ids.length || data.ids.length > 1000
+      || !data.ids.every((id: unknown) => typeof id === 'string' && /^[a-f0-9-]{36}$/.test(id)))
+      return c.body(null, 400);
+    await checks.get(c.req)!();
+    c.req.raw.signal.throwIfAborted();
+    return management!.withdraw?.(data.hub, data.subject, data.ids) ? c.json({ count: data.ids.length }) : c.body(null, 409);
+  });
+  app.post('/sharing/contact/:binding', bodyLimit({ maxSize: 4096 }), async c => {
+    const data = await c.req.json().catch(() => null);
+    if (typeof data?.group !== 'string' || data.group.length > 64 || /[\p{Cc}\p{Cf}]/u.test(data.group))
+      return c.body(null, 400);
+    await checks.get(c.req)!();
+    c.req.raw.signal.throwIfAborted();
+    const owner = JSON.stringify([issuer, scoped.get(c.req)!.subject]);
+    return management!.contact?.(owner, c.req.param('binding'), data.hub, data.subject, data.group.trim())
+      ? c.json({ saved: true }) : c.notFound();
+  });
+  app.get('/sharing/creation/profiles', c => c.json({ profiles: management!.profiles?.() ?? [] }));
+  app.get('/sharing/creation/offers', c => {
+    const cursor = c.req.query('before') ?? '0';
+    if (!/^(0|[1-9]\d*)$/.test(cursor) || !Number.isSafeInteger(Number(cursor))) return c.body(null, 400);
+    return c.json(management!.creationInventory?.(Number(cursor)) ?? { offers: [], next: null });
+  });
+  app.post('/sharing/creation/offers', bodyLimit({ maxSize: 8192 }), async c => {
+    const input = await c.req.json().catch(() => null);
+    if (!input || Object.keys(input).sort().join(',') !== 'bindings,hours,profile'
+      || !Array.isArray(input.bindings) || !input.bindings.length || input.bindings.length > 32
+      || !input.bindings.every((item: unknown) => typeof item === 'string')
+      || new Set(input.bindings).size !== input.bindings.length
+      || typeof input.profile !== 'string' || ![1, 24].includes(input.hours)) return c.body(null, 400);
+    await checks.get(c.req)!();
+    c.req.raw.signal.throwIfAborted();
+    const offers = management!.createOffers?.(input.bindings, input.profile, input.hours);
+    return offers ? c.json({ offers }) : c.notFound();
+  });
+  app.post('/sharing/creation/retire/:id', c => {
+    const id = c.req.param('id');
+    return /^[a-f0-9-]{36}$/.test(id) && management!.revokeCreation?.(id) ? c.json({ revoked: true }) : c.notFound();
+  });
+  app.post('/publishers/:binding/creation/:id/:request', async c => {
+    if (!c.req.header('x-agentopsdeck-recovery-scope')) return c.body(null, 409);
+    const { binding, id, request } = c.req.param();
+    if (![id, request].every(item => /^[a-f0-9-]{36}$/.test(item))) return c.body(null, 400);
+    const actor = scoped.get(c.req)!;
+    const peer = peers.find(p => p.recipient.binding.bindingId === binding
+      && principalKey(p.recipient.actor) === principalKey(actor));
+    if (!peer) return c.notFound();
+    await checks.get(c.req)!();
+    c.req.raw.signal.throwIfAborted();
+    const reply = await peer.dispatch(peer.recipient, '/creation/' + id + '/' + request, c.req.raw.signal);
+    if (reply.status !== 200) return c.body(null, reply.status === 404 ? 404 : 503);
+    const result = await reply.json() as { state: string; grant?: string };
+    if (result.state === 'unknown') return c.json({ state: 'unknown' });
+    if (result.state !== 'created' || result.grant !== id) return c.body(null, 503);
+    const check = checks.get(c.req)!;
+    await check();
+    const mounted = await receiverHttp(mounts, async () => peer.recipient, peer.dispatch, Date.now, check)
+      .request('/invitations/' + id + '/accept', { method: 'POST', signal: c.req.raw.signal });
+    if (!mounted.ok) return c.body(null, mounted.status === 404 ? 404 : 503);
+    const { mountId } = await mounted.json() as { mountId: string };
+    return c.json({ state: 'created', mountId });
   });
   app.get('/layouts', async c => {
     const actor = actors.get(c.req.raw)!;
@@ -144,12 +227,109 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     return receiverHttp(mounts, async () => peer.recipient, peer.dispatch, Date.now, check)
       .request('/invitations/' + id + '/accept', { method: 'POST', signal: req.signal });
   });
+  app.post('/mounts/:mount/request-access', async c => {
+    if (!c.req.header('x-agentopsdeck-recovery-scope')) return c.body(null, 409);
+    const actor = scoped.get(c.req)!;
+    const mount = c.req.param('mount');
+    if (!/^[a-f0-9-]{36}$/.test(mount)) return c.body(null, 400);
+    const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(4000)]);
+    for (const target of mounts.sources(actor, mount)) {
+      const peer = peers.find(p => bindingKey(p.recipient.binding) === bindingKey(target.binding)
+        && principalKey(p.recipient.actor) === principalKey(actor));
+      if (!peer) continue;
+      await checks.get(c.req)!();
+      signal.throwIfAborted();
+      const reply = await peer.dispatch(peer.recipient, '/sessions/' + target.grantId + '/request-access', signal);
+      await reply.body?.cancel();
+      if (reply.status === 204) return c.json({ requested: true });
+      if (reply.status !== 404) return c.body(null, 503);
+    }
+    return c.notFound();
+  });
+  app.get('/mounts/:mount/participation', async c => {
+    const actor = actors.get(c.req.raw)!;
+    const mount = c.req.param('mount');
+    const sources = mounts.sources(actor, mount);
+    for (const target of sources) {
+      const peer = peers.find(p => bindingKey(p.recipient.binding) === bindingKey(target.binding)
+        && principalKey(p.recipient.actor) === principalKey(actor));
+      if (!peer) continue;
+      const reply = await peer.dispatch(peer.recipient, '/sessions/' + target.grantId + '/participation', c.req.raw.signal);
+      if (reply.status !== 200) continue;
+      const { version, budget } = await reply.json() as { version: number;
+        budget?: { payer: string; remaining: number; turnsPerDay: number } };
+      if (budget !== undefined && (!budget || typeof budget.payer !== 'string'
+        || !/^[a-zA-Z0-9_-][a-zA-Z0-9_.:-]{0,127}$/.test(budget.payer)
+        || !Number.isSafeInteger(budget.remaining) || !Number.isSafeInteger(budget.turnsPerDay)
+        || budget.remaining < 0 || budget.turnsPerDay < 1 || budget.remaining > budget.turnsPerDay)) continue;
+      if (Number.isSafeInteger(version) && version > 0)
+        return c.json({ source: target.binding.bindingId, grant: target.grantId, version,
+          ...(budget ? { budget: { payer: budget.payer, remaining: budget.remaining, turnsPerDay: budget.turnsPerDay } } : {}) });
+    }
+    return c.json({ version: 0 });
+  });
+  app.get('/mounts/:mount/receipts/:binding/:grant/:request', async c => {
+    const actor = scoped.get(c.req)!;
+    const { mount, binding, grant, request } = c.req.param();
+    if (![grant, request].every(id => /^[a-f0-9-]{36}$/.test(id))) return c.body(null, 400);
+    const target = mounts.sources(actor, mount).find(s => s.binding.bindingId === binding && s.grantId === grant);
+    if (!target) return c.notFound();
+    const peer = peers.find(p => bindingKey(p.recipient.binding) === bindingKey(target.binding)
+      && principalKey(p.recipient.actor) === principalKey(actor));
+    if (!peer) return c.notFound();
+    const response = await peer.dispatch(peer.recipient, '/sessions/' + grant + '/receipts/' + request, c.req.raw.signal);
+    if (response.status !== 200) return c.body(null, response.status === 404 ? 404 : 503);
+    const { state } = await response.json() as { state: string };
+    if (!['queued', 'dispatching', 'accepted', 'blocked', 'outcome_unknown'].includes(state)) return c.body(null, 503);
+    return c.json({ state });
+  });
+  app.post('/mounts/:mount/submit', bodyLimit({ maxSize: 400000 }), async c => {
+    if (!c.req.header('x-agentopsdeck-recovery-scope')) return c.body(null, 409);
+    const actor = scoped.get(c.req)!;
+    const data = await c.req.json().catch(() => null);
+    if (!data || Object.keys(data).sort().join(',') !== 'grant,requestId,source,text,version'
+      || typeof data.text !== 'string' || !data.text.trim() || Buffer.byteLength(data.text) > 65536
+      || typeof data.requestId !== 'string' || !/^[a-f0-9-]{36}$/.test(data.requestId)
+      || !Number.isSafeInteger(data.version) || data.version < 1) return c.body(null, 400);
+    await checks.get(c.req)!();
+    c.req.raw.signal.throwIfAborted();
+    const target = mounts.sources(actor, c.req.param('mount')).find(s =>
+      s.binding.bindingId === data.source && s.grantId === data.grant);
+    if (!target) return c.notFound();
+    const peer = peers.find(p => bindingKey(p.recipient.binding) === bindingKey(target.binding)
+      && principalKey(p.recipient.actor) === principalKey(actor));
+    if (!peer) return c.notFound();
+    const reply = await peer.dispatch(peer.recipient, '/sessions/' + target.grantId + '/submit', c.req.raw.signal,
+      { requestId: data.requestId, version: data.version, text: data.text });
+    if (reply.status === 429) return c.body(null, 429);
+    if (reply.status !== 202) return c.body(null, reply.status === 409 ? 409 : reply.status === 404 ? 404 : 503);
+    const { commandId, messageId } = await reply.json() as { commandId: string; messageId: string };
+    if (![commandId, messageId].every(id => typeof id === 'string' && /^[a-f0-9-]{36}$/.test(id))) return c.body(null, 503);
+    return c.json({ commandId, messageId }, 202);
+  });
+  app.post('/mounts/:mount/visibility/:mode', async c => {
+    if (!c.req.header('x-agentopsdeck-recovery-scope')) return c.body(null, 409);
+    const { mount, mode } = c.req.param();
+    if (!/^[a-f0-9-]{36}$/.test(mount) || !['hide', 'show'].includes(mode)) return c.body(null, 400);
+    await checks.get(c.req)!();
+    c.req.raw.signal.throwIfAborted();
+    return mounts.visibility(scoped.get(c.req)!, mount, mode === 'hide')
+      ? c.json({ hidden: mode === 'hide' }) : c.notFound();
+  });
+  app.post('/mounts/:mount/leave', async c => {
+    if (!c.req.header('x-agentopsdeck-recovery-scope')) return c.body(null, 409);
+    const mount = c.req.param('mount');
+    if (!/^[a-f0-9-]{36}$/.test(mount)) return c.body(null, 400);
+    await checks.get(c.req)!();
+    c.req.raw.signal.throwIfAborted();
+    return c.json({ detached: mounts.leave(scoped.get(c.req)!, mount) });
+  });
   app.get('/mounts', async c => {
     const actor = actors.get(c.req.raw);
     if (!actor) return c.notFound();
     const after = c.req.query('after') ?? '';
     if (after && !/^[0-9a-f-]{36}$/.test(after)) return c.body(null, 400);
-    const rows = mounts.candidates(actor, after);
+    const rows = mounts.candidates(actor, after, c.req.query('hidden') === '1');
     const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(4000)]);
     const approved = new Set<number>();
     let next = 0;

@@ -12,7 +12,7 @@ AgentOpsDeck（AOD）1.0.0 是从源码运行的、自托管智能体运维工�
 | 安装并从源码运行 | [安装指南](installation.zh-CN.md) |
 | 登录及使用工作区 | [使用指南](user-guide.zh-CN.md) |
 | 配置独立实例 | [配置指南](configuration.zh-CN.md) |
-| 跨 Hub 共享只读会话 | [会话共享](federation.zh-CN.md) |
+| 跨 Hub 共享会话、签发受限创建邀请 | [会话共享](federation.zh-CN.md) |
 | 启用智能体、拆分 Hub/Connector | [集成指南](integrations.zh-CN.md) |
 | 了解权限模型与 Connector Token Scope | [权限与 Scope 说明](permissions.zh-CN.md) |
 | 跨 Connector 配置会话角色与多会话编排 | [会话编排指南](orchestration.zh-CN.md) |

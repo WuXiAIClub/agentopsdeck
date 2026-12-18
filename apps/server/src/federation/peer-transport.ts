@@ -9,10 +9,14 @@ export type PeerIdentity = { cert: Buffer; key: Buffer; ca: Buffer };
 export type PeerRoute = { recipient: Recipient; certificate: Buffer };
 const maxBytes = 4 * 1024 * 1024;
 function method(path: string) {
+  if (/^\/sessions\/[a-f0-9-]{36}\/receipts\/[a-f0-9-]{36}$/.test(path)) return 'GET';
+  if (/^\/creation\/[a-f0-9-]{36}\/[a-f0-9-]{36}$/.test(path)) return 'POST';
+  if (/^\/sessions\/[a-f0-9-]{36}\/request-access$/.test(path)) return 'POST';
+  if (/^\/sessions\/[a-f0-9-]{36}\/participation$/.test(path)) return 'GET';
   if (/^\/sessions\/[a-f0-9-]{36}\/submit$/.test(path)) return 'POST';
   if (path === '/layouts') return 'GET';
   if (/^\/invitations\/[a-f0-9-]{36}\/accept$/.test(path)) return 'POST';
-  if (/^\/sessions\/[a-f0-9-]{36}\/(access|messages(?:\?after=\d{1,16}&checkpoint=[a-f0-9]{64})?)$/.test(path)) return 'GET';
+  if (/^\/sessions\/[a-f0-9-]{36}\/(access|messages(?:\?after=\d{1,16}&checkpoint=[a-f0-9]{64}(?:&wait=1)?)?)$/.test(path)) return 'GET';
   throw new Error('Unsupported federation operation');
 }
 
@@ -48,8 +52,11 @@ export function peerServer(identity: PeerIdentity, routes: readonly PeerRoute[],
           }
           payload = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
         }
+        const disconnected = new AbortController();
+        res.once('close', () => disconnected.abort());
         const response = await handle(structuredClone(peer), new Request('https://peer.invalid' + path,
-          { method: req.method!, ...(payload !== undefined ? { body: payload } : {}), signal: AbortSignal.timeout(5000) }));
+          { method: req.method!, ...(payload !== undefined ? { body: payload } : {}),
+            signal: AbortSignal.any([disconnected.signal, AbortSignal.timeout(5000)]) }));
         const body = Buffer.from(await response.arrayBuffer());
         if (body.length > maxBytes) throw new Error();
         res.setHeader('Content-Type', 'application/json');

@@ -40,7 +40,7 @@ function visible(m: ChatMessage) {
 // Only read a complete, settled projection. Never trigger native hydration or fallback reads.
 export function deckReader(deck: DeckStore, aliases: PublishedSessions,
   ready: (nativeKey: string) => boolean): ConversationReader {
-  return async (target, after, limit, signal, checkpoint) => {
+  const snapshot: ConversationReader = async (target, after, limit, signal, checkpoint) => {
     signal.throwIfAborted();
     const key = aliases.resolve(target.binding, target.resource.alias);
     if (!key || !ready(key) || !deck.getSession(key)) throw new Error('Projection unavailable');
@@ -59,5 +59,16 @@ export function deckReader(deck: DeckStore, aliases: PublishedSessions,
     }
     if (sequence < after) return 'reset';
     return { rows, checkpoint: hash.digest('hex') };
+  };
+  return async (target, after, limit, signal, checkpoint, wait) => {
+    const until = performance.now() + 3000;
+    for (;;) {
+      const revision = deck.changes.revision;
+      const page = await snapshot(target, after, limit, signal, checkpoint);
+      const remaining = until - performance.now();
+      if (!wait || remaining <= 0 || page === 'reset' || !('rows' in page) || page.rows.length) return page;
+      // A private change can wake the projection, never the remote subscriber.
+      await deck.changes.wait(revision, signal, remaining);
+    }
   };
 }

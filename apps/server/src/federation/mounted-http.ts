@@ -54,7 +54,13 @@ export function mountedHttp(store: MountStore, authenticate: (req: Request) => P
     for (const target of store.sources(actor, id)) {
       signal.throwIfAborted();
       const path = '/sessions/' + target.grantId + '/messages' + (after ? '?after=' + raw + '&checkpoint=' + checkpoint : '');
-      const response = await dispatch(target, path, signal);
+      const wait = c.req.query('wait') === '1' && digest.test(checkpoint ?? '');
+      const live = path + (after ? '' : '?after=0&checkpoint=' + checkpoint) + '&wait=1';
+      let response = await dispatch(target, wait ? live : path, signal);
+      if (wait && response.status === 404) {
+        await response.body?.cancel();
+        response = await dispatch(target, path, signal);
+      }
       if (response.redirected || response.status !== 200) {
         await response.body?.cancel();
         if (response.redirected) return c.body(null, 502);
