@@ -8425,8 +8425,8 @@
     },
     {
       "path": "apps/server/src/codex/executions.ts",
-      "size": 45999,
-      "sha256": "6fd856f2e8de96e31e778d40bbdb7e00b5510ef8bde4e699d49a5d22800d398d",
+      "size": 46071,
+      "sha256": "616c00ac53aa7c0cc62152412a78f89e68ccd44aa71532aa5269f0ee605ac115",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -10726,8 +10726,8 @@
     },
     {
       "path": "apps/server/src/codex/stopped-recovery.test.ts",
-      "size": 11933,
-      "sha256": "dc062260d8d4246f8407b7d91065434294d0203499103ce84c748c630fd9c605",
+      "size": 12299,
+      "sha256": "ee61477c4cd4f3a08e8fbd879674c941cb67ca78081c2a1656e14a3a773874ae",
       "module": "execution",
       "kind": "test",
       "depth": "semantic",
@@ -10746,8 +10746,8 @@
     },
     {
       "path": "apps/server/src/codex/stopped-recovery.ts",
-      "size": 8542,
-      "sha256": "b78736fc9fa4890ac63131ff5cb75617c1ecf5c3571e99f4dcdfb04062c14c26",
+      "size": 8703,
+      "sha256": "4673e9fe76d6161cbf9935b4a73ee988b454192537bcf0a18e971e3e3952bd2e",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -16844,8 +16844,8 @@
     },
     {
       "path": "apps/server/src/connector/connector-execution-owner.test.ts",
-      "size": 18082,
-      "sha256": "1aa8994a7060ef4321454cfd71a76a125b9b33d8061a36691bf33454faffc996",
+      "size": 18142,
+      "sha256": "dec4b4ec349cb2bbdb8aaf51a3f55c163453caf1ae6e9e70ff6a53b5a48a399e",
       "module": "connector",
       "kind": "test",
       "depth": "semantic",

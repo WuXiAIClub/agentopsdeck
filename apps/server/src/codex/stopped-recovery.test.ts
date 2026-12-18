@@ -167,18 +167,20 @@ test('stopped proof rechecks deadline after acquiring a lock and before committi
 test('historical stopped proof remains valid for superseded interrupted turn on same node, never for another run or node', context => {
   const { db, run, fact, proof } = fixture(context);
   recordStoppedCodexRecovery(db, [run], proof);
-  // Successor starting execution (e.g. cold-load during proveOwnedLoadIdle) or later completed turn
+  // Successor starting execution (e.g. cold-load during proveOwnedLoadIdle), later completed turn, or cleared unbound fact
   const successorStarting = { sessionKey: run.sessionKey, commandId: 'next-command', startedAt: proof.verifiedAt + 10 };
   const successorCompleted = { sessionKey: run.sessionKey, commandId: 'later-command', runId: 'later-run', startedAt: proof.verifiedAt + 20 };
-  assert.equal(hasHistoricalStoppedCodexRecovery(db, successorStarting, run.runId), true);
-  assert.equal(hasHistoricalStoppedCodexRecovery(db, successorCompleted, run.runId), true);
+  assert.equal(hasHistoricalStoppedCodexRecovery(db, run.sessionKey, successorStarting, run.runId), true);
+  assert.equal(hasHistoricalStoppedCodexRecovery(db, run.sessionKey, successorCompleted, run.runId), true);
+  assert.equal(hasHistoricalStoppedCodexRecovery(db, run.sessionKey, undefined, run.runId), true);
   // Never applies to a different interrupted runId, same commandId, earlier timestamp, fenced/preparation, or different node
-  assert.equal(hasHistoricalStoppedCodexRecovery(db, successorCompleted, 'different-interrupted-run'), false);
-  assert.equal(hasHistoricalStoppedCodexRecovery(db, { ...successorStarting, commandId: run.commandId }, run.runId), false);
-  assert.equal(hasHistoricalStoppedCodexRecovery(db, { ...successorStarting, startedAt: proof.verifiedAt - 1 }, run.runId), false);
-  assert.equal(hasHistoricalStoppedCodexRecovery(db, { ...successorStarting, fenced: true }, run.runId), false);
-  assert.equal(hasHistoricalStoppedCodexRecovery(db, { ...successorStarting, preparation: 'active' }, run.runId), false);
-  assert.equal(hasHistoricalStoppedCodexRecovery(db, { ...fact, startedAt: proof.verifiedAt + 10 }, run.runId), false);
+  assert.equal(hasHistoricalStoppedCodexRecovery(db, run.sessionKey, successorCompleted, 'different-interrupted-run'), false);
+  assert.equal(hasHistoricalStoppedCodexRecovery(db, run.sessionKey, { ...successorStarting, commandId: run.commandId }, run.runId), false);
+  assert.equal(hasHistoricalStoppedCodexRecovery(db, run.sessionKey, { ...successorStarting, startedAt: proof.verifiedAt - 1 }, run.runId), false);
+  assert.equal(hasHistoricalStoppedCodexRecovery(db, run.sessionKey, { ...successorStarting, fenced: true }, run.runId), false);
+  assert.equal(hasHistoricalStoppedCodexRecovery(db, run.sessionKey, { ...successorStarting, preparation: 'active' }, run.runId), false);
+  assert.equal(hasHistoricalStoppedCodexRecovery(db, run.sessionKey, { ...fact, startedAt: proof.verifiedAt + 10 }, run.runId), false);
   db.prepare('UPDATE connector_identity SET node_id = ?').run('replacement-node');
-  assert.equal(hasHistoricalStoppedCodexRecovery(db, successorStarting, run.runId), false);
+  assert.equal(hasHistoricalStoppedCodexRecovery(db, run.sessionKey, successorStarting, run.runId), false);
+  assert.equal(hasHistoricalStoppedCodexRecovery(db, run.sessionKey, undefined, run.runId), false);
 });

@@ -193,10 +193,8 @@ test('codexAbandonUnboundUnknown atomically clears outcome_unknown queue head, o
     assert.equal(store.codexExecutions.nativeResumes.pending(key), true);
 
     assert.equal(executeConnectorExecution('codexAbandonUnboundUnknown', { sessionKey: key }, store), true);
-    const after = store.codexExecutions.get(key)!;
-    assert.equal(after.phase, 'interrupted');
-    assert.equal(after.sync, 'current');
-    assert.equal(after.reason, undefined);
+    assert.equal(store.codexExecutions.get(key), undefined);
+    assert.equal(store.codexExecutions.canStart(key, true), true);
     assert.equal(store.codexExecutions.nativeResumes.pending(key), false);
     assert.equal(store.turns.head('codex', key)?.id, 'cmd-2');
     assert.equal(store.turns.head('codex', key)?.state, 'queued');
@@ -204,18 +202,18 @@ test('codexAbandonUnboundUnknown atomically clears outcome_unknown queue head, o
     // Second call with nothing stranded returns false
     assert.equal(executeConnectorExecution('codexAbandonUnboundUnknown', { sessionKey: key }, store), false);
 
-    // Split-brain healing: execution already interrupted without runId, but matching outcome_unknown turn still blocks queue
+    // Legacy split-brain healing: unbound interrupted execution (syncing or current) + stranded outcome_unknown turn
     const splitKey = 'codex:01a25d9d-1a40-73b2-81ab-eafc4c2200cc';
     await store.turns.enqueueAsync('codex', { id: 'split-1', sessionKey: splitKey, createdAt: 1, state: 'outcome_unknown', payload: { text: 'stuck', images: [] } });
     await store.turns.enqueueAsync('codex', { id: 'split-2', sessionKey: splitKey, createdAt: 2, payload: { text: 'waiting', images: [] } });
     store.codexExecutions.begin(splitKey, 'split-1', 'conn-1');
-    store.codexExecutions.uncertain(splitKey, 'split-1');
-    // Simulate legacy bug: only execution abandoned without clearing queue
-    assert.equal(store.codexExecutions.abandonUnboundUnknown(splitKey), true);
-    assert.equal(store.codexExecutions.get(splitKey)!.phase, 'interrupted');
-    assert.equal(store.turns.head('codex', splitKey)?.state, 'outcome_unknown');
+    const splitFact = { ...store.codexExecutions.get(splitKey)!, phase: 'interrupted', sync: 'syncing', pending: [], completedAt: 100 };
+    (store as any).db.prepare('UPDATE connector_codex_executions SET fact = ? WHERE session_key = ?').run(JSON.stringify(splitFact), splitKey);
+    assert.equal(store.codexExecutions.canStart(splitKey, true), false);
 
     assert.equal(executeConnectorExecution('codexAbandonUnboundUnknown', { sessionKey: splitKey }, store), true);
+    assert.equal(store.codexExecutions.get(splitKey), undefined);
+    assert.equal(store.codexExecutions.canStart(splitKey, true), true);
     assert.equal(store.turns.head('codex', splitKey)?.id, 'split-2');
     assert.equal(store.turns.head('codex', splitKey)?.state, 'queued');
   } finally { store.close(); rmSync(root, { recursive: true, force: true }); }

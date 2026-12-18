@@ -12,6 +12,7 @@ import { performanceDiagnostics, type PerformanceDiagnostics } from '../diagnost
 import { markConnectionCleanupFault, requireConnectionReady, retireConnectionForAsyncWork } from '../storage/connection-recovery.js';
 import { addSqlFailure } from '../storage/sql-failure-diagnostics.js';
 import { withSynchronousParticipants } from '../storage/synchronous-participant.js';
+import { observedTransaction } from '../storage/observed-transaction.js';
 import { CodexNativeResumes, nativeResumeEligible } from './native-resume.js';
 import { CodexOwnedThreadLoads } from './owned-thread-load.js';
 
@@ -228,9 +229,8 @@ export class CodexExecutions {
 
   cleanupRecovered(sessionKey: string, runId: string): boolean {
     const fact = this.read(sessionKey);
-    if (!fact) return false;
-    if (fact.runId === runId) return hasStoppedCodexRecovery(this.db, { ...fact, runId: fact.runId }, runId);
-    return hasHistoricalStoppedCodexRecovery(this.db, fact, runId);
+    if (fact?.runId === runId) return hasStoppedCodexRecovery(this.db, { ...fact, runId: fact.runId }, runId);
+    return hasHistoricalStoppedCodexRecovery(this.db, sessionKey, fact, runId);
   }
 
   maintenanceRecoveryRuns(): StoppedCodexRun[] | undefined {
@@ -457,43 +457,34 @@ export class CodexExecutions {
   abandonUnboundUnknown(sessionKey: string,
     commit?: (db: DatabaseSync, fact: CodexExecution) => boolean | void): boolean {
     if (!validId(sessionKey, 4096)) return false;
-    let target: CodexExecution | undefined;
-    let factMutated = false;
-    let sideEffectCleared = false;
-    const accepted = this.change(sessionKey, fact => {
+    requireConnectionReady(this.db);
+    let removed = false;
+    observedTransaction(this.db, 'codex-stopped-unknown-disposition', () => {
+      const fact = this.read(sessionKey);
       if (!fact || fact.runId || fact.fenced) return;
-      if (fact.phase === 'unknown' && (fact.reason === 'send_unknown' || fact.reason === 'restarted')) {
-        const now = this.now();
-        fact.phase = 'interrupted';
-        fact.sync = 'current';
-        fact.completedAt = now;
-        delete fact.reason;
-        target = fact;
-        factMutated = true;
-        return fact;
-      }
-      if (fact.phase === 'interrupted' && fact.sync === 'current' && !fact.reason && commit) {
-        target = fact;
-        return fact;
-      }
-      return;
-    }, db => {
-      if (!target) return;
-      const resumeRow = db.prepare('SELECT record FROM connector_codex_native_resume WHERE session_key = ?')
+      const eligibleUnknown = fact.phase === 'unknown' && (fact.reason === 'send_unknown' || fact.reason === 'restarted');
+      const eligibleLegacyAbandoned = fact.phase === 'interrupted' && !fact.reason;
+      if (!eligibleUnknown && !eligibleLegacyAbandoned) return;
+      const resumeRow = this.db.prepare('SELECT record FROM connector_codex_native_resume WHERE session_key = ?')
         .get(sessionKey) as { record: string } | undefined;
       if (resumeRow) {
-        try {
-          const parsed = JSON.parse(resumeRow.record);
-          if (parsed?.kind === 'owned-thread-load' && parsed.commandId === target.commandId) {
-            const removed = db.prepare('DELETE FROM connector_codex_native_resume WHERE session_key = ? AND record = ?')
-              .run(sessionKey, resumeRow.record);
-            if (Number(removed.changes) > 0) sideEffectCleared = true;
-          }
-        } catch { /* retain malformed record */ }
+        let parsed: any;
+        try { parsed = JSON.parse(resumeRow.record); } catch { return; }
+        if (parsed?.kind !== 'owned-thread-load' || parsed.commandId !== fact.commandId) return;
+        this.db.prepare('DELETE FROM connector_codex_native_resume WHERE session_key = ? AND record = ?')
+          .run(sessionKey, resumeRow.record);
       }
-      if (commit?.(db, target) === true) sideEffectCleared = true;
-    });
-    return accepted && (factMutated || sideEffectCleared);
+      const deleted = this.db.prepare('DELETE FROM connector_codex_executions WHERE session_key = ?').run(sessionKey);
+      if (Number(deleted.changes) !== 1) return;
+      commit?.(this.db, fact);
+      this.journal?.appendInTransaction(this.db, {
+        id: '', type: 'run.updated', ts: this.now(), sessionKey,
+        payload: { invalidation: true, executionRevision: fact.revision + 1 },
+      });
+      removed = true;
+    }, this.diagnostics);
+    if (removed) this.journal?.changes.notify();
+    return removed;
   }
 
   uncertain(sessionKey: string, commandId: string) {
