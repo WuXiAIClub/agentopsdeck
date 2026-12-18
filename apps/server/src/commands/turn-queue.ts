@@ -291,6 +291,14 @@ export class TurnQueue {
     for (const id of ids) statement.run(runtime, sessionKey, id);
   }
 
+  abandonUnknownBatchInTransaction(db: DatabaseSync, runtime: string, sessionKey: string, ids: string[]): number {
+    if (db !== this.db || !db.isTransaction) throw new Error('Queue settlement requires its owning transaction');
+    const statement = this.db.prepare("DELETE FROM connector_turns WHERE runtime = ? AND session_key = ? AND id = ? AND state = 'outcome_unknown'");
+    let removed = 0;
+    for (const id of ids) removed += Number(statement.run(runtime, sessionKey, id).changes);
+    return removed;
+  }
+
   hasDispatchPending(runtime: string, sessionKey: string) {
     return !!this.db.prepare("SELECT 1 FROM connector_turns WHERE runtime = ? AND session_key = ? AND state IN ('dispatching', 'outcome_unknown') LIMIT 1")
       .get(runtime, sessionKey);

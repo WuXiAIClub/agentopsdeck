@@ -192,6 +192,7 @@ export function createAsyncCodexRuntime(options: {
       abandonUnboundUnknown: key => retain(async () => {
         const ok = await options.owner.command('codexAbandonUnboundUnknown', { sessionKey: key });
         if (ok) {
+          scheduling.notifyAdmission();
           void runtime.refreshSession(key, { maxAgeMs: 0 }).catch(() => {});
         }
         return ok === true;

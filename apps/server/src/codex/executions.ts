@@ -7,7 +7,7 @@ import type { CodexBatch } from './queued-batch.js';
 import type { ChatMessage } from '@agentopsdeck/shared';
 import { normalizeTurnContext, validTurnContextProof, type TurnContextProof } from './turn-context.js';
 import { registerNativeHistoryWriter, requireNativeHistoryWriter, type NativeHistoryCheckpoint } from './native-history.js';
-import { initializeStoppedCodexRecovery, hasStoppedCodexRecovery, validStoppedCodexRuns, type StoppedCodexRun } from './stopped-recovery.js';
+import { initializeStoppedCodexRecovery, hasStoppedCodexRecovery, hasHistoricalStoppedCodexRecovery, validStoppedCodexRuns, type StoppedCodexRun } from './stopped-recovery.js';
 import { performanceDiagnostics, type PerformanceDiagnostics } from '../diagnostics/performance.js';
 import { markConnectionCleanupFault, requireConnectionReady, retireConnectionForAsyncWork } from '../storage/connection-recovery.js';
 import { addSqlFailure } from '../storage/sql-failure-diagnostics.js';
@@ -228,7 +228,9 @@ export class CodexExecutions {
 
   cleanupRecovered(sessionKey: string, runId: string): boolean {
     const fact = this.read(sessionKey);
-    return !!fact?.runId && hasStoppedCodexRecovery(this.db, { ...fact, runId: fact.runId }, runId);
+    if (!fact) return false;
+    if (fact.runId === runId) return hasStoppedCodexRecovery(this.db, { ...fact, runId: fact.runId }, runId);
+    return hasHistoricalStoppedCodexRecovery(this.db, fact, runId);
   }
 
   maintenanceRecoveryRuns(): StoppedCodexRun[] | undefined {
@@ -452,19 +454,46 @@ export class CodexExecutions {
     });
   }
 
-  abandonUnboundUnknown(sessionKey: string): boolean {
+  abandonUnboundUnknown(sessionKey: string,
+    commit?: (db: DatabaseSync, fact: CodexExecution) => boolean | void): boolean {
     if (!validId(sessionKey, 4096)) return false;
-    const changed = this.change(sessionKey, fact => {
-      if (!fact || fact.phase !== 'unknown' || fact.runId) return;
-      if (fact.reason !== 'send_unknown' && fact.reason !== 'restarted') return;
-      const now = this.now();
-      fact.phase = 'interrupted';
-      fact.sync = 'current';
-      fact.completedAt = now;
-      delete fact.reason;
-      return fact;
+    let target: CodexExecution | undefined;
+    let factMutated = false;
+    let sideEffectCleared = false;
+    const accepted = this.change(sessionKey, fact => {
+      if (!fact || fact.runId || fact.fenced) return;
+      if (fact.phase === 'unknown' && (fact.reason === 'send_unknown' || fact.reason === 'restarted')) {
+        const now = this.now();
+        fact.phase = 'interrupted';
+        fact.sync = 'current';
+        fact.completedAt = now;
+        delete fact.reason;
+        target = fact;
+        factMutated = true;
+        return fact;
+      }
+      if (fact.phase === 'interrupted' && fact.sync === 'current' && !fact.reason && commit) {
+        target = fact;
+        return fact;
+      }
+      return;
+    }, db => {
+      if (!target) return;
+      const resumeRow = db.prepare('SELECT record FROM connector_codex_native_resume WHERE session_key = ?')
+        .get(sessionKey) as { record: string } | undefined;
+      if (resumeRow) {
+        try {
+          const parsed = JSON.parse(resumeRow.record);
+          if (parsed?.kind === 'owned-thread-load' && parsed.commandId === target.commandId) {
+            const removed = db.prepare('DELETE FROM connector_codex_native_resume WHERE session_key = ? AND record = ?')
+              .run(sessionKey, resumeRow.record);
+            if (Number(removed.changes) > 0) sideEffectCleared = true;
+          }
+        } catch { /* retain malformed record */ }
+      }
+      if (commit?.(db, target) === true) sideEffectCleared = true;
     });
-    return changed !== undefined;
+    return accepted && (factMutated || sideEffectCleared);
   }
 
   uncertain(sessionKey: string, commandId: string) {

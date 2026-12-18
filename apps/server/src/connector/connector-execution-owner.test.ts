@@ -171,3 +171,52 @@ test('real sole owner reads both journals, applies only protection invalidation 
   try { assert.equal(reopened.turns.maintenanceCount('codex'), 1); assert.equal(reopened.codexExecutions.get('codex-session')!.nativeHistory!.state, 'blocked'); }
   finally { reopened.close(); rmSync(root, { recursive: true, force: true }); }
 });
+
+test('codexAbandonUnboundUnknown atomically clears outcome_unknown queue head, owned-thread-load intent, and heals split-brain while preserving queued successors', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'aod-exec-abandon-')), file = join(root, 'connector.sqlite');
+  const store = new ConnectorUserStore(file);
+  try {
+    const key = 'codex:01a282e2-8a90-76e0-8a15-4afff0b8fbdf';
+    await store.turns.enqueueAsync('codex', { id: 'cmd-1', sessionKey: key, createdAt: 1, state: 'outcome_unknown', payload: { text: 'first', images: [] } });
+    await store.turns.enqueueAsync('codex', { id: 'cmd-2', sessionKey: key, createdAt: 2, payload: { text: 'second', images: [] } });
+    store.codexExecutions.begin(key, 'cmd-1', 'conn-1');
+    const started = store.codexExecutions.get(key)!;
+    const loadReceipt = store.codexExecutions.ownedThreadLoads.begin({
+      sessionKey: key, commandId: 'cmd-1', connectionId: 'conn-1', revision: started.revision,
+      proof: { count: 1, digest: 'a'.repeat(64) }, fingerprint: 'b'.repeat(64),
+    }, () => true);
+    assert.ok(loadReceipt);
+    assert.equal(store.codexExecutions.ownedThreadLoads.acknowledge(loadReceipt!), true);
+    store.codexExecutions.uncertain(key, 'cmd-1');
+    assert.equal(store.codexExecutions.get(key)!.phase, 'unknown');
+    assert.equal(store.turns.head('codex', key)?.state, 'outcome_unknown');
+    assert.equal(store.codexExecutions.nativeResumes.pending(key), true);
+
+    assert.equal(executeConnectorExecution('codexAbandonUnboundUnknown', { sessionKey: key }, store), true);
+    const after = store.codexExecutions.get(key)!;
+    assert.equal(after.phase, 'interrupted');
+    assert.equal(after.sync, 'current');
+    assert.equal(after.reason, undefined);
+    assert.equal(store.codexExecutions.nativeResumes.pending(key), false);
+    assert.equal(store.turns.head('codex', key)?.id, 'cmd-2');
+    assert.equal(store.turns.head('codex', key)?.state, 'queued');
+
+    // Second call with nothing stranded returns false
+    assert.equal(executeConnectorExecution('codexAbandonUnboundUnknown', { sessionKey: key }, store), false);
+
+    // Split-brain healing: execution already interrupted without runId, but matching outcome_unknown turn still blocks queue
+    const splitKey = 'codex:01a25d9d-1a40-73b2-81ab-eafc4c2200cc';
+    await store.turns.enqueueAsync('codex', { id: 'split-1', sessionKey: splitKey, createdAt: 1, state: 'outcome_unknown', payload: { text: 'stuck', images: [] } });
+    await store.turns.enqueueAsync('codex', { id: 'split-2', sessionKey: splitKey, createdAt: 2, payload: { text: 'waiting', images: [] } });
+    store.codexExecutions.begin(splitKey, 'split-1', 'conn-1');
+    store.codexExecutions.uncertain(splitKey, 'split-1');
+    // Simulate legacy bug: only execution abandoned without clearing queue
+    assert.equal(store.codexExecutions.abandonUnboundUnknown(splitKey), true);
+    assert.equal(store.codexExecutions.get(splitKey)!.phase, 'interrupted');
+    assert.equal(store.turns.head('codex', splitKey)?.state, 'outcome_unknown');
+
+    assert.equal(executeConnectorExecution('codexAbandonUnboundUnknown', { sessionKey: splitKey }, store), true);
+    assert.equal(store.turns.head('codex', splitKey)?.id, 'split-2');
+    assert.equal(store.turns.head('codex', splitKey)?.state, 'queued');
+  } finally { store.close(); rmSync(root, { recursive: true, force: true }); }
+});

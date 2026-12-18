@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { PerformanceDiagnostics } from '../diagnostics/performance.js';
 import { recoverableConnection, connectionRecoverySnapshot, StorageConnectionUnavailable } from '../storage/connection-recovery.js';
-import { initializeStoppedCodexRecovery, recordStoppedCodexRecovery, hasStoppedCodexRecovery, sameStoppedCodexRuns } from './stopped-recovery.js';
+import { initializeStoppedCodexRecovery, recordStoppedCodexRecovery, hasStoppedCodexRecovery, hasHistoricalStoppedCodexRecovery, sameStoppedCodexRuns } from './stopped-recovery.js';
 
 test('run equality ignores JSON field/row order but rejects changed identities, revisions and duplicate sessions', () => {
   const first = { sessionKey: 'codex:a', commandId: 'command', connectionId: 'connection', runId: 'run', revision: 7 };
@@ -162,4 +162,23 @@ test('stopped proof rechecks deadline after acquiring a lock and before committi
   assert.equal(inserted, true);
   assert.equal(f.db.isTransaction, false);
   assert.equal(f.db.prepare('SELECT count(*) n FROM connector_codex_stopped_recovery').get()!.n, 0);
+});
+
+test('historical stopped proof remains valid for superseded interrupted turn on same node, never for another run or node', context => {
+  const { db, run, fact, proof } = fixture(context);
+  recordStoppedCodexRecovery(db, [run], proof);
+  // Successor starting execution (e.g. cold-load during proveOwnedLoadIdle) or later completed turn
+  const successorStarting = { sessionKey: run.sessionKey, commandId: 'next-command', startedAt: proof.verifiedAt + 10 };
+  const successorCompleted = { sessionKey: run.sessionKey, commandId: 'later-command', runId: 'later-run', startedAt: proof.verifiedAt + 20 };
+  assert.equal(hasHistoricalStoppedCodexRecovery(db, successorStarting, run.runId), true);
+  assert.equal(hasHistoricalStoppedCodexRecovery(db, successorCompleted, run.runId), true);
+  // Never applies to a different interrupted runId, same commandId, earlier timestamp, fenced/preparation, or different node
+  assert.equal(hasHistoricalStoppedCodexRecovery(db, successorCompleted, 'different-interrupted-run'), false);
+  assert.equal(hasHistoricalStoppedCodexRecovery(db, { ...successorStarting, commandId: run.commandId }, run.runId), false);
+  assert.equal(hasHistoricalStoppedCodexRecovery(db, { ...successorStarting, startedAt: proof.verifiedAt - 1 }, run.runId), false);
+  assert.equal(hasHistoricalStoppedCodexRecovery(db, { ...successorStarting, fenced: true }, run.runId), false);
+  assert.equal(hasHistoricalStoppedCodexRecovery(db, { ...successorStarting, preparation: 'active' }, run.runId), false);
+  assert.equal(hasHistoricalStoppedCodexRecovery(db, { ...fact, startedAt: proof.verifiedAt + 10 }, run.runId), false);
+  db.prepare('UPDATE connector_identity SET node_id = ?').run('replacement-node');
+  assert.equal(hasHistoricalStoppedCodexRecovery(db, successorStarting, run.runId), false);
 });

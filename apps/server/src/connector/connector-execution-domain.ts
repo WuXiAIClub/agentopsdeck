@@ -138,7 +138,13 @@ export function executeConnectorExecution<K extends ConnectorExecutionKind>(kind
   let value: unknown;
   if (kind === 'codexMaintenanceObservation') value = { pendingExecutions: owner.codexExecutions.maintenancePending(),
     queuedMessages: owner.turns.maintenanceCount('codex') };
-  else if (kind === 'codexAbandonUnboundUnknown') value = owner.codexExecutions.abandonUnboundUnknown(v.sessionKey as string);
+  else if (kind === 'codexAbandonUnboundUnknown') {
+    const sessionKey = v.sessionKey as string;
+    value = owner.codexExecutions.abandonUnboundUnknown(sessionKey, (db, fact) => {
+      const ids = fact.batch?.members.map(member => member.id) ?? [fact.commandId];
+      return owner.turns.abandonUnknownBatchInTransaction(db, 'codex', sessionKey, ids) > 0;
+    });
+  }
   else if (kind === 'codexExecutionRead') value = owner.codexExecutions.get(v.sessionKey as string) ?? null;
   else if (kind === 'codexHistoryObservation') {
     const sessionKey = v.sessionKey as string, execution = owner.codexExecutions.get(sessionKey) ?? null;
