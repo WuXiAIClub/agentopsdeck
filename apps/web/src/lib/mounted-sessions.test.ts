@@ -160,3 +160,74 @@ test('invalid or repeated directory entries do not become personal sessions', as
     await assert.rejects(client.directory(signal));
   }
 });
+
+test('inbox, mount metadata, dynamic session share, preview, and pairing endpoints validate responses', async () => {
+  const calls: Array<{ method: string; path: string; body?: object }> = [];
+  const client = mountedSessions(
+    async path => {
+      calls.push({ method: 'GET', path });
+      if (path.endsWith('/inbox')) {
+        return {
+          invitations: [{ binding: 'team', id, alias: 'dev-chat', expires: 9999999999999, title: 'Dev Chat', runtime: 'hermes', collaborationAvailable: true }],
+          creationOffers: [{ binding: 'team', id, profile: 'native-hermes', expires: 9999999999999 }],
+          offlineBindings: [],
+        };
+      }
+      if (path.endsWith('/meta')) {
+        return { publisher: 'team', alias: 'dev-chat', title: 'Dev Chat', runtime: 'hermes', collaborationEnabled: true, collaborationAvailable: true };
+      }
+      if (path.endsWith('/sharing/sessions')) {
+        return { sessions: [{ sessionKey: 'hermes:main', title: 'Main Hermes', runtime: 'hermes' }] };
+      }
+      if (path.endsWith('/pairing/bundle')) {
+        return { hubId: 'hub-a', subject: 'keros', publisher: { nodeId: 'node-1', origin: 'https://127.0.0.1:9443', certificatePem: 'PEM' } };
+      }
+      throw new Error('Unexpected GET ' + path);
+    },
+    () => 1,
+    true,
+    async (path, _sig, body, method = 'POST') => {
+      calls.push({ method, path, ...(body ? { body } : {}) });
+      if (path.endsWith('/sharing/preview')) {
+        return {
+          binding: 'team', hub: 'hub-b', subject: 'alice', hours: 24, includesHistory: true,
+          excludes: ['attachments', 'tools', 'approvals'],
+          items: [{ sessionKey: 'hermes:main', shareable: true, title: 'Main Hermes', runtime: 'hermes', existingAccepted: false, existingPending: false, collaborationAvailable: true, scope: 'collaborate' }],
+        };
+      }
+      if (path.endsWith('/offer-session')) return { id, alias: 'hermes-main' };
+      if (path.includes('/pairing/recipients') && method === 'POST') return { binding: 'alice' };
+      if (path.includes('/pairing/recipients') && method === 'DELETE') return { removed: true };
+      if (path.includes('/pairing/imports') && method === 'POST') return { binding: 'from-a' };
+      if (path.includes('/pairing/imports') && method === 'DELETE') return { removed: true };
+      throw new Error('Unexpected write ' + method + ' ' + path);
+    },
+  );
+
+  const inbox = await client.inbox(signal);
+  assert.equal(inbox.invitations[0]?.title, 'Dev Chat');
+  assert.equal(inbox.creationOffers[0]?.profile, 'native-hermes');
+
+  const meta = await client.mountMeta(id, signal);
+  assert.equal(meta.title, 'Dev Chat');
+  assert.equal(meta.collaborationEnabled, true);
+
+  const sessions = await client.localSessions(signal);
+  assert.equal(sessions[0]?.sessionKey, 'hermes:main');
+
+  const preview = await client.previewShare('team', ['hermes:main'], 24, true, signal);
+  assert.equal(preview.items[0]?.shareable, true);
+
+  const offered = await client.offerSession('team', 'hermes:main', 24, { allowParticipation: true }, signal);
+  assert.equal(offered.id, id);
+
+  const bundle = await client.pairingBundle(signal);
+  assert.equal(bundle.publisher?.nodeId, 'node-1');
+
+  await client.addRecipientPairing({ bindingId: 'alice', hubId: 'hub-b', subject: 'alice', certificatePem: 'PEM' }, signal);
+  await client.removeRecipientPairing('alice', signal);
+  await client.addImportPairing({ bindingId: 'from-a', nodeId: 'node-1', origin: 'https://127.0.0.1:9443', certificatePem: 'PEM' }, signal);
+  await client.removeImportPairing('from-a', signal);
+  assert.ok(calls.some(c => c.method === 'DELETE' && c.path.endsWith('/pairing/recipients/alice')));
+  assert.ok(calls.some(c => c.method === 'DELETE' && c.path.endsWith('/pairing/imports/from-a')));
+});

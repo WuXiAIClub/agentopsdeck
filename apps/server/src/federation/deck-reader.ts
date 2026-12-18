@@ -5,6 +5,16 @@ import type { DeckStore } from '../projection/deck-store.js';
 import { bindingKey, identifier, type Binding } from './foundation.js';
 import type { ConversationReader, ConversationRow } from './read-http.js';
 
+const SESSION_KEY_RE = /^[a-z][a-z0-9_-]{0,31}:[^\x00-\x1f]{1,4096}$/;
+const ALIAS_SEGMENT_RE = /^[a-zA-Z0-9_-][a-zA-Z0-9_.:-]{0,127}$/;
+
+function deriveAlias(key: string, preferred?: string): string {
+  if (preferred && ALIAS_SEGMENT_RE.test(preferred)) return preferred;
+  const sanitized = key.replace(/[^a-zA-Z0-9_.:-]/g, '-').replace(/^-+/, '').slice(0, 80);
+  if (sanitized && ALIAS_SEGMENT_RE.test(sanitized)) return sanitized;
+  return 's-' + createHash('sha256').update(key).digest('hex').slice(0, 16);
+}
+
 // Connector-local aliases never resolve by treating the peer's input as a native key.
 export class PublishedSessions {
   constructor(private readonly db: DatabaseSync) {
@@ -15,10 +25,42 @@ export class PublishedSessions {
   }
 
   publish(binding: Binding, alias: string, key: string) {
-    if (!/^codex:[^\x00-\x1f]{1,4096}$/.test(key)) throw new Error('Invalid session');
+    if (!SESSION_KEY_RE.test(key)) throw new Error('Invalid session');
     this.db.prepare('INSERT INTO federation_published_sessions VALUES(?,?,?) ON CONFLICT DO NOTHING')
       .run(bindingKey(binding), identifier(alias), key);
     if (this.resolve(binding, alias) !== key) throw new Error('Alias already assigned');
+  }
+
+  publishDynamic(binding: Binding, key: string, preferredAlias?: string): string {
+    if (!SESSION_KEY_RE.test(key)) throw new Error('Invalid session');
+    const bKey = bindingKey(binding);
+    const existing = this.db.prepare('SELECT alias FROM federation_published_sessions WHERE binding=? AND native_key=?')
+      .get(bKey, key);
+    if (typeof existing?.alias === 'string') return existing.alias;
+    const base = deriveAlias(key, preferredAlias);
+    let candidate = base;
+    for (let attempt = 0; attempt < 32; attempt++) {
+      const taken = this.resolve(binding, candidate);
+      if (!taken || taken === key) {
+        this.publish(binding, candidate, key);
+        return candidate;
+      }
+      const suffix = '-' + createHash('sha256').update(key + ':' + attempt).digest('hex').slice(0, 6);
+      candidate = base.slice(0, 128 - suffix.length) + suffix;
+    }
+    throw new Error('Could not allocate session alias');
+  }
+
+  list(binding: Binding): Array<{ alias: string; sessionKey: string }> {
+    return this.db.prepare('SELECT alias, native_key FROM federation_published_sessions WHERE binding=? ORDER BY alias')
+      .all(bindingKey(binding))
+      .map(row => ({ alias: String(row.alias), sessionKey: String(row.native_key) }));
+  }
+
+  aliasFor(binding: Binding, key: string): string | undefined {
+    const row = this.db.prepare('SELECT alias FROM federation_published_sessions WHERE binding=? AND native_key=?')
+      .get(bindingKey(binding), key);
+    return typeof row?.alias === 'string' ? row.alias : undefined;
   }
 
   resolve(binding: Binding, alias: string) {
@@ -28,28 +70,42 @@ export class PublishedSessions {
   }
 }
 
-function visible(m: ChatMessage) {
+function visible(m: ChatMessage, sessionKey: string) {
   if (m.parentToolUseId !== undefined || m.codexSubagent || m.contentTruncated || m.media?.length
     || m.toolName !== undefined || m.toolPhase !== undefined || m.toolCallId !== undefined
     || m.toolPreview !== undefined || m.toolDetailAvailable || m.sourceFiles?.length
     || (m.status !== undefined && m.status !== 'sent') || m.queueDisposition || m.failureReason) return;
   if (m.role === 'user' && !m.phase) return 'user';
-  if (m.role === 'assistant' && m.phase === 'final_answer') return 'assistant';
+  if (m.role === 'assistant') {
+    if (m.phase === 'final_answer') return 'assistant';
+    // Non-Codex runtimes (Claude, Antigravity, Hermes, OpenClaw) emit settled replies without a phase tag.
+    if (!sessionKey.startsWith('codex:') && m.phase === undefined && m.text.trim().length > 0) return 'assistant';
+  }
 }
 
-// Only read a complete, settled projection. Never trigger native hydration or fallback reads.
-export function deckReader(deck: DeckStore, aliases: PublishedSessions,
-  ready: (nativeKey: string) => boolean): ConversationReader {
+// Reads finalized conversation text across all runtimes. When an optional hydrate
+// callback is supplied, loads cold session history on demand instead of failing closed.
+export function readSessionFromDeck(deck: DeckStore,
+  resolveKey: (target: Parameters<ConversationReader>[0]) => string | undefined,
+  ready: (nativeKey: string) => boolean,
+  hydrate?: (nativeKey: string, signal: AbortSignal) => Promise<void>): ConversationReader {
   const snapshot: ConversationReader = async (target, after, limit, signal, checkpoint) => {
     signal.throwIfAborted();
-    const key = aliases.resolve(target.binding, target.resource.alias);
-    if (!key || !ready(key) || !deck.getSession(key)) throw new Error('Projection unavailable');
+    const key = resolveKey(target);
+    if (!key) throw new Error('Projection unavailable');
+    if (!ready(key) && hydrate) {
+      try { await hydrate(key, signal); }
+      catch { /* Fall through to readiness check below. */ }
+      signal.throwIfAborted();
+    }
+    const session = deck.getSession(key);
+    if (!ready(key) || !session) throw new Error('Projection unavailable');
     const rows: ConversationRow[] = [];
     const hash = createHash('sha256').update(JSON.stringify([target.grantId, target.resource.alias]));
     let sequence = 0;
     for (const message of deck.getMessages(key)) {
       if (message.sessionKey !== key) throw new Error('Mismatched projection');
-      const role = visible(message);
+      const role = visible(message, key);
       if (!role) continue;
       sequence++;
       hash.update(JSON.stringify([message.id, role, message.text]));
@@ -71,4 +127,10 @@ export function deckReader(deck: DeckStore, aliases: PublishedSessions,
       await deck.changes.wait(revision, signal, remaining);
     }
   };
+}
+
+export function deckReader(deck: DeckStore, aliases: PublishedSessions,
+  ready: (nativeKey: string) => boolean,
+  hydrate?: (nativeKey: string, signal: AbortSignal) => Promise<void>): ConversationReader {
+  return readSessionFromDeck(deck, target => aliases.resolve(target.binding, target.resource.alias), ready, hydrate);
 }

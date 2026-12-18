@@ -11,6 +11,22 @@ import type { Recipient } from './invitations.js';
 export type ImportPeer = {
   recipient: Recipient;
   dispatch: ReturnType<typeof import('./peer-transport.js').peerDispatch>;
+  dynamic?: boolean;
+  label?: string;
+};
+
+export type ImportManagement = {
+  canAddImport(): boolean;
+  clientCertificatePem(): string | undefined;
+  addImport(input: {
+    bindingId: string;
+    nodeId: string;
+    subject: string;
+    origin: string;
+    certificatePem: string;
+    label?: string;
+  }): { binding: string; nodeId: string; origin: string; label?: string };
+  removeImport(bindingId: string, subject: string): boolean;
 };
 
 export type Management = {
@@ -25,17 +41,37 @@ export type Management = {
     { version: number; enabled: boolean; available: boolean } | 'conflict' | undefined;
   layoutStatus(): { binding: string; sessions: string[]; layouts: { id: string; revision: number }[] }[];
   publish(binding: string, id: string, revision: number, input: unknown): { id: string; revision: number } | undefined;
-  list(owner: string): { binding: string; hub: string; subject: string; aliases: string[];
-    shares: { id: string; alias: string; expires: number; state: string }[] }[];
+  list(owner: string): { binding: string; hub: string; subject: string; aliases: string[]; group?: string;
+    dynamic?: boolean; label?: string;
+    shares: { id: string; alias: string; expires: number; state: string; requested?: boolean;
+      title?: string; runtime?: string; autoParticipate?: boolean }[] }[];
+  localSessions?(): Array<{ sessionKey: string; title: string; runtime: string; updatedAt?: number }>;
+  previewShare?(binding: string, sessionKeys: string[], hours: number, allowParticipation?: boolean): {
+    binding: string; hub: string; subject: string; hours: number; includesHistory: boolean;
+    excludes: readonly string[];
+    items: Array<
+      | { sessionKey: string; shareable: false; reason: string }
+      | { sessionKey: string; shareable: true; title: string; runtime: string; alias?: string;
+          existingAccepted: boolean; existingPending: boolean; collaborationAvailable: boolean;
+          scope: 'read_only' | 'collaborate' }
+    >;
+  } | undefined;
+  offerSession?(binding: string, sessionKey: string, hours: number,
+    options?: { alias?: string; allowParticipation?: boolean }): { id: string; alias: string } | undefined;
   offer(binding: string, alias: string, hours: number): string | undefined;
   revoke(binding: string, id: string): boolean;
+  addRecipientPairing?(input: {
+    bindingId: string; hubId: string; subject: string; certificatePem: string; label?: string;
+  }): { binding: string; hub: string; subject: string; label?: string };
+  removeRecipientPairing?(binding: string): boolean;
+  pairingBundle?(): { nodeId: string; origin: string; certificatePem: string };
 };
 
 // A separate subrouter: the caller owns the member request lifecycle and the
 // optional federation database. No fallback to a default or administrator user.
 export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests, 'begin'>,
   mounts: MountStore, dispatch: Parameters<typeof mountedHttp>[2], peers: readonly ImportPeer[] = [],
-  management?: Management, localNode?: string) {
+  management?: Management, localNode?: string, importManagement?: ImportManagement) {
   identifier(issuer);
   const app = new Hono();
   const actors = new WeakMap<Request, Principal>();
@@ -68,8 +104,107 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
   });
   app.get('/sharing', c => {
     const admin = admins.has(c.req.raw);
-    return c.json({ hub: issuer, subject: actors.get(c.req.raw)!.subject, node: admin ? localNode : undefined,
-      recipients: admin && management ? management.list(JSON.stringify([issuer, actors.get(c.req.raw)!.subject])) : [] });
+    return c.json({
+      hub: issuer,
+      subject: actors.get(c.req.raw)!.subject,
+      node: admin ? localNode : undefined,
+      canAddImport: importManagement?.canAddImport() ?? false,
+      canAddRecipient: admin && !!management?.addRecipientPairing,
+      recipients: admin && management ? management.list(JSON.stringify([issuer, actors.get(c.req.raw)!.subject])) : [],
+    });
+  });
+  app.get('/pairing/bundle', c => {
+    const actor = actors.get(c.req.raw)!;
+    const admin = admins.has(c.req.raw);
+    const pub = admin ? management?.pairingBundle?.() : undefined;
+    const clientCert = importManagement?.clientCertificatePem();
+    return c.json({
+      hubId: issuer,
+      subject: actor.subject,
+      ...(pub ? { publisher: pub } : {}),
+      ...(clientCert ? { clientCertificatePem: clientCert } : {}),
+    });
+  });
+  app.post('/pairing/imports', bodyLimit({ maxSize: 65536 }), async c => {
+    if (!importManagement?.canAddImport()) return c.notFound();
+    if (!c.req.header('x-agentopsdeck-recovery-scope')) return c.body(null, 409);
+    const actor = scoped.get(c.req)!;
+    const data = await c.req.json().catch(() => null);
+    if (!data || typeof data.bindingId !== 'string' || typeof data.nodeId !== 'string'
+      || typeof data.origin !== 'string' || typeof data.certificatePem !== 'string') return c.body(null, 400);
+    await checks.get(c.req)!();
+    c.req.raw.signal.throwIfAborted();
+    try {
+      const added = importManagement.addImport({
+        bindingId: data.bindingId,
+        nodeId: data.nodeId,
+        subject: actor.subject,
+        origin: data.origin,
+        certificatePem: data.certificatePem,
+        ...(typeof data.label === 'string' ? { label: data.label } : {}),
+      });
+      return c.json(added, 201);
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : 'Invalid pairing' }, 400);
+    }
+  });
+  app.delete('/pairing/imports/:binding', async c => {
+    if (!importManagement) return c.notFound();
+    if (!c.req.header('x-agentopsdeck-recovery-scope')) return c.body(null, 409);
+    const actor = scoped.get(c.req)!;
+    await checks.get(c.req)!();
+    c.req.raw.signal.throwIfAborted();
+    return importManagement.removeImport(c.req.param('binding'), actor.subject)
+      ? c.json({ removed: true }) : c.notFound();
+  });
+  app.get('/inbox', async c => {
+    const actor = actors.get(c.req.raw)!;
+    const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(4000)]);
+    const sources = peers.filter(p => principalKey(p.recipient.actor) === principalKey(actor));
+    const results = await Promise.all(sources.map(async ({ recipient, dispatch: sendPeer, label }) => {
+      const binding = recipient.binding.bindingId;
+      try {
+        const res = await sendPeer(recipient, '/invitations/pending', signal);
+        if (res.status !== 200 || res.redirected) throw Error();
+        const data = await res.json() as {
+          invitations?: Array<{ id: string; alias: string; expires: number; title?: string; runtime?: string; collaborationAvailable?: boolean }>;
+          creationOffers?: Array<{ id: string; profile: string; issued: number; expires: number }>;
+        };
+        const invitations = Array.isArray(data?.invitations) ? data.invitations
+          .filter(row => typeof row?.id === 'string' && /^[a-f0-9-]{36}$/.test(row.id)
+            && typeof row.alias === 'string' && Number.isSafeInteger(row.expires))
+          .slice(0, 50)
+          .map(row => ({
+            binding,
+            ...(label ? { publisherLabel: label } : {}),
+            id: row.id,
+            alias: row.alias,
+            expires: row.expires,
+            ...(typeof row.title === 'string' ? { title: row.title.slice(0, 200) } : {}),
+            ...(typeof row.runtime === 'string' ? { runtime: row.runtime.slice(0, 64) } : {}),
+            ...(row.collaborationAvailable === true ? { collaborationAvailable: true } : {}),
+          })) : [];
+        const creationOffers = Array.isArray(data?.creationOffers) ? data.creationOffers
+          .filter(row => typeof row?.id === 'string' && /^[a-f0-9-]{36}$/.test(row.id)
+            && typeof row.profile === 'string' && Number.isSafeInteger(row.expires))
+          .slice(0, 50)
+          .map(row => ({
+            binding,
+            ...(label ? { publisherLabel: label } : {}),
+            id: row.id,
+            profile: row.profile,
+            expires: row.expires,
+          })) : [];
+        return { binding, online: true, invitations, creationOffers };
+      } catch {
+        return { binding, online: false, invitations: [], creationOffers: [] };
+      }
+    }));
+    return c.json({
+      invitations: results.flatMap(r => r.invitations),
+      creationOffers: results.flatMap(r => r.creationOffers),
+      offlineBindings: results.filter(r => !r.online).map(r => r.binding),
+    });
   });
   app.use('/sharing/*', async (c, next) => {
     if (!management || !admins.has(c.req.raw)) return c.notFound();
@@ -184,6 +319,63 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
       return saved ? c.json(saved) : c.body(null, 409);
     } catch { return c.body(null, 400); }
   });
+  app.get('/sharing/sessions', c => {
+    return c.json({ sessions: management!.localSessions?.() ?? [] });
+  });
+  app.post('/sharing/preview', bodyLimit({ maxSize: 32768 }), async c => {
+    const data = await c.req.json().catch(() => null);
+    if (!data || typeof data.binding !== 'string' || !Array.isArray(data.sessionKeys)
+      || !data.sessionKeys.length || data.sessionKeys.length > 32
+      || !data.sessionKeys.every((k: unknown) => typeof k === 'string')
+      || ![1, 24, 168].includes(data.hours)) return c.body(null, 400);
+    await checks.get(c.req)!();
+    c.req.raw.signal.throwIfAborted();
+    const preview = management!.previewShare?.(
+      data.binding,
+      data.sessionKeys,
+      data.hours,
+      data.allowParticipation === true,
+    );
+    return preview ? c.json(preview) : c.notFound();
+  });
+  app.post('/sharing/:binding/offer-session', bodyLimit({ maxSize: 8192 }), async c => {
+    const binding = c.req.param('binding');
+    const data = await c.req.json().catch(() => null);
+    if (!data || typeof data.sessionKey !== 'string' || ![1, 24, 168].includes(data.hours)) return c.body(null, 400);
+    await checks.get(c.req)!();
+    c.req.raw.signal.throwIfAborted();
+    const offered = management!.offerSession?.(binding, data.sessionKey, data.hours, {
+      ...(typeof data.alias === 'string' && data.alias.trim() ? { alias: data.alias.trim() } : {}),
+      allowParticipation: data.allowParticipation === true,
+    });
+    return offered ? c.json(offered, 201) : c.notFound();
+  });
+  app.post('/sharing/pairing/recipients', bodyLimit({ maxSize: 65536 }), async c => {
+    if (!management!.addRecipientPairing) return c.notFound();
+    const data = await c.req.json().catch(() => null);
+    if (!data || typeof data.bindingId !== 'string' || typeof data.hubId !== 'string'
+      || typeof data.subject !== 'string' || typeof data.certificatePem !== 'string') return c.body(null, 400);
+    await checks.get(c.req)!();
+    c.req.raw.signal.throwIfAborted();
+    try {
+      const added = management!.addRecipientPairing({
+        bindingId: data.bindingId,
+        hubId: data.hubId,
+        subject: data.subject,
+        certificatePem: data.certificatePem,
+        ...(typeof data.label === 'string' ? { label: data.label } : {}),
+      });
+      return c.json(added, 201);
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : 'Invalid recipient pairing' }, 400);
+    }
+  });
+  app.delete('/sharing/pairing/recipients/:binding', async c => {
+    if (!management!.removeRecipientPairing) return c.notFound();
+    await checks.get(c.req)!();
+    c.req.raw.signal.throwIfAborted();
+    return management!.removeRecipientPairing(c.req.param('binding')) ? c.json({ removed: true }) : c.notFound();
+  });
   app.post('/sharing/:binding/offer/:alias/:hours', c => {
     const { binding, alias, hours } = c.req.param();
     if (!['1', '24', '168'].includes(hours)) return c.body(null, 400);
@@ -243,6 +435,32 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
       await reply.body?.cancel();
       if (reply.status === 204) return c.json({ requested: true });
       if (reply.status !== 404) return c.body(null, 503);
+    }
+    return c.notFound();
+  });
+  app.get('/mounts/:mount/meta', async c => {
+    const actor = actors.get(c.req.raw)!;
+    const mount = c.req.param('mount');
+    if (!/^[a-f0-9-]{36}$/.test(mount)) return c.body(null, 400);
+    const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(4000)]);
+    for (const target of mounts.sources(actor, mount)) {
+      const peer = peers.find(p => bindingKey(p.recipient.binding) === bindingKey(target.binding)
+        && principalKey(p.recipient.actor) === principalKey(actor));
+      if (!peer) continue;
+      try {
+        const reply = await peer.dispatch(peer.recipient, '/sessions/' + target.grantId + '/meta', signal);
+        if (reply.status !== 200) { await reply.body?.cancel(); continue; }
+        const data = await reply.json() as Record<string, unknown>;
+        return c.json({
+          publisher: target.binding.bindingId,
+          ...(peer.label ? { publisherLabel: peer.label } : {}),
+          alias: target.resource.alias,
+          ...(typeof data.title === 'string' ? { title: data.title.slice(0, 200) } : {}),
+          ...(typeof data.runtime === 'string' ? { runtime: data.runtime.slice(0, 64) } : {}),
+          collaborationEnabled: data.collaborationEnabled === true,
+          collaborationAvailable: data.collaborationAvailable === true,
+        });
+      } catch { /* Try next source if available. */ }
     }
     return c.notFound();
   });

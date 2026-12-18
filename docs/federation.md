@@ -4,9 +4,11 @@ Standalone Connector (async mode): enable export only, with a separate publicati
 
 [简体中文](federation.zh-CN.md) · [Documentation](README.md)
 
-Each person stays on their Hub. Only explicitly listed local Codex sessions are published. A receiving Hub (hub or all role) mounts text under Sessions → Shared chats. Sharing is read-only by default, without file access or automatic export of other Connectors. Past and future conversation text can itself contain sensitive data; review before sharing. Trust the receiving Hub operator, who controls the paired client identity.
+Each person stays on their Hub. Any local session across all runtimes (Codex, Claude Code, Antigravity, Hermes, OpenClaw) can be shared dynamically from the UI without editing JSON or restarting; cold session histories hydrate on demand. A receiving Hub (hub or all role) sees incoming invitations automatically under Sessions → Shared chats, mounts accepted chats with rich Markdown rendering and live titles, and can place them beside personal panes on desktop. Sharing is read-only by default, without file access, tool internals, approvals, or automatic export of other Connectors. Past and future conversation text can itself contain sensitive data; review before sharing. Trust the receiving Hub operator, who controls the paired client identity.
 
-An all-in-one publisher can optionally set `publication.executionProfiles` to an array. Each entry binds a published `sessionKey` to an isolated service's `id`, `generation` and absolute private Unix socket path `socket`. Rotate the generation when replacing a service. An administrator must separately enable sending on each accepted invitation. Never bind personal execution environments.
+An all-in-one publisher supports two collaboration modes:
+- **Native session collaboration (default when `executionProfiles` is omitted, or explicitly `allowNativeCollaboration: true`)**: Once the administrator enables collaboration (either when sending the invitation or afterwards via Manage sending), participant prompts are serialized through the federation `TurnQueue` with idempotent `commandId` receipts, optional `defaultBudget: {"payer":"host","turnsPerDay":100}` limits, and strict blocking of control slash commands (`/stop`, `/compact`, `/approve`, etc.).
+- **External isolated execution (`publication.executionProfiles`)**: Optional high-isolation mode binding a specific `sessionKey` to an external Unix socket service (`id`, `generation`, `socket`, optional `budget`). Rotate `generation` when replacing a service.
 
 For existing sessions provision an isolated service accepting JSON fields profile, generation, commandId, messageId, actorId and text at `POST /submit`. After durable admission deduplicated by commandId, return HTTP 200 with the first four fields unchanged and accepted=true. The service owns execution and reply projection. No confirmation within 3.5 seconds means unknown outcome without automatic replay. Confirmation does not prove Agent execution.
 
@@ -14,7 +16,11 @@ An execution profile may specify `budget: {"payer":"studio","turnsPerDay":100}`.
 
 ## Restricted creation (optional)
 
-An administrator can invite 1–32 paired contacts to create one fresh conversation each. In Shared conversations → Creation invitations, select a profile, contacts and duration (1 or 24 hours). Send each contact only their own ID. Check the inventory after a lost response before issuing another batch. On the receiving Hub choose Create from an invitation, select the paired source and enter the ID. Use the same ID to recover the mount after a refresh. An unknown outcome never triggers another creation. Reconcile it with the operator of the isolated service.
+An administrator can invite 1–32 paired contacts to create one fresh conversation each. In Shared conversations → Creation invitations, select a profile, contacts and duration (1 or 24 hours). Paired receivers automatically see pending creation invitations in their **Incoming invitations** inbox (manual ID entry remains available as a fallback). Use the same ID to recover the mount after a refresh. An unknown outcome never triggers another creation.
+
+Creation supports both:
+- **Native runtime profiles (`publication.nativeCreationProfiles`, or auto-exposed `native-<runtime>` profiles for ready runtimes when `creationProfiles` is omitted / `allowNativeCreation: true`)**: creates real sessions on allowlisted runtimes (`codex`, `hermes`, `claude-code`, `antigravity`, `ghcp`) without exposing host paths or credentials.
+- **External Unix socket workers (`publication.creationProfiles`)**: high-isolation mode with a separate OS account, private SQLite store, and dedicated Unix socket directory.
 
 Access ends at the original deadline or revocation. Revoking does not delete the conversation or recall delivered text. Creation alone grants no execution, approval, file or account access.
 
@@ -58,11 +64,11 @@ Use only the applicable section on each host. Replace placeholders and use absol
 }
 ```
 
-Use a unique binding ID per pair and stable, non-sensitive aliases. Never reuse a binding for a new recipient or reassign an alias to another session. Reload via a planned safe restart. Invalid configuration disables sharing without blocking personal connections.
+Use a unique binding ID per pair and stable, non-sensitive aliases. Dynamic pairings can also be exchanged and added live without restarting via **Manage pairings → Copy my pairing card** (public metadata and leaf certificate only, never private keys) and pasting the partner's card on each Hub (requires `publication` listener on the publisher and `clientIdentity` or an existing `imports` TLS identity on the receiver). Invalid configuration disables sharing without blocking personal connections.
 
 ## Use and stop
 
-Open the conversation locally to prepare its history. In Shared chats an administrator selects the recipient, alias and duration (1 hour, 24 hours or one week), then creates an invitation. Send its ID privately. The designated member selects the paired source and accepts on their own Hub. Refresh status after an uncertain result; do not blindly repeat a change.
+In Shared chats → **Share a local chat**, an administrator filters and picks any local session (across Codex, Claude, Antigravity, Hermes, or OpenClaw), selects recipient, duration (1 hour, 24 hours or one week), and permission level (read-only or collaborate), previews what the recipient will see, and sends the invitation. The recipient sees it automatically in **Incoming invitations** and clicks **Accept** (manual invitation ID entry remains available as a fallback). Refresh status after an uncertain result; do not blindly repeat a change.
 
 Visible chats retain the last 100 loaded messages. For local projections the browser requests incremental updates with a bounded wait of three seconds. Other sources fall back to periodic refresh. Only settled user text and final replies are eligible; tools and attachments are excluded.
 

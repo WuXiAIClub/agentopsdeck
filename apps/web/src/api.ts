@@ -282,8 +282,8 @@ export async function openMountedSessions(enabled = false) {
   const { mountedSessions } = await import('./lib/mounted-sessions.js');
   return mountedSessions((path, signal) => readJson<unknown>(path, {
     signal, timeoutMs: 6000, cache: 'no-store', headers: { 'x-agentopsdeck-recovery-scope': scope! },
-  }), recoveryEpoch, enabled && !!scope && epoch === recoveryEpoch(), (path, signal, body) =>
-    json<unknown>(path, { method: 'POST', signal, cache: 'no-store', timeoutMs: 8000,
+  }), recoveryEpoch, enabled && !!scope && epoch === recoveryEpoch(), (path, signal, body, method = 'POST') =>
+    json<unknown>(path, { method, signal, cache: 'no-store', timeoutMs: 8000,
       ...(body ? { body: JSON.stringify(body) } : {}),
       headers: { 'x-agentopsdeck-recovery-scope': scope! } }));
 }

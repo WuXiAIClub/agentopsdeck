@@ -9,6 +9,7 @@ export type PeerIdentity = { cert: Buffer; key: Buffer; ca: Buffer };
 export type PeerRoute = { recipient: Recipient; certificate: Buffer };
 const maxBytes = 4 * 1024 * 1024;
 function method(path: string) {
+  if (path === '/invitations/pending') return 'GET';
   if (/^\/sessions\/[a-f0-9-]{36}\/receipts\/[a-f0-9-]{36}$/.test(path)) return 'GET';
   if (/^\/creation\/[a-f0-9-]{36}\/[a-f0-9-]{36}$/.test(path)) return 'POST';
   if (/^\/sessions\/[a-f0-9-]{36}\/request-access$/.test(path)) return 'POST';
@@ -16,24 +17,50 @@ function method(path: string) {
   if (/^\/sessions\/[a-f0-9-]{36}\/submit$/.test(path)) return 'POST';
   if (path === '/layouts') return 'GET';
   if (/^\/invitations\/[a-f0-9-]{36}\/accept$/.test(path)) return 'POST';
-  if (/^\/sessions\/[a-f0-9-]{36}\/(access|messages(?:\?after=\d{1,16}&checkpoint=[a-f0-9]{64}(?:&wait=1)?)?)$/.test(path)) return 'GET';
+  if (/^\/sessions\/[a-f0-9-]{36}\/(access|meta|messages(?:\?after=\d{1,16}&checkpoint=[a-f0-9]{64}(?:&wait=1)?)?)$/.test(path)) return 'GET';
   throw new Error('Unsupported federation operation');
 }
 
-// Dedicated listener: never forward browser cookies, incoming identity headers or request bodies.
-export function peerServer(identity: PeerIdentity, routes: readonly PeerRoute[],
-  handle: (recipient: Recipient, request: Request) => Promise<Response> | Response) {
-  const peers = new Map<string, Recipient>();
-  for (const route of routes) {
+export type PeerRouteRegistry = {
+  get(fingerprint: string): Recipient | undefined;
+  add(route: PeerRoute): void;
+  removeByBinding(bindingId: string): void;
+  list(): Recipient[];
+};
+
+export function createPeerRouteRegistry(initial: readonly PeerRoute[]): PeerRouteRegistry {
+  const byFingerprint = new Map<string, Recipient>();
+  const add = (route: PeerRoute) => {
     const fingerprint = new X509Certificate(route.certificate).fingerprint256;
-    if (peers.has(fingerprint)) throw new Error('Ambiguous peer identity');
-    peers.set(fingerprint, structuredClone(route.recipient));
-  }
+    const existing = byFingerprint.get(fingerprint);
+    if (existing && (bindingKey(existing.binding) !== bindingKey(route.recipient.binding)
+      || principalKey(existing.actor) !== principalKey(route.recipient.actor))) {
+      throw new Error('Ambiguous peer identity');
+    }
+    byFingerprint.set(fingerprint, structuredClone(route.recipient));
+  };
+  for (const route of initial) add(route);
+  return {
+    get: fingerprint => byFingerprint.get(fingerprint),
+    add,
+    removeByBinding(bindingId: string) {
+      for (const [fp, rec] of byFingerprint) {
+        if (rec.binding.bindingId === bindingId) byFingerprint.delete(fp);
+      }
+    },
+    list: () => [...byFingerprint.values()],
+  };
+}
+
+// Dedicated listener: never forward browser cookies, incoming identity headers or request bodies.
+export function peerServer(identity: PeerIdentity, routes: readonly PeerRoute[] | PeerRouteRegistry,
+  handle: (recipient: Recipient, request: Request) => Promise<Response> | Response) {
+  const registry = Array.isArray(routes) ? createPeerRouteRegistry(routes) : routes as PeerRouteRegistry;
   return createServer({ ...identity, requestCert: true, rejectUnauthorized: true, minVersion: 'TLSv1.2' },
     async (req, res) => {
       res.setHeader('Cache-Control', 'private, no-store');
       const socket = req.socket as TLSSocket;
-      const peer = socket.authorized && peers.get(socket.getPeerCertificate().fingerprint256);
+      const peer = socket.authorized && registry.get(socket.getPeerCertificate().fingerprint256);
       if (!peer) { res.writeHead(403).end(); return; }
       const path = req.url ?? '';
       try {

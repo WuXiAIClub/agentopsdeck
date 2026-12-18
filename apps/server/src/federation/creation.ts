@@ -107,6 +107,22 @@ export class CreationOffers {
       .run(identifier(id)).changes === 1;
   }
 
+  pendingFor(peer: Recipient) {
+    const now = this.clock();
+    const audience = this.audience(peer);
+    return this.db.prepare(`SELECT id, profile, generation, issued, expires FROM federation_creation
+      WHERE audience=? AND revoked=0 AND request IS NULL AND alias IS NULL AND issued<=? AND expires>?
+      ORDER BY expires, id LIMIT 50`)
+      .all(audience, now, now)
+      .filter(row => this.profiles.get(String(row.profile))?.generation === row.generation)
+      .map(row => ({
+        id: String(row.id),
+        profile: String(row.profile),
+        issued: Number(row.issued),
+        expires: Number(row.expires),
+      }));
+  }
+
   async redeem(input: Recipient, id: string, request: string) {
     if (this.db.isTransaction) throw Error('Creation requires durable claim');
     const peer = structuredClone(input);

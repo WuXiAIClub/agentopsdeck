@@ -31,6 +31,7 @@ import { registerApplicationMetadataHttp } from './application-metadata-http.js'
 import { registerApplicationSystemReadsHttp } from './application-system-reads-http.js';
 import { registerApplicationFileBrowserHttp } from './application-file-browser-http.js';
 import { registerApplicationMediaHttp } from './application-media-http.js';
+import { createSurfaceNativeBridge } from './federation/native-bridge.js';
 
 type HubLayer = Awaited<ReturnType<typeof createAsyncLocalHubLayer>>;
 type Surface = Awaited<ReturnType<typeof createAsyncConnectorSurface>>;
@@ -142,6 +143,8 @@ export async function createAsyncCombinedLayer(config: ServerConfig, options: Co
         assemblingHub = createAsyncLocalHubLayer(config, originalSurface, { deferActivation: true,
           federationImport: options.federationImport,
           publication: { ...options.collaboration, nodeId: originalSurface.nodeId, deck: originalSurface.deck, ready: originalSurface.historyReady,
+            hydrate: key => originalSurface.hydrateHistory(key),
+            nativeBridge: createSurfaceNativeBridge(originalSurface),
             connectionId: config.hub.defaultConnectionId },
           ...(applicationTransactions ? { applicationTransactions } : {}),
           signedStream: request => originalSurface.media?.library.isSignedStreamRequest(request) === true,

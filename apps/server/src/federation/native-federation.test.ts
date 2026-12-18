@@ -1,0 +1,340 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer as netServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+import { DeckStore } from '../projection/deck-store.js';
+import { PublishedSessions, deckReader } from './deck-reader.js';
+import { ReadAuthority } from './read-authority.js';
+import { readHttp } from './read-http.js';
+import { isBlockedControlCommand, nativeCreationProfile, nativeSessionWorker } from './native-bridge.js';
+import { DynamicPairingStore } from './pairing.js';
+import { startFederation } from './runtime.js';
+import { memberHttp } from './member-http.js';
+import { AsyncHubMemberRequests } from '../hub/async-member-request.js';
+import type { AsyncHubMemberOwner } from '../hub/async-member-owner.js';
+
+function cert(dir: string, name: string) {
+  const key = join(dir, name + '.key');
+  const pem = join(dir, name + '.pem');
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1',
+    '-keyout', key, '-out', pem, '-days', '2', '-nodes', '-subj', '/CN=127.0.0.1',
+    '-addext', 'subjectAltName=IP:127.0.0.1'], { stdio: 'ignore' });
+  return { key, cert: pem };
+}
+
+async function freePort(): Promise<number> {
+  const s = netServer();
+  await new Promise<void>(resolve => s.listen(0, '127.0.0.1', resolve));
+  const { port } = s.address() as { port: number };
+  await new Promise<void>(resolve => s.close(() => resolve()));
+  return port;
+}
+
+test('deckReader supports non-Codex runtimes, dynamic publishing, and on-demand hydration', async t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const deck = new DeckStore();
+  const nodeId = 'node_00000000-0000-4000-8000-000000000010';
+  const binding = { nodeId, hubId: 'hub-b', bindingId: 'pair-1' };
+  const owner = new ReadAuthority(db, nodeId, () => 1);
+  owner.bind(binding);
+  const aliases = new PublishedSessions(db);
+
+  // Dynamically publish Claude, Hermes, and Antigravity sessions
+  const claudeKey = 'claude-code:sess-1';
+  const alias = aliases.publishDynamic(binding, claudeKey);
+  assert.equal(aliases.publishDynamic(binding, claudeKey), alias);
+  assert.equal(aliases.resolve(binding, alias), claudeKey);
+  assert.equal(aliases.aliasFor(binding, claudeKey), alias);
+
+  const target = { binding, actor: { issuer: 'hub-b', subject: 'alice' }, grantId: 'grant-1',
+    resource: { nodeId, alias, kind: 'session' as const } };
+  assert.ok(owner.apply(target, 0, 100, 200));
+
+  deck.upsertSession({ sessionKey: claudeKey, agentId: 'claude-code', source: 'claude-code', title: 'Backend Debug', status: 'idle' });
+  let ready = false;
+  let hydratedCount = 0;
+  const reader = deckReader(deck, aliases, () => ready, async key => {
+    hydratedCount++;
+    assert.equal(key, claudeKey);
+    deck.addMessage({ id: 'u1', sessionKey: claudeKey, role: 'user', text: 'check bug', createdAt: 1 });
+    // Non-Codex settled assistant reply has phase === undefined
+    deck.addMessage({ id: 'a1', sessionKey: claudeKey, role: 'assistant', text: 'fixed it', createdAt: 2 });
+    // Commentary/thinking and tools remain filtered out
+    deck.addMessage({ id: 'c1', sessionKey: claudeKey, role: 'assistant', phase: 'commentary', text: 'thinking', createdAt: 3 });
+    deck.addMessage({ id: 't1', sessionKey: claudeKey, role: 'tool', text: 'secret tool output', createdAt: 4 });
+    ready = true;
+  });
+
+  const app = readHttp(owner, async () => target, reader);
+  const res = await app.request('/sessions/grant-1/messages');
+  assert.equal(res.status, 200);
+  assert.equal(hydratedCount, 1);
+  const body = await res.json() as { messages: Array<{ sequence: number; role: string; text: string }> };
+  assert.deepEqual(body.messages, [
+    { sequence: 1, role: 'user', text: 'check bug' },
+    { sequence: 2, role: 'assistant', text: 'fixed it' },
+  ]);
+});
+
+test('nativeSessionWorker blocks control slash commands and forwards regular prompts', async () => {
+  assert.equal(isBlockedControlCommand('/stop'), true);
+  assert.equal(isBlockedControlCommand('  /compact now'), true);
+  assert.equal(isBlockedControlCommand('/approve'), true);
+  assert.equal(isBlockedControlCommand('Please fix the failing test'), false);
+
+  const sent: Array<{ sessionKey: string; commandId: string; text: string }> = [];
+  const worker = nativeSessionWorker('hermes:main', {
+    async sendMessage(sessionKey, input) {
+      sent.push({ sessionKey, ...input });
+      return input.commandId;
+    },
+  });
+  await assert.rejects(() => worker.accept({ commandId: 'c1', messageId: 'm1', actorId: 'a', text: '/stop' }), /not permitted/);
+  const ack = await worker.accept({ commandId: 'c2', messageId: 'm2', actorId: 'a', text: 'hello agent' });
+  assert.equal(ack, 'c2');
+  assert.deepEqual(sent, [{ sessionKey: 'hermes:main', commandId: 'c2', text: 'hello agent' }]);
+});
+
+test('DynamicPairingStore persists and validates recipients and imports', t => {
+  const root = mkdtempSync(join(tmpdir(), 'aod-dyn-pair-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const peerCert = cert(root, 'peer');
+  const pem = readFileSync(peerCert.cert, 'utf8');
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const store = new DynamicPairingStore(db);
+
+  const r = store.addRecipient({ bindingId: 'alice-pair', hubId: 'hub-b', subject: 'alice', certificatePem: pem, label: 'Alice' });
+  assert.equal(r.bindingId, 'alice-pair');
+  assert.equal(store.listRecipients().length, 1);
+  assert.throws(() => store.addImport({
+    bindingId: 'bad', nodeId: 'node-1', subject: 'alice', origin: 'http://127.0.0.1:9443', certificatePem: pem,
+  }), /HTTPS/);
+  const imp = store.addImport({
+    bindingId: 'from-a', nodeId: 'node-1', subject: 'alice', origin: 'https://127.0.0.1:9443', certificatePem: pem, label: 'Keros Mac',
+  });
+  assert.equal(imp.bindingId, 'from-a');
+  assert.equal(store.listImports().length, 1);
+  assert.equal(store.removeRecipient('alice-pair'), true);
+  assert.equal(store.removeImport('from-a'), true);
+});
+
+test('end-to-end dynamic pairing, preview, dynamic share, inbox pull, native collaboration, and native creation over mTLS', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'aod-fed-e2e-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const pubCert = cert(root, 'pub');
+  const recCert = cert(root, 'rec');
+  const port = await freePort();
+  const nodeId = 'node_00000000-0000-4000-8000-000000000099';
+  const hubA = 'hub-a';
+  const hubB = 'hub-b';
+
+  const deck = new DeckStore();
+  const sessionKey = 'hermes:dev-sync';
+  deck.upsertSession({ sessionKey, agentId: 'hermes', source: 'hermes', title: 'Dev Sync Chat', status: 'idle', lastActiveAt: 100 });
+  deck.addMessage({ id: 'u1', sessionKey, role: 'user', text: 'Initial prompt', createdAt: 10 });
+  deck.addMessage({ id: 'a1', sessionKey, role: 'assistant', text: 'Initial answer', createdAt: 11 });
+
+  const delivered: Array<{ sessionKey: string; text: string }> = [];
+  let createdCount = 0;
+
+  const pubFile = join(root, 'pub.json');
+  const recFile = join(root, 'rec.json');
+  // Start BOTH hubs with ZERO static recipients and ZERO static imports — pure dynamic pairing!
+  writeFileSync(pubFile, JSON.stringify({
+    publication: {
+      host: '127.0.0.1',
+      port,
+      publicOrigin: `https://127.0.0.1:${port}`,
+      ...pubCert,
+      ca: recCert.cert,
+      allowNativeCollaboration: true,
+      allowNativeCreation: true,
+      defaultBudget: { payer: 'host-team', turnsPerDay: 5 },
+      recipients: [],
+    },
+  }));
+  writeFileSync(recFile, JSON.stringify({
+    clientIdentity: { ...recCert, ca: pubCert.cert },
+    imports: [],
+  }));
+
+  const pubService = await startFederation(
+    { file: pubFile, database: join(root, 'pub.sqlite'), exportEnabled: true, importEnabled: false },
+    hubA,
+    {
+      nodeId,
+      connectionId: 'local',
+      deck,
+      ready: () => true,
+      nativeBridge: {
+        async sendMessage(key, input) {
+          delivered.push({ sessionKey: key, text: input.text });
+          deck.addMessage({ id: 'u-' + input.commandId, sessionKey: key, role: 'user', text: input.text, createdAt: Date.now() });
+          deck.addMessage({ id: 'a-' + input.commandId, sessionKey: key, role: 'assistant', text: 'Echo: ' + input.text, createdAt: Date.now() + 1 });
+          return input.commandId;
+        },
+        async createSession({ runtime, title }) {
+          createdCount++;
+          const key = `${runtime}:created-${createdCount}`;
+          deck.upsertSession({ sessionKey: key, agentId: runtime, source: runtime, title: title ?? 'Created', status: 'idle', lastActiveAt: Date.now() });
+          deck.addMessage({ id: 'init-' + createdCount, sessionKey: key, role: 'assistant', text: 'Ready in ' + runtime, createdAt: Date.now() });
+          return { sessionKey: key };
+        },
+        availableRuntimes: () => ['codex', 'hermes'],
+      },
+    },
+  );
+  t.after(() => pubService.close());
+
+  const recService = await startFederation(
+    { file: recFile, database: join(root, 'rec.sqlite'), exportEnabled: false, importEnabled: true },
+    hubB,
+  );
+  t.after(() => recService.close());
+
+  const reqAuthA = new AsyncHubMemberRequests({
+    command: async () => ({ principal: { userId: 'keros', admin: true }, recoveryScope: 'a'.repeat(64) }),
+  } as Pick<AsyncHubMemberOwner, 'command'>);
+  const reqAuthB = new AsyncHubMemberRequests({
+    command: async () => ({ principal: { userId: 'alice', admin: false }, recoveryScope: 'b'.repeat(64) }),
+  } as Pick<AsyncHubMemberOwner, 'command'>);
+  t.after(() => Promise.all([reqAuthA.close(), reqAuthB.close()]));
+  const appA = memberHttp(hubA, reqAuthA, pubService.mounts, pubService.dispatch,
+    pubService.peers, pubService.management, nodeId, pubService.importManagement);
+  const appB = memberHttp(hubB, reqAuthB, recService.mounts, recService.dispatch,
+    recService.peers, recService.management, undefined, recService.importManagement);
+
+  const reqA = (path: string, method = 'GET', body?: unknown) => appA.request(path, {
+    method,
+    headers: { 'x-agentopsdeck-key': 'k-a', 'x-agentopsdeck-recovery-scope': 'a'.repeat(64), ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+  const reqB = (path: string, method = 'GET', body?: unknown) => appB.request(path, {
+    method,
+    headers: { 'x-agentopsdeck-key': 'k-b', 'x-agentopsdeck-recovery-scope': 'b'.repeat(64), ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+
+  // 1. Exchange pairing bundles dynamically without restart
+  const bundleA = await (await reqA('/pairing/bundle')).json() as {
+    publisher: { nodeId: string; origin: string; certificatePem: string };
+  };
+  const bundleB = await (await reqB('/pairing/bundle')).json() as {
+    hubId: string; subject: string; clientCertificatePem: string;
+  };
+  assert.equal(bundleA.publisher.nodeId, nodeId);
+  assert.equal(bundleB.subject, 'alice');
+
+  const addRecRes = await reqA('/sharing/pairing/recipients', 'POST', {
+    bindingId: 'alice-mac', hubId: bundleB.hubId, subject: bundleB.subject,
+    certificatePem: bundleB.clientCertificatePem, label: 'Alice',
+  });
+  assert.equal(addRecRes.status, 201);
+
+  const addImpRes = await reqB('/pairing/imports', 'POST', {
+    bindingId: 'alice-mac', nodeId: bundleA.publisher.nodeId, origin: bundleA.publisher.origin,
+    certificatePem: bundleA.publisher.certificatePem, label: 'Keros Mac',
+  });
+  assert.equal(addImpRes.status, 201);
+
+  // 2. Owner lists local sessions & previews share
+  const localSessions = await (await reqA('/sharing/sessions')).json() as { sessions: Array<{ sessionKey: string; title: string }> };
+  assert.equal(localSessions.sessions[0]?.sessionKey, sessionKey);
+
+  const previewRes = await reqA('/sharing/preview', 'POST', {
+    binding: 'alice-mac', sessionKeys: [sessionKey, 'missing:1'], hours: 24, allowParticipation: true,
+  });
+  assert.equal(previewRes.status, 200);
+  const preview = await previewRes.json() as { items: Array<{ shareable: boolean; scope?: string }> };
+  assert.equal(preview.items[0]?.shareable, true);
+  assert.equal(preview.items[0]?.scope, 'collaborate');
+  assert.equal(preview.items[1]?.shareable, false);
+
+  // 3. Owner dynamically shares session with auto-collaboration enabled
+  const offerRes = await reqA('/sharing/alice-mac/offer-session', 'POST', {
+    sessionKey, hours: 24, allowParticipation: true,
+  });
+  assert.equal(offerRes.status, 201);
+  const { id: inviteId } = await offerRes.json() as { id: string; alias: string };
+
+  // Also issue a native creation offer (native-hermes)
+  const createOfferRes = await reqA('/sharing/creation/offers', 'POST', {
+    bindings: ['alice-mac'], profile: 'native-hermes', hours: 1,
+  });
+  assert.equal(createOfferRes.status, 200);
+  const { offers: [creationOfferId] } = await createOfferRes.json() as { offers: string[] };
+
+  // 4. Receiver pulls inbox automatically (no manual UUID copy-paste!)
+  const inbox = await (await reqB('/inbox')).json() as {
+    invitations: Array<{ id: string; binding: string; title?: string; runtime?: string }>;
+    creationOffers: Array<{ id: string; profile: string }>;
+  };
+  assert.equal(inbox.invitations.length, 1);
+  assert.equal(inbox.invitations[0]?.id, inviteId);
+  assert.equal(inbox.invitations[0]?.title, 'Dev Sync Chat');
+  assert.equal(inbox.invitations[0]?.runtime, 'hermes');
+  assert.equal(inbox.creationOffers.length, 1);
+  assert.equal(inbox.creationOffers[0]?.id, creationOfferId);
+
+  // 5. Receiver accepts invitation -> collaboration is auto-enabled -> sends real message!
+  const acceptRes = await reqB(`/publishers/alice-mac/invitations/${inviteId}/accept`, 'POST');
+  assert.equal(acceptRes.status, 200);
+  const { mountId } = await acceptRes.json() as { mountId: string };
+
+  const metaRes = await reqB(`/mounts/${mountId}/meta`);
+  assert.equal(metaRes.status, 200);
+  const meta = await metaRes.json() as { title?: string; runtime?: string; collaborationEnabled: boolean };
+  assert.equal(meta.title, 'Dev Sync Chat');
+  assert.equal(meta.runtime, 'hermes');
+  assert.equal(meta.collaborationEnabled, true);
+
+  const part = await (await reqB(`/mounts/${mountId}/participation`)).json() as {
+    source: string; grant: string; version: number; budget?: { payer: string; remaining: number };
+  };
+  assert.equal(part.version, 1);
+  assert.equal(part.budget?.payer, 'host-team');
+  assert.equal(part.budget?.remaining, 5);
+
+  const submitRes = await reqB(`/mounts/${mountId}/submit`, 'POST', {
+    source: part.source, grant: part.grant, version: part.version,
+    requestId: '00000000-0000-4000-8000-000000000123', text: 'Hi from Alice!',
+  });
+  assert.equal(submitRes.status, 202);
+
+  // Wait for async queue dispatch to nativeBridge
+  for (let i = 0; i < 40 && delivered.length === 0; i++) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  assert.deepEqual(delivered, [{ sessionKey, text: 'Hi from Alice!' }]);
+
+  const msgRes = await (await reqB(`/mounts/${mountId}/messages`)).json() as {
+    messages: Array<{ role: string; text: string }>;
+  };
+  assert.ok(msgRes.messages.some(m => m.text === 'Echo: Hi from Alice!'));
+
+  // 6. Receiver redeems native creation offer -> real Hermes session created and readable!
+  const redeemRes = await reqB(`/publishers/alice-mac/creation/${creationOfferId}/${creationOfferId}`, 'POST');
+  assert.equal(redeemRes.status, 200);
+  const redeemBody = await redeemRes.json() as { state: string; mountId: string };
+  assert.equal(redeemBody.state, 'created');
+  const createdMsgs = await (await reqB(`/mounts/${redeemBody.mountId}/messages`)).json() as {
+    messages: Array<{ role: string; text: string }>;
+  };
+  assert.deepEqual(createdMsgs.messages, [{ sequence: 1, role: 'assistant', text: 'Ready in hermes' }]);
+});
+
+test('nativeCreationProfile rejects unsupported runtimes', () => {
+  const deck = new DeckStore();
+  assert.throws(() => nativeCreationProfile(
+    { id: 'bad', runtime: 'shell' as 'codex' },
+    { createSession: async () => ({ sessionKey: 'codex:1' }) },
+    deck,
+    () => true,
+  ), /Unsupported/);
+});

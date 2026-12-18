@@ -2,6 +2,35 @@ const root = '/api/hub/v1/federation/mounts';
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const digest = /^[a-f0-9]{64}$/;
 export type MountedSession = { kind: 'mounted'; mountId: string; readOnly: true; label?: string };
+export type LocalShareableSession = { sessionKey: string; title: string; runtime: string; updatedAt?: number };
+export type SharePreviewItem =
+  | { sessionKey: string; shareable: false; reason: string }
+  | {
+    sessionKey: string; shareable: true; title: string; runtime: string; alias?: string;
+    existingAccepted: boolean; existingPending: boolean; collaborationAvailable: boolean;
+    scope: 'read_only' | 'collaborate';
+  };
+export type SharePreview = {
+  binding: string; hub: string; subject: string; hours: number;
+  includesHistory: boolean; excludes: string[]; items: SharePreviewItem[];
+};
+export type InboxInvitation = {
+  binding: string; publisherLabel?: string; id: string; alias: string; expires: number;
+  title?: string; runtime?: string; collaborationAvailable?: boolean;
+};
+export type InboxCreationOffer = {
+  binding: string; publisherLabel?: string; id: string; profile: string; expires: number;
+};
+export type MountMeta = {
+  publisher: string; publisherLabel?: string; alias: string; title?: string; runtime?: string;
+  collaborationEnabled: boolean; collaborationAvailable: boolean;
+};
+export type PairingBundle = {
+  hubId: string; subject: string;
+  publisher?: { nodeId: string; origin: string; certificatePem: string };
+  clientCertificatePem?: string;
+};
+
 const base = '/api/hub/v1/federation';
 function label(value: unknown) {
   if (typeof value !== 'string' || !/^[a-zA-Z0-9_-][a-zA-Z0-9_.:-]{0,255}$/.test(value))
@@ -19,7 +48,8 @@ function mountId(id: unknown): asserts id is string {
 
 // Create per signed-in view. No requests on construction and no persistent transcript cache.
 export function mountedSessions(read: (path: string, signal: AbortSignal) => Promise<unknown>,
-  epoch: () => number, enabled = false, write?: (path: string, signal: AbortSignal, body?: object) => Promise<unknown>) {
+  epoch: () => number, enabled = false,
+  write?: (path: string, signal: AbortSignal, body?: object, method?: 'POST' | 'DELETE') => Promise<unknown>) {
   const original = epoch();
   function check(signal: AbortSignal) {
     signal.throwIfAborted();
@@ -33,15 +63,149 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
     record(data);
     return data;
   }
-  async function send(path: string, signal: AbortSignal, body?: object) {
+  async function send(path: string, signal: AbortSignal, body?: object, method: 'POST' | 'DELETE' = 'POST') {
     if (!enabled || !write) throw new Error('Sharing disabled');
     check(signal);
-    const response = await write(base + path, signal, body);
+    const response = await write(base + path, signal, body, method);
     check(signal);
     record(response);
     return response;
   }
   return {
+    async inbox(signal: AbortSignal) {
+      const data = await get(base + '/inbox', signal);
+      if (!Array.isArray(data.invitations) || !Array.isArray(data.creationOffers)) throw new Error('Invalid inbox');
+      const invitations: InboxInvitation[] = data.invitations.map((row: unknown) => {
+        record(row);
+        mountId(row.id);
+        if (typeof row.expires !== 'number' || !Number.isSafeInteger(row.expires)) throw new Error('Invalid invitation');
+        return {
+          binding: label(row.binding),
+          ...(typeof row.publisherLabel === 'string' && row.publisherLabel ? { publisherLabel: row.publisherLabel } : {}),
+          id: row.id,
+          alias: label(row.alias),
+          expires: row.expires,
+          ...(typeof row.title === 'string' && row.title ? { title: row.title } : {}),
+          ...(typeof row.runtime === 'string' && row.runtime ? { runtime: row.runtime } : {}),
+          ...(row.collaborationAvailable === true ? { collaborationAvailable: true } : {}),
+        };
+      });
+      const creationOffers: InboxCreationOffer[] = data.creationOffers.map((row: unknown) => {
+        record(row);
+        mountId(row.id);
+        if (typeof row.expires !== 'number' || !Number.isSafeInteger(row.expires)) throw new Error('Invalid creation offer');
+        return {
+          binding: label(row.binding),
+          ...(typeof row.publisherLabel === 'string' && row.publisherLabel ? { publisherLabel: row.publisherLabel } : {}),
+          id: row.id,
+          profile: label(row.profile),
+          expires: row.expires,
+        };
+      });
+      const offlineBindings = Array.isArray(data.offlineBindings) ? data.offlineBindings.map(label) : [];
+      return { invitations, creationOffers, offlineBindings };
+    },
+    async mountMeta(id: string, signal: AbortSignal): Promise<MountMeta> {
+      mountId(id);
+      const data = await get(root + '/' + id + '/meta', signal);
+      return {
+        publisher: label(data.publisher),
+        ...(typeof data.publisherLabel === 'string' && data.publisherLabel ? { publisherLabel: data.publisherLabel } : {}),
+        alias: label(data.alias),
+        ...(typeof data.title === 'string' && data.title ? { title: data.title } : {}),
+        ...(typeof data.runtime === 'string' && data.runtime ? { runtime: data.runtime } : {}),
+        collaborationEnabled: data.collaborationEnabled === true,
+        collaborationAvailable: data.collaborationAvailable === true,
+      };
+    },
+    async localSessions(signal: AbortSignal): Promise<LocalShareableSession[]> {
+      const data = await get(base + '/sharing/sessions', signal);
+      if (!Array.isArray(data.sessions)) throw new Error('Invalid local sessions');
+      return data.sessions.map((row: unknown) => {
+        record(row);
+        if (typeof row.sessionKey !== 'string' || typeof row.title !== 'string' || typeof row.runtime !== 'string')
+          throw new Error('Invalid local session');
+        return {
+          sessionKey: row.sessionKey,
+          title: row.title,
+          runtime: row.runtime,
+          ...(typeof row.updatedAt === 'number' ? { updatedAt: row.updatedAt } : {}),
+        };
+      });
+    },
+    async previewShare(binding: string, sessionKeys: string[], hours: number, allowParticipation: boolean,
+      signal: AbortSignal): Promise<SharePreview> {
+      if (![1, 24, 168].includes(hours) || !sessionKeys.length) throw new Error('Invalid preview request');
+      const data = await send('/sharing/preview', signal, { binding: label(binding), sessionKeys, hours, allowParticipation });
+      if (!Array.isArray(data.items) || !Array.isArray(data.excludes)) throw new Error('Invalid share preview');
+      return {
+        binding: label(data.binding),
+        hub: label(data.hub),
+        subject: label(data.subject),
+        hours: Number(data.hours),
+        includesHistory: data.includesHistory === true,
+        excludes: data.excludes.map(String),
+        items: data.items as SharePreviewItem[],
+      };
+    },
+    async offerSession(binding: string, sessionKey: string, hours: number,
+      options: { alias?: string; allowParticipation?: boolean }, signal: AbortSignal) {
+      if (![1, 24, 168].includes(hours)) throw new Error('Invalid duration');
+      const reply = await send('/sharing/' + label(binding) + '/offer-session', signal, {
+        sessionKey,
+        hours,
+        ...(options.alias ? { alias: options.alias } : {}),
+        allowParticipation: options.allowParticipation === true,
+      });
+      mountId(reply.id);
+      return { id: reply.id, alias: label(reply.alias) };
+    },
+    async pairingBundle(signal: AbortSignal): Promise<PairingBundle> {
+      const data = await get(base + '/pairing/bundle', signal);
+      let publisher: PairingBundle['publisher'];
+      if (data.publisher && typeof data.publisher === 'object' && !Array.isArray(data.publisher)) {
+        const pub = data.publisher as Record<string, unknown>;
+        if (typeof pub.nodeId === 'string' && typeof pub.origin === 'string' && typeof pub.certificatePem === 'string') {
+          publisher = { nodeId: pub.nodeId, origin: pub.origin, certificatePem: pub.certificatePem };
+        }
+      }
+      return {
+        hubId: label(data.hubId),
+        subject: label(data.subject),
+        ...(publisher ? { publisher } : {}),
+        ...(typeof data.clientCertificatePem === 'string' ? { clientCertificatePem: data.clientCertificatePem } : {}),
+      };
+    },
+    async addRecipientPairing(input: {
+      bindingId: string; hubId: string; subject: string; certificatePem: string; label?: string;
+    }, signal: AbortSignal) {
+      return send('/sharing/pairing/recipients', signal, {
+        bindingId: label(input.bindingId),
+        hubId: label(input.hubId),
+        subject: label(input.subject),
+        certificatePem: input.certificatePem,
+        ...(input.label?.trim() ? { label: input.label.trim() } : {}),
+      });
+    },
+    async removeRecipientPairing(binding: string, signal: AbortSignal) {
+      const res = await send('/sharing/pairing/recipients/' + label(binding), signal, undefined, 'DELETE');
+      if (res.removed !== true) throw new Error('Could not remove recipient pairing');
+    },
+    async addImportPairing(input: {
+      bindingId: string; nodeId: string; origin: string; certificatePem: string; label?: string;
+    }, signal: AbortSignal) {
+      return send('/pairing/imports', signal, {
+        bindingId: label(input.bindingId),
+        nodeId: label(input.nodeId),
+        origin: input.origin,
+        certificatePem: input.certificatePem,
+        ...(input.label?.trim() ? { label: input.label.trim() } : {}),
+      });
+    },
+    async removeImportPairing(binding: string, signal: AbortSignal) {
+      const res = await send('/pairing/imports/' + label(binding), signal, undefined, 'DELETE');
+      if (res.removed !== true) throw new Error('Could not remove paired source');
+    },
     async creationPage(before: number, signal: AbortSignal) {
       if (!Number.isSafeInteger(before) || before < 0) throw Error('Invalid cursor');
       const [config, page] = await Promise.all([
@@ -137,17 +301,34 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
         if (!Array.isArray(item.aliases) || !Array.isArray(item.shares)) throw new Error('Invalid recipient');
         return { binding: label(item.binding), hub: label(item.hub), subject: label(item.subject),
           group: typeof item.group === 'string' ? item.group : '',
+          ...(item.dynamic === true ? { dynamic: true } : {}),
+          ...(typeof item.label === 'string' && item.label ? { label: item.label } : {}),
           aliases: item.aliases.map(label), shares: item.shares.map((row: unknown) => {
             record(row);
             mountId(row.id);
             if (!Number.isSafeInteger(row.expires) || (row.state !== 'pending' && row.state !== 'accepted'))
               throw new Error('Invalid invitation');
-            return { id: row.id, alias: label(row.alias), expires: Number(row.expires), accepted: row.state === 'accepted',
-              requested: row.requested === true };
+            return {
+              id: row.id,
+              alias: label(row.alias),
+              expires: Number(row.expires),
+              accepted: row.state === 'accepted',
+              requested: row.requested === true,
+              ...(typeof row.title === 'string' && row.title ? { title: row.title } : {}),
+              ...(typeof row.runtime === 'string' && row.runtime ? { runtime: row.runtime } : {}),
+              ...(row.autoParticipate === true ? { autoParticipate: true } : {}),
+            };
           }) };
       });
-      return { publishers: sources.publishers.map(label), recipients, hub: label(targets.hub),
-        subject: label(targets.subject), node: targets.node === undefined ? undefined : label(targets.node) };
+      return {
+        publishers: sources.publishers.map(label),
+        recipients,
+        hub: label(targets.hub),
+        subject: label(targets.subject),
+        node: targets.node === undefined ? undefined : label(targets.node),
+        ...(targets.canAddImport === true ? { canAddImport: true } : {}),
+        ...(targets.canAddRecipient === true ? { canAddRecipient: true } : {}),
+      };
     },
     async accept(binding: string, id: string, signal: AbortSignal) {
       mountId(id);

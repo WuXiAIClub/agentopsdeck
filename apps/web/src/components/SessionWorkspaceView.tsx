@@ -472,9 +472,10 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
     if (next === current && !current.panes.some(pane => pane.kind === kind && pane.resourceId === resourceId)) setLayoutNotice(t('Workspace resource limit reached. Close a panel before opening another.'));
     else setLayout(next);
   };
+  const [mountedTitles, setMountedTitles] = useState<Record<string, string>>({});
   const visible = current.panes.flatMap<{ id: string; sessionKey: string; mounted?: string; vacancy?: boolean; files?: 'file-browser' | 'file-editor' | 'image-viewer'; session?: SessionSummary; unavailableSessionKey?: string; browser?: boolean; report?: { resourceId: string }; media?: boolean; moderator?: boolean; docker?: boolean; subagents?: boolean; research?: boolean; terminal?: boolean; antigravityQuota?: { resourceId: string }; gitRepoStatus?: { resourceId: string }; sessionHub?: { resourceId: string }; orchestrationStage?: { resourceId: string }; cardStack?: { resourceId: string; stackConfig?: Record<string, unknown> }; notebookGroup?: { resourceId: string; groupConfig?: Record<string, unknown> }; metricCard?: { resourceId: string }; website?: { resourceId: string }; notebook?: NotebookPane; drawing?: { resourceId: string }; nativeDrawio?: { resourceId: string }; board?: { kind: 'taskboard' | 'statuscard'; resourceId: string }; title: string }>(pane => {
     if (pane.kind === 'mounted-chat') return [{ id: pane.id, sessionKey: paneKey(pane), mounted: pane.resourceId,
-      title: t('Shared chat {id}', { id: pane.resourceId.slice(0, 8) }) }];
+      title: mountedTitles[pane.resourceId] ?? t('Shared chat {id}', { id: pane.resourceId.slice(0, 8) }) }];
     if (pane.kind === 'shared-slot') return [{ id: pane.id, sessionKey: paneKey(pane), vacancy: true, title: t('Empty shared slot') }];
     if (pane.kind === 'file-browser' || pane.kind === 'file-editor' || pane.kind === 'image-viewer') return [{ id: pane.id, sessionKey: paneKey(pane), files: pane.kind, title: t(fileCardLabel(pane.kind)) }];
     if (pane.kind === 'report') return [{ id: pane.id, sessionKey: paneKey(pane), report: pane, title: t('Report') }];
@@ -592,16 +593,32 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
   const openSessionKeysList = useMemo<string[]>(() => JSON.parse(visibleKeys), [visibleKeys]);
   useEffect(() => { onOpenKeys(JSON.parse(visibleKeys)); }, [visibleKeys, onOpenKeys]);
   useEffect(() => {
+    setMountedTitles({});
+  }, [scope]);
+  useEffect(() => {
     function open(event: Event) {
       const detail = (event as CustomEvent).detail;
       if (!scope || scope !== recoveryScope() || detail?.scope !== scope || !document.querySelector('meta[name="aod-federation-import"]')) return;
       const resourceId = detail.id;
+      if (typeof detail.label === 'string' && detail.label) {
+        setMountedTitles(prev => prev[resourceId] === detail.label ? prev : { ...prev, [resourceId]: detail.label });
+      }
       setLayout(value => openResourcePane(value, { id: 'pane:' + crypto.randomUUID(), kind: 'mounted-chat', resourceId }, size.width, size.height));
       setMaximizedId(undefined);
       setCollapsedKeys(keys => { const next = new Set(keys); next.delete('\0mounted-chat:' + resourceId); return next; });
     }
+    function onMeta(event: Event) {
+      const detail = (event as CustomEvent).detail;
+      if (typeof detail?.id === 'string' && typeof detail?.title === 'string' && detail.title) {
+        setMountedTitles(prev => prev[detail.id] === detail.title ? prev : { ...prev, [detail.id]: detail.title });
+      }
+    }
     window.addEventListener('aod:open-mounted', open);
-    return () => window.removeEventListener('aod:open-mounted', open);
+    window.addEventListener('aod:mounted-meta', onMeta);
+    return () => {
+      window.removeEventListener('aod:open-mounted', open);
+      window.removeEventListener('aod:mounted-meta', onMeta);
+    };
   }, [scope, size.width, size.height]);
   useEffect(() => {
     if (!scope) return;

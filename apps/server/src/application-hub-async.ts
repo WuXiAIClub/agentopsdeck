@@ -42,6 +42,7 @@ export type FederationImport = (hubId: string) => {
   dispatch: Parameters<MemberRouter>[3];
   peers?: Parameters<MemberRouter>[4];
   management?: Parameters<MemberRouter>[5];
+  importManagement?: Parameters<MemberRouter>[7];
   close(): Promise<void>;
 } | undefined;
 type LocalHubOptions = {
@@ -218,7 +219,7 @@ async function assembleAsyncHub(config: ServerConfig, link?: LocalHubLink, optio
         if (service) {
           drains.push(() => service.close());
           app.route('/api/hub/v1/federation', memberHttp(hubId, administrative.members,
-            service.mounts, service.dispatch, service.peers, service.management, options.publication?.nodeId));
+            service.mounts, service.dispatch, service.peers, service.management, options.publication?.nodeId, service.importManagement));
           importReady = true;
         }
       } catch {

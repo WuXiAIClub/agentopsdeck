@@ -1,69 +1,66 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { Components } from 'react-markdown';
 import { ApiResponseError, openMountedSessions, recoveryEpoch, recoveryScope, subscribeRecoveryScope } from '../api';
 import { useI18n } from '../lib/i18n';
+import type { InboxCreationOffer, InboxInvitation, LocalShareableSession, MountMeta, MountedSession, SharePreview } from '../lib/mounted-sessions';
 import { mountedReads } from '../lib/mounted-reads';
+import MessageRichMarkdown from './MessageRichMarkdown';
 import { Button } from './ui/button';
 
 type Client = Awaited<ReturnType<typeof openMountedSessions>>;
 type Page = Awaited<ReturnType<Client['messages']>>;
 
-export function MountedSessionsGroup({ desktop = false, search = '' }: { desktop?: boolean; search?: string }) {
+function formatDurationBadge(expires: number): string {
+  const mins = Math.max(0, Math.round((expires - Date.now()) / 60000));
+  if (mins < 60) return `${mins}m`;
+  const hours = Math.round(mins / 60);
+  if (hours < 48) return `${hours}h`;
+  return `${Math.round(hours / 24)}d`;
+}
+
+export function MountedSessionsGroup({ search = '', desktop = false }: { search?: string; desktop?: boolean }) {
   const epoch = useSyncExternalStore(subscribeRecoveryScope, recoveryEpoch);
-  return <Group key={epoch} desktop={desktop} search={search.trim()} />;
+  return <ScopedMountedSessions key={epoch} epoch={epoch} search={search} desktop={desktop} />;
 }
 
-function Group({ desktop, search }: { desktop: boolean; search: string }) {
-  const { t } = useI18n();
-  const [expanded, setOpen] = useState(false);
-  const [collapsedSearch, collapse] = useState('');
-  const open = search ? collapsedSearch !== search : expanded;
-  return <section className="px-2 py-1">
-    <button type="button" className="min-h-11 w-full text-left text-sm font-semibold"
-      aria-expanded={open} onClick={() => search ? collapse(open ? search : '') : setOpen(!open)}>
-      {open ? '− ' : '+ '}{t('Shared conversations')}
-    </button>
-    {open && <Directory key={search} desktop={desktop} search={search} />}
-  </section>;
-}
-
-function Directory({ desktop, search }: { desktop: boolean; search: string }) {
+function ScopedMountedSessions({ epoch, search, desktop }: { epoch: number; search: string; desktop: boolean }) {
   const { t } = useI18n();
   const [query, setQuery] = useState<{ after?: string }>({});
-  const [page, setPage] = useState<Awaited<ReturnType<Client['directory']>>>();
-  const [selected, select] = useState<string>();
-  const leaving = useRef<AbortController | undefined>(undefined);
-  const [busy, pending] = useState(false);
-  useEffect(() => () => leaving.current?.abort(), []);
   const [hidden, setHidden] = useState(false);
+  const [page, setPage] = useState<{ sessions: MountedSession[]; cursor?: string | undefined }>();
+  const [selected, select] = useState<string>();
+  const [busy, pending] = useState(false);
+  const leaving = useRef<AbortController | undefined>(undefined);
+  useEffect(() => () => leaving.current?.abort(), []);
+  async function leave(id: string) {
+    if (leaving.current || !window.confirm(t('Leave this shared chat? You will need a new invitation to rejoin.'))) return;
+    const controller = new AbortController();
+    leaving.current = controller;
+    pending(true);
+    try {
+      await (await openMountedSessions(true)).leave(id, controller.signal);
+      if (controller.signal.aborted) return;
+      window.dispatchEvent(new CustomEvent('aod:mount-left', { detail: { epoch, id } }));
+      if (typeof BroadcastChannel !== 'undefined') {
+        const channel = new BroadcastChannel('aod:mount-left');
+        channel.postMessage(id);
+        channel.close();
+      }
+      select(undefined);
+      setQuery({});
+    } catch { if (!controller.signal.aborted) fail(true); }
+    finally { leaving.current = undefined; if (!controller.signal.aborted) pending(false); }
+  }
   async function toggleVisibility(id: string) {
     if (leaving.current) return;
     const controller = new AbortController();
     leaving.current = controller;
     pending(true);
     try {
-      const client = await openMountedSessions(true);
-      await client.visibility(id, !hidden, controller.signal);
-      if (!controller.signal.aborted) setQuery({});
-    } catch { if (!controller.signal.aborted) fail(true); }
-    finally { leaving.current = undefined; if (!controller.signal.aborted) pending(false); }
-  }
-  async function leave(id: string) {
-    if (leaving.current || !window.confirm(t('Leave all sources of this shared chat? You will need a new invitation.'))) return;
-    const controller = new AbortController();
-    leaving.current = controller;
-    pending(true);
-    try {
-      const client = await openMountedSessions(true);
-      await client.leave(id, controller.signal);
-      if (!controller.signal.aborted) {
-        window.dispatchEvent(new CustomEvent('aod:mount-left', { detail: { id, epoch: recoveryEpoch() } }));
-        setQuery({});
-        if (typeof BroadcastChannel !== 'undefined') {
-          const channel = new BroadcastChannel('aod:mount-left');
-          channel.postMessage(id);
-          channel.close();
-        }
-      }
+      await (await openMountedSessions(true)).visibility(id, !hidden, controller.signal);
+      if (controller.signal.aborted) return;
+      select(undefined);
+      setQuery({});
     } catch { if (!controller.signal.aborted) fail(true); }
     finally { leaving.current = undefined; if (!controller.signal.aborted) pending(false); }
   }
@@ -87,42 +84,70 @@ function Directory({ desktop, search }: { desktop: boolean; search: string }) {
     }, search ? 250 : 0);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [query, search, hidden]);
-  return <>
-    <Button variant="ghost" disabled={busy} onClick={() => { setHidden(!hidden); setQuery({}); }}>
-      {hidden ? t('Show visible chats') : t('Show hidden chats')}
-    </Button>
-    <p role="status">{failed ? t('Shared chat unavailable. Refresh to check access.') :
+  return <div className="space-y-2">
+    <div className="flex items-center justify-between gap-1">
+      <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setHidden(!hidden); setQuery({}); }}>
+        {hidden ? t('Show visible chats') : t('Show hidden chats')}
+      </Button>
+      <Button size="sm" variant="ghost" onClick={() => setQuery({})}>{t('Refresh shared chats')}</Button>
+    </div>
+    <p role="status" className="text-xs text-slate-500">{failed ? t('Shared chat unavailable. Refresh to check access.') :
       !page ? t('Loading shared chats…') : !page.sessions.length ? t('No shared chats available.') : null}</p>
-    {page?.sessions.map(({ mountId, label }) => <div key={mountId}>
-      <button type="button" aria-expanded={selected === mountId} className="min-h-11 w-full text-left text-sm"
-        onClick={() => select(selected === mountId ? undefined : mountId)}>
-        {label ?? t('Shared chat {id}', { id: mountId.slice(0, 8) })}
-      </button>
-      {desktop && <Button size="sm" variant="secondary" onClick={() => window.dispatchEvent(
-        new CustomEvent('aod:open-mounted', { detail: { scope: recoveryScope(), id: mountId } }))}>{t('Open on my desktop')}</Button>}
-      {selected === mountId && <Transcript id={mountId} />}
-      {selected === mountId && <Button variant="ghost" disabled={busy} onClick={() => void toggleVisibility(mountId)}>
-        {hidden ? t('Restore to my list') : t('Hide from my list')}
-      </Button>}
-      {selected === mountId && <Button variant="ghost" disabled={busy} onClick={() => void leave(mountId)}>
-        {t('Leave shared chat')}
-      </Button>}
+    {page?.sessions.map(({ mountId, label }) => <div key={mountId} className="rounded-lg border border-slate-200/80 bg-white/70 p-2 dark:border-slate-700/70 dark:bg-slate-900/50">
+      <div className="flex items-center justify-between gap-2">
+        <button type="button" aria-expanded={selected === mountId} className="min-h-9 flex-1 truncate text-left text-sm font-medium"
+          onClick={() => select(selected === mountId ? undefined : mountId)}>
+          {label ?? t('Shared chat {id}', { id: mountId.slice(0, 8) })}
+        </button>
+        {desktop && <Button size="sm" variant="secondary" onClick={() => window.dispatchEvent(
+          new CustomEvent('aod:open-mounted', { detail: { scope: recoveryScope(), id: mountId, label } }))}>{t('Open on my desktop')}</Button>}
+      </div>
+      {selected === mountId && <div className="mt-2 space-y-2">
+        <Transcript id={mountId} />
+        <div className="flex flex-wrap gap-1.5">
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => void toggleVisibility(mountId)}>
+            {hidden ? t('Restore to my list') : t('Hide from my list')}
+          </Button>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => void leave(mountId)}>
+            {t('Leave shared chat')}
+          </Button>
+        </div>
+      </div>}
     </div>)}
-    {page?.cursor && <Button onClick={() => setQuery({ after: page.cursor! })}>{t('Next shared page')}</Button>}
-    <Button variant="ghost" onClick={() => setQuery({})}>{t('Refresh shared chats')}</Button>
+    {page?.cursor && <Button size="sm" onClick={() => setQuery({ after: page.cursor! })}>{t('Next shared page')}</Button>}
     {!search && <Sharing onAccepted={() => setQuery({})} />}
-  </>;
+  </div>;
 }
 
 function Sharing({ onAccepted }: { onAccepted: () => void }) {
   const { t } = useI18n();
   const [settings, setSettings] = useState<Awaited<ReturnType<Client['settings']>>>();
+  const [inbox, setInbox] = useState<{ invitations: InboxInvitation[]; creationOffers: InboxCreationOffer[]; offlineBindings: string[] }>();
+  const [localList, setLocalList] = useState<LocalShareableSession[]>();
+  const [sessionFilter, setSessionFilter] = useState('');
+  const [shareBinding, setShareBinding] = useState('');
+  const [shareSessionKey, setShareSessionKey] = useState('');
+  const [shareHours, setShareHours] = useState<1 | 24 | 168>(24);
+  const [shareCollab, setShareCollab] = useState(false);
+  const [preview, setPreview] = useState<SharePreview>();
+  const [sharePanelOpen, setSharePanelOpen] = useState(false);
+
+  const [pairingOpen, setPairingOpen] = useState(false);
+  const [pairJson, setPairJson] = useState('');
+  const [pairBindingId, setPairBindingId] = useState('');
+  const [pairLabel, setPairLabel] = useState('');
+
   const [revision, reload] = useState(0);
   const [before, setBefore] = useState(0);
   const [inventory, setInventory] = useState<Awaited<ReturnType<Client['creationPage']>>>();
   const [created, setCreated] = useState<string>();
   const [manage, setManage] = useState(false);
   const [inventoryError, setInventoryError] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [unavailable, setUnavailable] = useState(false);
+  const active = useRef<AbortController | undefined>(undefined);
+
   useEffect(() => {
     if (!manage) return;
     const controller = new AbortController();
@@ -134,19 +159,49 @@ function Sharing({ onAccepted }: { onAccepted: () => void }) {
       .catch(() => { if (!signal.aborted) setInventoryError(true); });
     return () => controller.abort();
   }, [manage, before, revision]);
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState('');
-  const [unavailable, setUnavailable] = useState(false);
-  const active = useRef<AbortController | undefined>(undefined);
+
+  useEffect(() => {
+    if (!sharePanelOpen) return;
+    const controller = new AbortController();
+    void openMountedSessions(true).then(client => client.localSessions(controller.signal))
+      .then(rows => {
+        if (controller.signal.aborted) return;
+        setLocalList(rows);
+        if (!shareSessionKey && rows[0]) setShareSessionKey(rows[0].sessionKey);
+      })
+      .catch(() => { if (!controller.signal.aborted) setLocalList([]); });
+    return () => controller.abort();
+  }, [sharePanelOpen, revision]);
+
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    void openMountedSessions(true).then(client => client.settings(signal))
-      .then(value => { if (!signal.aborted) { setSettings(value); setUnavailable(false); } })
+    void openMountedSessions(true).then(async client => {
+      const value = await client.settings(signal);
+      const nextInbox = value.publishers.length ? await client.inbox(signal).catch(() => undefined) : undefined;
+      return { value, nextInbox };
+    })
+      .then(({ value, nextInbox }) => {
+        if (signal.aborted) return;
+        setSettings(value);
+        setInbox(nextInbox);
+        setUnavailable(false);
+        if (!shareBinding && value.recipients[0]) setShareBinding(value.recipients[0].binding);
+      })
       .catch(() => { if (!signal.aborted) { setSettings(undefined); setUnavailable(true); } });
     return () => controller.abort();
   }, [revision]);
+
   useEffect(() => () => active.current?.abort(), []);
+
+  const filteredLocalSessions = useMemo(() => {
+    if (!localList) return [];
+    const q = sessionFilter.trim().toLowerCase();
+    if (!q) return localList;
+    return localList.filter(s => s.title.toLowerCase().includes(q)
+      || s.runtime.toLowerCase().includes(q) || s.sessionKey.toLowerCase().includes(q));
+  }, [localList, sessionFilter]);
+
   async function change(action: (client: Client, signal: AbortSignal) => Promise<string>) {
     if (active.current) return;
     const controller = new AbortController();
@@ -164,7 +219,9 @@ function Sharing({ onAccepted }: { onAccepted: () => void }) {
       if (!signal.aborted) { setBusy(false); reload(n => n + 1); }
     }
   }
-  const field = 'min-h-11 w-full rounded-lg border bg-transparent px-2';
+
+  const field = 'min-h-9 w-full rounded-lg border border-slate-300/80 bg-transparent px-2 text-sm dark:border-slate-700';
+
   function issue(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -181,6 +238,7 @@ function Sharing({ onAccepted }: { onAccepted: () => void }) {
       return t('Invitations issued: {count}', { count });
     });
   }
+
   function redeem(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -192,6 +250,7 @@ function Sharing({ onAccepted }: { onAccepted: () => void }) {
       return t('New conversation added to your Hub.');
     });
   }
+
   function retire(event: React.MouseEvent<HTMLButtonElement>) {
     const id = event.currentTarget.value;
     if (!window.confirm(t('Withdraw access? This does not delete a created conversation.'))) return;
@@ -200,52 +259,260 @@ function Sharing({ onAccepted }: { onAccepted: () => void }) {
       return t('Revoked grant');
     });
   }
-  return <div className="space-y-2 break-words text-sm">
-    <p role="status" className="select-text">{notice}</p>
-    {unavailable && <p role="alert">{t('Sharing settings unavailable.')}</p>}
-    {settings && <details className="break-all">
-      <summary className="min-h-11 cursor-pointer">{t('My pairing details')}</summary>
-      <p>{t('Hub ID')}: <code className="select-all">{settings.hub}</code></p>
-      <p>{t('Member ID')}: <code className="select-all">{settings.subject}</code></p>
-      {settings.node && <p>{t('Connector node ID')}: <code className="select-all">{settings.node}</code></p>}
-    </details>}
-    {settings?.publishers.length ? <form className="grid gap-2" onSubmit={event => {
-      event.preventDefault();
-      const data = new FormData(event.currentTarget);
+
+  async function runPreview() {
+    if (!shareBinding || !shareSessionKey || active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setBusy(true);
+    setPreview(undefined);
+    try {
+      const client = await openMountedSessions(true);
+      const result = await client.previewShare(shareBinding, [shareSessionKey], shareHours, shareCollab, controller.signal);
+      if (!controller.signal.aborted) setPreview(result);
+    } catch {
+      if (!controller.signal.aborted) setNotice(t('Could not confirm the change. Check sharing status before trying again.'));
+    } finally {
+      active.current = undefined;
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+
+  function sendDynamicShare() {
+    if (!shareBinding || !shareSessionKey) return;
+    void change(async (client, signal) => {
+      const res = await client.offerSession(shareBinding, shareSessionKey, shareHours, { allowParticipation: shareCollab }, signal);
+      if (!signal.aborted) setPreview(undefined);
+      return t('Invitation ID') + ': ' + res.id;
+    });
+  }
+
+  function copyBundle() {
+    void change(async (client, signal) => {
+      const bundle = await client.pairingBundle(signal);
+      await navigator.clipboard.writeText(JSON.stringify(bundle, null, 2));
+      return t('Pairing card copied.');
+    });
+  }
+
+  function submitPairing(mode: 'recipient' | 'import') {
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(pairJson) as Record<string, unknown>;
+      if (!parsed || typeof parsed !== 'object') throw new Error();
+    } catch {
+      setNotice(t('Invalid pairing card JSON.'));
+      return;
+    }
+    const bindingId = pairBindingId.trim();
+    if (!bindingId) { setNotice(t('Invalid pairing card JSON.')); return; }
+    if (mode === 'recipient') {
+      const hubId = typeof parsed.hubId === 'string' ? parsed.hubId : '';
+      const subject = typeof parsed.subject === 'string' ? parsed.subject : '';
+      const certificatePem = typeof parsed.clientCertificatePem === 'string' ? parsed.clientCertificatePem : '';
+      if (!hubId || !subject || !certificatePem) { setNotice(t('Invalid pairing card JSON.')); return; }
       void change(async (client, signal) => {
-        await client.accept(String(data.get('publisher')), String(data.get('invite')).trim(), signal);
-        if (!signal.aborted) onAccepted();
-        return t('Shared chat added.');
+        await client.addRecipientPairing({ bindingId, hubId, subject, certificatePem, label: pairLabel }, signal);
+        if (!signal.aborted) { setPairJson(''); setPairBindingId(''); setPairLabel(''); }
+        return t('Recipient pairing added.');
       });
-    }}>
-      <label>{t('Paired source')}<select className={field} name="publisher">
-        {settings.publishers.map(name => <option key={name}>{name}</option>)}
-      </select></label>
-      <label>{t('Invitation ID')}<input name="invite" className={field} autoComplete="off" required maxLength={36} /></label>
-      <Button disabled={busy}>{t('Accept invitation')}</Button>
-    </form> : null}
-    {settings?.publishers.length ? <details>
-      <summary>{t('Create from an invitation')}</summary>
-      <form className="grid gap-2" onSubmit={redeem}>
-        <label>{t('Paired source')}<select name="source" className={field}>
+    } else {
+      const pub = parsed.publisher as Record<string, unknown> | undefined;
+      const nodeId = typeof pub?.nodeId === 'string' ? pub.nodeId : '';
+      const origin = typeof pub?.origin === 'string' ? pub.origin : '';
+      const certificatePem = typeof pub?.certificatePem === 'string' ? pub.certificatePem : '';
+      if (!nodeId || !origin || !certificatePem) { setNotice(t('Invalid pairing card JSON.')); return; }
+      void change(async (client, signal) => {
+        await client.addImportPairing({ bindingId, nodeId, origin, certificatePem, label: pairLabel }, signal);
+        if (!signal.aborted) { setPairJson(''); setPairBindingId(''); setPairLabel(''); }
+        return t('Paired source added.');
+      });
+    }
+  }
+
+  const pendingCount = (inbox?.invitations.length ?? 0) + (inbox?.creationOffers.length ?? 0);
+
+  return <div className="space-y-2.5 break-words text-sm">
+    {notice && <p role="status" className="select-text rounded-md bg-blue-50 px-2.5 py-1.5 text-xs text-blue-800 dark:bg-blue-950/50 dark:text-blue-200">{notice}</p>}
+    {unavailable && <p role="alert" className="text-xs text-red-600">{t('Sharing settings unavailable.')}</p>}
+
+    {/* Auto-pulled Incoming Invitations Inbox */}
+    {settings?.publishers.length ? <section className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-2.5 dark:border-slate-700/70 dark:bg-slate-900/40">
+      <div className="mb-1.5 flex items-center justify-between">
+        <strong className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">
+          {t('Incoming invitations')}{pendingCount > 0 ? ` (${pendingCount})` : ''}
+        </strong>
+      </div>
+      {pendingCount === 0 && <p className="text-xs text-slate-500">{t('No pending invitations.')}</p>}
+      <div className="space-y-1.5">
+        {inbox?.invitations.map(inv => <div key={inv.id} className="flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-900">
+          <div className="min-w-0 flex-1">
+            <div className="truncate font-medium">{inv.title ?? inv.alias}</div>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+              <span>{t('From {source}', { source: inv.publisherLabel ?? inv.binding })}</span>
+              {inv.runtime && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] dark:bg-slate-800">{inv.runtime}</span>}
+              <span>· {formatDurationBadge(inv.expires)}</span>
+            </div>
+          </div>
+          <Button size="sm" disabled={busy} onClick={() => void change(async (client, signal) => {
+            await client.accept(inv.binding, inv.id, signal);
+            if (!signal.aborted) onAccepted();
+            return t('Shared chat added.');
+          })}>{t('Accept')}</Button>
+        </div>)}
+        {inbox?.creationOffers.map(offer => <div key={offer.id} className="flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-900">
+          <div className="min-w-0 flex-1">
+            <div className="truncate font-medium">{offer.profile}</div>
+            <div className="text-xs text-slate-500">
+              {t('From {source}', { source: offer.publisherLabel ?? offer.binding })} · {formatDurationBadge(offer.expires)}
+            </div>
+          </div>
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void change(async (client, signal) => {
+            const mount = await client.redeemCreation(offer.binding, offer.id, signal);
+            if (!mount) return t('Creation unconfirmed. Check with the owner before requesting another invitation.');
+            if (!signal.aborted) { setCreated(mount); onAccepted(); }
+            return t('New conversation added to your Hub.');
+          })}>{t('Create session')}</Button>
+        </div>)}
+      </div>
+    </section> : null}
+
+    {/* RFC §2 Dynamic Local Session Sharing Panel */}
+    {settings?.node && settings.recipients.length > 0 && <details open={sharePanelOpen}
+      onToggle={event => setSharePanelOpen(event.currentTarget.open)}
+      className="rounded-lg border border-slate-200/80 p-2.5 dark:border-slate-700/70">
+      <summary className="cursor-pointer font-medium">{t('Share a local chat')}</summary>
+      <div className="mt-2 grid gap-2">
+        <label className="grid gap-1 text-xs">{t('Paired source')}
+          <select className={field} name="shareBinding" value={shareBinding} onChange={e => { setShareBinding(e.target.value); setPreview(undefined); }}>
+            {settings.recipients.map(peer => <option key={peer.binding} value={peer.binding}>
+              {peer.label ? `${peer.label} (${peer.binding})` : `${peer.subject} · ${peer.binding}`}
+            </option>)}
+          </select>
+        </label>
+        <label className="grid gap-1 text-xs">{t('Filter local chats')}
+          <input className={field} name="sessionFilter" value={sessionFilter} onChange={e => setSessionFilter(e.target.value)}
+            placeholder={t('Filter local chats')} />
+        </label>
+        <label className="grid gap-1 text-xs">{t('Select a local chat')}
+          <select className={field} name="shareSessionKey" value={shareSessionKey} onChange={e => { setShareSessionKey(e.target.value); setPreview(undefined); }}>
+            {filteredLocalSessions.length === 0 && <option value="">{t('No local chats available to share.')}</option>}
+            {filteredLocalSessions.map(s => <option key={s.sessionKey} value={s.sessionKey}>
+              [{s.runtime}] {s.title}
+            </option>)}
+          </select>
+        </label>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="grid gap-1 text-xs">{t('Sharing duration')}
+            <select className={field} name="shareHours" value={shareHours} onChange={e => { setShareHours(Number(e.target.value) as 1 | 24 | 168); setPreview(undefined); }}>
+              <option value={1}>{t('1 hour')}</option>
+              <option value={24}>{t('24 hours')}</option>
+              <option value={168}>{t('One week')}</option>
+            </select>
+          </label>
+          <label className="grid gap-1 text-xs">{t('Permission level')}
+            <select className={field} name="sharePermission" value={shareCollab ? 'collab' : 'ro'} onChange={e => { setShareCollab(e.target.value === 'collab'); setPreview(undefined); }}>
+              <option value="ro">{t('Read only (view conversation)')}</option>
+              <option value="collab">{t('Collaborate (view + send messages)')}</option>
+            </select>
+          </label>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary" type="button" disabled={busy || !shareBinding || !shareSessionKey} onClick={() => void runPreview()}>
+            {t('Preview what recipient sees')}
+          </Button>
+          <Button size="sm" type="button" disabled={busy || !shareBinding || !shareSessionKey} onClick={sendDynamicShare}>
+            {t('Send invitation')}
+          </Button>
+        </div>
+        {preview && <div className="rounded-md border border-blue-200/80 bg-blue-50/50 p-2 text-xs dark:border-blue-800/60 dark:bg-blue-950/30">
+          <div className="font-semibold">{t('Recipient will see:')} {preview.subject} @ {preview.hub}</div>
+          {preview.items.map(item => item.shareable ? <div key={item.sessionKey} className="mt-1">
+            <div><strong>[{item.runtime}] {item.title}</strong> · {item.scope === 'collaborate' ? t('Collaborating') : t('View only')}</div>
+            <div className="text-slate-500">
+              {item.existingAccepted ? t('Already accepted') : item.existingPending ? t('Pending invitation') : null}
+            </div>
+          </div> : <div key={item.sessionKey} className="mt-1 text-red-600">{item.reason}</div>)}
+          <div className="mt-1 text-slate-500">{t('Excludes attachments, tools, and approvals.')}</div>
+        </div>}
+      </div>
+    </details>}
+
+    {/* Dynamic Pairing Management (Hot Reload, No Restart) */}
+    {settings && <details open={pairingOpen} onToggle={e => setPairingOpen(e.currentTarget.open)}
+      className="rounded-lg border border-slate-200/80 p-2.5 dark:border-slate-700/70">
+      <summary className="cursor-pointer font-medium">{t('Manage pairings')}</summary>
+      <div className="mt-2 space-y-2 text-xs">
+        <div className="break-all space-y-0.5 text-slate-600 dark:text-slate-300">
+          <p>{t('Hub ID')}: <code className="select-all">{settings.hub}</code></p>
+          <p>{t('Member ID')}: <code className="select-all">{settings.subject}</code></p>
+          {settings.node && <p>{t('Connector node ID')}: <code className="select-all">{settings.node}</code></p>}
+        </div>
+        <Button size="sm" variant="secondary" type="button" disabled={busy} onClick={copyBundle}>
+          {t('Copy my pairing card')}
+        </Button>
+        {(settings.canAddRecipient || settings.canAddImport) && <div className="grid gap-1.5 border-t pt-2">
+          <label className="grid gap-1">{t('Pairing ID (binding)')}
+            <input className={field} name="pairBindingId" value={pairBindingId} onChange={e => setPairBindingId(e.target.value)} placeholder={t('e.g. alice-mac')} />
+          </label>
+          <label className="grid gap-1">{t('Display label (optional)')}
+            <input className={field} name="pairLabel" value={pairLabel} onChange={e => setPairLabel(e.target.value)} placeholder={t('e.g. Alice · Mac')} />
+          </label>
+          <label className="grid gap-1">{t('Paste partner pairing card JSON')}
+            <textarea className="min-h-16 w-full rounded-lg border border-slate-300/80 bg-transparent p-2 font-mono text-xs dark:border-slate-700"
+              name="pairJson" value={pairJson} onChange={e => setPairJson(e.target.value)} />
+          </label>
+          <div className="flex flex-wrap gap-1.5">
+            {settings.canAddRecipient && <Button size="sm" type="button" disabled={busy || !pairBindingId.trim() || !pairJson.trim()}
+              onClick={() => submitPairing('recipient')}>{t('Add recipient pairing')}</Button>}
+            {settings.canAddImport && <Button size="sm" variant="secondary" type="button" disabled={busy || !pairBindingId.trim() || !pairJson.trim()}
+              onClick={() => submitPairing('import')}>{t('Add paired source')}</Button>}
+          </div>
+        </div>}
+      </div>
+    </details>}
+
+    {/* Fallback Manual Accept by Invitation ID */}
+    {settings?.publishers.length ? <details className="rounded-lg border border-slate-200/80 p-2 dark:border-slate-700/70">
+      <summary className="cursor-pointer text-xs text-slate-600 dark:text-slate-300">{t('Accept by invitation ID')}</summary>
+      <form className="mt-2 grid gap-2" onSubmit={event => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        void change(async (client, signal) => {
+          await client.accept(String(data.get('publisher')), String(data.get('invite')).trim(), signal);
+          if (!signal.aborted) onAccepted();
+          return t('Shared chat added.');
+        });
+      }}>
+        <label className="text-xs">{t('Paired source')}<select className={field} name="publisher">
           {settings.publishers.map(name => <option key={name}>{name}</option>)}
         </select></label>
-        <label>{t('Creation invitation ID')}<input name="code" autoComplete="off" className={field} required maxLength={36} /></label>
-        <Button disabled={busy}>{t('Create or recover conversation')}</Button>
+        <label className="text-xs">{t('Invitation ID')}<input name="invite" className={field} autoComplete="off" required maxLength={36} /></label>
+        <Button size="sm" disabled={busy}>{t('Accept invitation')}</Button>
       </form>
-      {created && <Transcript key={created} id={created} />}
+      <form className="mt-3 grid gap-2 border-t pt-2" onSubmit={redeem}>
+        <label className="text-xs">{t('Paired source')}<select name="source" className={field}>
+          {settings.publishers.map(name => <option key={name}>{name}</option>)}
+        </select></label>
+        <label className="text-xs">{t('Creation invitation ID')}<input name="code" autoComplete="off" className={field} required maxLength={36} /></label>
+        <Button size="sm" variant="secondary" disabled={busy}>{t('Create or recover conversation')}</Button>
+      </form>
+      {created && <div className="mt-2"><Transcript key={created} id={created} /></div>}
     </details> : null}
-    {settings?.node && <details onToggle={event => setManage(event.currentTarget.open)}>
-      <summary>{t('Creation invitations')}</summary>
+
+    {/* Creation Invitations Admin */}
+    {settings?.node && <details onToggle={event => setManage(event.currentTarget.open)}
+      className="rounded-lg border border-slate-200/80 p-2 dark:border-slate-700/70">
+      <summary className="cursor-pointer font-medium">{t('Creation invitations')}</summary>
       {inventoryError && <p role="alert">{t('Sharing settings unavailable.')}</p>}
       {manage && !inventory && !inventoryError && <p role="status">{t('Loading shared chats…')}</p>}
-      {inventory && (inventory.profiles.length ? <form className="grid gap-2" onSubmit={issue}>
-        <label>{t('Isolated profile')}<select name="profile" className={field}>
+      {inventory && (inventory.profiles.length ? <form className="mt-2 grid gap-2" onSubmit={issue}>
+        <label className="text-xs">{t('Isolated profile')}<select name="profile" className={field}>
           {inventory.profiles.map(name => <option key={name}>{name}</option>)}
         </select></label>
-        <fieldset><legend>{t('Choose 1 to 32 contacts.')}</legend>
-          <label>{t('Replace selection by Hub')}
-            <select className={field} value="" onChange={event => {
+        <fieldset><legend className="text-xs">{t('Choose 1 to 32 contacts.')}</legend>
+          <label className="text-xs">{t('Replace selection by Hub')}
+            <select className={field} name="hubGroupSelector" value="" onChange={event => {
               const hub = event.currentTarget.value;
               const boxes = event.currentTarget.form?.querySelectorAll<HTMLInputElement>('input[name="contacts"]');
               boxes?.forEach(box => { box.checked = hub === 'h:' + box.dataset.hub ||
@@ -263,64 +530,44 @@ function Sharing({ onAccepted }: { onAccepted: () => void }) {
               })}
             </select>
           </label>
-          {settings.recipients.map(peer => <label key={JSON.stringify([peer.hub, peer.subject, peer.binding])} className="block break-all">
-            <input type="checkbox" name="contacts" data-group={peer.group} data-hub={peer.hub} value={peer.binding} /> {peer.subject} · {peer.binding} · {peer.hub} {peer.group}
+          {settings.recipients.map(peer => <label key={JSON.stringify([peer.hub, peer.subject, peer.binding])} className="block break-all text-xs">
+            <input type="checkbox" name="contacts" data-group={peer.group} data-hub={peer.hub} value={peer.binding} /> {peer.label ?? peer.subject} · {peer.binding}
           </label>)}
         </fieldset>
-        <label>{t('Sharing duration')}<select name="duration" className={field}>
+        <label className="text-xs">{t('Sharing duration')}<select name="duration" className={field}>
           <option value="1">{t('1 hour')}</option><option value="24">{t('24 hours')}</option>
         </select></label>
-        <p>{t('Each invitation creates one new conversation. Reading ends at expiry. Sending requires separate permission.')}</p>
-        <Button disabled={busy || !settings.recipients.length}>{t('Issue invitations')}</Button>
-      </form> : <p>{t('Isolated execution unavailable')}</p>)}
-      {inventory?.offers.map(row => <article key={row.id} className="border-t py-2 break-all">
+        <p className="text-xs text-slate-500">{t('Each invitation creates one new conversation. Reading ends at expiry. Sending requires separate permission.')}</p>
+        <Button size="sm" disabled={busy || !settings.recipients.length}>{t('Issue invitations')}</Button>
+      </form> : <p className="mt-1 text-xs text-slate-500">{t('Isolated execution unavailable')}</p>)}
+      {inventory?.offers.map(row => <article key={row.id} className="mt-2 border-t pt-2 break-all text-xs">
         <strong>{row.subject} · {row.binding} · {row.profile}</strong>
-        <p>{row.hub}</p>
         <p>{row.status === 'active' ? t('Active invitation') : row.status === 'expired' ? t('Invitation expired')
           : row.status === 'revoked' ? t('Revoked grant') : t('Isolated execution unavailable')} · {' '}
           {row.outcome === 'created' ? t('Conversation created') : row.outcome === 'unknown' ? t('Creation unconfirmed') : t('Unused invitation')}</p>
         <p>{t('Shared until {time}', { time: new Date(row.expires).toLocaleString() })}</p>
         <code className="block select-all">{row.id}</code>
-        {(row.status === 'active' || row.status === 'unavailable') && <Button variant="secondary"
+        {(row.status === 'active' || row.status === 'unavailable') && <Button size="sm" variant="secondary"
           value={row.id} onClick={retire} disabled={busy}>{t('Revoke')}</Button>}
       </article>)}
-      {inventory?.next && <Button disabled={busy} onClick={() => setBefore(inventory.next!)}>{t('Older invitations')}</Button>}
-      {before > 0 && <Button disabled={busy} onClick={() => setBefore(0)}>{t('Latest invitations')}</Button>}
+      {inventory?.next && <Button size="sm" disabled={busy} onClick={() => setBefore(inventory.next!)}>{t('Older invitations')}</Button>}
+      {before > 0 && <Button size="sm" disabled={busy} onClick={() => setBefore(0)}>{t('Latest invitations')}</Button>}
     </details>}
-    {settings && [...new Set(settings.recipients.map(peer => peer.hub))].map(hub => {
-      const members = settings.recipients.filter(peer => peer.hub === hub);
-      return <Button key={hub} disabled={busy} variant="secondary" onClick={() => {
-        const warning = [hub, ...members.map(peer => peer.subject + ' · ' + peer.binding + ' (' + peer.shares.length + ')'),
-          t('Permanently disconnect these pairings? Chat access, layouts and creation will stop. Reconnecting requires new pairing IDs.')];
-        if (!window.confirm(warning.join('\n'))) return;
+
+    {/* Per-recipient active shares & controls */}
+    {settings?.recipients.map(peer => <details key={peer.binding} className="rounded-lg border border-slate-200/80 p-2 dark:border-slate-700/70">
+      <summary className="cursor-pointer font-medium">
+        {peer.label ? `${peer.label} (${peer.binding})` : peer.binding} · {peer.shares.length}
+      </summary>
+      <p className="mt-1 break-all text-xs text-slate-500">{peer.subject} · {peer.hub}</p>
+      {peer.dynamic && <Button size="sm" variant="ghost" disabled={busy} onClick={() => {
+        if (!window.confirm(t('Permanently disconnect these pairings? Chat access, layouts and creation will stop. Reconnecting requires new pairing IDs.'))) return;
         void change(async (client, signal) => {
-          await client.disconnect(hub, members.map(peer => JSON.stringify([peer.binding, peer.subject])), signal);
-          return t('Sharing disconnected');
+          await client.removeRecipientPairing(peer.binding, signal);
+          return t('Pairing removed.');
         });
-      }}>{t('Disconnect sharing')} · {hub}</Button>;
-    })}
-    {settings?.recipients.flatMap(peer => [peer.subject, null].map(subject => {
-      const recipients = settings.recipients.filter(row => row.hub === peer.hub &&
-        (subject === null || row.subject === subject));
-      if (recipients[0] !== peer) return null;
-      const rows = recipients.flatMap(row => row.shares.map(share => ({ row, share })));
-      if (!rows.length) return null;
-      const title = subject === null ? t('Withdraw chat invitations for Hub') : t('Withdraw chat invitations for member');
-      return <Button key={JSON.stringify([peer.hub, subject])} variant="secondary" disabled={busy || rows.length > 1000}
-        onClick={() => {
-          if (!window.confirm([title, peer.hub, ...rows.map(({ row, share }) =>
-            [row.subject, row.binding, share.alias, share.id].join(' · ')),
-            t('Creation permissions and published layouts are separate.')].join('\n'))) return;
-          void change(async (client, signal) => {
-            await client.withdraw(peer.hub, subject, rows.map(item => item.share.id), signal);
-            return t('Revocations confirmed: {confirmed}/{total}', { confirmed: String(rows.length), total: String(rows.length) });
-          });
-        }}>{title} · {subject ?? peer.hub} ({rows.length})</Button>;
-    }))}
-    {settings?.recipients.map(peer => <details key={peer.binding} className="border-t py-2">
-      <summary className="min-h-11 cursor-pointer">{t('Share read-only with {name}', { name: peer.binding })}</summary>
-      <p className="break-all">{peer.subject} · {peer.hub}</p>
-      <form key={JSON.stringify([settings.subject, peer.hub, peer.subject, peer.group])} onSubmit={event => {
+      }}>{t('Remove pairing')}</Button>}
+      <form className="mt-2 flex items-end gap-1.5" key={JSON.stringify([settings.subject, peer.hub, peer.subject, peer.group])} onSubmit={event => {
         event.preventDefault();
         const group = String(new FormData(event.currentTarget).get('group')).trim();
         void change(async (client, signal) => {
@@ -328,15 +575,14 @@ function Sharing({ onAccepted }: { onAccepted: () => void }) {
           return t('Contact list updated.');
         });
       }}>
-        <label>{t('Contact group')}<input className={field} name="group" maxLength={64} defaultValue={peer.group} /></label>
-        <p>{t('Clear the group to remove this contact without changing access.')}</p>
-        <Button disabled={busy}>{t('Save contact')}</Button>
+        <label className="flex-1 text-xs">{t('Contact group')}<input className={field} name="group" maxLength={64} defaultValue={peer.group} /></label>
+        <Button size="sm" disabled={busy}>{t('Save contact')}</Button>
       </form>
-      {peer.shares.length > 1 && <Button disabled={busy} variant="secondary" onClick={() => {
+      {peer.shares.length > 1 && <Button size="sm" className="mt-2" disabled={busy} variant="secondary" onClick={() => {
         const shares = peer.shares;
         if (!window.confirm([peer.subject + ' @ ' + peer.hub,
           t('Revoke the {count} listed invitations on this pairing?', { count: String(shares.length) }),
-          ...shares.map(row => row.alias), t('Other pairings are unaffected.')].join('\n'))) return;
+          ...shares.map(row => row.title ?? row.alias), t('Other pairings are unaffected.')].join('\n'))) return;
         void change(async (client, signal) => {
           let confirmed = 0;
           for (const row of shares) {
@@ -347,62 +593,54 @@ function Sharing({ onAccepted }: { onAccepted: () => void }) {
           return t('Revocations confirmed: {confirmed}/{total}', { confirmed: String(confirmed), total: String(shares.length) });
         });
       }}>{t('Revoke listed invitations')}</Button>}
-      <p>{t('Includes past and future conversation text until expiry or revocation.')}</p>
-      <form className="my-2 grid gap-2" onSubmit={event => {
-        event.preventDefault();
-        const data = new FormData(event.currentTarget);
-        const alias = String(data.get('alias'));
-        const hours = Number(data.get('hours'));
-        const existing = peer.shares.filter(row => row.alias === alias && row.accepted && row.expires > Date.now());
-        if (!window.confirm([
-          peer.subject + ' @ ' + peer.hub + ' · ' + peer.binding,
-          t('Read-only invitation: {alias} for {hours} hours', { alias, hours: String(hours) }),
-          t('Includes past and future conversation text until expiry or revocation.'),
-          t('No attachments, tools or sending rights. Existing grants stay unchanged.'),
-          t('Other accepted invitations for this chat on this pairing: {count}', { count: String(existing.length) }),
-        ].join('\n'))) return;
-        void change(async (client, signal) => {
-          const id = await client.offer(peer.binding, alias, hours, signal);
-          return t('Invitation ID') + ': ' + id;
-        });
-      }}>
-        <select name="alias" aria-label={t('Chat to share')} required className={field}>
-          {peer.aliases.map(alias => <option key={alias}>{alias}</option>)}
-        </select>
-        <select name="hours" aria-label={t('Sharing duration')} className={field}>
-          <option value="1">{t('1 hour')}</option>
-          <option value="24">{t('24 hours')}</option>
-          <option value="168">{t('One week')}</option>
-        </select>
-        <Button disabled={busy || !peer.aliases.length}>{t('Create invitation')}</Button>
-      </form>
-      {peer.shares.map(share => <div className="border-t py-2" key={share.id}>
-        {share.requested && <p role="status">{t('Collaboration requested')}</p>}
-        <strong>{share.alias}</strong> · {share.accepted ? t('Invitation accepted') : t('Awaiting acceptance')}
-        <p>{t('Shared until {time}', { time: new Date(share.expires).toLocaleString() })}</p>
-        <code className="block select-all break-all">{share.id}</code>
-        {share.accepted && <Button disabled={busy} variant="secondary" onClick={() => void change(async (client, signal) => {
-          const state = await client.permission(peer.binding, share.id, signal);
-          if (!state.available && !state.enabled) return t('Isolated execution unavailable');
-          const question = state.enabled ? t('Disable sending for this invitation?')
-            : t('Allow this participant to send messages to the isolated agent?');
-          if (!window.confirm(peer.subject + ' · ' + share.alias + '\n' + question)) return '';
-          await state.toggle(signal);
-          return state.enabled ? t('Sending disabled') : t('Sending enabled');
-        })}>{t('Manage sending')}</Button>}
-        <Button disabled={busy} variant="secondary" onClick={() => {
-          const remaining = peer.shares.filter(row => row.id !== share.id && row.alias === share.alias
-            && row.accepted && row.expires > Date.now());
-          if (window.confirm([peer.subject + ' @ ' + peer.hub + ' · ' + share.alias,
-            t('Other accepted invitations for this chat on this pairing: {count}', { count: String(remaining.length) }),
-            t('Other pairings are unaffected.'), t('Revoke this grant?')].join('\n'))) void change(async (client, signal) => {
-            await client.revoke(peer.binding, share.id, signal);
-            return t('Revoked grant');
-          });
-        }}>{t('Revoke')}</Button>
+      {peer.shares.map(share => <div className="mt-2 border-t pt-2 text-xs" key={share.id}>
+        {share.requested && <p role="status" className="font-semibold text-amber-600">{t('Collaboration requested')}</p>}
+        <div className="font-medium">
+          {share.title ?? share.alias}
+          {share.runtime && <span className="ml-1.5 rounded bg-slate-100 px-1 py-0.5 text-[10px] dark:bg-slate-800">{share.runtime}</span>}
+          {' · '}{share.accepted ? t('Invitation accepted') : t('Awaiting acceptance')}
+        </div>
+        <p className="text-slate-500">{t('Shared until {time}', { time: new Date(share.expires).toLocaleString() })}</p>
+        {share.autoParticipate && !share.accepted && <p className="text-blue-600">{t('Auto-enable collaboration on accept')}</p>}
+        <code className="block select-all break-all text-[11px] text-slate-400">{share.id}</code>
+        <div className="mt-1 flex flex-wrap gap-1.5">
+          {share.accepted && <Button size="sm" disabled={busy} variant="secondary" onClick={() => void change(async (client, signal) => {
+            const state = await client.permission(peer.binding, share.id, signal);
+            if (!state.available && !state.enabled) return t('Isolated execution unavailable');
+            const question = state.enabled ? t('Disable sending for this invitation?')
+              : t('Allow this participant to send messages to the isolated agent?');
+            if (!window.confirm(peer.subject + ' · ' + (share.title ?? share.alias) + '\n' + question)) return '';
+            await state.toggle(signal);
+            return state.enabled ? t('Sending disabled') : t('Sending enabled');
+          })}>{t('Manage sending')}</Button>}
+          <Button size="sm" disabled={busy} variant="secondary" onClick={() => {
+            const remaining = peer.shares.filter(row => row.id !== share.id && row.alias === share.alias
+              && row.accepted && row.expires > Date.now());
+            if (window.confirm([peer.subject + ' @ ' + peer.hub + ' · ' + (share.title ?? share.alias),
+              t('Other accepted invitations for this chat on this pairing: {count}', { count: String(remaining.length) }),
+              t('Other pairings are unaffected.'), t('Revoke this grant?')].join('\n'))) void change(async (client, signal) => {
+              await client.revoke(peer.binding, share.id, signal);
+              return t('Revoked grant');
+            });
+          }}>{t('Revoke')}</Button>
+        </div>
       </div>)}
     </details>)}
-    <Button disabled={busy} variant="ghost" onClick={() => { setNotice(''); reload(n => n + 1); }}>
+
+    {settings && [...new Set(settings.recipients.map(peer => peer.hub))].map(hub => {
+      const members = settings.recipients.filter(peer => peer.hub === hub);
+      return <Button key={hub} size="sm" disabled={busy} variant="ghost" onClick={() => {
+        const warning = [hub, ...members.map(peer => peer.subject + ' · ' + peer.binding + ' (' + peer.shares.length + ')'),
+          t('Permanently disconnect these pairings? Chat access, layouts and creation will stop. Reconnecting requires new pairing IDs.')];
+        if (!window.confirm(warning.join('\n'))) return;
+        void change(async (client, signal) => {
+          await client.disconnect(hub, members.map(peer => JSON.stringify([peer.binding, peer.subject])), signal);
+          return t('Sharing disconnected');
+        });
+      }}>{t('Disconnect sharing')} · {hub}</Button>;
+    })}
+
+    <Button size="sm" disabled={busy} variant="ghost" onClick={() => { setNotice(''); reload(n => n + 1); }}>
       {t('Refresh sharing status')}
     </Button>
   </div>;
@@ -476,20 +714,38 @@ function SharedComposer({ writer }: { writer: Writer }) {
       if (!controller.signal.aborted) pending(false);
     }
   }
-  return <div>
-    {writer.budget && <p>{t('Paid by {payer} · {left}/{limit} turns left today (UTC)', {
+  return <div className="mt-2 space-y-1.5 border-t border-slate-200/80 pt-2 dark:border-slate-700/70">
+    {writer.budget && <p className="text-xs text-slate-500">{t('Paid by {payer} · {left}/{limit} turns left today (UTC)', {
       payer: writer.budget.payer, left: String(writer.budget.remaining), limit: String(writer.budget.turnsPerDay),
     })}</p>}
-    <textarea aria-label={t('Message shared agent')} value={draft} disabled={busy}
-      onChange={event => edit(event.target.value)} />
-    <Button type="button" disabled={busy || !draft.trim() || writer.budget?.remaining === 0} onClick={submit}>{t('Message shared agent')}</Button>
-    {tracking && <Button type="button" disabled={busy} onClick={checkReceipt}>{t('Check delivery')}</Button>}
-    <p role="status">{notice}</p>
+    <div className="flex items-end gap-2">
+      <textarea
+        name="sharedDraft"
+        aria-label={t('Message shared agent')}
+        placeholder={t('Write a message to the shared agent…')}
+        className="min-h-10 max-h-36 flex-1 resize-y rounded-lg border border-slate-300/80 bg-white px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+        value={draft}
+        disabled={busy}
+        onChange={event => edit(event.target.value)}
+        onKeyDown={event => {
+          if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+            event.preventDefault();
+            void submit();
+          }
+        }}
+      />
+      <Button size="sm" type="button" disabled={busy || !draft.trim() || writer.budget?.remaining === 0} onClick={() => void submit()}>
+        {t('Send')}
+      </Button>
+    </div>
+    {tracking && <Button size="sm" type="button" variant="ghost" disabled={busy} onClick={() => void checkReceipt()}>{t('Check delivery')}</Button>}
+    {notice && <p role="status" className="text-xs text-slate-500">{notice}</p>}
   </div>;
 }
 
 const sharedRead = mountedReads<[Page, Writer | undefined]>();
-function RequestAccess({ id }: { id: string }) {
+
+function RequestAccess({ id, available }: { id: string; available: boolean }) {
   const { t } = useI18n();
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
   const active = useRef<AbortController | undefined>(undefined);
@@ -506,13 +762,26 @@ function RequestAccess({ id }: { id: string }) {
     } catch { if (!controller.signal.aborted) setState('failed'); }
     finally { active.current = undefined; }
   }
-  return <div>
-    <Button disabled={state === 'sending' || state === 'sent'} onClick={ask}>
+  return <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/80 px-2.5 py-1.5 text-xs dark:border-slate-700/70 dark:bg-slate-900/50">
+    <span className="text-slate-600 dark:text-slate-300">{t('View only')}</span>
+    {available && <Button size="sm" variant="secondary" disabled={state === 'sending' || state === 'sent'} onClick={() => void ask()}>
       {state === 'sent' ? t('Collaboration requested') : t('Request collaboration')}
-    </Button>
-    {state === 'failed' && <p role="alert">{t('Request unconfirmed. Ask the owner if sending is available.')}</p>}
+    </Button>}
+    {state === 'failed' && <p role="alert" className="w-full text-red-600">{t('Request unconfirmed. Ask the owner if sending is available.')}</p>}
   </div>;
 }
+
+const markdownComponents: Components = {
+  a: ({ href, children }) => (
+    <a href={href} target="_blank" rel="noopener noreferrer" className="text-blue-600 underline hover:text-blue-700">{children}</a>
+  ),
+  pre: ({ children }) => (
+    <pre className="my-1.5 overflow-x-auto rounded-md bg-slate-900 p-2 text-xs text-slate-100">{children}</pre>
+  ),
+  code: ({ children }) => (
+    <code className="rounded bg-slate-200/70 px-1 py-0.5 text-xs dark:bg-slate-800">{children}</code>
+  ),
+};
 
 export function Transcript({ id, desktop = false }: { id: string; desktop?: boolean }) {
   const epoch = useSyncExternalStore(subscribeRecoveryScope, recoveryEpoch);
@@ -524,9 +793,26 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
   const [refresh, setRefresh] = useState(0);
   const position = useRef<Page | undefined>(undefined);
   const [page, setPage] = useState<Page>();
+  const [meta, setMeta] = useState<MountMeta>();
   const [writer, setWriter] = useState<Writer>();
   const [failed, fail] = useState(false);
   const [busy, loading] = useState(true);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void openMountedSessions(true).then(client => client.mountMeta(id, controller.signal))
+      .then(info => {
+        if (controller.signal.aborted) return;
+        setMeta(info);
+        const caption = info.title
+          ? `${info.title} · ${info.publisherLabel ?? info.publisher}`
+          : `${info.publisherLabel ?? info.publisher} · ${info.alias}`;
+        window.dispatchEvent(new CustomEvent('aod:mounted-meta', { detail: { id, title: caption, runtime: info.runtime } }));
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [epoch, id, refresh]);
+
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -595,18 +881,41 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
       window.clearTimeout(timer);
     };
   }, [epoch, id, refresh]);
-  return <div className={desktop ? 'h-full overflow-auto p-3 text-sm' : 'max-h-96 overflow-auto border-l-2 px-3 text-sm'} aria-busy={busy}>
-    {desktop && <strong>{writer ? t('Shared conversations') : t('Shared chats · read only')}</strong>}
-    {page?.messages.map(row => <article key={row.sequence} className="mb-3">
-      <strong>{row.role === 'user' ? t('Participant') : t('Agent reply')}</strong>
-      <p className="whitespace-pre-wrap break-words">{row.text}</p>
-    </article>)}
-    {!writer && page && !failed && <RequestAccess key={id} id={id} />}
-    {writer && <SharedComposer key={writer.key} writer={writer} />}
-    {failed ? <div role="alert">{t('Shared chat unavailable. Refresh to check access.')}
-      <Button disabled={busy} onClick={() => setRefresh(n => n + 1)}>{t('Check for new messages')}</Button>
+
+  return <div className={desktop ? 'flex h-full flex-col overflow-hidden p-3 text-sm' : 'max-h-96 overflow-auto border-l-2 pl-3 text-sm'} aria-busy={busy}>
+    <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-200/70 pb-1.5 text-xs dark:border-slate-700/70">
+      <div className="flex min-w-0 items-center gap-1.5">
+        <strong className="truncate">{meta?.title ?? meta?.alias ?? (writer ? t('Shared conversations') : t('Shared chats · read only'))}</strong>
+        {meta?.runtime && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">{meta.runtime}</span>}
+        {meta && <span className="text-slate-500">{t('From {source}', { source: meta.publisherLabel ?? meta.publisher })}</span>}
+      </div>
+      <span className={writer ? 'rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+        : 'rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300'}>
+        {writer ? t('Collaborating') : t('View only')}
+      </span>
     </div>
-      : busy ? <p role="status">{t('Loading shared chats…')}</p>
-      : page && <Button onClick={() => setRefresh(n => n + 1)}>{t('Check for new messages')}</Button>}
+    <div className={desktop ? 'flex-1 space-y-2.5 overflow-auto pr-1' : 'space-y-2.5'}>
+      {page?.messages.map(row => <article key={row.sequence}
+        className={row.role === 'user'
+          ? 'rounded-lg bg-blue-50/70 px-3 py-2 dark:bg-blue-950/30'
+          : 'rounded-lg border border-slate-200/70 bg-white/80 px-3 py-2 dark:border-slate-700/70 dark:bg-slate-900/50'}>
+        <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+          {row.role === 'user' ? t('Participant') : t('Agent reply')}
+        </div>
+        {row.role === 'assistant'
+          ? <div className="prose prose-sm max-w-none break-words dark:prose-invert">
+              <MessageRichMarkdown text={row.text} components={markdownComponents} />
+            </div>
+          : <p className="whitespace-pre-wrap break-words">{row.text}</p>}
+      </article>)}
+    </div>
+    {!writer && page && !failed && <RequestAccess key={id} id={id} available={meta?.collaborationAvailable ?? true} />}
+    {writer && <SharedComposer key={writer.key} writer={writer} />}
+    {failed ? <div role="alert" className="mt-2 flex items-center justify-between gap-2 text-xs text-red-600">
+      <span>{t('Shared chat unavailable. Refresh to check access.')}</span>
+      <Button size="sm" disabled={busy} onClick={() => setRefresh(n => n + 1)}>{t('Check for new messages')}</Button>
+    </div>
+      : busy ? <p role="status" className="mt-2 text-xs text-slate-500">{t('Loading shared chats…')}</p>
+      : null}
   </div>;
 }

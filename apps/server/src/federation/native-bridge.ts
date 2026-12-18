@@ -1,0 +1,217 @@
+import { createHash } from 'node:crypto';
+import type { DeckStore } from '../projection/deck-store.js';
+import type { CreationProfile } from './creation.js';
+import { readSessionFromDeck } from './deck-reader.js';
+import { identifier } from './foundation.js';
+import type { IsolatedWorker } from './submissions.js';
+
+export type NativeCreationRuntime = 'codex' | 'hermes' | 'claude-code' | 'antigravity' | 'ghcp';
+
+const ALLOWED_RUNTIMES = new Set<NativeCreationRuntime>(['codex', 'hermes', 'claude-code', 'antigravity', 'ghcp']);
+const BLOCKED_CONTROL_RE = /^\/(?:stop|compact|status|reset|clear|approve|deny|abort|kill)\b/i;
+
+export type NativeCreationProfileConfig = {
+  id: string;
+  runtime: NativeCreationRuntime;
+  generation?: string;
+  titlePrefix?: string;
+  model?: string;
+  allowParticipation?: boolean;
+  budget?: { payer: string; turnsPerDay: number };
+};
+
+export type NativeFederationBridge = {
+  sendMessage(sessionKey: string, input: { commandId: string; text: string }): Promise<string>;
+  createSession?(input: {
+    runtime: NativeCreationRuntime;
+    title?: string;
+    model?: string;
+    commandId: string;
+  }): Promise<{ sessionKey: string }>;
+  availableRuntimes?(): NativeCreationRuntime[];
+  listSessions?(): Array<{
+    sessionKey: string;
+    title: string;
+    runtime: string;
+    updatedAt?: number;
+  }>;
+};
+
+export function isBlockedControlCommand(text: string): boolean {
+  return BLOCKED_CONTROL_RE.test(text.trim());
+}
+
+/**
+ * Wraps a real local AOD session as a collaboration worker.
+ * Preserves RFC §6 boundaries: prompts only (no /stop, /compact, queue management,
+ * or execution approvals), idempotent commandId dispatch, and optional UTC daily budgets.
+ */
+export function nativeSessionWorker(
+  sessionKey: string,
+  bridge: Pick<NativeFederationBridge, 'sendMessage'>,
+  options: { generation?: string; budget?: { payer: string; turnsPerDay: number } } = {},
+): IsolatedWorker {
+  const generation = createHash('sha256')
+    .update(JSON.stringify(['native-session', sessionKey, options.generation ?? 'v1']))
+    .digest('hex');
+  return {
+    generation,
+    ...(options.budget ? { budget: options.budget } : {}),
+    async accept(message) {
+      if (isBlockedControlCommand(message.text)) {
+        throw new Error('Control slash commands are not permitted for federated participants');
+      }
+      return bridge.sendMessage(sessionKey, { commandId: message.commandId, text: message.text });
+    },
+  };
+}
+
+/**
+ * Exposes a real AOD runtime (e.g. codex, hermes, claude-code, antigravity)
+ * as a bounded federation creation profile. Recipients cannot pick arbitrary
+ * directories, host credentials, or unconfigured runtimes.
+ */
+export function nativeCreationProfile(
+  config: NativeCreationProfileConfig,
+  bridge: Pick<NativeFederationBridge, 'createSession'>,
+  deck: DeckStore,
+  ready: (nativeKey: string) => boolean,
+  hydrate?: (nativeKey: string, signal: AbortSignal) => Promise<void>,
+): CreationProfile {
+  const id = identifier(config.id);
+  if (!ALLOWED_RUNTIMES.has(config.runtime)) throw new Error('Unsupported native creation runtime');
+  const gen = identifier(config.generation ?? 'v1');
+  const revision = createHash('sha256')
+    .update(JSON.stringify(['native-creation', id, config.runtime, gen, config.model ?? '']))
+    .digest('hex');
+  return {
+    id,
+    generation: revision,
+    async create(command) {
+      if (!bridge.createSession) throw new Error('Native session creation unavailable');
+      const prefix = config.titlePrefix?.trim() || `Shared (${id})`;
+      const title = `${prefix} · ${command.commandId.slice(0, 8)}`;
+      const created = await bridge.createSession({
+        runtime: config.runtime,
+        title,
+        ...(config.model ? { model: config.model } : {}),
+        commandId: command.commandId,
+      });
+      return { commandId: command.commandId, alias: identifier(created.sessionKey) };
+    },
+    read: readSessionFromDeck(deck, target => target.resource.alias, ready, hydrate),
+  };
+}
+
+/**
+ * Connects federation collaboration and creation to a live Connector surface
+ * using its internal daily-credential HTTP endpoints.
+ */
+export function createSurfaceNativeBridge(surface: {
+  readonly ready: boolean;
+  app: { fetch(req: Request): Response | Promise<Response> };
+  credentials: { token(kind: 'daily'): string | undefined };
+  deck: DeckStore;
+  runtimes?: {
+    codex?: { enabled?: boolean; isSessionListReady?: () => boolean } | undefined;
+    hermes?: { ready?: boolean } | undefined;
+    sdk?: {
+      claude?: { ready?: boolean } | undefined;
+      antigravity?: { ready?: boolean } | undefined;
+      copilot?: { ready?: boolean } | undefined;
+    } | undefined;
+  } | undefined;
+}): NativeFederationBridge {
+  const authHeader = () => {
+    if (!surface.ready) throw new Error('Connector surface unavailable');
+    const token = surface.credentials.token('daily');
+    if (!token) throw new Error('Connector daily credential unavailable');
+    return `Bearer ${token}`;
+  };
+
+  return {
+    async sendMessage(sessionKey, { commandId, text }) {
+      if (isBlockedControlCommand(text)) {
+        throw new Error('Control slash commands are not permitted for federated participants');
+      }
+      const res = await surface.app.fetch(new Request(
+        `http://local.invalid/api/connector/v1/sessions/${encodeURIComponent(sessionKey)}/messages`,
+        {
+          method: 'POST',
+          headers: {
+            authorization: authHeader(),
+            'content-type': 'application/json',
+            'idempotency-key': commandId,
+          },
+          body: JSON.stringify({ message: text }),
+        },
+      ));
+      if (!res.ok) {
+        const body = await res.text().catch(() => '');
+        throw new Error(`Native session dispatch failed (${res.status}): ${body.slice(0, 200)}`);
+      }
+      return commandId;
+    },
+
+    async createSession({ runtime, title, model, commandId }) {
+      if (!ALLOWED_RUNTIMES.has(runtime)) throw new Error('Unsupported native creation runtime');
+      const payload: Record<string, string> = {};
+      if (title) payload.title = title;
+      if (model) payload.model = model;
+      const res = await surface.app.fetch(new Request(
+        `http://local.invalid/api/connector/v1/agents/${encodeURIComponent(runtime)}/sessions`,
+        {
+          method: 'POST',
+          headers: {
+            authorization: authHeader(),
+            'content-type': 'application/json',
+            'idempotency-key': commandId,
+          },
+          body: JSON.stringify(payload),
+        },
+      ));
+      if (!res.ok) {
+        const body = await res.text().catch(() => '');
+        throw new Error(`Native session creation failed (${res.status}): ${body.slice(0, 200)}`);
+      }
+      const data = await res.json().catch(() => null) as Record<string, unknown> | null;
+      const sessionKey = (typeof data?.sessionKey === 'string' && data.sessionKey)
+        || (typeof (data?.session as Record<string, unknown> | undefined)?.sessionKey === 'string'
+          && String((data?.session as Record<string, unknown>).sessionKey))
+        || (typeof (data?.result as Record<string, unknown> | undefined)?.sessionKey === 'string'
+          && String((data?.result as Record<string, unknown>).sessionKey))
+        || '';
+      if (!sessionKey) throw new Error('Missing created sessionKey in native response');
+      return { sessionKey };
+    },
+
+    availableRuntimes() {
+      const available: NativeCreationRuntime[] = [];
+      const rt = surface.runtimes;
+      if (rt?.codex?.enabled) available.push('codex');
+      if (rt?.hermes?.ready) available.push('hermes');
+      if (rt?.sdk?.claude?.ready) available.push('claude-code');
+      if (rt?.sdk?.antigravity?.ready) available.push('antigravity');
+      if (rt?.sdk?.copilot?.ready) available.push('ghcp');
+      return available;
+    },
+
+    listSessions() {
+      const state = surface.deck.getSessionsState();
+      const rows: Array<{ sessionKey: string; title: string; runtime: string; updatedAt?: number }> = [];
+      for (const group of state.groups) {
+        for (const s of group.sessions) {
+          const ts = typeof s.lastActiveAt === 'number' ? s.lastActiveAt : undefined;
+          rows.push({
+            sessionKey: s.sessionKey,
+            title: s.title || s.sessionKey,
+            runtime: s.agentId || s.sessionKey.split(':')[0] || 'unknown',
+            ...(ts !== undefined ? { updatedAt: ts } : {}),
+          });
+        }
+      }
+      rows.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+      return rows;
+    },
+  };
+}

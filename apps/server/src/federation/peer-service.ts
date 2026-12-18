@@ -1,4 +1,4 @@
-import { peerServer, type PeerIdentity, type PeerRoute } from './peer-transport.js';
+import { peerServer, createPeerRouteRegistry, type PeerIdentity, type PeerRoute, type PeerRouteRegistry } from './peer-transport.js';
 import { publisherHttp } from './invitation-http.js';
 import { readHttp, type ConversationReader } from './read-http.js';
 import { MAX_LEASE_MS, type ReadAuthority } from './read-authority.js';
@@ -6,6 +6,12 @@ import type { Recipient } from './invitations.js';
 import type { Invitations } from './invitations.js';
 import type { Submissions } from './submissions.js';
 import { TurnAuthorizationError } from '../commands/turn-queue.js';
+
+export type SessionMetaResolver = (peer: Recipient, alias: string, grantId?: string) => {
+  title?: string;
+  runtime?: string;
+  collaborationAvailable?: boolean;
+} | undefined;
 
 export function renewShares(peer: Recipient, owner: ReadAuthority, invites: Invitations,
   approvedUntil: (id: string) => number | undefined, now = Date.now()) {
@@ -25,13 +31,36 @@ export function renewShares(peer: Recipient, owner: ReadAuthority, invites: Invi
   }
 }
 
-export function publicationServer(identity: PeerIdentity, peers: readonly PeerRoute[], owner: ReadAuthority,
+export function publicationServer(identity: PeerIdentity, peers: readonly PeerRoute[] | PeerRouteRegistry, owner: ReadAuthority,
   invites: Invitations, approvedUntil: (id: string) => number | undefined, reader: ConversationReader,
   layouts?: (peer: Recipient) => unknown, submissions?: Submissions, creation?: import('./creation.js').CreationOffers,
-  requestAccess?: (peer: Recipient, grant: string) => boolean, connected: (peer: Recipient) => boolean = () => true) {
-  const server = peerServer(identity, peers, (peer, req) => {
+  requestAccess?: (peer: Recipient, grant: string) => boolean, connected: (peer: Recipient) => boolean = () => true,
+  extras?: {
+    sessionMeta?: SessionMetaResolver;
+    onAccepted?: (peer: Recipient, grantId: string) => void;
+  }) {
+  const registry = Array.isArray(peers) ? createPeerRouteRegistry(peers) : peers as PeerRouteRegistry;
+  const server = peerServer(identity, registry, (peer, req) => {
     if (!connected(peer)) return new Response(null, { status: 404 });
-    const parts = new URL(req.url).pathname.split('/');
+    const pathname = new URL(req.url).pathname;
+    const parts = pathname.split('/');
+    if (pathname === '/invitations/pending' && req.method === 'GET') {
+      const pendingShares = invites.active(peer)
+        .filter(row => row.state === 'pending' && (approvedUntil(row.id) ?? 0) > Date.now())
+        .map(row => {
+          const meta = extras?.sessionMeta?.(peer, row.alias, row.id);
+          return {
+            id: row.id,
+            alias: row.alias,
+            expires: row.expires,
+            ...(meta?.title ? { title: meta.title } : {}),
+            ...(meta?.runtime ? { runtime: meta.runtime } : {}),
+            ...(meta?.collaborationAvailable ? { collaborationAvailable: true } : {}),
+          };
+        });
+      const pendingCreations = creation ? creation.pendingFor(peer) : [];
+      return Response.json({ invitations: pendingShares, creationOffers: pendingCreations });
+    }
     if (parts[1] === 'creation') {
       if (!creation) return new Response(null, { status: 404 });
       const id = parts[2]!;
@@ -44,21 +73,38 @@ export function publicationServer(identity: PeerIdentity, peers: readonly PeerRo
         return Response.json({ state: 'created', grant: id });
       });
     }
-    if (layouts && new URL(req.url).pathname === '/layouts') return Response.json(layouts(peer));
-    const submit = new URL(req.url).pathname.endsWith('/submit');
-    if (req.method === 'POST' && !submit && parts[3] !== 'request-access')
-      return publisherHttp(invites, owner, async () => peer, approvedUntil).fetch(req);
-    const grant = new URL(req.url).pathname.split('/')[2]!;
+    if (layouts && pathname === '/layouts') return Response.json(layouts(peer));
+    const submit = pathname.endsWith('/submit');
+    if (req.method === 'POST' && !submit && parts[3] !== 'request-access') {
+      return Promise.resolve(publisherHttp(invites, owner, async () => peer, approvedUntil).fetch(req)).then(response => {
+        if (response.status === 200 && parts[1] === 'invitations' && parts[3] === 'accept' && parts[2]) {
+          try { extras?.onAccepted?.(peer, parts[2]); } catch { /* Optional auto-participation never fails acceptance. */ }
+        }
+        return response;
+      });
+    }
+    const grant = parts[2]!;
     const target = owner.resolve(peer.binding, peer.actor, grant);
     const allowed = () => target && Math.min(invites.deadline(grant, peer), approvedUntil(grant) ?? 0) > Date.now();
     if (!allowed()) return new Response(null, { status: 404 });
+    if (parts[3] === 'meta' && target) {
+      const meta = extras?.sessionMeta?.(peer, target.resource.alias, grant);
+      const version = submissions?.permission(target);
+      return Response.json({
+        alias: target.resource.alias,
+        ...(meta?.title ? { title: meta.title } : {}),
+        ...(meta?.runtime ? { runtime: meta.runtime } : {}),
+        collaborationEnabled: !!(version && version > 0),
+        collaborationAvailable: !!(meta?.collaborationAvailable || version),
+      });
+    }
     if (parts[3] === 'request-access')
       return new Response(null, { status: req.method === 'POST' && requestAccess?.(peer, grant) ? 204 : 404 });
     if (target && parts[3] === 'receipts') {
       const receipt = submissions?.receipt(target, parts[4]!);
       return receipt ? Response.json(receipt) : new Response(null, { status: 404 });
     }
-    if (target && new URL(req.url).pathname.endsWith('/participation')) {
+    if (target && pathname.endsWith('/participation')) {
       const version = submissions?.permission(target);
       return version ? Response.json({ version, budget: submissions?.budget(target) }) : new Response(null, { status: 404 });
     }
@@ -91,7 +137,7 @@ export function publicationServer(identity: PeerIdentity, peers: readonly PeerRo
   });
   server.on('listening', () => {
     const tick = () => {
-      for (const { recipient } of peers) {
+      for (const recipient of registry.list()) {
         try { renewShares(recipient, owner, invites, approvedUntil); }
         catch { /* A failed renewal leaves the existing deadline in force. */ }
       }

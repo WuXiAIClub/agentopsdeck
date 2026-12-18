@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3904,
+    "totalFiles": 3907,
     "byKind": {
       "config": 64,
       "docs": 71,
       "asset": 8,
-      "test": 1871,
-      "runtime": 1876,
+      "test": 1872,
+      "runtime": 1878,
       "generated": 14
     },
     "byModule": {
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 130,
+      "server": 133,
       "antigravity": 17,
       "execution": 470,
       "api-auth": 392,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3850,
+      "semantic": 3853,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3869,
+      "no-finding": 3872,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -3571,8 +3571,8 @@
     },
     {
       "path": "apps/server/src/application-combined-async.ts",
-      "size": 17606,
-      "sha256": "6e34b601b253fb55c8308f89987477c8a842a896bb486bf6a488b62515c816f8",
+      "size": 17816,
+      "sha256": "b51c4308bd3597ea5036cc0eeb8769fd32ff8b1ff08f20f0270cf8c8ed8b7208",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -3988,8 +3988,8 @@
     },
     {
       "path": "apps/server/src/application-hub-async.ts",
-      "size": 17735,
-      "sha256": "497d98749b8aa23f25be42d479e1193d9d73d42c3d82c1b00872bb67ad89f2a0",
+      "size": 17811,
+      "sha256": "bf05e000ba7114a362d6cdec94730ee4dc57479b75ed7f506cabae4d58e8147e",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -13688,8 +13688,8 @@
     },
     {
       "path": "apps/server/src/connector/async-connector-surface.ts",
-      "sha256": "ef1fed69dfe2b02f51c1412267584dc1e617e14e849204dcbba4efe58d511462",
-      "size": 49285,
+      "sha256": "11cb260c269c3110db216cb035806b2754ca88193c373ae7d716efabf7f8f669",
+      "size": 49535,
       "module": "api-completion",
       "kind": "runtime",
       "depth": "semantic",
@@ -24247,8 +24247,8 @@
     },
     {
       "path": "apps/server/src/federation/creation.ts",
-      "size": 7411,
-      "sha256": "6d667a1190119932dbf6fb93163d9aded6180134e27fab7de89445098d50ed04",
+      "size": 8057,
+      "sha256": "7fd206b1108efd55f5ad61d22a98d109e43676a9e00b94e070fe50e82861c267",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -24275,8 +24275,8 @@
     },
     {
       "path": "apps/server/src/federation/deck-reader.ts",
-      "size": 3815,
-      "sha256": "5d07987e65b5cdfdae70321beafc93cd2546b4dd2727249bfc041aa122125ccf",
+      "size": 6875,
+      "sha256": "5e3ebc2b29645bf486514c93e40e43e351a4c524c955b0da5c9d11699b6ee3cd",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -24401,8 +24401,8 @@
     },
     {
       "path": "apps/server/src/federation/member-http.ts",
-      "size": 20830,
-      "sha256": "19f531a261239c3c339c35abcef71e478f791c9364b9d7c8c28f55487c6fcbe8",
+      "size": 31437,
+      "sha256": "102eac9cba8b7504162c667d8c1ceabd9b890dcf94505c6e0569cb430a90b536",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -24431,6 +24431,48 @@
       "path": "apps/server/src/federation/mounted-http.ts",
       "size": 3818,
       "sha256": "dd37f46868bb318a51f3386ce6085b90644f0319baa499e848acdf121e2b8882",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/federation/native-bridge.ts",
+      "size": 8589,
+      "sha256": "6925c31e6f375677964bbf919d81cdbd080cbb441d960de048db5b54327770ca",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/federation/native-federation.test.ts",
+      "size": 16454,
+      "sha256": "f3de08c0861250ea48d86b127712057ad801ee5056101f4cfcae440773925ffb",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/federation/pairing.ts",
+      "size": 6225,
+      "sha256": "762b7ca4af6418069e0b0c92258629c2a877e3331f8884c4654ca60181e1b87c",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -24471,8 +24513,8 @@
     },
     {
       "path": "apps/server/src/federation/peer-service.ts",
-      "size": 6001,
-      "sha256": "be952b804c0c1ef6a12ed4d093f9ac13a53767da121bc9151e5bf6c8b95590d2",
+      "size": 8078,
+      "sha256": "9c58d32e865544e4486b27eaf6c863bf6dd521b220cd6b1dd4f650729bce8e15",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -24485,8 +24527,8 @@
     },
     {
       "path": "apps/server/src/federation/peer-transport.ts",
-      "size": 5469,
-      "sha256": "d268e7506f10d63b0daabc8d251a33d56a26e6c28d6fa4265ee1240d5d0bfdf1",
+      "size": 6513,
+      "sha256": "7f2041c9f6f2fbd9babbd8ed6f400c9ebf31eda568a580365def9cde3b5317c7",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -24555,8 +24597,8 @@
     },
     {
       "path": "apps/server/src/federation/runtime.ts",
-      "size": 18056,
-      "sha256": "e90229e441de29e559383a3e92598b3f4a646379400529891d8f4a4105a00f69",
+      "size": 32861,
+      "sha256": "ef1a30e9a2e4d332bf46084d29e66f4a18a1f9e1141f3cf99cb6ebe29830d2b5",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -46927,8 +46969,8 @@
     },
     {
       "path": "apps/web/src/api.ts",
-      "size": 130787,
-      "sha256": "758a43680d207dab11d369ff74122b1a9436e25dfb4cef1ed51775071baf95dd",
+      "size": 130796,
+      "sha256": "f1c6083a55b2954280b0c18920306192cd6970b7b4fa9ce912c5299acb7ac4ff",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -47735,8 +47777,8 @@
     },
     {
       "path": "apps/web/src/components/MountedSessionsGroup.tsx",
-      "size": 33574,
-      "sha256": "3592d2a82c853e7b82b335c2ed2379330fe5cbe8382a4bef9932e07faf522651",
+      "size": 51676,
+      "sha256": "9f713ef904a11571c2edad35e5d3218b3dcbca0957562c6ab4837618e41fabd6",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -48628,8 +48670,8 @@
     },
     {
       "path": "apps/web/src/components/SessionWorkspaceView.tsx",
-      "size": 150741,
-      "sha256": "886e3363d79fa8e9e894b976dbb5f74b6a13e48427d9990149a12ea5d1f933ea",
+      "size": 151555,
+      "sha256": "b6e17b1723f47058c1ea083166f93742d50144ac0fdba6784e9bfb3be37ef05c",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -53744,8 +53786,8 @@
     },
     {
       "path": "apps/web/src/lib/mounted-sessions.test.ts",
-      "size": 8149,
-      "sha256": "6b4d3f740b2198021e1112d7c6e870844482f4b44be7bb9c8e1c56acad5c5bc3",
+      "size": 11934,
+      "sha256": "bc52238a89a99e3aceb92bfbd3ca9a748a52e971c240b0b6c617e3d31fcf6bee",
       "module": "web",
       "kind": "test",
       "depth": "semantic",
@@ -53758,8 +53800,8 @@
     },
     {
       "path": "apps/web/src/lib/mounted-sessions.ts",
-      "size": 13657,
-      "sha256": "b10d5200207ec9191f7494fcc89486060ed5d8478cb48f745c031e6f10731594",
+      "size": 22623,
+      "sha256": "75e86d5fb426810c5499a28e089b4a583dd99e8543f5ffc78ee469ad8fe7dd9a",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -56964,8 +57006,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 338740,
-      "sha256": "6c35ec59d09b577bd5e8b485fecc562ae9d40bcbc7dbc4b1d841950b3d41b5c2",
+      "size": 340921,
+      "sha256": "3866adf7d4e71fad6d1a0d13bdc8cfd4dad19b637d3e30fe902a292924a6f306",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -63079,8 +63121,8 @@
     },
     {
       "path": "docs/federation.md",
-      "size": 8834,
-      "sha256": "0d29600cfe3d23c21100cee19154810dfad93386916b0bf0b0541e7a1b1e4536",
+      "size": 10461,
+      "sha256": "5749884ca4cc44f72af334948834fee52903f8466c23a0cb8734f23112236216",
       "module": "docs",
       "kind": "docs",
       "depth": "semantic",
@@ -63093,8 +63135,8 @@
     },
     {
       "path": "docs/federation.zh-CN.md",
-      "size": 7898,
-      "sha256": "13d18e29553049b12235c78d648ff159997b40b3ad80c1651417194f0e1feeda",
+      "size": 9648,
+      "sha256": "e4f7a6f0f27418981964120c1c528838a2d503f544e030dac772a019914cf346",
       "module": "docs",
       "kind": "docs",
       "depth": "semantic",
