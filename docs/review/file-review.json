@@ -7932,8 +7932,8 @@
     },
     {
       "path": "apps/server/src/codex/app-server.ts",
-      "sha256": "bf622433899f5c38a225c0f0b6d0d1bac6824a0f530258dcd7679c5a008fa669",
-      "size": 453645,
+      "sha256": "ac2be5b085c5848cf72cb4aaadc5d836081da89325e8adc2e22ada64dda06a05",
+      "size": 453909,
       "module": "codex",
       "kind": "runtime",
       "depth": "semantic",
@@ -10242,8 +10242,8 @@
     },
     {
       "path": "apps/server/src/codex/rollout-observation-wait.test.ts",
-      "size": 11197,
-      "sha256": "910dbc786c8c4389f09ca29258a7db893dc22e41a3429f14efa94e3f131e3a91",
+      "size": 12198,
+      "sha256": "ec711b41593eb06a7345b07e4d74ec7d2d725ecf008490585ab0938c2af2abdf",
       "module": "execution",
       "kind": "test",
       "depth": "semantic",
@@ -10382,8 +10382,8 @@
     },
     {
       "path": "apps/server/src/codex/rollout-reader.ts",
-      "size": 45418,
-      "sha256": "b20209f4e4ab86f87c8e8b470ed653febc9ea781cc589f6f8cf38711adf0e899",
+      "size": 45785,
+      "sha256": "015571b8a4d2b8b66e651638ef6d329763300486b3334d63070b8fbd40b80845",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",

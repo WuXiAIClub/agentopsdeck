@@ -486,7 +486,10 @@ export class CodexAppServer {
         || restartedRecovery)
         ? CODEX_BACKGROUND_WORK_RECOVERY_INTERVAL_MS
         : CODEX_RUNNING_RECOVERY_INTERVAL_MS;
-      if (!queuedContinuation && pending?.sync === 'current' && pending.nativeHistory?.state === 'blocked'
+      const continuationAllowedWhileBlocked = pending?.nativeHistory?.reason === 'goal-blocked'
+        || (pending?.nativeHistory?.reason === 'background-work' && this.loadedThreadIds.has(this.threadId(sessionKey)));
+      if ((!queuedContinuation || !continuationAllowedWhileBlocked)
+        && pending?.sync === 'current' && pending.nativeHistory?.state === 'blocked'
         && pending.nativeHistory.connectionId === this.connectionId && readable?.available
         && readable.recoveryAt !== undefined
         && Date.now() - readable.recoveryAt < recoveryIntervalMs) {
