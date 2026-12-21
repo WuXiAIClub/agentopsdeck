@@ -47150,8 +47150,8 @@
     },
     {
       "path": "apps/web/src/components/AodManagementPage.tsx",
-      "sha256": "7dc850d00e895aa4d6c261a4b0f368279642b8134c90eeace7052db87647a6ac",
-      "size": 13205,
+      "sha256": "54d11e36c58feefb424e47323762a889fe0e1f0023c95a76e47edc21fd576296",
+      "size": 13242,
       "kind": "runtime",
       "depth": "semantic",
       "disposition": "no-finding",
@@ -47805,8 +47805,8 @@
     },
     {
       "path": "apps/web/src/components/MountedSessionsGroup.tsx",
-      "size": 59550,
-      "sha256": "d97be0d70482668fc37a58e679de5092fea5b00991b1503958d03f2ff3e2201f",
+      "size": 72086,
+      "sha256": "e3b7e5894064877c04c765167bb2499eca24c7316dcd3fc885604ab0b8f4ca76",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -57034,8 +57034,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 345112,
-      "sha256": "898f69aef0b9d154186126e03bae28912411fd2f62afa8b21a1d4ec5a5fa6ef2",
+      "size": 346078,
+      "sha256": "5be5b99ebf1f416a346a3098f5e2491f525c07ae149818faca97f8377ad6379b",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",

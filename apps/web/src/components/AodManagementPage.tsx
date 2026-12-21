@@ -230,7 +230,7 @@ export function AodManagementPage({
             <div className="mt-4">
               {federationEnabled ? (
                 <Suspense fallback={<p role="status" className="text-xs text-slate-500">{t('Loading…')}</p>}>
-                  <LazyMountedSessionsGroup desktop />
+                  <LazyMountedSessionsGroup desktop layout="management" />
                 </Suspense>
               ) : (
                 <div className="rounded-2xl border border-dashed border-slate-300/80 bg-slate-50/70 p-4 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900/50 dark:text-slate-300">
@@ -238,7 +238,7 @@ export function AodManagementPage({
                     {t('Cross-Hub Federation is opt-in and currently disabled on this Hub.')}
                   </p>
                   <p className="mt-1.5 leading-relaxed">
-                    {t('To pair with another Hub over mTLS, set AOD_FEDERATION_ENABLED=true and configure AOD_FEDERATION_CONFIG_FILE (plus client/server mTLS certificates) in the Hub environment, then restart the Hub.')}
+                    {t('To pair with another Hub over mTLS, set AOD_FEDERATION_ENABLED=true, AOD_FEDERATION_FILE, AOD_FEDERATION_IMPORT_ENABLED=true, and AOD_FEDERATION_EXPORT_ENABLED=true in the Hub environment, then restart the Hub.')}
                   </p>
                 </div>
               )}

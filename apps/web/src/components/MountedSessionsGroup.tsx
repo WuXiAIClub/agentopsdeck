@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { ArrowLeftRight, Copy, Link2, RefreshCcw, Server, Share2, ShieldCheck, Wifi, WifiOff } from 'lucide-react';
 import type { Components } from 'react-markdown';
 import { ApiResponseError, openMountedSessions, recoveryEpoch, recoveryScope, subscribeRecoveryScope } from '../api';
 import { useI18n } from '../lib/i18n';
@@ -37,12 +38,30 @@ function trPairingSummary(
   });
 }
 
-export function MountedSessionsGroup({ search = '', desktop = false }: { search?: string; desktop?: boolean }) {
+export function MountedSessionsGroup({
+  search = '',
+  desktop = false,
+  layout = 'sidebar',
+}: {
+  search?: string;
+  desktop?: boolean;
+  layout?: 'sidebar' | 'management';
+}) {
   const epoch = useSyncExternalStore(subscribeRecoveryScope, recoveryEpoch);
-  return <ScopedMountedSessions key={epoch} epoch={epoch} search={search} desktop={desktop} />;
+  return <ScopedMountedSessions key={epoch} epoch={epoch} search={search} desktop={desktop} layout={layout} />;
 }
 
-function ScopedMountedSessions({ epoch, search, desktop }: { epoch: number; search: string; desktop: boolean }) {
+function ScopedMountedSessions({
+  epoch,
+  search,
+  desktop,
+  layout,
+}: {
+  epoch: number;
+  search: string;
+  desktop: boolean;
+  layout: 'sidebar' | 'management';
+}) {
   const { t } = useI18n();
   const [query, setQuery] = useState<{ after?: string }>({});
   const [hidden, setHidden] = useState(false);
@@ -103,51 +122,79 @@ function ScopedMountedSessions({ epoch, search, desktop }: { epoch: number; sear
     }, search ? 250 : 0);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [query, search, hidden]);
-  return <div className="space-y-2">
-    <div className="flex items-center justify-between gap-1">
-      <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setHidden(!hidden); setQuery({}); }}>
-        {hidden ? t('Show visible chats') : t('Show hidden chats')}
-      </Button>
-      <Button size="sm" variant="ghost" onClick={() => setQuery({})}>{t('Refresh shared chats')}</Button>
-    </div>
-    <p role="status" className="text-xs text-slate-500">{failed ? t('Shared chat unavailable. Refresh to check access.') :
-      !page ? t('Loading shared chats…') : !page.sessions.length ? t('No shared chats available.') : null}</p>
-    {page?.sessions.map(({ mountId, label, title, runtime, publisherLabel, collaborationEnabled }) => <div key={mountId} className="rounded-lg border border-slate-200/80 bg-white/70 p-2 dark:border-slate-700/70 dark:bg-slate-900/50">
-      <div className="flex items-center justify-between gap-2">
-        <button type="button" aria-expanded={selected === mountId} className="min-h-9 min-w-0 flex-1 text-left"
-          onClick={() => select(selected === mountId ? undefined : mountId)}>
-          <div className="truncate text-sm font-medium">
-            {title ?? label ?? t('Shared chat {id}', { id: mountId.slice(0, 8) })}
-          </div>
-          {(runtime || publisherLabel || collaborationEnabled) && <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
-            {runtime && <span className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800">{runtime}</span>}
-            {publisherLabel && <span className="truncate">{t('From {source}', { source: publisherLabel })}</span>}
-            {collaborationEnabled && <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">{t('Collaborating')}</span>}
-          </div>}
-        </button>
-        {desktop && <Button size="sm" variant="secondary" onClick={() => window.dispatchEvent(
-          new CustomEvent('aod:open-mounted', { detail: { scope: recoveryScope(), id: mountId, label } }))}>{t('Open on my desktop')}</Button>}
+  const mountedList = (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-1">
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setHidden(!hidden); setQuery({}); }}>
+          {hidden ? t('Show visible chats') : t('Show hidden chats')}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => setQuery({})}>{t('Refresh shared chats')}</Button>
       </div>
-      {selected === mountId && <div className="mt-2 space-y-2">
-        <Transcript id={mountId} />
-        <div className="flex flex-wrap gap-1.5">
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => void toggleVisibility(mountId)}>
-            {hidden ? t('Restore to my list') : t('Hide from my list')}
-          </Button>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => void leave(mountId)}>
-            {t('Leave shared chat')}
-          </Button>
+      <p role="status" className="text-xs text-slate-500 dark:text-slate-400">{failed ? t('Shared chat unavailable. Refresh to check access.') :
+        !page ? t('Loading shared chats…') : !page.sessions.length ? t('No shared chats available.') : null}</p>
+      {page?.sessions.map(({ mountId, label, title, runtime, publisherLabel, collaborationEnabled }) => <div key={mountId} className="rounded-xl border border-slate-200/80 bg-white/75 p-2.5 shadow-2xs dark:border-slate-700/70 dark:bg-slate-900/60">
+        <div className="flex items-center justify-between gap-2">
+          <button type="button" aria-expanded={selected === mountId} className="min-h-9 min-w-0 flex-1 text-left"
+            onClick={() => select(selected === mountId ? undefined : mountId)}>
+            <div className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
+              {title ?? label ?? t('Shared chat {id}', { id: mountId.slice(0, 8) })}
+            </div>
+            {(runtime || publisherLabel || collaborationEnabled) && <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+              {runtime && <span className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800">{runtime}</span>}
+              {publisherLabel && <span className="truncate">{t('From {source}', { source: publisherLabel })}</span>}
+              {collaborationEnabled && <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">{t('Collaborating')}</span>}
+            </div>}
+          </button>
+          {desktop && <Button size="sm" variant="secondary" onClick={() => window.dispatchEvent(
+            new CustomEvent('aod:open-mounted', { detail: { scope: recoveryScope(), id: mountId, label } }))}>{t('Open on my desktop')}</Button>}
         </div>
-      </div>}
-    </div>)}
-    {page?.cursor && <Button size="sm" onClick={() => setQuery({ after: page.cursor! })}>{t('Next shared page')}</Button>}
-    {!search && <Sharing onAccepted={() => setQuery({})} />}
+        {selected === mountId && <div className="mt-2 space-y-2">
+          <Transcript id={mountId} />
+          <div className="flex flex-wrap gap-1.5">
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void toggleVisibility(mountId)}>
+              {hidden ? t('Restore to my list') : t('Hide from my list')}
+            </Button>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void leave(mountId)}>
+              {t('Leave shared chat')}
+            </Button>
+          </div>
+        </div>}
+      </div>)}
+      {page?.cursor && <Button size="sm" onClick={() => setQuery({ after: page.cursor! })}>{t('Next shared page')}</Button>}
+    </div>
+  );
+
+  if (layout === 'management' && !search) {
+    return (
+      <Sharing
+        onAccepted={() => setQuery({})}
+        layout="management"
+        mountedCount={page?.sessions.length ?? 0}
+        mountedList={mountedList}
+      />
+    );
+  }
+
+  return <div className="space-y-2">
+    {mountedList}
+    {!search && <Sharing onAccepted={() => setQuery({})} layout="sidebar" mountedCount={page?.sessions.length ?? 0} />}
   </div>;
 }
 
-function Sharing({ onAccepted }: { onAccepted: () => void }) {
+function Sharing({
+  onAccepted,
+  layout = 'sidebar',
+  mountedCount = 0,
+  mountedList,
+}: {
+  onAccepted: () => void;
+  layout?: 'sidebar' | 'management';
+  mountedCount?: number;
+  mountedList?: React.ReactNode;
+}) {
   const { t } = useI18n();
   const [settings, setSettings] = useState<Awaited<ReturnType<Client['settings']>>>();
+  const [bundleOrigin, setBundleOrigin] = useState<string>();
   const [inbox, setInbox] = useState<{ invitations: InboxInvitation[]; creationOffers: InboxCreationOffer[]; offlineBindings: string[] }>();
   const [localList, setLocalList] = useState<LocalShareableSession[]>();
   const [sessionFilter, setSessionFilter] = useState('');
@@ -204,19 +251,23 @@ function Sharing({ onAccepted }: { onAccepted: () => void }) {
     const { signal } = controller;
     void openMountedSessions(true).then(async client => {
       const value = await client.settings(signal);
-      const nextInbox = value.publishers.length ? await client.inbox(signal).catch(() => undefined) : undefined;
-      return { value, nextInbox };
+      const [nextInbox, bundle] = await Promise.all([
+        value.publishers.length ? client.inbox(signal).catch(() => undefined) : Promise.resolve(undefined),
+        layout === 'management' ? client.pairingBundle(signal).catch(() => undefined) : Promise.resolve(undefined),
+      ]);
+      return { value, nextInbox, origin: bundle?.publisher?.origin };
     })
-      .then(({ value, nextInbox }) => {
+      .then(({ value, nextInbox, origin }) => {
         if (signal.aborted) return;
         setSettings(value);
         setInbox(nextInbox);
+        setBundleOrigin(origin);
         setUnavailable(false);
         if (!shareBinding && value.recipients[0]) setShareBinding(value.recipients[0].binding);
       })
       .catch(() => { if (!signal.aborted) { setSettings(undefined); setUnavailable(true); } });
     return () => controller.abort();
-  }, [revision]);
+  }, [revision, layout]);
 
   useEffect(() => () => active.current?.abort(), []);
 
@@ -362,17 +413,10 @@ function Sharing({ onAccepted }: { onAccepted: () => void }) {
       const obj = JSON.parse(nextText.trim()) as Record<string, unknown>;
       if (!obj || typeof obj !== 'object') return;
       const pub = obj.publisher && typeof obj.publisher === 'object' ? (obj.publisher as Record<string, unknown>) : undefined;
-      const rawId = (typeof pub?.nodeId === 'string' && pub.nodeId)
-        || (typeof obj.hubId === 'string' && obj.hubId)
-        || (typeof obj.subject === 'string' && obj.subject)
-        || '';
-      if (!pairBindingId.trim() && rawId) {
-        const clean = rawId.replace(/[^a-zA-Z0-9_.:-]/g, '-').replace(/^[^a-zA-Z0-9_-]+/, '').slice(0, 48);
-        if (clean) setPairBindingId(clean);
-      }
       if (!pairLabel.trim()) {
         const origin = typeof pub?.origin === 'string' ? pub.origin.replace(/^https?:\/\//, '') : '';
         const subj = typeof obj.subject === 'string' ? obj.subject : '';
+        const rawId = (typeof pub?.nodeId === 'string' && pub.nodeId) || (typeof obj.hubId === 'string' && obj.hubId) || '';
         const suggested = origin && subj ? `${subj} · ${origin}` : (origin || subj || rawId);
         if (suggested) setPairLabel(suggested.slice(0, 64));
       }
@@ -418,12 +462,57 @@ function Sharing({ onAccepted }: { onAccepted: () => void }) {
 
   const pendingCount = (inbox?.invitations.length ?? 0) + (inbox?.creationOffers.length ?? 0);
 
-  return <div className="space-y-2.5 break-words text-sm">
-    {notice && <p role="status" className="select-text rounded-md bg-blue-50 px-2.5 py-1.5 text-xs text-blue-800 dark:bg-blue-950/50 dark:text-blue-200">{notice}</p>}
-    {unavailable && <p role="alert" className="text-xs text-red-600">{t('Sharing settings unavailable.')}</p>}
+  const hubTopologyPeers = useMemo(() => {
+    if (!settings) return [];
+    type PeerNode = {
+      binding: string;
+      label?: string;
+      hubId?: string;
+      origin?: string;
+      canShareOut: boolean;
+      canImport: boolean;
+      shareCount: number;
+      offline: boolean;
+    };
+    const map = new Map<string, PeerNode>();
+    for (const r of settings.recipients) {
+      map.set(r.binding, {
+        binding: r.binding,
+        ...(r.label ? { label: r.label } : {}),
+        hubId: r.hub,
+        canShareOut: true,
+        canImport: false,
+        shareCount: r.shares.length,
+        offline: false,
+      });
+    }
+    for (const imp of settings.imports) {
+      const existing = map.get(imp.binding);
+      const offline = inbox?.offlineBindings.includes(imp.binding) ?? false;
+      if (existing) {
+        existing.canImport = true;
+        existing.offline = offline;
+        if (imp.origin) existing.origin = imp.origin;
+        if (!existing.label && imp.label) existing.label = imp.label;
+      } else {
+        map.set(imp.binding, {
+          binding: imp.binding,
+          ...(imp.label ? { label: imp.label } : {}),
+          ...(imp.origin ? { origin: imp.origin } : {}),
+          canShareOut: false,
+          canImport: true,
+          shareCount: 0,
+          offline,
+        });
+      }
+    }
+    return [...map.values()];
+  }, [settings, inbox]);
 
-    {/* Auto-pulled Incoming Invitations Inbox */}
-    {settings?.publishers.length ? <section className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-2.5 dark:border-slate-700/70 dark:bg-slate-900/40">
+  const totalSharesOut = settings?.recipients.reduce((acc, r) => acc + r.shares.length, 0) ?? 0;
+  const onlinePeersCount = hubTopologyPeers.filter(p => !p.offline).length;
+
+  const inboxSection = settings?.publishers.length ? <section className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-700/70 dark:bg-slate-900/40">
       <div className="mb-1.5 flex items-center justify-between">
         <strong className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">
           {t('Incoming invitations')}{pendingCount > 0 ? ` (${pendingCount})` : ''}
@@ -464,8 +553,154 @@ function Sharing({ onAccepted }: { onAccepted: () => void }) {
           })}>{t('Create session')}</Button>
         </div>)}
       </div>
-    </section> : null}
+    </section> : null;
 
+  const managementTopologyLayout = layout === 'management' && settings ? (
+    <div className="space-y-4">
+      <div className="grid gap-3 xl:grid-cols-[minmax(17rem,22rem)_minmax(0,1fr)]">
+        {/* Local Hub identity card */}
+        <section className="rounded-2xl border border-blue-200/80 bg-gradient-to-br from-blue-50/85 via-white/90 to-indigo-50/60 p-4 shadow-xs dark:border-blue-500/30 dark:from-blue-950/40 dark:via-slate-900/90 dark:to-indigo-950/30">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="grid h-8 w-8 place-items-center rounded-xl bg-blue-600 text-white shadow-xs">
+                <Server size={16} />
+              </span>
+              <div>
+                <p className="text-[0.62rem] font-black uppercase tracking-[0.14em] text-blue-600 dark:text-blue-400">
+                  {t('This Hub (Local)')}
+                </p>
+                <p className="text-sm font-black text-slate-900 dark:text-slate-100">{settings.subject}</p>
+              </div>
+            </div>
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[0.65rem] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+              <ShieldCheck size={11} /> {t('mTLS')}
+            </span>
+          </div>
+          <dl className="mt-3 space-y-1 text-[11px] text-slate-600 dark:text-slate-300">
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-slate-400">{t('Hub ID')}</dt>
+              <dd className="truncate font-mono select-all">{settings.hub}</dd>
+            </div>
+            {settings.node && (
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-slate-400">{t('Connector node ID')}</dt>
+                <dd className="truncate font-mono select-all">{settings.node}</dd>
+              </div>
+            )}
+            {bundleOrigin && (
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-slate-400">{t('mTLS Endpoint')}</dt>
+                <dd className="truncate font-mono text-blue-700 dark:text-blue-300 select-all">{bundleOrigin}</dd>
+              </div>
+            )}
+          </dl>
+          <div className="mt-3 grid grid-cols-2 gap-2 text-center">
+            <div className="rounded-xl border border-slate-200/80 bg-white/80 px-2 py-1.5 dark:border-slate-700/70 dark:bg-slate-900/70">
+              <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{t('Paired Hubs')}</div>
+              <div className="text-sm font-black text-slate-900 dark:text-slate-100">{onlinePeersCount}/{hubTopologyPeers.length}</div>
+            </div>
+            <div className="rounded-xl border border-slate-200/80 bg-white/80 px-2 py-1.5 dark:border-slate-700/70 dark:bg-slate-900/70">
+              <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{t('Mounted / Out')}</div>
+              <div className="text-sm font-black text-slate-900 dark:text-slate-100">{mountedCount} / {totalSharesOut}</div>
+            </div>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            <Button size="sm" variant="secondary" type="button" disabled={busy} onClick={copyBundle} className="flex-1 text-xs">
+              <Copy size={12} /> {t('Copy my pairing card')}
+            </Button>
+            <Button size="sm" variant="ghost" type="button" disabled={busy} onClick={() => { setNotice(''); reload(n => n + 1); }} aria-label={t('Refresh sharing status')}>
+              <RefreshCcw size={13} />
+            </Button>
+          </div>
+        </section>
+
+        {/* Paired Hub Mesh Topology Cards */}
+        <section className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-700/70 dark:bg-slate-900/50">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Link2 size={15} className="text-blue-600 dark:text-blue-400" />
+              <h4 className="text-xs font-black uppercase tracking-[0.14em] text-slate-700 dark:text-slate-200">
+                {t('Federated Hub Mesh')}
+              </h4>
+            </div>
+            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              {hubTopologyPeers.length > 0
+                ? t('{online} of {total} paired Hubs reachable over mTLS', { online: onlinePeersCount, total: hubTopologyPeers.length })
+                : t('No partner Hubs paired yet')}
+            </span>
+          </div>
+
+          {hubTopologyPeers.length === 0 ? (
+            <div className="mt-3 rounded-xl border border-dashed border-slate-300/80 bg-white/70 p-4 text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-400">
+              {t('Open Manage pairings below to exchange mTLS pairing cards with another Hub without restarting.')}
+            </div>
+          ) : (
+            <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+              {hubTopologyPeers.map(peer => (
+                <article
+                  key={peer.binding}
+                  className="rounded-xl border border-slate-200/80 bg-white/90 p-3 shadow-2xs transition hover:border-blue-300 dark:border-slate-700/70 dark:bg-slate-900/80"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        {peer.offline
+                          ? <WifiOff size={13} className="shrink-0 text-amber-500" />
+                          : <Wifi size={13} className="shrink-0 text-emerald-500" />}
+                        <span className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
+                          {peer.label ?? peer.binding}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 truncate font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                        {peer.binding}
+                      </p>
+                    </div>
+                    <span className={peer.offline
+                      ? 'shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                      : 'shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'}>
+                      {peer.offline ? t('Offline') : t('Online')}
+                    </span>
+                  </div>
+                  {peer.origin && (
+                    <p className="mt-1.5 truncate font-mono text-[11px] text-blue-700 dark:text-blue-300">{peer.origin}</p>
+                  )}
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5 border-t border-slate-100 pt-2 text-[11px] dark:border-slate-800">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-1.5 py-0.5 font-semibold text-blue-700 dark:bg-blue-950/50 dark:text-blue-300">
+                      <ArrowLeftRight size={11} />
+                      {peer.canShareOut && peer.canImport
+                        ? t('Bidirectional')
+                        : peer.canShareOut
+                          ? t('Outbound share')
+                          : t('Inbound import')}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-slate-500 dark:text-slate-400">
+                        {t('{count} active shares', { count: peer.shareCount })}
+                      </span>
+                      {peer.canShareOut && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          type="button"
+                          className="h-6 px-2 text-[11px]"
+                          onClick={() => { setShareBinding(peer.binding); setSharePanelOpen(true); }}
+                        >
+                          <Share2 size={11} /> {t('Share')}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  ) : null;
+
+  const controlsSection = (
+    <div className="space-y-2.5 break-words text-sm">
     {/* RFC §2 Dynamic Local Session Sharing Panel */}
     {settings?.node && settings.recipients.length > 0 && <details open={sharePanelOpen}
       onToggle={event => setSharePanelOpen(event.currentTarget.open)}
@@ -538,7 +773,7 @@ function Sharing({ onAccepted }: { onAccepted: () => void }) {
           {settings.node && <p>{t('Connector node ID')}: <code className="select-all">{settings.node}</code></p>}
         </div>
         <p className="rounded-md bg-slate-100/80 px-2 py-1.5 text-[11px] leading-relaxed text-slate-600 dark:bg-slate-800/70 dark:text-slate-300">
-          {t('Hot pairing takes effect immediately without restart: 1) Copy your pairing card and send it to the partner Hub; 2) Paste the partner card below and click Add recipient pairing (to share out) and/or Add paired source (to import).')}
+          {t('Hot pairing takes effect immediately without restart: 1) Copy your pairing card and send it to the partner Hub; 2) Enter the exact same Pairing ID on both Hubs, paste the partner card below, and click Add recipient pairing and/or Add paired source.')}
         </p>
         <Button size="sm" variant="secondary" type="button" disabled={busy} onClick={copyBundle}>
           {t('Copy my pairing card')}
@@ -771,7 +1006,42 @@ function Sharing({ onAccepted }: { onAccepted: () => void }) {
     <Button size="sm" disabled={busy} variant="ghost" onClick={() => { setNotice(''); reload(n => n + 1); }}>
       {t('Refresh sharing status')}
     </Button>
-  </div>;
+    </div>
+  );
+
+  if (layout === 'management') {
+    return (
+      <div className="space-y-4">
+        {notice && <p role="status" className="select-text rounded-xl bg-blue-50 px-3 py-2 text-xs font-medium text-blue-800 dark:bg-blue-950/50 dark:text-blue-200">{notice}</p>}
+        {unavailable && <p role="alert" className="text-xs text-red-600">{t('Sharing settings unavailable.')}</p>}
+        {managementTopologyLayout}
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-white/70 p-3.5 dark:border-slate-700/70 dark:bg-slate-900/40">
+            <h4 className="text-xs font-black uppercase tracking-[0.14em] text-slate-600 dark:text-slate-300">
+              {t('Mounted Chats & Inbox')}
+            </h4>
+            {inboxSection}
+            {mountedList}
+          </div>
+          <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-white/70 p-3.5 dark:border-slate-700/70 dark:bg-slate-900/40">
+            <h4 className="text-xs font-black uppercase tracking-[0.14em] text-slate-600 dark:text-slate-300">
+              {t('Sharing & Hot Pairing Controls')}
+            </h4>
+            {controlsSection}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2.5 break-words text-sm">
+      {notice && <p role="status" className="select-text rounded-md bg-blue-50 px-2.5 py-1.5 text-xs text-blue-800 dark:bg-blue-950/50 dark:text-blue-200">{notice}</p>}
+      {unavailable && <p role="alert" className="text-xs text-red-600">{t('Sharing settings unavailable.')}</p>}
+      {inboxSection}
+      {controlsSection}
+    </div>
+  );
 }
 
 type Writer = NonNullable<Awaited<ReturnType<Client['writer']>>>;
