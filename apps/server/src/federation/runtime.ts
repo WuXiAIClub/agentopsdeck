@@ -736,7 +736,14 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
           return session.status === 'running' || session.hasActiveRun === true
             || ['running', 'starting', 'waiting'].includes(runtime?.phase ?? '');
         };
-        const buildSnapshotState = async (key: string, signal: AbortSignal) => {
+        const readParticipationState = (target: ReadTarget) => {
+          if (!execution) return null;
+          const version = execution.submissions.permission(target);
+          if (!version || version < 1) return null;
+          const budget = execution.submissions.budget(target);
+          return { grant: target.grantId, version, ...(budget ? { budget } : {}) };
+        };
+        const buildSnapshotState = async (target: ReadTarget, key: string, signal: AbortSignal) => {
           const snap = source.remoteDeck
             ? await source.remoteDeck.snapshot(key, signal)
             : await (async () => {
@@ -766,6 +773,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
             compact: runtimeId === 'claude-code' || runtimeId === 'ghcp' || runtimeId === 'antigravity',
             interrupt: true,
           };
+          const participation = readParticipationState(target);
           const tail = snap.messages.slice(-160);
           const origins = audit.originsForSession(key);
           const enriched = attachFederationOrigins(tail, origins);
@@ -801,6 +809,9 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
             running,
             activeRunId ?? '',
             rtObj?.phase ?? '',
+            participation?.version ?? 0,
+            participation?.budget?.remaining ?? null,
+            participation?.budget?.turnsPerDay ?? null,
             enriched.length,
             origins.length,
             prev ? entrySigs[enriched.length - 2]?.sig : null,
@@ -815,13 +826,14 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
             running,
             ...(activeRunId ? { activeRunId } : {}),
             capabilities,
+            participation,
           };
         };
         return {
           async snapshot(peer, target, signal, since) {
             const key = resolveTargetKey(peer, target);
             if (!key) return undefined;
-            const state = await buildSnapshotState(key, signal);
+            const state = await buildSnapshotState(target, key, signal);
             if (!state) return undefined;
             if (since && since === state.etag) {
               return {
@@ -831,6 +843,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
                 running: state.running,
                 ...(state.activeRunId ? { activeRunId: state.activeRunId } : {}),
                 capabilities: state.capabilities,
+                participation: state.participation,
               };
             }
             return {
@@ -841,6 +854,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
               running: state.running,
               ...(state.activeRunId ? { activeRunId: state.activeRunId } : {}),
               capabilities: state.capabilities,
+              participation: state.participation,
             };
           },
           stream(peer, target, signal, since, allowed) {
@@ -900,7 +914,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
                         send('event: revoked\ndata: {}\n\n');
                         break;
                       }
-                      const state = await buildSnapshotState(key, streamSignal);
+                      const state = await buildSnapshotState(target, key, streamSignal);
                       lastCheckAt = Date.now();
                       if (!allowed() || !state) {
                         send('event: revoked\ndata: {}\n\n');
@@ -918,6 +932,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
                             running: state.running,
                             ...(state.activeRunId ? { activeRunId: state.activeRunId } : {}),
                             capabilities: state.capabilities,
+                            participation: state.participation,
                           };
                           if (!send(`event: status\ndata: ${JSON.stringify(payload)}\n\n`)) break;
                           lastPingAt = Date.now();
@@ -946,6 +961,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
                             running: state.running,
                             ...(state.activeRunId ? { activeRunId: state.activeRunId } : {}),
                             capabilities: state.capabilities,
+                            participation: state.participation,
                           };
                           lastEtag = state.etag;
                           lastEntries = state.entrySigs;

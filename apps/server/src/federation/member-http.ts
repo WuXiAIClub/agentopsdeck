@@ -659,6 +659,34 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
         ...(nextMedia !== undefined ? { media: nextMedia } : {}),
       };
     });
+  const normalizeParticipation = (bindingId: string, raw: unknown) => {
+    if (raw === undefined) return undefined;
+    if (raw === null) return null;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+    const rec = raw as { grant?: unknown; version?: unknown; budget?: { payer?: unknown; remaining?: unknown; turnsPerDay?: unknown } };
+    if (typeof rec.grant !== 'string' || !/^[a-f0-9-]{36}$/.test(rec.grant)
+      || typeof rec.version !== 'number' || !Number.isSafeInteger(rec.version) || rec.version < 1) {
+      return undefined;
+    }
+    let budget: { payer: string; remaining: number; turnsPerDay: number } | undefined;
+    if (rec.budget !== undefined) {
+      const b = rec.budget;
+      if (!b || typeof b.payer !== 'string'
+        || !/^[a-zA-Z0-9_-][a-zA-Z0-9_.:-]{0,127}$/.test(b.payer)
+        || typeof b.remaining !== 'number' || !Number.isSafeInteger(b.remaining)
+        || typeof b.turnsPerDay !== 'number' || !Number.isSafeInteger(b.turnsPerDay)
+        || b.remaining < 0 || b.turnsPerDay < 1 || b.remaining > b.turnsPerDay) {
+        return undefined;
+      }
+      budget = { payer: b.payer, remaining: b.remaining, turnsPerDay: b.turnsPerDay };
+    }
+    return {
+      source: bindingId,
+      grant: rec.grant,
+      version: rec.version,
+      ...(budget ? { budget } : {}),
+    };
+  };
   app.get('/mounts/:mount/snapshot', async c => {
     const actor = actors.get(c.req.raw)!;
     const mount = c.req.param('mount');
@@ -687,7 +715,9 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
           running?: boolean;
           activeRunId?: string;
           capabilities?: { attachments: boolean; compact: boolean; interrupt: boolean };
+          participation?: unknown;
         };
+        const participation = normalizeParticipation(target.binding.bindingId, data.participation);
         if (data.unchanged === true) {
           return c.json({
             revision: data.revision ?? 0,
@@ -696,6 +726,7 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
             running: data.running === true,
             ...(typeof data.activeRunId === 'string' ? { activeRunId: data.activeRunId } : {}),
             capabilities: data.capabilities ?? { attachments: false, compact: false, interrupt: true },
+            ...(participation !== undefined ? { participation } : {}),
           });
         }
         const rewritten = rewriteSnapshotMessages(mount, data.messages ?? []);
@@ -707,6 +738,7 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
           running: data.running === true,
           ...(typeof data.activeRunId === 'string' ? { activeRunId: data.activeRunId } : {}),
           capabilities: data.capabilities ?? { attachments: false, compact: false, interrupt: true },
+          ...(participation !== undefined ? { participation } : {}),
         });
       } catch { hadTransient = true; }
     }
@@ -780,13 +812,18 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
                       if (line.startsWith('event:')) eventName = line.slice(6).trim();
                       else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart());
                     }
-                    if (eventName === 'delta' && dataLines.length > 0) {
+                    if ((eventName === 'delta' || eventName === 'status') && dataLines.length > 0) {
                       try {
                         const parsed = JSON.parse(dataLines.join('\n')) as Record<string, unknown>;
-                        if (Array.isArray(parsed.upsert)) {
+                        if (eventName === 'delta' && Array.isArray(parsed.upsert)) {
                           parsed.upsert = rewriteSnapshotMessages(mount, parsed.upsert as Array<Record<string, unknown>>);
                         }
-                        if (!send(`event: delta\ndata: ${JSON.stringify(parsed)}\n\n`)) return;
+                        if (parsed.participation !== undefined) {
+                          const normalized = normalizeParticipation(target.binding.bindingId, parsed.participation);
+                          if (normalized !== undefined) parsed.participation = normalized;
+                          else delete parsed.participation;
+                        }
+                        if (!send(`event: ${eventName}\ndata: ${JSON.stringify(parsed)}\n\n`)) return;
                         continue;
                       } catch {
                         if (!send('event: reset\ndata: {}\n\n')) return;
@@ -849,19 +886,37 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     const actor = actors.get(c.req.raw)!;
     const { mount, messageId, resourceId } = c.req.param();
     if (!/^[a-f0-9-]{36}$/.test(mount) || !messageId || !/^[a-f0-9]{64}$/.test(resourceId)) return c.body(null, 400);
+    const ifNoneMatch = c.req.header('if-none-match')?.trim();
+    const etagMatch = ifNoneMatch ? /^"?([a-f0-9]{16,64})"?$/.exec(ifNoneMatch) : null;
+    const etagQuery = etagMatch?.[1] ? `?etag=${etagMatch[1]}` : '';
     const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(10000)]);
     for (const target of mounts.sources(actor, mount)) {
       const peer = peers.find(p => bindingKey(p.recipient.binding) === bindingKey(target.binding)
         && principalKey(p.recipient.actor) === principalKey(actor));
       if (!peer) continue;
       try {
-        const reply = await peer.dispatch(peer.recipient, `/sessions/${target.grantId}/media/${encodeURIComponent(messageId)}/${resourceId}`, signal);
+        const reply = await peer.dispatch(peer.recipient, `/sessions/${target.grantId}/media/${encodeURIComponent(messageId)}/${resourceId}${etagQuery}`, signal);
+        const etag = reply.headers.get('etag');
+        if (reply.status === 304) {
+          await reply.body?.cancel();
+          return new Response(null, {
+            status: 304,
+            headers: {
+              ...(etag ? { etag } : {}),
+              'cache-control': 'private, max-age=300, must-revalidate',
+            },
+          });
+        }
         if (reply.status !== 200) { await reply.body?.cancel(); continue; }
         const contentType = reply.headers.get('content-type') || 'application/octet-stream';
         const bytes = new Uint8Array(await reply.arrayBuffer());
         return new Response(bytes, {
           status: 200,
-          headers: { 'content-type': contentType, 'cache-control': 'private, max-age=300' },
+          headers: {
+            'content-type': contentType,
+            ...(etag ? { etag } : {}),
+            'cache-control': 'private, max-age=300, must-revalidate',
+          },
         });
       } catch { /* Try next source if available. */ }
     }

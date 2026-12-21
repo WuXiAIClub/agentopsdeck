@@ -69,7 +69,7 @@ function method(path: string) {
   if (/^\/sessions\/[a-f0-9-]{36}\/snapshot(?:\?since=[a-f0-9]{16,64})?$/.test(path)) return 'GET';
   if (/^\/sessions\/[a-f0-9-]{36}\/stream(?:\?since=[a-f0-9]{16,64})?$/.test(path)) return 'GET';
   if (/^\/sessions\/[a-f0-9-]{36}\/detail\/[^/?#]{1,512}$/.test(path)) return 'GET';
-  if (/^\/sessions\/[a-f0-9-]{36}\/media\/[^/?#]{1,512}\/[a-f0-9]{64}$/.test(path)) return 'GET';
+  if (/^\/sessions\/[a-f0-9-]{36}\/media\/[^/?#]{1,512}\/[a-f0-9]{64}(?:\?etag=[a-f0-9]{16,64})?$/.test(path)) return 'GET';
   if (path === '/layouts') return 'GET';
   if (/^\/invitations\/[a-f0-9-]{36}\/accept$/.test(path)) return 'POST';
   if (/^\/sessions\/[a-f0-9-]{36}\/(access|meta|messages(?:\?after=\d{1,16}&checkpoint=[a-f0-9]{64}(?:&wait=1)?)?)$/.test(path)) return 'GET';
@@ -204,9 +204,15 @@ export function peerServer(identity: PeerIdentity, routes: readonly PeerRoute[] 
           }
           return;
         }
-        const rawBody = Buffer.from(await response.arrayBuffer());
+        const rawBody = response.status === 304 ? Buffer.alloc(0) : Buffer.from(await response.arrayBuffer());
         if (rawBody.length > maxBytes) throw new Error();
         let outBody: Buffer = rawBody;
+        const etag = response.headers.get('etag');
+        if (etag) res.setHeader('ETag', etag);
+        if (response.status === 304) {
+          res.writeHead(304).end();
+          return;
+        }
         res.setHeader('Content-Type', contentType);
         if (req.method === 'GET' && response.status === 200 && JSON_CONTENT_TYPE_RE.test(contentType)) {
           res.setHeader('Vary', 'Accept-Encoding');
@@ -292,11 +298,18 @@ export function peerDispatch(origin: string, identity: PeerIdentity, route: Peer
       }, incoming => {
         responded = true;
         const status = incoming.statusCode ?? 502;
-        if (status >= 300 && status < 400) {
+        if (status >= 300 && status < 400 && status !== 304) {
           incoming.destroy();
           return reject(new Error('Unexpected redirect'));
         }
         const contentType = incoming.headers['content-type'];
+        const responseEtag = typeof incoming.headers.etag === 'string' && incoming.headers.etag ? incoming.headers.etag : undefined;
+        if (status === 304) {
+          incoming.resume();
+          const headers = responseEtag ? { etag: responseEtag } : undefined;
+          resolve(new Response(null, { status: 304, ...(headers ? { headers } : {}) }));
+          return;
+        }
         if (isStream && status === 200 && typeof contentType === 'string' && contentType.toLowerCase().startsWith('text/event-stream')) {
           const stream = new ReadableStream<Uint8Array>({
             start(controller) {
@@ -342,8 +355,10 @@ export function peerDispatch(origin: string, identity: PeerIdentity, route: Peer
             try {
               const raw = status === 204 ? Buffer.alloc(0) : Buffer.concat(chunks);
               const decoded = status === 204 ? raw : await decompressPeerBody(raw, contentEncoding, maxBytes);
-              const headers = typeof contentType === 'string' && contentType ? { 'content-type': contentType } : undefined;
-              resolve(new Response(status === 204 ? null : new Uint8Array(decoded), { status, ...(headers ? { headers } : {}) }));
+              const headers: Record<string, string> = {};
+              if (typeof contentType === 'string' && contentType) headers['content-type'] = contentType;
+              if (responseEtag) headers.etag = responseEtag;
+              resolve(new Response(status === 204 ? null : new Uint8Array(decoded), { status, ...(Object.keys(headers).length ? { headers } : {}) }));
             } catch (err) {
               reject(err);
             }

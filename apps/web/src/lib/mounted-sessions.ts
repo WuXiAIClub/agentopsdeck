@@ -68,6 +68,13 @@ function mountId(id: unknown): asserts id is string {
   if (typeof id !== 'string' || !uuid.test(id)) throw new Error('Invalid mount');
 }
 
+export type MountedParticipation = {
+  source: string;
+  grant: string;
+  version: number;
+  budget?: { payer: string; remaining: number; turnsPerDay: number };
+};
+
 export type MountedStreamEvent =
   | {
       type: 'status';
@@ -76,6 +83,7 @@ export type MountedStreamEvent =
       running: boolean;
       activeRunId?: string;
       capabilities: { attachments: boolean; compact: boolean; interrupt: boolean };
+      participation?: MountedParticipation | null;
     }
   | {
       type: 'delta';
@@ -89,9 +97,31 @@ export type MountedStreamEvent =
       running: boolean;
       activeRunId?: string;
       capabilities: { attachments: boolean; compact: boolean; interrupt: boolean };
+      participation?: MountedParticipation | null;
     }
   | { type: 'reset'; etag?: string }
   | { type: 'revoked' };
+
+function parseParticipation(raw: unknown): MountedParticipation | null | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === null) return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const state = raw as Record<string, unknown>;
+  const { grant, version } = state;
+  if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) return null;
+  mountId(grant);
+  const source = label(state.source);
+  let budget: { payer: string; remaining: number; turnsPerDay: number } | undefined;
+  if (state.budget !== undefined) {
+    record(state.budget);
+    const { payer, remaining, turnsPerDay } = state.budget;
+    if (typeof remaining !== 'number' || typeof turnsPerDay !== 'number' || !Number.isSafeInteger(remaining)
+      || !Number.isSafeInteger(turnsPerDay) || turnsPerDay < 1 || remaining < 0 || remaining > turnsPerDay)
+      throw Error('Invalid shared budget');
+    budget = { payer: label(payer), remaining, turnsPerDay };
+  }
+  return { source, grant, version, ...(budget ? { budget } : {}) };
+}
 
 // Create per signed-in view. No requests on construction and no persistent transcript cache.
 export function mountedSessions(read: (path: string, signal: AbortSignal) => Promise<unknown>,
@@ -119,7 +149,64 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
     record(response);
     return response;
   }
+  function buildWriter(id: string, parsed: MountedParticipation) {
+    const { source, grant, version, budget } = parsed;
+    return { key: JSON.stringify([id, source, grant, version, original]), source, budget,
+      async receipt(requestId: string, abort: AbortSignal) {
+        mountId(requestId);
+        const { state } = await get(root + '/' + id + '/receipts/' + source + '/' + grant + '/' + requestId, abort);
+        if (state === 'queued' || state === 'dispatching' || state === 'accepted'
+          || state === 'blocked' || state === 'outcome_unknown') return state;
+        throw Error('Invalid submission receipt');
+      },
+      async submit(text: string, requestId: string, abort: AbortSignal) {
+        mountId(requestId);
+        const receipt = await send('/mounts/' + id + '/submit', abort, { source, grant, version, text, requestId });
+        mountId(receipt.commandId);
+        mountId(receipt.messageId);
+      },
+      async command(
+        action: 'send' | 'stop' | 'compact',
+        payload: {
+          text?: string;
+          media?: Array<{ name: string; mimeType: string; dataUrl: string; size: number }>;
+          expectedRunId?: string;
+        },
+        requestId: string,
+        abort: AbortSignal,
+      ) {
+        mountId(requestId);
+        return send('/mounts/' + id + '/command', abort, {
+          source,
+          grant,
+          version,
+          requestId,
+          action,
+          ...(payload.text !== undefined ? { text: payload.text } : {}),
+          ...(payload.media?.length ? { media: payload.media } : {}),
+          ...(payload.expectedRunId ? { expectedRunId: payload.expectedRunId } : {}),
+        });
+      },
+      async updateSettings(
+        payload: { title: string } | { model: string | null; thinking?: string | null },
+        requestId: string,
+        abort: AbortSignal,
+      ) {
+        mountId(requestId);
+        return send('/mounts/' + id + '/settings', abort, {
+          source,
+          grant,
+          version,
+          requestId,
+          payload,
+        }, 'PATCH');
+      } };
+  }
   return {
+    writerFromParticipation(id: string, participation: MountedParticipation | null) {
+      mountId(id);
+      return participation ? buildWriter(id, participation) : undefined;
+    },
     async inbox(signal: AbortSignal) {
       const data = await get(base + '/inbox', signal);
       if (!Array.isArray(data.invitations) || !Array.isArray(data.creationOffers)) throw new Error('Invalid inbox');
@@ -304,69 +391,9 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
     async writer(id: string, signal: AbortSignal) {
       mountId(id);
       const state = await get(root + '/' + id + '/participation', signal);
-      const { grant, version } = state;
-      if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) return;
-      mountId(grant);
-      const source = label(state.source);
-      let budget;
-      if (state.budget !== undefined) {
-        record(state.budget);
-        const { payer, remaining, turnsPerDay } = state.budget;
-        if (typeof remaining !== 'number' || typeof turnsPerDay !== 'number' || !Number.isSafeInteger(remaining)
-          || !Number.isSafeInteger(turnsPerDay) || turnsPerDay < 1 || remaining < 0 || remaining > turnsPerDay)
-          throw Error('Invalid shared budget');
-        budget = { payer: label(payer), remaining, turnsPerDay };
-      }
-      return { key: JSON.stringify([id, source, grant, version, original]), source, budget,
-        async receipt(requestId: string, abort: AbortSignal) {
-          mountId(requestId);
-          const { state } = await get(root + '/' + id + '/receipts/' + source + '/' + grant + '/' + requestId, abort);
-          if (state === 'queued' || state === 'dispatching' || state === 'accepted'
-            || state === 'blocked' || state === 'outcome_unknown') return state;
-          throw Error('Invalid submission receipt');
-        },
-        async submit(text: string, requestId: string, abort: AbortSignal) {
-          mountId(requestId);
-          const receipt = await send('/mounts/' + id + '/submit', abort, { source, grant, version, text, requestId });
-          mountId(receipt.commandId);
-          mountId(receipt.messageId);
-        },
-        async command(
-          action: 'send' | 'stop' | 'compact',
-          payload: {
-            text?: string;
-            media?: Array<{ name: string; mimeType: string; dataUrl: string; size: number }>;
-            expectedRunId?: string;
-          },
-          requestId: string,
-          abort: AbortSignal,
-        ) {
-          mountId(requestId);
-          return send('/mounts/' + id + '/command', abort, {
-            source,
-            grant,
-            version,
-            requestId,
-            action,
-            ...(payload.text !== undefined ? { text: payload.text } : {}),
-            ...(payload.media?.length ? { media: payload.media } : {}),
-            ...(payload.expectedRunId ? { expectedRunId: payload.expectedRunId } : {}),
-          });
-        },
-        async updateSettings(
-          payload: { title: string } | { model: string | null; thinking?: string | null },
-          requestId: string,
-          abort: AbortSignal,
-        ) {
-          mountId(requestId);
-          return send('/mounts/' + id + '/settings', abort, {
-            source,
-            grant,
-            version,
-            requestId,
-            payload,
-          }, 'PATCH');
-        } };
+      const parsed = parseParticipation(state);
+      if (!parsed) return;
+      return buildWriter(id, parsed);
     },
     async permission(binding: string, grant: string, signal: AbortSignal) {
       mountId(grant);
@@ -525,6 +552,7 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
       running: boolean;
       activeRunId?: string;
       capabilities: { attachments: boolean; compact: boolean; interrupt: boolean };
+      participation?: MountedParticipation | null;
     }> {
       if (!enabled) throw new Error('Sharing disabled');
       mountId(id);
@@ -536,6 +564,7 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
         compact: caps.compact === true,
         interrupt: caps.interrupt !== false,
       };
+      const participation = parseParticipation(data.participation);
       if (data.unchanged === true) {
         return {
           revision: typeof data.revision === 'number' ? data.revision : 0,
@@ -546,6 +575,7 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
           running: data.running === true,
           ...(typeof data.activeRunId === 'string' && data.activeRunId ? { activeRunId: data.activeRunId } : {}),
           capabilities,
+          ...(participation !== undefined ? { participation } : {}),
         };
       }
       if (!Array.isArray(data.messages)) throw new Error('Invalid shared snapshot');
@@ -557,6 +587,7 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
         running: data.running === true,
         ...(typeof data.activeRunId === 'string' && data.activeRunId ? { activeRunId: data.activeRunId } : {}),
         capabilities,
+        ...(participation !== undefined ? { participation } : {}),
       };
     },
     async stream(
@@ -633,6 +664,7 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
               compact: caps.compact === true,
               interrupt: caps.interrupt !== false,
             };
+            const participation = parseParticipation(parsed.participation);
             if (eventName === 'status' && typeof parsed.etag === 'string') {
               onEvent({
                 type: 'status',
@@ -641,6 +673,7 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
                 running: parsed.running === true,
                 ...(typeof parsed.activeRunId === 'string' && parsed.activeRunId ? { activeRunId: parsed.activeRunId } : {}),
                 capabilities,
+                ...(participation !== undefined ? { participation } : {}),
               });
             } else if (
               eventName === 'delta'
@@ -661,6 +694,7 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
                 running: parsed.running === true,
                 ...(typeof parsed.activeRunId === 'string' && parsed.activeRunId ? { activeRunId: parsed.activeRunId } : {}),
                 capabilities,
+                ...(participation !== undefined ? { participation } : {}),
               });
             }
           }

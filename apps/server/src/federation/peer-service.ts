@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { peerServer, createPeerRouteRegistry, type PeerIdentity, type PeerRoute, type PeerRouteRegistry } from './peer-transport.js';
 import { publisherHttp } from './invitation-http.js';
 import { readHttp, type ConversationReader } from './read-http.js';
@@ -41,6 +42,11 @@ export type SessionRichHandlers = {
     running: boolean;
     activeRunId?: string;
     capabilities: { attachments: boolean; compact: boolean; interrupt: boolean };
+    participation?: {
+      grant: string;
+      version: number;
+      budget?: { payer: string; remaining: number; turnsPerDay: number };
+    } | null;
   } | undefined>;
   stream?(peer: Recipient, target: import('./read-authority.js').ReadTarget, signal: AbortSignal, since: string | undefined, allowed: () => boolean): Promise<Response | undefined> | Response | undefined;
   media?(peer: Recipient, target: import('./read-authority.js').ReadTarget, messageId: string, resourceId: string, signal: AbortSignal): Promise<{
@@ -250,9 +256,16 @@ export function publicationServer(identity: PeerIdentity, peers: readonly PeerRo
       try { messageId = decodeURIComponent(parts[4]); } catch { return new Response(null, { status: 400 }); }
       const resourceId = parts[5];
       if (!/^[a-f0-9]{64}$/.test(resourceId)) return new Response(null, { status: 400 });
+      const rawEtag = new URL(req.url).searchParams.get('etag') ?? undefined;
+      const reqEtag = rawEtag && /^[a-f0-9]{16,64}$/.test(rawEtag) ? rawEtag : undefined;
       return extras.richHandlers.media(peer, target, messageId, resourceId, req.signal).then(asset => {
         if (!allowed() || !asset) return new Response(null, { status: 404 });
-        return new Response(new Uint8Array(asset.bytes), { status: 200, headers: { 'content-type': asset.contentType } });
+        const etagHex = createHash('sha256').update(asset.bytes).digest('hex').slice(0, 32);
+        const etag = `"${etagHex}"`;
+        if (reqEtag && reqEtag === etagHex) {
+          return new Response(null, { status: 304, headers: { etag } });
+        }
+        return new Response(new Uint8Array(asset.bytes), { status: 200, headers: { 'content-type': asset.contentType, etag } });
       });
     }
     if (parts[3] === 'models' && req.method === 'GET' && target) {

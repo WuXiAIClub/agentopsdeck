@@ -304,8 +304,19 @@ test('federation mTLS negotiates brotli compression and streams delta SSE events
     }],
   }));
 
+  const mediaBytes = new Uint8Array(Buffer.from('synthetic-image-bytes'));
   const pubService = await startFederation({ file: pubFile, database: join(dir, 'pub.sqlite'), exportEnabled: true, importEnabled: false }, nodeId,
-    { standalone: true, deck, nodeId, connectionId: nodeId, ready: () => true });
+    {
+      standalone: true,
+      deck,
+      nodeId,
+      connectionId: nodeId,
+      ready: () => true,
+      nativeBridge: {
+        sendMessage: async () => 'unused',
+        fetchMedia: async () => ({ contentType: 'image/png', bytes: mediaBytes }),
+      },
+    });
   const subService = await startFederation({ file: subFile, database: ':memory:', exportEnabled: false, importEnabled: true }, hubB);
   const scope = 'b'.repeat(64);
   const requests = new AsyncHubMemberRequests({
@@ -348,12 +359,26 @@ test('federation mTLS negotiates brotli compression and streams delta SSE events
   assert.ok(rawWire.bytes.length < 1000);
   assert.equal(rawWire.decoded.messages.length, 2);
 
-  // peerDispatch transparently decodes Brotli.
+  // peerDispatch transparently decodes Brotli and includes piggybacked participation.
   const snapRes = await app.request(`/mounts/${mountId}/snapshot`);
   assert.equal(snapRes.status, 200);
-  const snap = await snapRes.json() as { etag: string; messages: Array<{ id: string; sessionKey: string }> };
+  const snap = await snapRes.json() as { etag: string; messages: Array<{ id: string; sessionKey: string }>; participation: unknown };
   assert.equal(snap.etag, rawWire.decoded.etag);
   assert.equal(snap.messages.length, 2);
+  assert.equal(snap.participation, null);
+
+  // Media returns strong content ETag and 304 Not Modified on matching If-None-Match.
+  const resourceId = 'a'.repeat(64);
+  const mediaRes1 = await app.request(`/mounts/${mountId}/media/m1/${resourceId}`);
+  assert.equal(mediaRes1.status, 200);
+  assert.equal(mediaRes1.headers.get('cache-control'), 'private, max-age=300, must-revalidate');
+  const mediaEtag = mediaRes1.headers.get('etag');
+  assert.ok(mediaEtag && /^"[a-f0-9]{32}"$/.test(mediaEtag));
+  assert.deepEqual(new Uint8Array(await mediaRes1.arrayBuffer()), mediaBytes);
+  const mediaRes2 = await app.request(`/mounts/${mountId}/media/m1/${resourceId}`, { headers: { 'if-none-match': mediaEtag } });
+  assert.equal(mediaRes2.status, 304);
+  assert.equal(mediaRes2.headers.get('etag'), mediaEtag);
+  assert.equal((await mediaRes2.arrayBuffer()).byteLength, 0);
 
   // Mismatched since triggers reset event and closes.
   const resetRes = await app.request(`/mounts/${mountId}/stream?since=${'0'.repeat(24)}`);
@@ -393,6 +418,7 @@ test('federation mTLS negotiates brotli compression and streams delta SSE events
   const first = await readEvents(1);
   assert.equal(first[0]?.event, 'status');
   assert.equal(first[0]?.data.etag, snap.etag);
+  assert.equal(first[0]?.data.participation, null);
 
   deck.addMessage({ sessionKey, role: 'user', text: 'third live delta', id: 'm3', createdAt: 3 });
   const next = await readEvents(1);

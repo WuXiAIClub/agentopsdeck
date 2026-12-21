@@ -291,4 +291,17 @@ test('mountedSessions stream parses status/delta/reset/revoked and falls back on
 
   const revokedClient = mountedSessions(async () => ({}), () => 1, true, undefined, async () => new Response(null, { status: 403 }));
   assert.equal(await revokedClient.stream(id, undefined, signal, () => undefined), 'revoked');
+
+  const grant = '22222222-2222-4222-8222-222222222222';
+  const writerClient = mountedSessions(async () => ({}), () => 1, true, undefined, async () => makeStream([
+    `event: status\ndata: {"revision":7,"etag":"${'d'.repeat(24)}","running":false,"capabilities":{"attachments":true,"compact":true,"interrupt":true},"participation":{"source":"pair","grant":"${grant}","version":3}}\n\n`,
+  ]));
+  let seenParticipation: unknown;
+  await writerClient.stream(id, 'd'.repeat(24), signal, ev => {
+    if (ev.type === 'status') seenParticipation = ev.participation;
+  });
+  assert.deepEqual(seenParticipation, { source: 'pair', grant, version: 3 });
+  const builtWriter = writerClient.writerFromParticipation(id, seenParticipation as Parameters<typeof writerClient.writerFromParticipation>[1]);
+  assert.equal(builtWriter?.source, 'pair');
+  assert.equal(writerClient.writerFromParticipation(id, null), undefined);
 });

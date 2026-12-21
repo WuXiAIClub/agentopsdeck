@@ -1343,6 +1343,7 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
     let hasContent = false;
     let lastWriterCheck = 0;
     let streamUnsupported = false;
+    let hasServerParticipation = false;
     const clear = () => {
       position.current = undefined;
       lastEtag = undefined;
@@ -1353,6 +1354,7 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
       setWriter(undefined);
     };
     const maybeCheckWriter = (client: Client) => {
+      if (hasServerParticipation) return Promise.resolve(undefined);
       if (lastWriterCheck !== 0 && Date.now() - lastWriterCheck < 15_000) return Promise.resolve(undefined);
       return client.writer(id, signal).then(access => {
         lastWriterCheck = Date.now();
@@ -1364,15 +1366,18 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
       try {
         const client = await openMountedSessions(true);
         if (recoveryEpoch() !== epoch) throw new DOMException('Account changed', 'AbortError');
-        const writerPromise = maybeCheckWriter(client);
         if (!legacyOnly.current) {
           try {
-            const [snap, writerResult] = await Promise.all([
-              client.snapshot(id, signal, hasContent ? lastEtag : undefined),
-              writerPromise,
-            ]);
+            const snap = await client.snapshot(id, signal, hasContent ? lastEtag : undefined);
             if (signal.aborted || document.hidden || recoveryEpoch() !== epoch) return;
-            if (writerResult?.ok) setWriter(writerResult.access);
+            if (snap.participation !== undefined) {
+              hasServerParticipation = true;
+              setWriter(client.writerFromParticipation(id, snap.participation));
+            } else {
+              const writerResult = await maybeCheckWriter(client);
+              if (signal.aborted || document.hidden || recoveryEpoch() !== epoch) return;
+              if (writerResult?.ok) setWriter(writerResult.access);
+            }
             if (snap.unchanged && hasContent) {
               if (snap.etag) lastEtag = snap.etag;
               setSnapshot(prev => prev ? {
@@ -1398,18 +1403,20 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
               const streamController = new AbortController();
               const abortStream = () => streamController.abort(signal.reason);
               signal.addEventListener('abort', abortStream, { once: true });
-              const writerTimer = window.setInterval(() => {
-                if (signal.aborted || document.hidden) return;
-                void openMountedSessions(true)
-                  .then(c2 => c2.writer(id, signal))
-                  .then(access => {
-                    if (!signal.aborted && recoveryEpoch() === epoch) {
-                      lastWriterCheck = Date.now();
-                      setWriter(access);
-                    }
-                  })
-                  .catch(() => undefined);
-              }, 15_000);
+              const writerTimer = !hasServerParticipation
+                ? window.setInterval(() => {
+                    if (signal.aborted || document.hidden || hasServerParticipation) return;
+                    void openMountedSessions(true)
+                      .then(c2 => c2.writer(id, signal))
+                      .then(access => {
+                        if (!signal.aborted && recoveryEpoch() === epoch) {
+                          lastWriterCheck = Date.now();
+                          setWriter(access);
+                        }
+                      })
+                      .catch(() => undefined);
+                  }, 15_000)
+                : undefined;
               try {
                 let outcome: 'ended' | 'reset' | 'revoked' | 'unsupported' = 'ended';
                 try {
@@ -1417,6 +1424,10 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
                     if (signal.aborted || document.hidden || recoveryEpoch() !== epoch) return;
                     if (event.type === 'status') {
                       lastEtag = event.etag;
+                      if (event.participation !== undefined) {
+                        hasServerParticipation = true;
+                        setWriter(client.writerFromParticipation(id, event.participation));
+                      }
                       setSnapshot(prev => prev ? {
                         ...prev,
                         revision: event.revision,
@@ -1431,6 +1442,10 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
                         return;
                       }
                       lastEtag = event.etag;
+                      if (event.participation !== undefined) {
+                        hasServerParticipation = true;
+                        setWriter(client.writerFromParticipation(id, event.participation));
+                      }
                       setSnapshot(prev => {
                         if (!prev) return prev;
                         const mergedMessages = event.upsert.length > 0
@@ -1473,7 +1488,7 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
                 }
               } finally {
                 signal.removeEventListener('abort', abortStream);
-                window.clearInterval(writerTimer);
+                if (writerTimer !== undefined) window.clearInterval(writerTimer);
               }
             }
 
@@ -1497,7 +1512,7 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
             if (recoveryEpoch() !== epoch) throw new DOMException('Account changed', 'AbortError');
             return Promise.all([c2.messages(id, shared, previous, !!previous), Promise.resolve(undefined)]);
           }),
-          writerPromise,
+          maybeCheckWriter(client),
         ]);
         if (signal.aborted || document.hidden || recoveryEpoch() !== epoch) return;
         if (writerResult?.ok) setWriter(writerResult.access);
