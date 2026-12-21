@@ -212,9 +212,9 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
   const disabled = busy || workspace.panes.length === 0 || workspace.panes.length > 16;
   const targetPeer = catalog?.outgoing.find(p => p.binding === selectedBinding) ?? catalog?.outgoing[0];
 
-  return <section className="grid gap-2 border-t border-slate-200/80 p-2 text-sm dark:border-slate-700/70">
-    <div className="flex items-center justify-between gap-2">
-      <strong>{t('Shared layouts')}</strong>
+  return <section className="shared-layouts-section grid gap-2 border-t border-slate-200/80 px-1 py-2 text-sm dark:border-slate-700/70">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <strong className="text-xs font-semibold text-slate-700 dark:text-slate-200">{t('Shared layouts')}</strong>
       {catalog?.outgoing.length ? (
         <Button
           size="sm"
@@ -292,7 +292,7 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
             </div>
           </div>
         )}
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid gap-2">
           <label className="grid gap-1">
             <span className="font-medium text-slate-700 dark:text-slate-200">{t('Sharing duration')}</span>
             <select
@@ -307,7 +307,7 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
               <option value={1}>{t('1 hour')}</option>
             </select>
           </label>
-          <label className="flex cursor-pointer items-center gap-1.5 self-end pb-1">
+          <label className="flex cursor-pointer items-center gap-2 py-0.5">
             <input
               type="checkbox"
               checked={allowCollab}
@@ -316,7 +316,7 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
             <span>{t('Allow chatting together')}</span>
           </label>
         </div>
-        <Button size="sm" disabled={disabled} onClick={() => void shareDeck(targetPeer)}>
+        <Button size="sm" className="shared-layouts-full" disabled={disabled} onClick={() => void shareDeck(targetPeer)}>
           {t('Share now to {name}', { name: targetPeer.label || targetPeer.binding })}
         </Button>
       </div>
@@ -342,7 +342,7 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
             {emptyCount > 0 ? ` · ${t('{count} empty slots', { count: String(emptyCount) })}` : ''}
           </span>
           {!!seen[key] && seen[key]! < row.revision && <strong className="text-blue-600 dark:text-blue-400">{t('New layout version available')}</strong>}
-          <Button size="sm" variant={pendingCount > 0 ? 'primary' : 'secondary'} disabled={busy} onClick={() => void acceptAndOpen(source, row)}>
+          <Button size="sm" className="shared-layouts-full" variant={pendingCount > 0 ? 'primary' : 'secondary'} disabled={busy} onClick={() => void acceptAndOpen(source, row)}>
             {pendingCount > 0 ? t('Accept & open all') : t('Open as personal copy')}
           </Button>
         </div>;
@@ -368,7 +368,7 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
       </div>)}
     </div> : null)}
 
-    <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setError(false); reload(n => n + 1); }}>
+    <Button size="sm" className="shared-layouts-full" variant="ghost" disabled={busy} onClick={() => { setError(false); reload(n => n + 1); }}>
       {t('Refresh sharing status')}
     </Button>
   </section>;

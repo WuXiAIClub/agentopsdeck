@@ -3526,6 +3526,10 @@ html[data-color-mode="dark"] .connector-mark.is-pane-badge {
 .saved-layout-row button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .saved-layout-row button:hover, .saved-layout-new:hover { background: #f1f5f9; }
 .session-workspace-controls .saved-layout-new { display: flex; justify-content: flex-start; align-items: center; text-align: left; gap: 7px; width: 100%; height: auto; padding: 6px 8px; margin-top: 0; border-top: 0; border-radius: 8px; line-height: 1.35; color: #2563eb; font-size: 12px; }
+.session-workspace-controls .shared-layouts-section button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; width: auto; height: auto; min-height: 28px; padding: 4px 10px; white-space: nowrap; flex-shrink: 0; font-size: 12px; line-height: 1.25; }
+.session-workspace-controls .shared-layouts-section button.shared-layouts-full { width: 100%; }
+.session-workspace-controls .shared-layouts-section select { margin-left: 0; max-width: none; width: 100%; background: inherit; }
+.session-workspace-controls .shared-layouts-section label { min-width: 0; }
 .saved-layout-new svg { flex-shrink: 0; }
 .saved-layout-new span { min-width: 0; overflow-wrap: anywhere; }
 .session-workspace-controls > [role="status"] { display: flex; align-items: center; gap: 5px; }

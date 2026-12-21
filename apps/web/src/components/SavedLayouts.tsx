@@ -385,6 +385,9 @@ function ScopedSavedLayouts({ workspace, collapsedKeys, onRestore, onApplyTempla
           const item = { id: crypto.randomUUID(), name: name.slice(0, 80), workspace: copy, collapsedKeys: [] };
           save([...latest, item]);
           restore(item);
+          const details = summaryRef.current?.closest('details');
+          if (details) details.open = false;
+          setMenuOpen(false);
           return true;
         }} />}
       <small>{t('Sessions and arrangement · synced to your account')}</small>
