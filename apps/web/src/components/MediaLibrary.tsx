@@ -2,7 +2,7 @@ import { translate, useI18n } from '../lib/i18n';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { MediaLibraryEntry, MediaLibraryListResponse } from '@agentopsdeck/shared';
 import { ChevronRight, Film, Folder, Play, RefreshCcw, WifiOff, X } from 'lucide-react';
-import { api, recoveryEpoch, recoveryScope, subscribeRecoveryScope } from '../api';
+import { useScopedApi, recoveryEpoch, recoveryScope, subscribeRecoveryScope } from '../api';
 import { cn } from '../lib/cn';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
@@ -12,6 +12,7 @@ import { useLinkedFile, type FileSelection } from './WorkspaceFileLinks';
 import { ResourceAction, ResourceTitle, ResourceToolbar } from './ResourceToolbar';
 
 function LinkedWorkspaceMedia({ file, onClose }: { file: Extract<FileSelection, { type: 'file' }>; onClose: () => void }) {
+  const api = useScopedApi();
   const { t } = useI18n(), [url, setUrl] = useState(''), [error, setError] = useState('');
   useEffect(() => {
     const epoch = recoveryEpoch(), controller = new AbortController(); let active = true, objectUrl = '';
@@ -33,6 +34,7 @@ export function MediaLibrary({ paneId }: { paneId?: string } = {}) {
 }
 
 function MediaLibraryView({ epoch, scope, paneId }: { epoch: number; scope: string | undefined; paneId: string | undefined }) {
+  const api = useScopedApi();
   const { t: tr, locale } = useI18n();
   const [state, setState] = useState<MediaLibraryListResponse>();
   const [root, setRoot] = useState<string>();

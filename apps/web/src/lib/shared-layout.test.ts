@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { exportShape, importShape } from './shared-layout.js';
+import { exportRawShape, exportShape, importShape } from './shared-layout.js';
 import { openResourcePane, paneSessionKey, presetWorkspace, restoreWorkspace } from './workspace-layout.js';
 import { parseSavedLayouts, restoreSavedLayout, validWorkspace } from './saved-layouts.js';
 import { fileCardPaneResource } from './workspace-file-card-pane.js';
@@ -47,4 +47,42 @@ test('floating geometry survives; corrupt references and invalid splits fail clo
   assert.equal(importShape({ slots: [slot], dock: null }).floating[0]?.width, 0.5);
   assert.throws(() => importShape({ slots: [{ ...slot, ref: 'local:personal' }], dock: null }));
   assert.throws(() => importShape({ slots: [slot], dock: 0 }));
+});
+
+test('exportRawShape and importShape preserve all non-session card kinds with federation binding', () => {
+  const nbId = crypto.randomUUID();
+  const tbId = crypto.randomUUID();
+  const gitId = crypto.randomUUID();
+  const termId = crypto.randomUUID();
+  const stackId = crypto.randomUUID();
+  const source = presetWorkspace([
+    { id: 'nb', kind: 'notebook', target: 'hub', resourceId: nbId },
+    { id: 'tb', kind: 'taskboard', resourceId: tbId },
+    { id: 'git', kind: 'git-repo-status', resourceId: gitId },
+    { id: 'term', kind: 'terminal', resourceId: termId },
+    { id: 'docker', kind: 'docker', resourceId: 'manager' },
+    { id: 'quota', kind: 'antigravity-quota', resourceId: 'account' },
+    { id: 'stack', kind: 'card-stack', resourceId: stackId, stackConfig: { title: 'demo' } },
+    { id: 'hub', kind: 'session-hub', resourceId: 'switcher' },
+  ], 'grid');
+  const raw = exportRawShape(source);
+  assert.equal(raw.slots.length, 8);
+  assert.ok(raw.slots.every(s => s.ref === null && s.card));
+  const imported = importShape(raw, { binding: 'pigclaw-kerosaod', publisherLabel: 'Keros AOD (.58)' });
+  assert.ok(validWorkspace(imported));
+  assert.deepEqual(
+    imported.panes.map(p => p.kind),
+    ['notebook', 'taskboard', 'git-repo-status', 'terminal', 'docker', 'antigravity-quota', 'card-stack', 'session-hub'],
+  );
+  for (const pane of imported.panes) {
+    assert.deepEqual(pane.federation, { binding: 'pigclaw-kerosaod', publisherLabel: 'Keros AOD (.58)' });
+  }
+  const stackPane = imported.panes.find(p => p.kind === 'card-stack');
+  assert.deepEqual(stackPane?.kind === 'card-stack' ? stackPane.stackConfig : undefined, { title: 'demo' });
+  const restored = restoreWorkspace(imported, new Set());
+  assert.ok(restored);
+  assert.ok(restored.panes.every(p => p.federation?.binding === 'pigclaw-kerosaod'));
+  // Without federation context, legacy v1 import turns card slots into empty shared slots.
+  const legacy = importShape(raw);
+  assert.ok(legacy.panes.every(p => p.kind === 'shared-slot'));
 });

@@ -580,6 +580,43 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     if (!['queued', 'dispatching', 'accepted', 'blocked', 'outcome_unknown'].includes(state)) return c.body(null, 503);
     return c.json({ state });
   });
+  app.all('/proxy/:binding/*', bodyLimit({ maxSize: 8 * 1024 * 1024 }), async c => {
+    const method = c.req.method.toUpperCase();
+    if (!['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) return c.body(null, 405);
+    const binding = c.req.param('binding');
+    if (!/^[a-zA-Z0-9_-][a-zA-Z0-9_.:-]{0,255}$/.test(binding)) return c.body(null, 400);
+    const actor = scoped.get(c.req) ?? actors.get(c.req.raw);
+    if (!actor) return c.body(null, 401);
+    if (method !== 'GET' && method !== 'HEAD') {
+      if (!c.req.header('x-agentopsdeck-recovery-scope')) return c.body(null, 409);
+      await checks.get(c.req)?.();
+      c.req.raw.signal.throwIfAborted();
+    }
+    const peer = peers.find(p => p.recipient.binding.bindingId === binding
+      && principalKey(p.recipient.actor) === principalKey(actor));
+    if (!peer) return c.notFound();
+    const url = new URL(c.req.url);
+    const prefix = `/proxy/${encodeURIComponent(binding)}`;
+    const rawIdx = url.pathname.indexOf(prefix);
+    const rawTail = rawIdx >= 0 ? url.pathname.slice(rawIdx + prefix.length) : url.pathname.replace(/^\/proxy\/[^/]+/, '');
+    const targetPath = (rawTail.startsWith('/') ? rawTail : '/' + rawTail) + url.search;
+    if (!targetPath.startsWith('/api/')) return c.body(null, 403);
+    const contentType = c.req.header('content-type');
+    let bodyBase64: string | undefined;
+    if (method !== 'GET' && method !== 'HEAD') {
+      const buf = new Uint8Array(await c.req.arrayBuffer());
+      if (buf.byteLength > 0) bodyBase64 = Buffer.from(buf).toString('base64');
+    }
+    const reply = await peer.dispatch(peer.recipient, '/hub-proxy', AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(20000)]), {
+      method,
+      path: targetPath,
+      ...(contentType ? { contentType } : {}),
+      ...(bodyBase64 ? { bodyBase64 } : {}),
+    });
+    const resBytes = reply.status === 204 || method === 'HEAD' ? null : new Uint8Array(await reply.arrayBuffer());
+    const resType = reply.headers.get('content-type') || 'application/octet-stream';
+    return new Response(resBytes, { status: reply.status, headers: { 'content-type': resType, 'cache-control': 'private, no-store' } });
+  });
   app.get('/mounts/:mount/snapshot', async c => {
     const actor = actors.get(c.req.raw)!;
     const mount = c.req.param('mount');

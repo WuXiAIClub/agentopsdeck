@@ -41,6 +41,7 @@ type WorkerToMainRpcPayload =
   | { method: 'sendRichCommand'; sessionKey: string; input: NativeRichCommandInput }
   | { method: 'fetchMedia'; sessionKey: string; messageId: string; resourceId: string }
   | { method: 'fetchToolDetail'; sessionKey: string; messageId: string }
+  | { method: 'hubProxy'; input: { method: string; path: string; contentType?: string; body?: Uint8Array } }
   | { method: 'createSession'; input: { runtime: NativeCreationRuntime; title?: string; model?: string; commandId: string } };
 
 type MainToWorkerMessage =
@@ -177,6 +178,15 @@ if (init.publication) {
     deck: metadataDeck,
     ready: (key: string) => sessionMap.has(key),
     remoteDeck,
+    hubProxy: input => callMain<{ status: number; contentType: string; body: Uint8Array }>({
+      method: 'hubProxy',
+      input: {
+        method: input.method,
+        path: input.path,
+        ...(input.contentType ? { contentType: input.contentType } : {}),
+        ...(input.body ? { body: input.body } : {}),
+      },
+    }, input.signal),
     ...(nativeBridge ? { nativeBridge } : {}),
   };
 }

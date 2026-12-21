@@ -224,7 +224,36 @@ async function assembleAsyncHub(config: ServerConfig, link?: LocalHubLink, optio
           }
         } else {
           const { startAsyncFederation } = await import('./federation/async-federation-owner.js');
-          const service = await startAsyncFederation(config.federation!, hubId, options.publication, { withMemberHttp: true });
+          const { isAllowedHubProxyPath } = await import('./federation/runtime.js');
+          const hubProxy = config.accessKey
+            ? async (input: { method: string; path: string; contentType?: string; body?: Uint8Array; signal: AbortSignal }) => {
+                if (!isAllowedHubProxyPath(input.path)) {
+                  return { status: 403, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Path not allowed"}')) };
+                }
+                const authHeader = `Bearer ${config.accessKey}`;
+                const headers: Record<string, string> = { authorization: authHeader };
+                if (input.contentType) headers['content-type'] = input.contentType;
+                const scopeReq = new Request('http://local.hub/api/auth/status', { headers: { authorization: authHeader } });
+                const actor = await administrative.authIdentity.requestPrincipal(scopeReq);
+                if (actor) {
+                  const recScope = await administrative.authIdentity.recoveryScope(scopeReq, actor);
+                  if (recScope) headers['x-agentopsdeck-recovery-scope'] = recScope;
+                }
+                const hasBody = input.body && input.body.byteLength > 0 && input.method !== 'GET' && input.method !== 'HEAD';
+                const res = await app.fetch(new Request('http://local.hub' + input.path, {
+                  method: input.method,
+                  headers,
+                  signal: input.signal,
+                  ...(hasBody ? { body: Buffer.from(input.body!) } : {}),
+                }));
+                const buf = new Uint8Array(await res.arrayBuffer());
+                return { status: res.status, contentType: res.headers.get('content-type') || 'application/octet-stream', body: buf };
+              }
+            : undefined;
+          const service = await startAsyncFederation(config.federation!, hubId, options.publication, {
+            withMemberHttp: true,
+            ...(hubProxy ? { hubProxy } : {}),
+          });
           drains.push(() => service.close());
           app.route('/api/hub/v1/federation', service.createMemberRouter(administrative.members));
           importReady = true;

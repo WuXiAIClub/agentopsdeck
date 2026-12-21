@@ -2,7 +2,7 @@ import { isPlainEnter } from '../lib/ime';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Mic, Pause, Play, Radio, Send, Sparkles, Volume2 } from 'lucide-react';
 import { workspaceFileCardResource, type BoardSummary, type SessionSummary } from '@agentopsdeck/shared';
-import { api, recoveryEpoch, recoveryScope } from '../api';
+import { useScopedApi, recoveryEpoch, recoveryScope } from '../api';
 import { sendMessageWithRecovery } from '../lib/message-submission';
 import { secureRandomHex } from '../lib/random-id';
 import { connectorIdentity } from './ConnectorMark';
@@ -79,6 +79,7 @@ export function WorkspaceModeratorControl({
   onSelectSession?: (session: SessionSummary) => void;
   onRetarget?: (previous: ModeratorOrchestrationConfig, next: ModeratorOrchestrationConfig) => void;
 }) {
+  const api = useScopedApi();
   const { t } = useI18n();
   const uid = useId();
   const [sttSettings, setSttSettings] = useState<SttProviderConfig>(() => loadModeratorSttConfig(scope));

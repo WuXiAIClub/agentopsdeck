@@ -170,7 +170,8 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
     const pending = row.pendingInvitations ?? [];
     if (!pending.length) {
       try {
-        if (!onCopy(displayName, importShape(row.content))) return;
+        const fed = { binding: source.binding, ...(source.label ? { publisherLabel: source.label } : {}) };
+        if (!onCopy(displayName, importShape(row.content, fed))) return;
         const next = { ...seen, [key]: row.revision };
         mark(next);
         localStorage.setItem('aod.layout-versions:' + scope, JSON.stringify(next));
@@ -196,7 +197,8 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
       setCatalog(refreshed);
       const updatedSource = refreshed.incoming.find(s => s.binding === source.binding);
       const updatedRow = updatedSource?.layouts.find(l => l.id === row.id) ?? row;
-      if (!onCopy(displayName, importShape(updatedRow.content))) return;
+      const fed = { binding: source.binding, ...(source.label ? { publisherLabel: source.label } : {}) };
+      if (!onCopy(displayName, importShape(updatedRow.content, fed))) return;
       const next = { ...seen, [key]: updatedRow.revision };
       mark(next);
       localStorage.setItem('aod.layout-versions:' + scope, JSON.stringify(next));

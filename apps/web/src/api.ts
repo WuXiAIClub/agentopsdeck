@@ -72,6 +72,7 @@ import { ownerSessionPath, queueMutationPath, sessionAddress, sessionMessagePayl
 import { validateSessionFileRebuild, type SessionFileRebuild } from '@agentopsdeck/shared';
 import { browserDiagnostics } from './lib/browser-diagnostics.js';
 import { classifyRequestPriority, requestGovernor } from './lib/request-governor.js';
+import { getActiveFederatedBinding, rewriteFederatedApiPath, useFederatedBinding, withFederatedBinding } from './lib/federated-scope.js';
 
 // ---------------------------------------------------------------------------
 // Hub Connection types (frontend-only; server uses the full HubConnection from
@@ -411,9 +412,10 @@ export async function json<T>(path: string, init?: RequestInit & { timeoutMs?: n
     };
     // Only owned latest chat windows participate. Shared grant routes, history
     // pagination and hover previews retain their existing authorization/lifecycle.
-    const match = conditionalHistory && scope && workspaceSyncPreference().enabled && !workspaceSyncPreference().unavailable
+    const federated = Boolean(getActiveFederatedBinding());
+    const match = !federated && conditionalHistory && scope && workspaceSyncPreference().enabled && !workspaceSyncPreference().unavailable
       ? /^\/api\/hub\/v1\/sessions\/([^/]+)\/messages\?limit=(\d+)$/.exec(path) : null;
-    const check = calibration && scope && previousHistory && !calibrationUnavailable
+    const check = !federated && calibration && scope && previousHistory && !calibrationUnavailable
       ? /^\/api\/hub\/v1\/sessions\/([^/]+)\/messages\?limit=(\d+)$/.exec(path) : null;
     if (check && Number(check[2]) > 8 && Number(check[2]) <= 500) {
       response = await historyCalibrationTransport.read({ sessionKey: decodeURIComponent(check[1]!), limit: Number(check[2]), etag: previousHistory!.etag, ...(normalizedPriority !== undefined ? { priority: normalizedPriority } : {}) },
@@ -509,7 +511,8 @@ function requestKey(path: string, init?: RequestInit & { timeoutMs?: number }) {
   return `${method} ${apiUrl(path)} ${activeRecoveryScope ?? ''} ${recoveryGeneration}`;
 }
 
-export function apiUrl(path: string) {
+export function apiUrl(rawPath: string) {
+  const path = rewriteFederatedApiPath(rawPath);
   const base = apiBaseUrl();
   if (/^(?:https?:\/\/|\/\/)/i.test(path)) return routeResourceUrl(path, base || window.location.origin, [window.location.origin, ...configuredResourceOrigins]);
   if (/^[a-z][a-z0-9+.-]*:/i.test(path)) return path;
@@ -1717,4 +1720,25 @@ function fetchRuntimeModelsCached(
       },
     );
   });
+}
+
+const scopedApiCache = new Map<string, typeof api>();
+
+export function scopedApi(binding: string | undefined): typeof api {
+  if (!binding) return api;
+  const cached = scopedApiCache.get(binding);
+  if (cached) return cached;
+  const proxy = new Proxy(api, {
+    get(target, prop, receiver) {
+      const value = Reflect.get(target, prop, receiver);
+      if (typeof value !== 'function') return value;
+      return (...args: unknown[]) => withFederatedBinding(binding, () => (value as (...a: unknown[]) => unknown).apply(target, args));
+    },
+  });
+  scopedApiCache.set(binding, proxy);
+  return proxy;
+}
+
+export function useScopedApi(): typeof api {
+  return scopedApi(useFederatedBinding());
 }

@@ -6,7 +6,7 @@ import NotebookArchiveToggle from './NotebookArchiveToggle';
 import { createPortal, flushSync } from 'react-dom';
 import { Check, GripHorizontal, Maximize2, Minimize2, Minus, Palette, Pencil, Plus, StickyNote, X } from 'lucide-react';
 import { DEFAULT_HUB_NOTEBOOK_LAYOUT, normalizeNotebookFolder, normalizeNotebookTags, validHubNotebookLayout, type HubNotebookLayout, type SessionNotebookDocument } from '@agentopsdeck/shared';
-import { api, recoveryScope } from '../api';
+import { useScopedApi, recoveryScope } from '../api';
 import { useI18n } from '../lib/i18n';
 import type { NotebookReadingTransfer } from '../lib/remote-draft';
 import type { NotebookArchiveSelection } from '../lib/notebook-selection';
@@ -83,6 +83,7 @@ function SessionNotebookArchive(props: { sessionKey?: string; id?: string; hotCo
 
 /** Keep the global controller/panel mounted across navigation and layout changes. */
 export function GlobalNotebookProvider({ children, paused = false }: { children: ReactNode; paused?: boolean }) {
+  const api = useScopedApi();
   const { t } = useI18n();
   const [items, setItems] = useState<SessionNotebookDocument[]>([]), [show, setShow] = useState(false), [error, setError] = useState(false), [creating, setCreating] = useState(false);
   const [reload, setReload] = useState(0);
@@ -196,6 +197,7 @@ function GlobalNotebookHost({ id, onActivate }: { id: string; onActivate?: (() =
 }
 
 function GlobalNotebookItem({ initial }: { initial: SessionNotebookDocument }) {
+  const api = useScopedApi();
   const { t } = useI18n();
   const paused = useContext(NotebookPausedContext);
   const updateCatalog = useContext(NotebookCatalogUpdateContext);
@@ -237,6 +239,7 @@ function GlobalNotebookItem({ initial }: { initial: SessionNotebookDocument }) {
 }
 
 function Notebook({ sessionKey, globalId, title, renderTrigger, layout, onLayout, layoutNotice, layoutReady = true, embedded = false, workspaceHost, caption = false }: { sessionKey?: string; globalId?: string; title: string; renderTrigger?: (trigger: ReactNode) => ReactNode; layout?: HubNotebookLayout; onLayout?: (change: Partial<HubNotebookLayout>) => void; layoutNotice?: ReactNode; layoutReady?: boolean; embedded?: boolean; workspaceHost?: HTMLElement | undefined; caption?: boolean }) {
+  const api = useScopedApi();
   const inheritedToolbar = usePaneToolbarTarget();
   const inheritedTitleTarget = usePaneTitleTarget();
   // Global notes keep their original React root when docked, so their caption

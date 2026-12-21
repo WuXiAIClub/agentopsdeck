@@ -5,7 +5,21 @@ import type { Recipient } from './invitations.js';
 
 type Split = number | null | { axis: 'horizontal' | 'vertical'; ratio: number; first: Split; second: Split };
 type Rect = { x: number; y: number; width: number; height: number };
-type Slot = { ref: string | null; floating: Rect | null; frame: Rect | null };
+export const SHARED_CARD_KINDS = new Set([
+  'dashboard', 'antigravity-quota', 'git-repo-status', 'session-hub',
+  'orchestration-stage', 'card-stack', 'notebook-group', 'notebook',
+  'taskboard', 'statuscard', 'drawing', 'native-drawio',
+  'media', 'website', 'research', 'terminal', 'browser',
+  'metric-card', 'report', 'moderator', 'docker', 'subagents',
+  'file-browser', 'file-editor', 'image-viewer', 'git-tree', 'issue-source',
+] as const);
+export type SharedCardMeta = {
+  kind: string;
+  resourceId: string;
+  target?: 'session' | 'hub';
+  config?: Record<string, unknown>;
+};
+type Slot = { ref: string | null; floating: Rect | null; frame: Rect | null; card?: SharedCardMeta };
 export type Shape = { slots: Slot[]; dock: Split };
 function invalid(): never { throw Error('Invalid shared layout'); }
 function object(value: unknown) {
@@ -23,8 +37,22 @@ function rect(value: unknown) {
   if (!width || !height || x + width > 1.000001 || y + height > 1.000001) invalid();
   return { x, y, width, height };
 }
+function sanitizeCard(value: unknown): SharedCardMeta | undefined {
+  if (value === undefined || value === null) return undefined;
+  const c = object(value);
+  if (typeof c.kind !== 'string' || !SHARED_CARD_KINDS.has(c.kind as never)) return undefined;
+  if (typeof c.resourceId !== 'string' || !c.resourceId || c.resourceId.length > 4096 || /[\x00-\x1f]/.test(c.resourceId)) return undefined;
+  const out: SharedCardMeta = { kind: c.kind, resourceId: c.resourceId };
+  if (c.target === 'session' || c.target === 'hub') out.target = c.target;
+  if (c.config && typeof c.config === 'object' && !Array.isArray(c.config)) {
+    const encoded = JSON.stringify(c.config);
+    if (Buffer.byteLength(encoded) <= 65536) out.config = JSON.parse(encoded) as Record<string, unknown>;
+  }
+  return out;
+}
 
-// Reconstruct from primitives on both sides. No pane IDs, session keys or arbitrary metadata cross Hubs.
+// Reconstruct from primitives on both sides. Sessions map through aliases; non-session
+// cards keep their validated kind/resource metadata so receiving Hubs render them live via mTLS proxy.
 export function shape(value: unknown, resolve: (ref: string) => string | null): Shape {
   const input = object(value);
   if (!Array.isArray(input.slots) || !input.slots.length || input.slots.length > 16) invalid();
@@ -35,7 +63,8 @@ export function shape(value: unknown, resolve: (ref: string) => string | null): 
     if (ref && refs.has(ref)) invalid();
     if (ref) refs.add(ref);
     const floating = rect(slot.floating);
-    return { ref, floating, frame: floating ? null : rect(slot.frame) };
+    const card = !ref ? sanitizeCard(slot.card) : undefined;
+    return { ref, floating, frame: floating ? null : rect(slot.frame), ...(card ? { card } : {}) };
   });
   const pending = new Set(slots.flatMap((slot, index) => slot.floating ? [] : [index]));
   function split(raw: unknown, depth: number): Split {

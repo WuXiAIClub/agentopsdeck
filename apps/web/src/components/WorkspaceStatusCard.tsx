@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { RefreshCw, LayoutDashboard } from 'lucide-react';
 import { ResourceAction, ResourceTitle, ResourceToolbar } from './ResourceToolbar';
 import type { BoardSummary } from '@agentopsdeck/shared';
-import { api, recoveryScope } from '../api';
+import { useScopedApi, recoveryScope } from '../api';
 import { boardSavedEvent, readCachedBoardSummary, writeCachedBoardSummary, type BoardSavedDetail } from '../lib/workspace-board';
 import { useI18n } from '../lib/i18n';
 import type { OpenBoardResource } from './WorkspaceBoardPicker';
@@ -11,6 +11,7 @@ const SystemMetricsPanel = lazy(() => import('./SystemMetricsPanel'));
 const UsageAggregationPanel = lazy(() => import('./UsageAggregationPanel'));
 
 export default function WorkspaceStatusCard({ scope, resourceId, onOpen }: { scope: string; resourceId: string; onOpen: OpenBoardResource }) {
+  const api = useScopedApi();
   const { t, locale } = useI18n();
   const [summary, setSummary] = useState<BoardSummary | undefined>(() => scope === recoveryScope() ? readCachedBoardSummary(scope, resourceId) : undefined), [busy, setBusy] = useState(false), [error, setError] = useState(false);
   const [generation, setGeneration] = useState(0);

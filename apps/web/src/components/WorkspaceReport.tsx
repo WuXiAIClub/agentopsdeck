@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { workspaceFileCardResource, validWorkspaceFileCardWrite, validBoardUuid, type WorkspaceFileCardWrite } from '@agentopsdeck/shared';
-import { api, recoveryScope, ApiResponseError } from '../api';
+import { useScopedApi, recoveryScope, ApiResponseError } from '../api';
 import { useI18n } from '../lib/i18n';
 import { parseFileCardDocument, readCachedReportState, writeCachedReportState } from '../lib/workspace-file-card-write';
 import { useWorkspaceBoardRevision } from '../lib/use-workspace-board-revision';
@@ -14,6 +14,7 @@ type Report = WorkspaceFileCardWrite & { kind: 'report'; content: { title: strin
 /** Native Markdown editor. File-bound saves use the same original mutation on
  * receipt inspection; SSE updates never replace an unsaved local draft. */
 export default function WorkspaceReport({ scope, resourceId }: { scope: string; resourceId: string }) {
+  const api = useScopedApi();
   const { t } = useI18n(), resource = workspaceFileCardResource('report', resourceId);
   const key = JSON.stringify(['agentopsdeck.report-draft', scope, resourceId]);
   const [initialSeed] = useState(() => {

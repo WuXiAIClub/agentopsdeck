@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Folder, File, RefreshCw, ArrowUp } from 'lucide-react';
-import { api, recoveryEpoch, recoveryScope, subscribeRecoveryScope, type HubConnection } from '../api';
+import { useScopedApi, recoveryEpoch, recoveryScope, subscribeRecoveryScope, type HubConnection } from '../api';
 import { ResourceAction, ResourceToolbar } from './ResourceToolbar';
 import { useI18n } from '../lib/i18n';
 import { validGitTreePage, validGitFilePreview, type GitTreePage, type GitFilePreview } from '../lib/git-tree';
@@ -11,6 +11,7 @@ import './workspace-source-card.css';
 /** No polling, commands or hidden session creation. Explicit text preview only. Account
  * changes discard data immediately; stale reads cannot repopulate the card. */
 export default function WorkspaceGitTree({ scope,cardId='default' }: { scope: string;cardId?:string }) {
+  const api = useScopedApi();
   const { t } = useI18n();
   const indexLabel = (s: string) => s === 'unchanged' ? t('Index matches HEAD') : s === 'added' ? t('Added to index') : s === 'modified' ? t('Index differs from HEAD') : s === 'conflicted' ? t('Index conflict') : t('Unknown');
   const workLabel = (s: string) => s === 'matches-index' ? t('Bytes match index') : s === 'differs-from-index' ? t('Bytes differ from index') : s === 'not-in-index' ? t('Not in index') : t('Unknown');

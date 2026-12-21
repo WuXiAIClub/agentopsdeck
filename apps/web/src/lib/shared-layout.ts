@@ -1,20 +1,35 @@
-import { isSessionPane, type Dock, type SessionWorkspace, type PaneRect } from './workspace-layout.js';
+import { isSessionPane, type Dock, type Pane, type PaneFederation, type PaneRect, type SessionWorkspace } from './workspace-layout.js';
 import { validWorkspace } from './saved-layouts.js';
 
 type Split = null | number | { axis: 'horizontal' | 'vertical'; ratio: number; first: Split; second: Split };
-export type SharedShape = { slots: { ref: string | null; floating: PaneRect | null; frame: PaneRect | null }[]; dock: Split };
+export type SharedCardMeta = {
+  kind: Exclude<NonNullable<Pane['kind']>, 'session' | 'mounted-chat' | 'shared-slot'>;
+  resourceId: string;
+  target?: 'session' | 'hub';
+  config?: Record<string, unknown>;
+};
+export type SharedShape = {
+  slots: { ref: string | null; floating: PaneRect | null; frame: PaneRect | null; card?: SharedCardMeta }[];
+  dock: Split;
+};
 function rect(value?: PaneRect | null) {
   if (!value) return null;
   const { x, y, width, height } = value;
   return { x, y, width, height };
 }
-
-export function exportShape(workspace: SessionWorkspace, sessions: string[]): SharedShape {
+function extractCardMeta(pane: Pane): SharedCardMeta | undefined {
+  if (isSessionPane(pane) || pane.kind === 'mounted-chat' || pane.kind === 'shared-slot') return undefined;
+  const meta: SharedCardMeta = {
+    kind: pane.kind,
+    resourceId: pane.resourceId,
+  };
+  if (pane.kind === 'notebook') meta.target = pane.target;
+  if (pane.kind === 'card-stack' && pane.stackConfig) meta.config = pane.stackConfig;
+  if (pane.kind === 'notebook-group' && pane.groupConfig) meta.config = pane.groupConfig;
+  return meta;
+}
+function buildDockSplit(workspace: SessionWorkspace): Split {
   const panes = workspace.panes;
-  const slots = panes.map(pane => ({
-    ref: isSessionPane(pane) && sessions.includes(pane.sessionKey) ? pane.sessionKey : null,
-    floating: rect(workspace.floating.find(item => item.id === pane.id)), frame: rect(pane.dockFrame),
-  }));
   function split(node: Dock | null): Split {
     if (!node || node.kind === 'empty') return null;
     if (node.kind === 'pane') return panes.findIndex(pane => pane.id === node.id);
@@ -23,34 +38,61 @@ export function exportShape(workspace: SessionWorkspace, sessions: string[]): Sh
     if (second === null) return first;
     return { axis: node.axis, ratio: node.ratio, first, second };
   }
-  return { slots, dock: split(workspace.dock) };
+  return split(workspace.dock);
+}
+
+export function exportShape(workspace: SessionWorkspace, sessions: string[]): SharedShape {
+  const slots = workspace.panes.map(pane => ({
+    ref: isSessionPane(pane) && sessions.includes(pane.sessionKey) ? pane.sessionKey : null,
+    floating: rect(workspace.floating.find(item => item.id === pane.id)),
+    frame: rect(pane.dockFrame),
+  }));
+  return { slots, dock: buildDockSplit(workspace) };
 }
 
 export function exportRawShape(workspace: SessionWorkspace, includedSessionKeys?: ReadonlySet<string>): SharedShape {
-  const panes = workspace.panes;
-  const slots = panes.map(pane => ({
-    ref: isSessionPane(pane) && (!includedSessionKeys || includedSessionKeys.has(pane.sessionKey)) ? pane.sessionKey : null,
-    floating: rect(workspace.floating.find(item => item.id === pane.id)), frame: rect(pane.dockFrame),
-  }));
-  function split(node: Dock | null): Split {
-    if (!node || node.kind === 'empty') return null;
-    if (node.kind === 'pane') return panes.findIndex(pane => pane.id === node.id);
-    const first = split(node.first), second = split(node.second);
-    if (first === null) return second;
-    if (second === null) return first;
-    return { axis: node.axis, ratio: node.ratio, first, second };
-  }
-  return { slots, dock: split(workspace.dock) };
+  const slots = workspace.panes.map(pane => {
+    const isSession = isSessionPane(pane);
+    const card = !isSession ? extractCardMeta(pane) : undefined;
+    return {
+      ref: isSession && (!includedSessionKeys || includedSessionKeys.has(pane.sessionKey)) ? pane.sessionKey : null,
+      floating: rect(workspace.floating.find(item => item.id === pane.id)),
+      frame: rect(pane.dockFrame),
+      ...(card ? { card } : {}),
+    };
+  });
+  return { slots, dock: buildDockSplit(workspace) };
 }
 
-export function importShape(shape: SharedShape): SessionWorkspace {
+export function importShape(shape: SharedShape, federation?: PaneFederation): SessionWorkspace {
   if (!Array.isArray(shape.slots) || shape.slots.length < 1 || shape.slots.length > 16) throw Error('Invalid slots');
-  const panes = shape.slots.map(slot => ({
-    id: 'pane:' + crypto.randomUUID(),
-    kind: slot.ref ? 'mounted-chat' as const : 'shared-slot' as const,
-    resourceId: slot.ref ?? crypto.randomUUID(),
-    ...(slot.frame ? { dockFrame: rect(slot.frame)! } : {}),
-  }));
+  const panes: Pane[] = shape.slots.map(slot => {
+    const base = {
+      id: 'pane:' + crypto.randomUUID(),
+      ...(slot.frame ? { dockFrame: rect(slot.frame)! } : {}),
+    };
+    if (slot.ref) {
+      return { ...base, kind: 'mounted-chat' as const, resourceId: slot.ref };
+    }
+    if (slot.card && federation) {
+      const { kind, resourceId, target, config } = slot.card;
+      const fed: PaneFederation = {
+        binding: federation.binding,
+        ...(federation.publisherLabel ? { publisherLabel: federation.publisherLabel } : {}),
+      };
+      if (kind === 'notebook') {
+        return { ...base, kind: 'notebook', target: target ?? 'hub', resourceId, federation: fed } as Pane;
+      }
+      if (kind === 'card-stack') {
+        return { ...base, kind: 'card-stack', resourceId, ...(config ? { stackConfig: config } : {}), federation: fed } as Pane;
+      }
+      if (kind === 'notebook-group') {
+        return { ...base, kind: 'notebook-group', resourceId, ...(config ? { groupConfig: config } : {}), federation: fed } as Pane;
+      }
+      return { ...base, kind, resourceId, federation: fed } as Pane;
+    }
+    return { ...base, kind: 'shared-slot' as const, resourceId: crypto.randomUUID() };
+  });
   function dock(node: Split, depth: number): Dock | null {
     if (depth > 16) throw Error('Invalid tree');
     if (node === null) return null;

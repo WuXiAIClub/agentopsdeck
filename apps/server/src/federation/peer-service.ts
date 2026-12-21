@@ -57,6 +57,20 @@ export type SessionRichHandlers = {
   }): Promise<{ ok: true; commandId: string; status?: string }>;
 };
 
+export type HubProxyRequest = {
+  method: string;
+  path: string;
+  contentType?: string;
+  body?: Uint8Array;
+  signal: AbortSignal;
+};
+
+export type HubProxyResponse = {
+  status: number;
+  contentType: string;
+  body: Uint8Array;
+};
+
 export function publicationServer(identity: PeerIdentity, peers: readonly PeerRoute[] | PeerRouteRegistry, owner: ReadAuthority,
   invites: Invitations, approvedUntil: (id: string) => number | undefined, reader: ConversationReader,
   layouts?: (peer: Recipient) => unknown, submissions?: Submissions, creation?: import('./creation.js').CreationOffers,
@@ -65,12 +79,37 @@ export function publicationServer(identity: PeerIdentity, peers: readonly PeerRo
     sessionMeta?: SessionMetaResolver;
     onAccepted?: (peer: Recipient, grantId: string) => void;
     richHandlers?: SessionRichHandlers;
+    hubProxy?: (peer: Recipient, input: HubProxyRequest) => Promise<HubProxyResponse>;
   }) {
   const registry = Array.isArray(peers) ? createPeerRouteRegistry(peers) : peers as PeerRouteRegistry;
   const server = peerServer(identity, registry, (peer, req) => {
     if (!connected(peer)) return new Response(null, { status: 404 });
     const pathname = new URL(req.url).pathname;
     const parts = pathname.split('/');
+    if (pathname === '/hub-proxy' && req.method === 'POST') {
+      if (!extras?.hubProxy) return new Response(null, { status: 404 });
+      return req.json().catch(() => null).then(async data => {
+        if (!data || typeof data !== 'object'
+          || typeof data.method !== 'string' || !/^(GET|HEAD|POST|PUT|PATCH|DELETE)$/.test(data.method)
+          || typeof data.path !== 'string' || !data.path.startsWith('/api/')) {
+          return new Response(null, { status: 400 });
+        }
+        const body = typeof data.bodyBase64 === 'string' && data.bodyBase64.length > 0
+          ? new Uint8Array(Buffer.from(data.bodyBase64, 'base64'))
+          : undefined;
+        const result = await extras.hubProxy!(peer, {
+          method: data.method,
+          path: data.path,
+          ...(typeof data.contentType === 'string' && data.contentType ? { contentType: data.contentType } : {}),
+          ...(body ? { body } : {}),
+          signal: req.signal,
+        });
+        return new Response(result.status === 204 || data.method === 'HEAD' ? null : new Uint8Array(result.body), {
+          status: result.status,
+          headers: { 'content-type': result.contentType || 'application/octet-stream' },
+        });
+      });
+    }
     if (pathname === '/invitations/pending' && req.method === 'GET') {
       const pendingShares = invites.active(peer)
         .filter(row => row.state === 'pending' && (approvedUntil(row.id) ?? 0) > Date.now())

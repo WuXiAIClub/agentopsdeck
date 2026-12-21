@@ -43,8 +43,12 @@ export type DockerPane = { id: string; kind: 'docker'; resourceId: 'manager'; se
 export type SubagentsPane = { id: string; kind: 'subagents'; resourceId: 'follow'; sessionKey?: never; dockSize?: DockSize };
 export type FilePane = { id: string; kind: 'file-browser' | 'file-editor' | 'image-viewer' | 'git-tree' | 'issue-source'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
 export type MountedPane = { id: string; kind: 'mounted-chat' | 'shared-slot'; resourceId: string; sessionKey?: never; dockSize?: DockSize };
+export type PaneFederation = {
+  binding: string;
+  publisherLabel?: string;
+};
 export type Pane = (SessionPane | MountedPane | DashboardPane | AntigravityQuotaPane | GitRepoStatusPane | SessionHubPane | OrchestrationStagePane
-  | CardStackPane | NotebookGroupPane | NotebookPane | TaskboardPane | DrawingPane | MediaPane | WebsitePane | ResearchPane | TerminalPane | BrowserPane | MetricCardPane | ReportPane | ModeratorPane | DockerPane | SubagentsPane | FilePane) & { dockFrame?: PaneRect; fileLinks?: string[] };
+  | CardStackPane | NotebookGroupPane | NotebookPane | TaskboardPane | DrawingPane | MediaPane | WebsitePane | ResearchPane | TerminalPane | BrowserPane | MetricCardPane | ReportPane | ModeratorPane | DockerPane | SubagentsPane | FilePane) & { dockFrame?: PaneRect; fileLinks?: string[]; federation?: PaneFederation };
 export const isSessionPane = (pane: Pane): pane is SessionPane => pane.kind === undefined || pane.kind === 'session';
 /** Non-session identities must never enter the message transport. The reserved
  * control prefix also keeps existing session collapse keys backward-compatible. */
@@ -60,6 +64,11 @@ export function validPane(value: unknown): value is Pane {
     || !pane.dockFrame.width || !pane.dockFrame.height || pane.dockFrame.x + pane.dockFrame.width > 1.000001 || pane.dockFrame.y + pane.dockFrame.height > 1.000001)) return false;
   if (pane.dockSize !== undefined && (!pane.dockSize || typeof pane.dockSize !== 'object'
     || ![pane.dockSize.width, pane.dockSize.height].every(value => Number.isFinite(value) && value > 0 && value <= 1))) return false;
+  if (pane.federation !== undefined) {
+    if (!pane.federation || typeof pane.federation !== 'object' || Array.isArray(pane.federation)) return false;
+    if (typeof pane.federation.binding !== 'string' || !/^[a-zA-Z0-9_-][a-zA-Z0-9_.:-]{0,255}$/.test(pane.federation.binding)) return false;
+    if (pane.federation.publisherLabel !== undefined && (typeof pane.federation.publisherLabel !== 'string' || pane.federation.publisherLabel.length > 128)) return false;
+  }
   if (isSessionPane(pane)) return typeof pane.sessionKey === 'string' && !!pane.sessionKey && pane.sessionKey.length <= 4096 && !/[\x00-\x1f]/.test(pane.sessionKey);
   if (pane.kind === 'file-browser' || pane.kind === 'file-editor' || pane.kind === 'image-viewer' || pane.kind === 'git-tree' || pane.kind === 'issue-source') return pane.sessionKey === undefined
     && typeof pane.resourceId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(pane.resourceId);
@@ -748,7 +757,7 @@ export function restoreWorkspace(value: unknown, allowed: ReadonlySet<string>): 
   const cleanDock = (node: Dock | null): Dock | null => !node ? null : node.kind === 'pane' ? leaf(node.id) : node.kind === 'empty' ? { kind: 'empty', id: node.id }
     : { kind: 'split', axis: node.axis, ratio: node.ratio, first: cleanDock(node.first)!, second: cleanDock(node.second)! };
   return { version: candidate.version, panes: candidate.panes.map(pane => {
-    const base = { id: pane.id, ...(pane.fileLinks ? { fileLinks: [...pane.fileLinks] } : {}), ...(pane.dockFrame ? { dockFrame: { ...pane.dockFrame } } : {}), ...(pane.dockSize ? { dockSize: { width: pane.dockSize.width, height: pane.dockSize.height } } : {}) };
+    const base = { id: pane.id, ...(pane.fileLinks ? { fileLinks: [...pane.fileLinks] } : {}), ...(pane.dockFrame ? { dockFrame: { ...pane.dockFrame } } : {}), ...(pane.dockSize ? { dockSize: { width: pane.dockSize.width, height: pane.dockSize.height } } : {}), ...(pane.federation ? { federation: { binding: pane.federation.binding, ...(pane.federation.publisherLabel ? { publisherLabel: pane.federation.publisherLabel } : {}) } } : {}) };
     return isSessionPane(pane) ? { ...base, sessionKey: pane.sessionKey } : pane.kind === 'notebook'
       ? { ...base, kind: 'notebook' as const, target: pane.target, resourceId: pane.resourceId }
       : pane.kind === 'moderator' ? { ...base, kind: 'moderator' as const, resourceId: 'control' as const }

@@ -8,7 +8,7 @@ import type {
   FederationWorkerPublicationMeta,
 } from './federation-owner-worker.js';
 import type { NativeCreationRuntime, NativeRichCommandInput } from './native-bridge.js';
-import type { LocalPublication } from './runtime.js';
+import type { LocalPublication, HubProxyHandler } from './runtime.js';
 
 const MAX_FORWARDED_BODY_BYTES = 8 * 1024 * 1024;
 const SKIP_FORWARD_HEADERS = new Set([
@@ -34,6 +34,7 @@ type WorkerMessage =
   | { kind: 'rpc'; id: number; method: 'sendRichCommand'; sessionKey: string; input: NativeRichCommandInput }
   | { kind: 'rpc'; id: number; method: 'fetchMedia'; sessionKey: string; messageId: string; resourceId: string }
   | { kind: 'rpc'; id: number; method: 'fetchToolDetail'; sessionKey: string; messageId: string }
+  | { kind: 'rpc'; id: number; method: 'hubProxy'; input: { method: string; path: string; contentType?: string; body?: Uint8Array } }
   | { kind: 'rpc'; id: number; method: 'createSession'; input: { runtime: NativeCreationRuntime; title?: string; model?: string; commandId: string } };
 
 export type AsyncFederationService = {
@@ -53,7 +54,7 @@ export async function startAsyncFederation(
   options: NonNullable<ServerConfig['federation']>,
   hubId: string,
   source?: LocalPublication,
-  runtimeOpts?: { withMemberHttp?: boolean },
+  runtimeOpts?: { withMemberHttp?: boolean; hubProxy?: HubProxyHandler },
 ): Promise<AsyncFederationService> {
   if (source?.isolatedExecution || source?.creationProfiles?.length) {
     throw new Error('In-process federation collaboration callbacks are not supported by the worker owner');
@@ -165,6 +166,10 @@ export async function startAsyncFederation(
       } else if (msg.method === 'fetchToolDetail') {
         if (!source?.nativeBridge?.fetchToolDetail) value = undefined;
         else value = await source.nativeBridge.fetchToolDetail(msg.sessionKey, msg.messageId, combinedSignal);
+      } else if (msg.method === 'hubProxy') {
+        const proxy = runtimeOpts?.hubProxy ?? source?.hubProxy;
+        if (!proxy) value = { status: 404, contentType: 'application/json', body: new Uint8Array(0) };
+        else value = await proxy({ ...msg.input, signal: combinedSignal });
       } else if (msg.method === 'createSession') {
         if (!source?.nativeBridge?.createSession) throw new Error('Native session creation unavailable');
         const created = await source.nativeBridge.createSession(msg.input);

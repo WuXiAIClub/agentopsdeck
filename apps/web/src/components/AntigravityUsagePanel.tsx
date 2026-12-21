@@ -5,7 +5,7 @@ import type {
   AntigravityUsage,
   AntigravityWeeklyQuotaGuardAction,
 } from '@agentopsdeck/shared';
-import { ApiResponseError, api, recoveryEpoch, recoveryScope, subscribeRecoveryScope, type HubConnection } from '../api';
+import { ApiResponseError, useScopedApi, recoveryEpoch, recoveryScope, subscribeRecoveryScope, type HubConnection } from '../api';
 import { formatQuotaResetRelative, isEmptyQuotaFraction, isLowQuotaFraction, resolveQuotaSampleGroupIndex } from '../lib/antigravity-quota';
 import { useAntigravityQuotaFxEnabled } from '../lib/antigravity-quota-fx';
 import { usePrefersReducedMotion } from '../lib/reduced-motion';
@@ -29,6 +29,7 @@ function pickDefaultConnection(connections: HubConnection[]): string {
 }
 
 export default function AntigravityUsagePanel({ scope, cardId = 'account' }: { scope: string; cardId?: string }) {
+  const api = useScopedApi();
   const { t, locale } = useI18n();
   const [fxEnabled, setFxEnabled] = useAntigravityQuotaFxEnabled();
   const reducedMotion = usePrefersReducedMotion();

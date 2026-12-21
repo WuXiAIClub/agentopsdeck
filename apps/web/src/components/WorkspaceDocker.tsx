@@ -17,7 +17,8 @@ import {
   BookOpen,
   Server,
 } from 'lucide-react';
-import { api, type HubConnection } from '../api';
+import { useScopedApi, type HubConnection } from '../api';
+import { rewriteFederatedApiPath, useFederatedBinding } from '../lib/federated-scope';
 import {
   DOCKER_SANDBOX_PRESETS,
   buildDockerSandboxBlueprint,
@@ -83,6 +84,8 @@ export default function WorkspaceDocker({
 }: {
   scope: string;
 }) {
+  const api = useScopedApi();
+  const fedBinding = useFederatedBinding();
   const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<DockerTabId>('sandboxes');
   const [loading, setLoading] = useState(false);
@@ -168,7 +171,7 @@ export default function WorkspaceDocker({
     try {
       const [connRes, sbxRes] = await Promise.allSettled([
         api.hubConnections(),
-        fetch('/api/hub/v1/docker-sandboxes', { credentials: 'include' }).then(async (r) =>
+        fetch(rewriteFederatedApiPath('/api/hub/v1/docker-sandboxes', fedBinding), { credentials: 'include' }).then(async (r) =>
           r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)),
         ),
       ]);
@@ -275,7 +278,7 @@ export default function WorkspaceDocker({
 
       let createdSandbox: HubDockerSandboxInstance | undefined;
       try {
-        const res = await fetch('/api/hub/v1/docker-sandboxes', {
+        const res = await fetch(rewriteFederatedApiPath('/api/hub/v1/docker-sandboxes', fedBinding), {
           method: 'POST',
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
@@ -383,7 +386,7 @@ export default function WorkspaceDocker({
   const handleRenewSandbox = useCallback(
     async (sandboxId: string) => {
       try {
-        const res = await fetch(`/api/hub/v1/docker-sandboxes/${encodeURIComponent(sandboxId)}/renew`, {
+        const res = await fetch(rewriteFederatedApiPath(`/api/hub/v1/docker-sandboxes/${encodeURIComponent(sandboxId)}/renew`, fedBinding), {
           method: 'POST',
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
@@ -418,7 +421,7 @@ export default function WorkspaceDocker({
     async (sandboxId: string, removeRecord = false) => {
       try {
         await fetch(
-          `/api/hub/v1/docker-sandboxes/${encodeURIComponent(sandboxId)}${removeRecord ? '?remove=1' : ''}`,
+          rewriteFederatedApiPath(`/api/hub/v1/docker-sandboxes/${encodeURIComponent(sandboxId)}${removeRecord ? '?remove=1' : ''}`, fedBinding),
           {
             method: 'DELETE',
             credentials: 'include',
@@ -445,7 +448,7 @@ export default function WorkspaceDocker({
       setLoading(true);
       try {
         const res = await fetch(
-          `/api/hub/v1/docker-sandboxes/containers/${encodeURIComponent(containerId)}/${action}`,
+          rewriteFederatedApiPath(`/api/hub/v1/docker-sandboxes/containers/${encodeURIComponent(containerId)}/${action}`, fedBinding),
           {
             method: 'POST',
             credentials: 'include',
@@ -477,7 +480,7 @@ export default function WorkspaceDocker({
       }
       try {
         const res = await fetch(
-          `/api/hub/v1/docker-sandboxes/containers/${encodeURIComponent(containerId)}/logs?tail=80`,
+          rewriteFederatedApiPath(`/api/hub/v1/docker-sandboxes/containers/${encodeURIComponent(containerId)}/logs?tail=80`, fedBinding),
           { credentials: 'include' },
         );
         if (res.ok) {

@@ -20,7 +20,7 @@ import {
   Square,
   Users,
 } from 'lucide-react';
-import { api } from '../api';
+import { useScopedApi } from '../api';
 import { useI18n } from '../lib/i18n';
 import { displayTitle, formatAgo } from '../lib/session-utils';
 import {
@@ -115,6 +115,7 @@ export default function WorkspaceOrchestrationStage({
   onRefreshOrchestration,
   onVisibleSessionKeysChange,
 }: WorkspaceOrchestrationStageProps) {
+  const api = useScopedApi();
   const { t } = useI18n();
   const groupStorage = storageKeyFor(scope, cardId, 'groupId');
   const pinsStorage = storageKeyFor(scope, cardId, 'pinned');

@@ -4,7 +4,7 @@ import { ResourceAction, ResourceTitle, ResourceToolbar } from './ResourceToolba
 import { Terminal as XTerminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
-import { api, ApiResponseError, recoveryScope, type HubConnection } from '../api';
+import { useScopedApi, ApiResponseError, recoveryScope, type HubConnection } from '../api';
 import { useI18n } from '../lib/i18n';
 import { usePageRefreshGuard } from '../lib/use-page-refresh-guard';
 import { useFileCardSettings } from '../lib/workspace-file-card-context';
@@ -29,6 +29,7 @@ type Live = { connection: string; id: string; controller: AbortController; seque
 type TerminalError = '' | 'access' | 'catalog' | 'start' | 'stream';
 /** Terminal memory is intentionally outside layout persistence and chat caches. */
 export default function WorkspaceTerminal({ scope, cardId }: { scope: string; cardId: string }) {
+  const api = useScopedApi();
   const { t } = useI18n(), host = useRef<HTMLDivElement>(null), terminal = useRef<XTerminal | undefined>(undefined), fit = useRef<FitAddon | undefined>(undefined), live = useRef<Live | undefined>(undefined);
   const [saved] = useState(() => readTerminalPreference(tabStorage(), scope, cardId));
   const [connections, setConnections] = useState<HubConnection[]>([]), [connection, setConnection] = useState(saved?.connection ?? '');
