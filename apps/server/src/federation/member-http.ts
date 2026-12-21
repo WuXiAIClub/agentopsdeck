@@ -82,6 +82,7 @@ export type Management = {
   }): { binding: string; hub: string; subject: string; label?: string };
   removeRecipientPairing?(binding: string): boolean;
   pairingBundle?(): { nodeId: string; origin: string; certificatePem: string };
+  audit?(options: { limit?: number; sessionKey?: string }): import('./audit.js').FederationAuditEntry[];
 };
 
 // A separate subrouter: the caller owns the member request lifecycle and the
@@ -580,6 +581,13 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     if (!['queued', 'dispatching', 'accepted', 'blocked', 'outcome_unknown'].includes(state)) return c.body(null, 503);
     return c.json({ state });
   });
+  app.get('/audit', c => {
+    if (!admins.has(c.req.raw)) return c.body(null, 403);
+    const rawLimit = Number(c.req.query('limit') ?? '50');
+    const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(200, Math.trunc(rawLimit))) : 50;
+    const sessionKey = c.req.query('sessionKey') || undefined;
+    return c.json({ entries: management?.audit?.({ limit, ...(sessionKey ? { sessionKey } : {}) }) ?? [] });
+  });
   app.all('/proxy/:binding/*', bodyLimit({ maxSize: 8 * 1024 * 1024 }), async c => {
     const method = c.req.method.toUpperCase();
     if (!['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) return c.body(null, 405);
@@ -610,6 +618,7 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     const reply = await peer.dispatch(peer.recipient, '/hub-proxy', AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(20000)]), {
       method,
       path: targetPath,
+      sender: { label: actor.subject },
       ...(contentType ? { contentType } : {}),
       ...(bodyBase64 ? { bodyBase64 } : {}),
     });
@@ -738,6 +747,7 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
       requestId: data.requestId,
       version: data.version,
       action: data.action,
+      sender: { label: actor.subject },
       ...(typeof data.text === 'string' ? { text: data.text } : {}),
       ...(Array.isArray(data.media) ? { media: data.media } : {}),
       ...(typeof data.expectedRunId === 'string' && data.expectedRunId ? { expectedRunId: data.expectedRunId } : {}),
@@ -767,7 +777,7 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
       && principalKey(p.recipient.actor) === principalKey(actor));
     if (!peer) return c.notFound();
     const reply = await peer.dispatch(peer.recipient, '/sessions/' + target.grantId + '/submit', c.req.raw.signal,
-      { requestId: data.requestId, version: data.version, text: data.text });
+      { requestId: data.requestId, version: data.version, text: data.text, sender: { label: actor.subject } });
     if (reply.status === 429) return c.body(null, 429);
     if (reply.status !== 202) return c.body(null, reply.status === 409 ? 409 : reply.status === 404 ? 404 : 503);
     const { commandId, messageId } = await reply.json() as { commandId: string; messageId: string };

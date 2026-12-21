@@ -54,7 +54,14 @@ export type SessionRichHandlers = {
     text?: string;
     media?: unknown[];
     expectedRunId?: string;
+    senderLabel?: string;
   }): Promise<{ ok: true; commandId: string; status?: string }>;
+  onSubmitAudit?(peer: Recipient, target: import('./read-authority.js').ReadTarget, input: {
+    commandId: string;
+    text: string;
+    senderLabel?: string;
+    status: number;
+  }): void;
 };
 
 export type HubProxyRequest = {
@@ -62,6 +69,7 @@ export type HubProxyRequest = {
   path: string;
   contentType?: string;
   body?: Uint8Array;
+  senderLabel?: string;
   signal: AbortSignal;
 };
 
@@ -97,11 +105,15 @@ export function publicationServer(identity: PeerIdentity, peers: readonly PeerRo
         const body = typeof data.bodyBase64 === 'string' && data.bodyBase64.length > 0
           ? new Uint8Array(Buffer.from(data.bodyBase64, 'base64'))
           : undefined;
+        const senderLabel = data.sender && typeof data.sender === 'object' && typeof data.sender.label === 'string'
+          ? data.sender.label
+          : undefined;
         const result = await extras.hubProxy!(peer, {
           method: data.method,
           path: data.path,
           ...(typeof data.contentType === 'string' && data.contentType ? { contentType: data.contentType } : {}),
           ...(body ? { body } : {}),
+          ...(senderLabel ? { senderLabel } : {}),
           signal: req.signal,
         });
         return new Response(result.status === 204 || data.method === 'HEAD' ? null : new Uint8Array(result.body), {
@@ -217,12 +229,16 @@ export function publicationServer(identity: PeerIdentity, peers: readonly PeerRo
           if (budget && budget.remaining <= 0) return new Response(null, { status: 429 });
         }
         try {
+          const senderLabel = data.sender && typeof data.sender === 'object' && typeof data.sender.label === 'string'
+            ? data.sender.label
+            : undefined;
           const result = await extras.richHandlers!.command!(peer, target, {
             commandId: data.requestId,
             action: data.action,
             ...(typeof data.text === 'string' ? { text: data.text } : {}),
             ...(Array.isArray(data.media) ? { media: data.media } : {}),
             ...(typeof data.expectedRunId === 'string' && data.expectedRunId ? { expectedRunId: data.expectedRunId } : {}),
+            ...(senderLabel ? { senderLabel } : {}),
           });
           return Response.json(result, { status: 202 });
         } catch (error) {
@@ -238,13 +254,25 @@ export function publicationServer(identity: PeerIdentity, peers: readonly PeerRo
     if (submit) {
       if (!submissions || !target) return new Response(null, { status: 404 });
       return req.json().catch(() => null).then(async data => {
-        if (!data || Object.keys(data).sort().join(',') !== 'requestId,text,version'
+        const senderLabel = data && typeof data === 'object' && data.sender && typeof data.sender === 'object' && typeof data.sender.label === 'string'
+          ? data.sender.label
+          : undefined;
+        const keys = data && typeof data === 'object' ? Object.keys(data).filter(k => k !== 'sender').sort().join(',') : '';
+        if (!data || keys !== 'requestId,text,version'
           || typeof data.requestId !== 'string' || !/^[a-zA-Z0-9_.:-]{1,256}$/.test(data.requestId)
           || !Number.isSafeInteger(data.version) || data.version < 1
           || typeof data.text !== 'string' || !data.text.trim() || Buffer.byteLength(data.text) > 65536)
           return new Response(null, { status: 400 });
         try {
           const receipt = await submissions.send(target, data.version, data.requestId, data.text, allowed);
+          try {
+            extras?.richHandlers?.onSubmitAudit?.(peer, target, {
+              commandId: receipt.commandId,
+              text: data.text,
+              ...(senderLabel ? { senderLabel } : {}),
+              status: 202,
+            });
+          } catch { /* Audit logging never fails accepted submission. */ }
           return Response.json(receipt, { status: 202 });
         } catch (error) {
           if (error instanceof TurnAuthorizationError) return new Response(null, { status: 404 });

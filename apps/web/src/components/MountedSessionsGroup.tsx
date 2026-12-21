@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowDown, ArrowLeftRight, Copy, Link2, Minimize2, Paperclip, RefreshCcw, Send, Server, Share2, ShieldCheck, Square, Wifi, WifiOff, X } from 'lucide-react';
-import type { ChatMessage } from '@agentopsdeck/shared';
+import { ArrowDown, ArrowLeftRight, Copy, Link2, RefreshCcw, Server, Share2, ShieldCheck, Wifi, WifiOff } from 'lucide-react';
 import { ApiResponseError, openMountedSessions, recoveryEpoch, recoveryScope, subscribeRecoveryScope } from '../api';
 import { useI18n } from '../lib/i18n';
 import type { InboxCreationOffer, InboxInvitation, LocalShareableSession, MountMeta, MountedSession, SharePreview } from '../lib/mounted-sessions';
 import { isPermanentShare } from '../lib/mounted-sessions';
 import { mountedReads } from '../lib/mounted-reads';
 import { DesktopMessageWithTools, MarkdownText, MessageReadingActions, ToolDetailFetcherContext, desktopMessageItems } from './messages';
+import { FederatedNativeComposer, type FederatedAttachment } from './FederatedNativeComposer';
 import { Button } from './ui/button';
 
 type Client = Awaited<ReturnType<typeof openMountedSessions>>;
@@ -1050,32 +1050,6 @@ function Sharing({
 
 type Writer = NonNullable<Awaited<ReturnType<Client['writer']>>>;
 
-type PendingAttachment = {
-  id: string;
-  name: string;
-  mimeType: string;
-  dataUrl: string;
-  size: number;
-};
-
-function fileToAttachment(file: File): Promise<PendingAttachment> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result !== 'string') { reject(new Error('Failed to read file')); return; }
-      resolve({
-        id: crypto.randomUUID(),
-        name: file.name || 'attachment',
-        mimeType: file.type || 'application/octet-stream',
-        dataUrl: reader.result,
-        size: file.size,
-      });
-    };
-    reader.onerror = () => reject(new Error('Failed to read file'));
-    reader.readAsDataURL(file);
-  });
-}
-
 function SharedComposer({
   writer,
   running = false,
@@ -1091,10 +1065,10 @@ function SharedComposer({
 }) {
   const { t } = useI18n();
   const [draft, edit] = useState('');
-  const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
+  const [attachments, setAttachments] = useState<FederatedAttachment[]>([]);
   const [notice, report] = useState('');
+  const [error, setError] = useState('');
   const [busy, pending] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const active = useRef<AbortController | null>(null);
   const request = useRef<{ signature: string; id: string } | null>(null);
   const [tracking, track] = useState<string>();
@@ -1126,26 +1100,13 @@ function SharedComposer({
       if (!controller.signal.aborted) pending(false);
     }
   }
-  async function addFiles(files: FileList | File[]) {
-    const picked = Array.from(files).slice(0, Math.max(0, 8 - attachments.length));
-    if (!picked.length) return;
-    const loaded: PendingAttachment[] = [];
-    for (const file of picked) {
-      if (file.size > 5 * 1024 * 1024) {
-        report(`${file.name} > 5 MiB`);
-        continue;
-      }
-      try { loaded.push(await fileToAttachment(file)); }
-      catch { report(file.name); }
-    }
-    if (loaded.length) setAttachments(prev => [...prev, ...loaded].slice(0, 8));
-  }
   async function submit() {
     if ((!draft.trim() && !attachments.length) || active.current) return;
     const controller = new AbortController();
     active.current = controller;
     pending(true);
     report('');
+    setError('');
     const mediaPayload = attachments.map(({ name, mimeType, dataUrl, size }) => ({ name, mimeType, dataUrl, size }));
     const signature = JSON.stringify([draft, mediaPayload.map(m => [m.name, m.size])]);
     try {
@@ -1173,13 +1134,13 @@ function SharedComposer({
         }
         throw err;
       }
-    } catch (error) {
-      if (!controller.signal.aborted && error instanceof ApiResponseError && error.status === 429) {
+    } catch (err) {
+      if (!controller.signal.aborted && err instanceof ApiResponseError && err.status === 429) {
         track(undefined);
         request.current = null;
-        report(t('Daily collaboration limit reached'));
+        setError(t('Daily collaboration limit reached'));
       } else if (!controller.signal.aborted) {
-        report(t('Delivery unconfirmed. Retry unchanged to reuse the request.'));
+        setError(t('Delivery unconfirmed. Retry unchanged to reuse the request.'));
       }
     } finally {
       active.current = null;
@@ -1192,6 +1153,7 @@ function SharedComposer({
     active.current = controller;
     pending(true);
     report('');
+    setError('');
     try {
       await writer.command(
         action,
@@ -1204,128 +1166,34 @@ function SharedComposer({
         onMutated?.();
       }
     } catch {
-      if (!controller.signal.aborted) report(t('Could not confirm the change. Check sharing status before trying again.'));
+      if (!controller.signal.aborted) setError(t('Could not confirm the change. Check sharing status before trying again.'));
     } finally {
       active.current = null;
       if (!controller.signal.aborted) pending(false);
     }
   }
-  const canAttach = capabilities?.attachments !== false;
-  return <div
-    className="mt-1 space-y-1.5 border-t border-slate-200/80 pt-2 dark:border-slate-700/70"
-    onDragOver={event => { if (canAttach && event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
-    onDrop={event => {
-      if (!canAttach || !event.dataTransfer.files.length) return;
-      event.preventDefault();
-      void addFiles(event.dataTransfer.files);
-    }}
-  >
-    {writer.budget && <p className="text-xs text-slate-500">{t('Paid by {payer} · {left}/{limit} turns left today (UTC)', {
-      payer: writer.budget.payer, left: String(writer.budget.remaining), limit: String(writer.budget.turnsPerDay),
-    })}</p>}
-    {attachments.length > 0 && (
-      <div className="flex flex-wrap gap-1.5">
-        {attachments.map(item => (
-          <div key={item.id} className="inline-flex max-w-[180px] items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-2 py-1 text-xs shadow-sm dark:border-slate-700 dark:bg-slate-900">
-            {item.mimeType.startsWith('image/') && <img src={item.dataUrl} alt={item.name} className="h-5 w-5 shrink-0 rounded object-cover" />}
-            <span className="truncate">{item.name}</span>
-            <button type="button" aria-label={t('Remove')} className="shrink-0 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200" onClick={() => setAttachments(prev => prev.filter(a => a.id !== item.id))}>
-              <X size={12} />
-            </button>
-          </div>
-        ))}
-      </div>
-    )}
-    <div className="flex items-end gap-1.5">
-      {canAttach && (
-        <>
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            accept="image/*,.txt,.md,.json,.csv,.log,.ts,.tsx,.js,.py"
-            className="hidden"
-            onChange={event => {
-              if (event.target.files) void addFiles(event.target.files);
-              event.target.value = '';
-            }}
-          />
-          <Button
-            size="sm"
-            type="button"
-            variant="ghost"
-            disabled={busy || attachments.length >= 8}
-            title={t('Attach file')}
-            aria-label={t('Attach file')}
-            className="h-9 w-9 shrink-0 px-0"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <Paperclip size={15} />
-          </Button>
-        </>
-      )}
-      <textarea
-        name="sharedDraft"
-        aria-label={t('Message shared agent')}
-        placeholder={t('Write a message to the shared agent…')}
-        className="min-h-10 max-h-36 flex-1 resize-y rounded-xl border border-slate-300/80 bg-white px-3 py-2 text-sm shadow-inner focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900"
-        value={draft}
-        disabled={busy}
-        onChange={event => edit(event.target.value)}
-        onPaste={event => {
-          if (!canAttach || !event.clipboardData.files.length) return;
-          event.preventDefault();
-          void addFiles(event.clipboardData.files);
-        }}
-        onKeyDown={event => {
-          if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-            event.preventDefault();
-            void submit();
-          }
-        }}
-      />
-      {running && capabilities?.interrupt !== false && (
-        <Button
-          size="sm"
-          type="button"
-          variant="secondary"
-          disabled={busy}
-          title={t('Stop current run')}
-          aria-label={t('Stop current run')}
-          className="h-9 shrink-0 gap-1 px-2.5 text-rose-600 dark:text-rose-400"
-          onClick={() => void runControl('stop')}
-        >
-          <Square size={12} fill="currentColor" />
-        </Button>
-      )}
-      {!running && capabilities?.compact && (
-        <Button
-          size="sm"
-          type="button"
-          variant="ghost"
-          disabled={busy}
-          title={t('Compact session')}
-          aria-label={t('Compact session')}
-          className="h-9 w-9 shrink-0 px-0"
-          onClick={() => void runControl('compact')}
-        >
-          <Minimize2 size={14} />
-        </Button>
-      )}
-      <Button
-        size="sm"
-        type="button"
-        disabled={busy || (!draft.trim() && !attachments.length) || writer.budget?.remaining === 0}
-        onClick={() => void submit()}
-        className="h-9 shrink-0 gap-1 px-3"
-      >
-        <Send size={13} />
-        <span>{t('Send')}</span>
-      </Button>
-    </div>
-    {tracking && <Button size="sm" type="button" variant="ghost" disabled={busy} onClick={() => void checkReceipt()}>{t('Check delivery')}</Button>}
-    {notice && <p role="status" className="text-xs text-slate-500">{notice}</p>}
-  </div>;
+  return <FederatedNativeComposer
+    draft={draft}
+    onDraftChange={edit}
+    attachments={attachments}
+    onAttachmentsChange={setAttachments}
+    busy={busy}
+    running={running}
+    canAttach={capabilities?.attachments !== false}
+    canCompact={capabilities?.compact === true}
+    canInterrupt={capabilities?.interrupt !== false}
+    notice={notice}
+    error={error}
+    onSubmit={submit}
+    onStop={() => runControl('stop')}
+    onCompact={() => runControl('compact')}
+    extraFooter={<>
+      {writer.budget && <p className="mt-1 px-2 text-[11px] text-slate-500">{t('Paid by {payer} · {left}/{limit} turns left today (UTC)', {
+        payer: writer.budget.payer, left: String(writer.budget.remaining), limit: String(writer.budget.turnsPerDay),
+      })}</p>}
+      {tracking && <div className="mt-1 px-1"><Button size="sm" type="button" variant="ghost" disabled={busy} onClick={() => void checkReceipt()}>{t('Check delivery')}</Button></div>}
+    </>}
+  />;
 }
 
 const sharedRead = mountedReads<[Page, Writer | undefined]>();

@@ -20,6 +20,7 @@ import { isolatedExecution } from './isolated-execution.js';
 import { CreationOffers, type CreationProfile } from './creation.js';
 import { socketProfile, socketWorker, type SocketProfile } from './creation-socket.js';
 import { DynamicPairingStore, recipientFromDynamic } from './pairing.js';
+import { FederationAuditLog, attachFederationOrigins } from './audit.js';
 import {
   nativeCreationProfile,
   nativeSessionWorker,
@@ -301,6 +302,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
   const contactKey = (ownerId: string, peer: Recipient) =>
     JSON.stringify([ownerId, bindingKey(peer.binding), principalKey(peer.actor)]);
   const lookup = db.prepare('SELECT category FROM federation_contacts WHERE identity=?');
+  const audit = new FederationAuditLog(db);
   db.exec('CREATE TABLE IF NOT EXISTS federation_requests (grant_id TEXT PRIMARY KEY)');
   db.exec('CREATE TABLE IF NOT EXISTS federation_auto_participate (grant_id TEXT PRIMARY KEY)');
   db.exec(`CREATE TRIGGER IF NOT EXISTS federation_clear_requests AFTER UPDATE OF state ON federation_invitations
@@ -659,6 +661,9 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
         certificatePem: serverCertPem,
       };
     },
+    audit(options) {
+      return audit.recent(options);
+    },
   };
 
   const server = publicationServer(
@@ -760,7 +765,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
             return {
               revision: snap.revision,
               session: snap.session,
-              messages: snap.messages.slice(-160),
+              messages: attachFederationOrigins(snap.messages.slice(-160), audit.originsForSession(key)),
               running: isRunning(rawSession),
               ...(activeRunId ? { activeRunId } : {}),
               capabilities: {
@@ -782,14 +787,81 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
           },
           async command(peer, target, input) {
             const key = resolveTargetKey(peer, target);
+            const route = byId.get(peer.binding.bindingId);
+            const baseAudit = {
+              id: input.commandId,
+              event: 'remote_command' as const,
+              bindingId: peer.binding.bindingId,
+              hubId: peer.actor.issuer,
+              ...(route?.label ? { hubLabel: route.label } : {}),
+              actorSubject: peer.actor.subject,
+              ...(input.senderLabel ? { senderLabel: input.senderLabel } : {}),
+              grantId: target.grantId,
+              ...(key ? { sessionKey: key } : {}),
+              action: input.action,
+              textChars: typeof input.text === 'string' ? input.text.length : 0,
+              mediaCount: Array.isArray(input.media) ? input.media.length : 0,
+              ...(typeof input.text === 'string' && input.text ? { textPreview: input.text.slice(0, 120) } : {}),
+            };
             if (!key || !source.nativeBridge?.sendRichCommand) {
+              audit.record({ ...baseAudit, status: 403 });
               throw new TurnAuthorizationError();
             }
-            return source.nativeBridge.sendRichCommand(key, input);
+            try {
+              const result = await source.nativeBridge.sendRichCommand(key, input);
+              audit.record({ ...baseAudit, status: 202 });
+              return result;
+            } catch (error) {
+              audit.record({ ...baseAudit, status: error instanceof TurnAuthorizationError ? 403 : 500 });
+              throw error;
+            }
+          },
+          onSubmitAudit(peer, target, input) {
+            const key = resolveTargetKey(peer, target);
+            const route = byId.get(peer.binding.bindingId);
+            audit.record({
+              id: input.commandId,
+              event: 'remote_submit',
+              bindingId: peer.binding.bindingId,
+              hubId: peer.actor.issuer,
+              ...(route?.label ? { hubLabel: route.label } : {}),
+              actorSubject: peer.actor.subject,
+              ...(input.senderLabel ? { senderLabel: input.senderLabel } : {}),
+              grantId: target.grantId,
+              ...(key ? { sessionKey: key } : {}),
+              action: 'send',
+              textChars: input.text.length,
+              mediaCount: 0,
+              ...(input.text ? { textPreview: input.text.slice(0, 120) } : {}),
+              status: input.status,
+            });
           },
         };
       })(),
-      ...(source.hubProxy ? { hubProxy: (_peer, input) => source.hubProxy!(input) } : {}),
+      ...(source.hubProxy
+        ? {
+            async hubProxy(peer, input) {
+              const res = await source.hubProxy!(input);
+              if (input.method !== 'GET' && input.method !== 'HEAD') {
+                const route = byId.get(peer.binding.bindingId);
+                const cleanPath = input.path.split('?')[0] ?? input.path;
+                audit.record({
+                  event: 'hub_proxy',
+                  bindingId: peer.binding.bindingId,
+                  hubId: peer.actor.issuer,
+                  ...(route?.label ? { hubLabel: route.label } : {}),
+                  actorSubject: peer.actor.subject,
+                  ...(input.senderLabel ? { senderLabel: input.senderLabel } : {}),
+                  action: `${input.method} ${cleanPath}`,
+                  textChars: input.body?.byteLength ?? 0,
+                  mediaCount: 0,
+                  status: res.status,
+                });
+              }
+              return res;
+            },
+          }
+        : {}),
     },
   );
   return { management, server, execution };

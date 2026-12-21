@@ -926,6 +926,21 @@ function DesktopMessageBubbleContent({ message, isRecent, onMediaLoad }: { messa
       message.media?.length && 'space-y-2',
     )}>
       <MessageDelivery message={message} placement="header" />
+      {message.federationOrigin && (
+        <div
+          className={cn(
+            'mb-1 inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold',
+            isUser ? 'bg-white/18 text-white/95' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+          )}
+          title={`${message.federationOrigin.hubId} · ${message.federationOrigin.subject}`}
+        >
+          <span className="truncate">
+            {message.federationOrigin.hubLabel || message.federationOrigin.bindingId}
+            {' · '}
+            {message.federationOrigin.senderLabel || message.federationOrigin.subject}
+          </span>
+        </div>
+      )}
       <QueueMessageBody message={message}>{hasText ? <MarkdownText text={displayText} media={message.media} tone={isUser ? 'user' : 'default'} /> : null}</QueueMessageBody>
       <DesktopMessageMedia media={message.media} onLoad={onMediaLoad} />
       {failureText && isUser ? <p className={cn('mt-2 text-xs font-black', isUser ? 'text-red-100' : 'text-red-600')}>{failureText}</p> : null}
