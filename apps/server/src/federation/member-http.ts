@@ -786,6 +786,8 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
               if (stopped) return false;
               try { controller.enqueue(encoder.encode(frame)); return true; } catch { finish(); return false; }
             };
+            const onAbort = () => finish();
+            c.req.raw.signal.addEventListener('abort', onAbort, { once: true });
             void (async () => {
               try {
                 while (!stopped && !c.req.raw.signal.aborted) {
@@ -841,6 +843,7 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
               } catch {
                 /* Upstream closed or aborted; client reconnects. */
               } finally {
+                c.req.raw.signal.removeEventListener('abort', onAbort);
                 finish();
               }
             })();

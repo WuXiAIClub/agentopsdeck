@@ -435,3 +435,77 @@ test('federation mTLS negotiates brotli compression and streams delta SSE events
   streamAc.abort();
   await reader.cancel().catch(() => undefined);
 });
+
+test('startAsyncFederation close() immediately ends active SSE stream without hanging', async t => {
+  const { startAsyncFederation } = await import('./async-federation-owner.js');
+  const dir = mkdtempSync(join(tmpdir(), 'aod-sse-close-'));
+  const host = '127.0.0.1';
+  const probe = createServer();
+  await new Promise<void>(resolve => probe.listen(0, host, resolve));
+  const addr = probe.address();
+  assert.ok(addr && typeof addr !== 'string');
+  const port = addr.port;
+  await new Promise<void>(resolve => probe.close(() => resolve()));
+  function makeCert(name: string) {
+    const key = join(dir, name + '.key'), cert = join(dir, name + '.crt');
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256',
+      '-nodes', '-days', '1', '-subj', '/CN=' + name, '-addext', 'subjectAltName=IP:127.0.0.1',
+      '-keyout', key, '-out', cert], { stdio: 'ignore' });
+    return { key, cert };
+  }
+  const pubCert = makeCert('pub');
+  const subCert = makeCert('sub');
+  const nodeId = 'node_00000000-0000-4000-8000-0000000000bb';
+  const hubB = 'hub-b';
+  const inviteId = randomUUID();
+  const expires = Date.now() + 120_000;
+  const sessionKey = 'codex:close-demo';
+  const deck = new DeckStore();
+  deck.upsertSession({ sessionKey, agentId: 'codex', title: 'Close Demo', status: 'idle' });
+  deck.addMessage({ sessionKey, role: 'user', text: 'hello', id: 'm1', createdAt: 1 });
+  const pubFile = join(dir, 'pub.json');
+  writeFileSync(pubFile, JSON.stringify({
+    publication: {
+      ...pubCert, ca: subCert.cert, host, port,
+      recipients: [{ hubId: hubB, bindingId: 'pair', subject: 'alice', certificate: subCert.cert, sessions: { chat: sessionKey } }],
+      offers: [{ id: inviteId, binding: 'pair', alias: 'chat', expires }],
+    },
+  }));
+  const subFile = join(dir, 'sub.json');
+  writeFileSync(subFile, JSON.stringify({
+    imports: [{
+      ...subCert, ca: pubCert.cert, certificate: pubCert.cert,
+      origin: `https://${host}:${port}`, nodeId, subject: 'alice', bindingId: 'pair',
+    }],
+  }));
+  const pubService = await startFederation({ file: pubFile, database: join(dir, 'pub.sqlite'), exportEnabled: true, importEnabled: false }, nodeId,
+    { standalone: true, deck, nodeId, connectionId: nodeId, ready: () => true });
+  const asyncSub = await startAsyncFederation({ file: subFile, database: join(dir, 'sub.sqlite'), exportEnabled: false, importEnabled: true }, hubB);
+  const scope = 'c'.repeat(64);
+  const requests = new AsyncHubMemberRequests({
+    command: async () => ({ principal: { userId: 'alice', admin: false }, recoveryScope: scope }),
+  } as Pick<AsyncHubMemberOwner, 'command'>);
+  t.after(async () => {
+    requests.close();
+    await asyncSub.close();
+    await pubService.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const router = asyncSub.createMemberRouter(requests);
+  const acceptRes = await router.request(`/publishers/pair/invitations/${inviteId}/accept`, {
+    method: 'POST', headers: { 'x-agentopsdeck-recovery-scope': scope },
+  });
+  assert.equal(acceptRes.status, 200);
+  const { mountId } = await acceptRes.json() as { mountId: string };
+  const snap = await (await router.request(`/mounts/${mountId}/snapshot`)).json() as { etag: string };
+  const streamRes = await router.request(`/mounts/${mountId}/stream?since=${snap.etag}`);
+  assert.equal(streamRes.status, 200);
+  const reader = streamRes.body!.getReader();
+  const first = await reader.read();
+  assert.equal(first.done, false);
+  const started = Date.now();
+  await asyncSub.close();
+  const tail = await reader.read();
+  assert.equal(tail.done, true);
+  assert.ok(Date.now() - started < 3000);
+});

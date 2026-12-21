@@ -248,7 +248,11 @@ export async function startAsyncFederation(
     }
     if (msg.kind === 'httpStreamStart') {
       const waiter = pendingHttp.get(msg.reqId);
-      if (!waiter) {
+      if (!waiter || stop.signal.aborted || closed) {
+        if (waiter) {
+          pendingHttp.delete(msg.reqId);
+          waiter.reject(new Error('Federation owner closing'));
+        }
         if (!closed) try { worker.postMessage({ kind: 'httpAbort', reqId: msg.reqId }); } catch { /* ignore */ }
         return;
       }
@@ -323,6 +327,11 @@ export async function startAsyncFederation(
     closingPromise = (async () => {
       if (closed) return;
       stop.abort();
+      // Immediately end active SSE streams on the main thread so HTTP listeners drain without waiting for TimeoutStopSec.
+      for (const [reqId, stream] of [...activeStreams.entries()]) {
+        try { worker.postMessage({ kind: 'httpAbort', reqId }); } catch { /* worker already gone */ }
+        stream.close();
+      }
       try { worker.postMessage({ kind: 'close' }); } catch { /* worker already gone */ }
       let timer: ReturnType<typeof setTimeout> | undefined;
       await Promise.race([
@@ -375,7 +384,7 @@ export async function startAsyncFederation(
     app.all('*', async c => {
       const request = c.req.raw;
       c.header('Cache-Control', 'private, no-store');
-      if (closed) return c.body(null, 503);
+      if (closed || stop.signal.aborted) return c.body(null, 503);
       try {
         const authority = await requests.begin(request);
         const hint = request.headers.get('x-agentopsdeck-recovery-scope');

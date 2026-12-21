@@ -293,7 +293,7 @@ port.on('message', (raw: MainToWorkerMessage) => {
           } finally {
             ac.signal.removeEventListener('abort', onAbort);
             reader.cancel().catch(() => undefined);
-            if (!closing) port.postMessage({ kind: 'httpStreamEnd', reqId: raw.reqId });
+            try { port.postMessage({ kind: 'httpStreamEnd', reqId: raw.reqId }); } catch { /* port already closed */ }
           }
           return;
         }
