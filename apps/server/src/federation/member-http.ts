@@ -519,14 +519,19 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     const actor = actors.get(c.req.raw)!;
     const mount = c.req.param('mount');
     if (!/^[a-f0-9-]{36}$/.test(mount)) return c.body(null, 400);
-    const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(4000)]);
+    const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(8000)]);
+    let hadTransient = false;
     for (const target of mounts.sources(actor, mount)) {
       const peer = peers.find(p => bindingKey(p.recipient.binding) === bindingKey(target.binding)
         && principalKey(p.recipient.actor) === principalKey(actor));
       if (!peer) continue;
       try {
         const reply = await peer.dispatch(peer.recipient, '/sessions/' + target.grantId + '/meta', signal);
-        if (reply.status !== 200) { await reply.body?.cancel(); continue; }
+        if (reply.status !== 200) {
+          if (reply.status >= 500 || reply.status === 408 || reply.status === 429) hadTransient = true;
+          await reply.body?.cancel();
+          continue;
+        }
         const data = await reply.json() as Record<string, unknown>;
         return c.json({
           publisher: target.binding.bindingId,
@@ -537,22 +542,27 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
           collaborationEnabled: data.collaborationEnabled === true,
           collaborationAvailable: data.collaborationAvailable === true,
         });
-      } catch { /* Try next source if available. */ }
+      } catch { hadTransient = true; }
     }
-    return c.notFound();
+    return hadTransient ? c.body(null, 503) : c.notFound();
   });
   app.get('/mounts/:mount/participation', async c => {
     const actor = actors.get(c.req.raw)!;
     const mount = c.req.param('mount');
     const sources = mounts.sources(actor, mount);
-    const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(4000)]);
+    const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(8000)]);
+    let hadTransient = false;
     for (const target of sources) {
       const peer = peers.find(p => bindingKey(p.recipient.binding) === bindingKey(target.binding)
         && principalKey(p.recipient.actor) === principalKey(actor));
       if (!peer) continue;
       try {
         const reply = await peer.dispatch(peer.recipient, '/sessions/' + target.grantId + '/participation', signal);
-        if (reply.status !== 200) { await reply.body?.cancel(); continue; }
+        if (reply.status !== 200) {
+          if (reply.status >= 500 || reply.status === 408 || reply.status === 429) hadTransient = true;
+          await reply.body?.cancel();
+          continue;
+        }
         const { version, budget } = await reply.json() as { version: number;
           budget?: { payer: string; remaining: number; turnsPerDay: number } };
         if (budget !== undefined && (!budget || typeof budget.payer !== 'string'
@@ -562,9 +572,9 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
         if (Number.isSafeInteger(version) && version > 0)
           return c.json({ source: target.binding.bindingId, grant: target.grantId, version,
             ...(budget ? { budget: { payer: budget.payer, remaining: budget.remaining, turnsPerDay: budget.turnsPerDay } } : {}) });
-      } catch { /* Try next source if available. */ }
+      } catch { hadTransient = true; }
     }
-    return c.json({ version: 0 });
+    return hadTransient ? c.body(null, 503) : c.json({ version: 0 });
   });
   app.get('/mounts/:mount/receipts/:binding/:grant/:request', async c => {
     const actor = scoped.get(c.req)!;
@@ -630,22 +640,41 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     const actor = actors.get(c.req.raw)!;
     const mount = c.req.param('mount');
     if (!/^[a-f0-9-]{36}$/.test(mount)) return c.body(null, 400);
-    const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(8000)]);
+    const rawSince = c.req.query('since');
+    const sinceQuery = rawSince && /^[a-f0-9]{16,64}$/.test(rawSince) ? `?since=${rawSince}` : '';
+    const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(12000)]);
+    let hadTransient = false;
     for (const target of mounts.sources(actor, mount)) {
       const peer = peers.find(p => bindingKey(p.recipient.binding) === bindingKey(target.binding)
         && principalKey(p.recipient.actor) === principalKey(actor));
       if (!peer) continue;
       try {
-        const reply = await peer.dispatch(peer.recipient, '/sessions/' + target.grantId + '/snapshot', signal);
-        if (reply.status !== 200) { await reply.body?.cancel(); continue; }
+        const reply = await peer.dispatch(peer.recipient, `/sessions/${target.grantId}/snapshot${sinceQuery}`, signal);
+        if (reply.status !== 200) {
+          if (reply.status >= 500 || reply.status === 408 || reply.status === 429) hadTransient = true;
+          await reply.body?.cancel();
+          continue;
+        }
         const data = await reply.json() as {
           revision?: number;
+          etag?: string;
+          unchanged?: boolean;
           session?: Record<string, unknown>;
           messages?: Array<Record<string, unknown>>;
           running?: boolean;
           activeRunId?: string;
           capabilities?: { attachments: boolean; compact: boolean; interrupt: boolean };
         };
+        if (data.unchanged === true) {
+          return c.json({
+            revision: data.revision ?? 0,
+            ...(typeof data.etag === 'string' ? { etag: data.etag } : {}),
+            unchanged: true,
+            running: data.running === true,
+            ...(typeof data.activeRunId === 'string' ? { activeRunId: data.activeRunId } : {}),
+            capabilities: data.capabilities ?? { attachments: false, compact: false, interrupt: true },
+          });
+        }
         const rewritten = (data.messages ?? []).map(msg => {
           const msgId = typeof msg.id === 'string' ? msg.id : '';
           const mediaList = Array.isArray(msg.media) ? msg.media : undefined;
@@ -670,15 +699,16 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
         });
         return c.json({
           revision: data.revision ?? 0,
+          ...(typeof data.etag === 'string' ? { etag: data.etag } : {}),
           session: data.session ?? null,
           messages: rewritten,
           running: data.running === true,
           ...(typeof data.activeRunId === 'string' ? { activeRunId: data.activeRunId } : {}),
           capabilities: data.capabilities ?? { attachments: false, compact: false, interrupt: true },
         });
-      } catch { /* Try next source if available. */ }
+      } catch { hadTransient = true; }
     }
-    return c.notFound();
+    return hadTransient ? c.body(null, 503) : c.notFound();
   });
   app.get('/mounts/:mount/detail/:messageId', async c => {
     const actor = actors.get(c.req.raw)!;

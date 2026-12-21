@@ -490,8 +490,10 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
       }
       return { sessions, cursor };
     },
-    async snapshot(id: string, signal: AbortSignal): Promise<{
+    async snapshot(id: string, signal: AbortSignal, since?: string): Promise<{
       revision: number;
+      etag?: string;
+      unchanged?: boolean;
       session: Record<string, unknown> | null;
       messages: ChatMessage[];
       running: boolean;
@@ -500,20 +502,35 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
     }> {
       if (!enabled) throw new Error('Sharing disabled');
       mountId(id);
-      const data = await get(root + '/' + id + '/snapshot', signal);
-      if (!Array.isArray(data.messages)) throw new Error('Invalid shared snapshot');
+      const q = since && /^[a-f0-9]{16,64}$/.test(since) ? `?since=${since}` : '';
+      const data = await get(root + '/' + id + '/snapshot' + q, signal);
       const caps = data.capabilities && typeof data.capabilities === 'object' ? data.capabilities as Record<string, unknown> : {};
+      const capabilities = {
+        attachments: caps.attachments === true,
+        compact: caps.compact === true,
+        interrupt: caps.interrupt !== false,
+      };
+      if (data.unchanged === true) {
+        return {
+          revision: typeof data.revision === 'number' ? data.revision : 0,
+          ...(typeof data.etag === 'string' ? { etag: data.etag } : {}),
+          unchanged: true,
+          session: null,
+          messages: [],
+          running: data.running === true,
+          ...(typeof data.activeRunId === 'string' && data.activeRunId ? { activeRunId: data.activeRunId } : {}),
+          capabilities,
+        };
+      }
+      if (!Array.isArray(data.messages)) throw new Error('Invalid shared snapshot');
       return {
         revision: typeof data.revision === 'number' ? data.revision : 0,
+        ...(typeof data.etag === 'string' ? { etag: data.etag } : {}),
         session: data.session && typeof data.session === 'object' ? data.session as Record<string, unknown> : null,
         messages: data.messages as ChatMessage[],
         running: data.running === true,
         ...(typeof data.activeRunId === 'string' && data.activeRunId ? { activeRunId: data.activeRunId } : {}),
-        capabilities: {
-          attachments: caps.attachments === true,
-          compact: caps.compact === true,
-          interrupt: caps.interrupt !== false,
-        },
+        capabilities,
       };
     },
     async models(id: string, signal: AbortSignal): Promise<{

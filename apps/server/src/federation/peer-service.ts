@@ -32,10 +32,12 @@ export function renewShares(peer: Recipient, owner: ReadAuthority, invites: Invi
 }
 
 export type SessionRichHandlers = {
-  snapshot?(peer: Recipient, target: import('./read-authority.js').ReadTarget, signal: AbortSignal): Promise<{
+  snapshot?(peer: Recipient, target: import('./read-authority.js').ReadTarget, signal: AbortSignal, since?: string): Promise<{
     revision: number;
-    session: unknown;
-    messages: unknown[];
+    etag?: string;
+    unchanged?: boolean;
+    session?: unknown;
+    messages?: unknown[];
     running: boolean;
     activeRunId?: string;
     capabilities: { attachments: boolean; compact: boolean; interrupt: boolean };
@@ -216,7 +218,9 @@ export function publicationServer(identity: PeerIdentity, peers: readonly PeerRo
     }
     if (parts[3] === 'snapshot' && target) {
       if (!extras?.richHandlers?.snapshot) return new Response(null, { status: 404 });
-      return extras.richHandlers.snapshot(peer, target, req.signal).then(snap => {
+      const rawSince = new URL(req.url).searchParams.get('since') ?? undefined;
+      const since = rawSince && /^[a-f0-9]{16,64}$/.test(rawSince) ? rawSince : undefined;
+      return extras.richHandlers.snapshot(peer, target, req.signal, since).then(snap => {
         if (!allowed() || !snap) return new Response(null, { status: 404 });
         return Response.json(snap);
       });

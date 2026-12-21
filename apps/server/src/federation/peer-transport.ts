@@ -1,5 +1,5 @@
 import { X509Certificate } from 'node:crypto';
-import { createServer, request } from 'node:https';
+import { Agent, createServer, request } from 'node:https';
 import { checkServerIdentity } from 'node:tls';
 import type { TLSSocket } from 'node:tls';
 import { bindingKey, principalKey } from './foundation.js';
@@ -21,7 +21,7 @@ function method(path: string) {
   if (/^\/sessions\/[a-f0-9-]{36}\/settings$/.test(path)) return 'POST';
   if (/^\/sessions\/[a-f0-9-]{36}\/resource\/(?:token-usage|files|skills|goal|guidance|interactions|automation)(?:\?[a-zA-Z0-9_=&.%-]{0,512})?$/.test(path)) return 'GET';
   if (/^\/sessions\/[a-f0-9-]{36}\/resource-write$/.test(path)) return 'POST';
-  if (/^\/sessions\/[a-f0-9-]{36}\/snapshot$/.test(path)) return 'GET';
+  if (/^\/sessions\/[a-f0-9-]{36}\/snapshot(?:\?since=[a-f0-9]{16,64})?$/.test(path)) return 'GET';
   if (/^\/sessions\/[a-f0-9-]{36}\/detail\/[^/?#]{1,512}$/.test(path)) return 'GET';
   if (/^\/sessions\/[a-f0-9-]{36}\/media\/[^/?#]{1,512}\/[a-f0-9]{64}$/.test(path)) return 'GET';
   if (path === '/layouts') return 'GET';
@@ -146,6 +146,17 @@ export function peerDispatch(origin: string, identity: PeerIdentity, route: Peer
   const pin = new X509Certificate(route.certificate).fingerprint256;
   const binding = bindingKey(route.recipient.binding), actor = principalKey(route.recipient.actor);
   const trustedCas = [identity.ca, Buffer.from(route.certificate)];
+  const agent = new Agent({
+    ...identity,
+    ca: trustedCas,
+    keepAlive: true,
+    keepAliveMsecs: 30_000,
+    maxSockets: 16,
+    maxFreeSockets: 4,
+    rejectUnauthorized: true,
+    checkServerIdentity: (host, cert) => checkServerIdentity(host, cert)
+      ?? (cert.fingerprint256 === pin ? undefined : new Error('Wrong peer certificate')),
+  });
   return async (target: Recipient, path: string, signal: AbortSignal,
     submission?: Record<string, unknown>) => {
     if (bindingKey(target.binding) !== binding || principalKey(target.actor) !== actor)
@@ -153,9 +164,12 @@ export function peerDispatch(origin: string, identity: PeerIdentity, route: Peer
     const verb = method(path);
     const expectsBody = path.endsWith('/submit') || path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write') || path === '/hub-proxy';
     if (expectsBody !== !!submission) throw new Error('Invalid peer payload');
-    const timeoutMs = path === '/hub-proxy' ? 20000 : (path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write')) ? 15000 : 8000;
-    return new Promise<Response>((resolve, reject) => {
-      const req = request(endpoint, { ...identity, ca: trustedCas, path, method: verb, agent: false, rejectUnauthorized: true,
+    const timeoutMs = path === '/hub-proxy' ? 20000
+      : (path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write')) ? 15000
+      : path.includes('/snapshot') ? 12000
+      : 8000;
+    const sendOnce = (allowReuse: boolean): Promise<Response> => new Promise<Response>((resolve, reject) => {
+      const req = request(endpoint, { ...identity, ca: trustedCas, path, method: verb, agent: allowReuse ? agent : false, rejectUnauthorized: true,
         signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
         checkServerIdentity: (host, cert) => checkServerIdentity(host, cert)
           ?? (cert.fingerprint256 === pin ? undefined : new Error('Wrong peer certificate')),
@@ -176,8 +190,15 @@ export function peerDispatch(origin: string, identity: PeerIdentity, route: Peer
           resolve(new Response(status === 204 ? null : new Uint8Array(Buffer.concat(chunks)), { status, ...(headers ? { headers } : {}) }));
         });
       });
-      req.on('error', reject);
+      req.on('error', err => {
+        if (allowReuse && req.reusedSocket && verb === 'GET' && !signal.aborted) {
+          sendOnce(false).then(resolve, reject);
+          return;
+        }
+        reject(err);
+      });
       req.end(submission ? JSON.stringify(submission) : undefined);
     });
+    return sendOnce(true);
   };
 }

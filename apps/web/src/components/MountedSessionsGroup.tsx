@@ -1339,8 +1339,14 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
     const { signal } = controller;
     let timer: number | undefined;
     let retries = 0;
+    let lastEtag: string | undefined;
+    let hasContent = false;
+    let lastWriterCheck = 0;
     const clear = () => {
       position.current = undefined;
+      lastEtag = undefined;
+      hasContent = false;
+      lastWriterCheck = 0;
       setPage(undefined);
       setSnapshot(undefined);
       setWriter(undefined);
@@ -1350,15 +1356,36 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
       try {
         const client = await openMountedSessions(true);
         if (recoveryEpoch() !== epoch) throw new DOMException('Account changed', 'AbortError');
-        const access = await client.writer(id, signal).catch(() => undefined);
-        if (signal.aborted || document.hidden || recoveryEpoch() !== epoch) return;
-        setWriter(access);
+        const checkWriter = lastWriterCheck === 0 || Date.now() - lastWriterCheck >= 15_000;
+        const writerPromise = checkWriter
+          ? client.writer(id, signal).then(access => {
+              lastWriterCheck = Date.now();
+              return { ok: true as const, access };
+            }).catch(() => ({ ok: false as const, access: undefined }))
+          : Promise.resolve(undefined);
         if (!legacyOnly.current) {
           try {
-            const snap = await client.snapshot(id, signal);
+            const [snap, writerResult] = await Promise.all([
+              client.snapshot(id, signal, hasContent ? lastEtag : undefined),
+              writerPromise,
+            ]);
             if (signal.aborted || document.hidden || recoveryEpoch() !== epoch) return;
-            setSnapshot(snap);
-            setPage(undefined);
+            if (writerResult?.ok) setWriter(writerResult.access);
+            if (snap.unchanged && hasContent) {
+              if (snap.etag) lastEtag = snap.etag;
+              setSnapshot(prev => prev ? {
+                ...prev,
+                revision: snap.revision,
+                running: snap.running,
+                ...(snap.activeRunId ? { activeRunId: snap.activeRunId } : {}),
+                capabilities: snap.capabilities,
+              } : prev);
+            } else {
+              lastEtag = snap.etag;
+              hasContent = true;
+              setSnapshot(snap);
+              setPage(undefined);
+            }
             retries = 0;
             fail(false);
             timer = window.setTimeout(read, snap.running ? 1200 : 2500);
@@ -1375,13 +1402,18 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
         const previous = position.current;
         const started = performance.now();
         const key = JSON.stringify([epoch, id, previous?.cursor, previous?.checkpoint]);
-        const [value] = await sharedRead(key, signal, async shared => {
-          const c2 = await openMountedSessions(true);
-          if (recoveryEpoch() !== epoch) throw new DOMException('Account changed', 'AbortError');
-          return Promise.all([c2.messages(id, shared, previous, !!previous), Promise.resolve(undefined)]);
-        });
+        const [[value], writerResult] = await Promise.all([
+          sharedRead(key, signal, async shared => {
+            const c2 = await openMountedSessions(true);
+            if (recoveryEpoch() !== epoch) throw new DOMException('Account changed', 'AbortError');
+            return Promise.all([c2.messages(id, shared, previous, !!previous), Promise.resolve(undefined)]);
+          }),
+          writerPromise,
+        ]);
         if (signal.aborted || document.hidden || recoveryEpoch() !== epoch) return;
+        if (writerResult?.ok) setWriter(writerResult.access);
         position.current = { ...value, messages: [...(previous?.messages ?? []), ...value.messages].slice(-100) };
+        hasContent = true;
         setPage(position.current);
         retries = 0;
         fail(false);
@@ -1390,19 +1422,33 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
       } catch (error) {
         if (signal.aborted) return;
         const reset = position.current && error instanceof ApiResponseError && error.status === 409;
-        clear();
-        if (reset) timer = window.setTimeout(read, 0);
-        else {
-          fail(true);
-          const transient = error instanceof ApiResponseError ? error.status >= 500
-            : error instanceof TypeError || (error instanceof DOMException && error.name === 'TimeoutError');
-          if (transient && retries < 3) timer = window.setTimeout(read, 1000 * 2 ** retries++);
+        if (reset) {
+          position.current = undefined;
+          timer = window.setTimeout(read, 0);
+          return;
         }
+        const revoked = error instanceof ApiResponseError && (error.status === 401 || error.status === 403 || error.status === 404);
+        if (revoked) {
+          clear();
+          fail(true);
+          return;
+        }
+        // Transient network / timeout / 5xx error: keep the last rendered transcript visible
+        // and keep retrying with capped backoff instead of wiping the screen.
+        lastWriterCheck = 0;
+        if (!hasContent) fail(true);
+        const delay = Math.min(10_000, 1000 * 2 ** Math.min(retries, 4));
+        retries++;
+        timer = window.setTimeout(read, delay);
       } finally { if (!signal.aborted) loading(false); }
     }
     function visibility() {
-      if (document.hidden) { controller.abort(); window.clearTimeout(timer); clear(); }
-      else setRefresh(n => n + 1);
+      if (document.hidden) {
+        controller.abort();
+        window.clearTimeout(timer);
+      } else {
+        setRefresh(n => n + 1);
+      }
     }
     function invalidate() {
       controller.abort();

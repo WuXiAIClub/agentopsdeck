@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { isIP } from 'node:net';
@@ -736,7 +737,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
             || ['running', 'starting', 'waiting'].includes(runtime?.phase ?? '');
         };
         return {
-          async snapshot(peer, target, signal) {
+          async snapshot(peer, target, signal, since) {
             const key = resolveTargetKey(peer, target);
             if (!key) return undefined;
             const snap = source.remoteDeck
@@ -756,23 +757,56 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
             if (!snap.ready || !snap.session) return undefined;
             const rawSession = snap.session as unknown as Record<string, unknown>;
             const runtimeId = key.split(':')[0] || '';
-            const rtObj = rawSession.runtime as { turnId?: string } | undefined;
+            const rtObj = rawSession.runtime as { turnId?: string; phase?: string } | undefined;
             const activeRunId = typeof rtObj?.turnId === 'string' && rtObj.turnId
               ? rtObj.turnId
               : typeof rawSession.activeRunId === 'string' && rawSession.activeRunId
                 ? rawSession.activeRunId
                 : undefined;
+            const running = isRunning(rawSession);
+            const capabilities = {
+              attachments: runtimeId !== 'hermes',
+              compact: runtimeId === 'claude-code' || runtimeId === 'ghcp' || runtimeId === 'antigravity',
+              interrupt: true,
+            };
+            const tail = snap.messages.slice(-160);
+            const origins = audit.originsForSession(key);
+            const last = tail[tail.length - 1] as unknown as Record<string, unknown> | undefined;
+            const prev = tail[tail.length - 2] as unknown as Record<string, unknown> | undefined;
+            const etag = createHash('sha256').update(JSON.stringify([
+              rawSession.title ?? '',
+              rawSession.status ?? '',
+              rawSession.model ?? '',
+              rawSession.modelOverride ?? '',
+              rawSession.thinkingOverride ?? '',
+              rawSession.totalTokens ?? 0,
+              rawSession.updatedAt ?? 0,
+              running,
+              activeRunId ?? '',
+              rtObj?.phase ?? '',
+              tail.length,
+              origins.length,
+              prev ? [prev.id, typeof prev.text === 'string' ? prev.text.length : 0, prev.updatedAt ?? 0, prev.status ?? ''] : null,
+              last ? [last.id, typeof last.text === 'string' ? last.text.length : 0, last.updatedAt ?? 0, last.status ?? '', Array.isArray(last.media) ? last.media.length : 0] : null,
+            ])).digest('hex').slice(0, 24);
+            if (since && since === etag) {
+              return {
+                revision: snap.revision,
+                etag,
+                unchanged: true,
+                running,
+                ...(activeRunId ? { activeRunId } : {}),
+                capabilities,
+              };
+            }
             return {
               revision: snap.revision,
+              etag,
               session: snap.session,
-              messages: attachFederationOrigins(snap.messages.slice(-160), audit.originsForSession(key)),
-              running: isRunning(rawSession),
+              messages: attachFederationOrigins(tail, origins),
+              running,
               ...(activeRunId ? { activeRunId } : {}),
-              capabilities: {
-                attachments: runtimeId !== 'hermes',
-                compact: runtimeId === 'claude-code' || runtimeId === 'ghcp' || runtimeId === 'antigravity',
-                interrupt: true,
-              },
+              capabilities,
             };
           },
           async media(peer, target, messageId, resourceId, signal) {
