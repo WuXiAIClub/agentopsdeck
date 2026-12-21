@@ -793,6 +793,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
     enabled: uiMode !== 'os-desktop',
     paused: placement !== null || modeChangedThisRender,
     debounceMs: 2400,
+    shouldAutoApplyRemote: () => layoutRef.current.panes.length === 0,
     equivalent: areCurrentLayoutsEquivalent,
     merge: reconcileCurrentLayoutConflict,
   });

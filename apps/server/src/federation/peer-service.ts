@@ -31,6 +31,32 @@ export function renewShares(peer: Recipient, owner: ReadAuthority, invites: Invi
   }
 }
 
+export type SessionRichHandlers = {
+  snapshot?(peer: Recipient, target: import('./read-authority.js').ReadTarget, signal: AbortSignal): Promise<{
+    revision: number;
+    session: unknown;
+    messages: unknown[];
+    running: boolean;
+    activeRunId?: string;
+    capabilities: { attachments: boolean; compact: boolean; interrupt: boolean };
+  } | undefined>;
+  media?(peer: Recipient, target: import('./read-authority.js').ReadTarget, messageId: string, resourceId: string, signal: AbortSignal): Promise<{
+    contentType: string;
+    bytes: Uint8Array;
+  } | undefined>;
+  detail?(peer: Recipient, target: import('./read-authority.js').ReadTarget, messageId: string, signal: AbortSignal): Promise<{
+    message: unknown;
+    updatedAt: number;
+  } | undefined>;
+  command?(peer: Recipient, target: import('./read-authority.js').ReadTarget, input: {
+    commandId: string;
+    action: 'send' | 'stop' | 'compact';
+    text?: string;
+    media?: unknown[];
+    expectedRunId?: string;
+  }): Promise<{ ok: true; commandId: string; status?: string }>;
+};
+
 export function publicationServer(identity: PeerIdentity, peers: readonly PeerRoute[] | PeerRouteRegistry, owner: ReadAuthority,
   invites: Invitations, approvedUntil: (id: string) => number | undefined, reader: ConversationReader,
   layouts?: (peer: Recipient) => unknown, submissions?: Submissions, creation?: import('./creation.js').CreationOffers,
@@ -38,6 +64,7 @@ export function publicationServer(identity: PeerIdentity, peers: readonly PeerRo
   extras?: {
     sessionMeta?: SessionMetaResolver;
     onAccepted?: (peer: Recipient, grantId: string) => void;
+    richHandlers?: SessionRichHandlers;
   }) {
   const registry = Array.isArray(peers) ? createPeerRouteRegistry(peers) : peers as PeerRouteRegistry;
   const server = peerServer(identity, registry, (peer, req) => {
@@ -75,7 +102,8 @@ export function publicationServer(identity: PeerIdentity, peers: readonly PeerRo
     }
     if (layouts && pathname === '/layouts') return Response.json(layouts(peer));
     const submit = pathname.endsWith('/submit');
-    if (req.method === 'POST' && !submit && parts[3] !== 'request-access') {
+    const isCommand = pathname.endsWith('/command');
+    if (req.method === 'POST' && !submit && !isCommand && parts[3] !== 'request-access') {
       return Promise.resolve(publisherHttp(invites, owner, async () => peer, approvedUntil).fetch(req)).then(response => {
         if (response.status === 200 && parts[1] === 'invitations' && parts[3] === 'accept' && parts[2]) {
           try { extras?.onAccepted?.(peer, parts[2]); } catch { /* Optional auto-participation never fails acceptance. */ }
@@ -107,6 +135,66 @@ export function publicationServer(identity: PeerIdentity, peers: readonly PeerRo
     if (target && pathname.endsWith('/participation')) {
       const version = submissions?.permission(target);
       return version ? Response.json({ version, budget: submissions?.budget(target) }) : new Response(null, { status: 404 });
+    }
+    if (parts[3] === 'snapshot' && target) {
+      if (!extras?.richHandlers?.snapshot) return new Response(null, { status: 404 });
+      return extras.richHandlers.snapshot(peer, target, req.signal).then(snap => {
+        if (!allowed() || !snap) return new Response(null, { status: 404 });
+        return Response.json(snap);
+      });
+    }
+    if (parts[3] === 'detail' && parts[4] && target) {
+      if (!extras?.richHandlers?.detail) return new Response(null, { status: 404 });
+      let messageId: string;
+      try { messageId = decodeURIComponent(parts[4]); } catch { return new Response(null, { status: 400 }); }
+      return extras.richHandlers.detail(peer, target, messageId, req.signal).then(detail => {
+        if (!allowed() || !detail) return new Response(null, { status: 404 });
+        return Response.json(detail);
+      });
+    }
+    if (parts[3] === 'media' && parts[4] && parts[5] && target) {
+      if (!extras?.richHandlers?.media) return new Response(null, { status: 404 });
+      let messageId: string;
+      try { messageId = decodeURIComponent(parts[4]); } catch { return new Response(null, { status: 400 }); }
+      const resourceId = parts[5];
+      if (!/^[a-f0-9]{64}$/.test(resourceId)) return new Response(null, { status: 400 });
+      return extras.richHandlers.media(peer, target, messageId, resourceId, req.signal).then(asset => {
+        if (!allowed() || !asset) return new Response(null, { status: 404 });
+        return new Response(new Uint8Array(asset.bytes), { status: 200, headers: { 'content-type': asset.contentType } });
+      });
+    }
+    if (isCommand) {
+      if (!submissions || !target || !extras?.richHandlers?.command) return new Response(null, { status: 404 });
+      return req.json().catch(() => null).then(async data => {
+        if (!data || typeof data !== 'object'
+          || typeof data.requestId !== 'string' || !/^[a-zA-Z0-9_.:-]{1,256}$/.test(data.requestId)
+          || !Number.isSafeInteger(data.version) || data.version < 1
+          || (data.action !== 'send' && data.action !== 'stop' && data.action !== 'compact'))
+          return new Response(null, { status: 400 });
+        const version = submissions.permission(target);
+        if (!version || version !== data.version || !allowed()) return new Response(null, { status: 404 });
+        if (data.action === 'send') {
+          const budget = submissions.budget(target);
+          if (budget && budget.remaining <= 0) return new Response(null, { status: 429 });
+        }
+        try {
+          const result = await extras.richHandlers!.command!(peer, target, {
+            commandId: data.requestId,
+            action: data.action,
+            ...(typeof data.text === 'string' ? { text: data.text } : {}),
+            ...(Array.isArray(data.media) ? { media: data.media } : {}),
+            ...(typeof data.expectedRunId === 'string' && data.expectedRunId ? { expectedRunId: data.expectedRunId } : {}),
+          });
+          return Response.json(result, { status: 202 });
+        } catch (error) {
+          const status = (error as { status?: number })?.status;
+          if (status === 400 || status === 403 || status === 404 || status === 409 || status === 429) {
+            return new Response(null, { status });
+          }
+          if (error instanceof TurnAuthorizationError) return new Response(null, { status: 404 });
+          throw error;
+        }
+      });
     }
     if (submit) {
       if (!submissions || !target) return new Response(null, { status: 404 });

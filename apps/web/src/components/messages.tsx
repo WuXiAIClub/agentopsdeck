@@ -93,6 +93,7 @@ function looksLikeOrchestrationMessage(text: string): boolean {
 }
 
 export const ToolDetailCacheContext = React.createContext<ReturnType<typeof createIdleToolDetailCache> | null>(null);
+export const ToolDetailFetcherContext = React.createContext<((sessionKey: string, messageId: string, signal: AbortSignal) => Promise<{ message: ChatMessage; updatedAt: number }>) | null>(null);
 
 export type DesktopMessageRenderItem =
   | { kind: 'message'; message: ChatMessage; index: number; attachedTools?: ChatMessage[] }
@@ -259,6 +260,7 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
   const scrollAnchorRef = useRef<{ container: HTMLElement; chipKey: string; topBefore: number } | null>(null);
   const hoverTimerRef = useRef<number | null>(null);
   const sharedDetailCache = React.useContext(ToolDetailCacheContext);
+  const toolDetailFetcher = React.useContext(ToolDetailFetcherContext);
   const localDetailCache = useMemo(() => createIdleToolDetailCache(), []);
   const detailCache = sharedDetailCache ?? localDetailCache;
   const activeDetailId = useRef<string | null>(null);
@@ -443,10 +445,11 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
       const pairedCallMsg = resultMsg?.toolCallId && resultMsg.toolPhase !== 'call'
         ? messages.find((m) => m.sessionKey === entry.sessionKey && m.toolCallId === resultMsg.toolCallId && m.toolPhase === 'call' && m.id !== entry.id)
         : undefined;
+      const loadDetail = toolDetailFetcher ?? ((sk: string, mid: string, sig: AbortSignal) => api.sessionMessageDetail(sk, mid, sig));
       const [result, pairedCallResult] = await Promise.all([
-        api.sessionMessageDetail(entry.sessionKey, entry.id, controller.signal),
+        loadDetail(entry.sessionKey, entry.id, controller.signal),
         pairedCallMsg?.toolDetailAvailable
-          ? api.sessionMessageDetail(entry.sessionKey, pairedCallMsg.id, controller.signal)
+          ? loadDetail(entry.sessionKey, pairedCallMsg.id, controller.signal)
           : Promise.resolve(undefined),
       ]);
       if (controller.signal.aborted || activeDetailId.current !== entry.id) return;

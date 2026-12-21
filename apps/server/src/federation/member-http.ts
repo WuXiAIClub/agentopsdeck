@@ -6,6 +6,7 @@ import { mountedHttp } from './mounted-http.js';
 import { receiverHttp } from './invitation-http.js';
 import { sanitizeLayoutName, shape } from './layouts.js';
 import { bodyLimit } from 'hono/body-limit';
+import { mediaResourceId } from '../messages/media-resource.js';
 import type { Recipient } from './invitations.js';
 
 export type ImportPeer = {
@@ -578,6 +579,139 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     const { state } = await response.json() as { state: string };
     if (!['queued', 'dispatching', 'accepted', 'blocked', 'outcome_unknown'].includes(state)) return c.body(null, 503);
     return c.json({ state });
+  });
+  app.get('/mounts/:mount/snapshot', async c => {
+    const actor = actors.get(c.req.raw)!;
+    const mount = c.req.param('mount');
+    if (!/^[a-f0-9-]{36}$/.test(mount)) return c.body(null, 400);
+    const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(8000)]);
+    for (const target of mounts.sources(actor, mount)) {
+      const peer = peers.find(p => bindingKey(p.recipient.binding) === bindingKey(target.binding)
+        && principalKey(p.recipient.actor) === principalKey(actor));
+      if (!peer) continue;
+      try {
+        const reply = await peer.dispatch(peer.recipient, '/sessions/' + target.grantId + '/snapshot', signal);
+        if (reply.status !== 200) { await reply.body?.cancel(); continue; }
+        const data = await reply.json() as {
+          revision?: number;
+          session?: Record<string, unknown>;
+          messages?: Array<Record<string, unknown>>;
+          running?: boolean;
+          activeRunId?: string;
+          capabilities?: { attachments: boolean; compact: boolean; interrupt: boolean };
+        };
+        const rewritten = (data.messages ?? []).map(msg => {
+          const msgId = typeof msg.id === 'string' ? msg.id : '';
+          const mediaList = Array.isArray(msg.media) ? msg.media : undefined;
+          const nextMedia = mediaList && msgId
+            ? mediaList.map(item => {
+                if (!item || typeof item !== 'object') return item;
+                const rec = item as Record<string, unknown>;
+                if (typeof rec.url === 'string' && rec.url.startsWith('/api/')) {
+                  return {
+                    ...rec,
+                    url: `/api/hub/v1/federation/mounts/${mount}/media/${encodeURIComponent(msgId)}/${mediaResourceId(rec.url)}`,
+                  };
+                }
+                return item;
+              })
+            : mediaList;
+          return {
+            ...msg,
+            sessionKey: `federated:${mount}`,
+            ...(nextMedia !== undefined ? { media: nextMedia } : {}),
+          };
+        });
+        return c.json({
+          revision: data.revision ?? 0,
+          session: data.session ?? null,
+          messages: rewritten,
+          running: data.running === true,
+          ...(typeof data.activeRunId === 'string' ? { activeRunId: data.activeRunId } : {}),
+          capabilities: data.capabilities ?? { attachments: false, compact: false, interrupt: true },
+        });
+      } catch { /* Try next source if available. */ }
+    }
+    return c.notFound();
+  });
+  app.get('/mounts/:mount/detail/:messageId', async c => {
+    const actor = actors.get(c.req.raw)!;
+    const { mount, messageId } = c.req.param();
+    if (!/^[a-f0-9-]{36}$/.test(mount) || !messageId) return c.body(null, 400);
+    const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(8000)]);
+    for (const target of mounts.sources(actor, mount)) {
+      const peer = peers.find(p => bindingKey(p.recipient.binding) === bindingKey(target.binding)
+        && principalKey(p.recipient.actor) === principalKey(actor));
+      if (!peer) continue;
+      try {
+        const reply = await peer.dispatch(peer.recipient, `/sessions/${target.grantId}/detail/${encodeURIComponent(messageId)}`, signal);
+        if (reply.status !== 200) { await reply.body?.cancel(); continue; }
+        const data = await reply.json() as { message?: Record<string, unknown>; updatedAt?: number };
+        if (data.message && typeof data.message === 'object') {
+          data.message.sessionKey = `federated:${mount}`;
+        }
+        return c.json(data);
+      } catch { /* Try next source if available. */ }
+    }
+    return c.notFound();
+  });
+  app.get('/mounts/:mount/media/:messageId/:resourceId', async c => {
+    const actor = actors.get(c.req.raw)!;
+    const { mount, messageId, resourceId } = c.req.param();
+    if (!/^[a-f0-9-]{36}$/.test(mount) || !messageId || !/^[a-f0-9]{64}$/.test(resourceId)) return c.body(null, 400);
+    const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(10000)]);
+    for (const target of mounts.sources(actor, mount)) {
+      const peer = peers.find(p => bindingKey(p.recipient.binding) === bindingKey(target.binding)
+        && principalKey(p.recipient.actor) === principalKey(actor));
+      if (!peer) continue;
+      try {
+        const reply = await peer.dispatch(peer.recipient, `/sessions/${target.grantId}/media/${encodeURIComponent(messageId)}/${resourceId}`, signal);
+        if (reply.status !== 200) { await reply.body?.cancel(); continue; }
+        const contentType = reply.headers.get('content-type') || 'application/octet-stream';
+        const bytes = new Uint8Array(await reply.arrayBuffer());
+        return new Response(bytes, {
+          status: 200,
+          headers: { 'content-type': contentType, 'cache-control': 'private, max-age=300' },
+        });
+      } catch { /* Try next source if available. */ }
+    }
+    return c.notFound();
+  });
+  app.post('/mounts/:mount/command', bodyLimit({ maxSize: 8 * 1024 * 1024 }), async c => {
+    if (!c.req.header('x-agentopsdeck-recovery-scope')) return c.body(null, 409);
+    const actor = scoped.get(c.req)!;
+    const data = await c.req.json().catch(() => null) as Record<string, unknown> | null;
+    if (!data
+      || typeof data.source !== 'string'
+      || typeof data.grant !== 'string'
+      || typeof data.requestId !== 'string' || !/^[a-f0-9-]{36}$/.test(data.requestId)
+      || !Number.isSafeInteger(data.version) || (data.version as number) < 1
+      || (data.action !== 'send' && data.action !== 'stop' && data.action !== 'compact')) {
+      return c.body(null, 400);
+    }
+    await checks.get(c.req)!();
+    c.req.raw.signal.throwIfAborted();
+    const target = mounts.sources(actor, c.req.param('mount')).find(s =>
+      s.binding.bindingId === data.source && s.grantId === data.grant);
+    if (!target) return c.notFound();
+    const peer = peers.find(p => bindingKey(p.recipient.binding) === bindingKey(target.binding)
+      && principalKey(p.recipient.actor) === principalKey(actor));
+    if (!peer) return c.notFound();
+    const reply = await peer.dispatch(peer.recipient, '/sessions/' + target.grantId + '/command', c.req.raw.signal, {
+      requestId: data.requestId,
+      version: data.version,
+      action: data.action,
+      ...(typeof data.text === 'string' ? { text: data.text } : {}),
+      ...(Array.isArray(data.media) ? { media: data.media } : {}),
+      ...(typeof data.expectedRunId === 'string' && data.expectedRunId ? { expectedRunId: data.expectedRunId } : {}),
+    });
+    if (reply.status === 429) return c.body(null, 429);
+    if (reply.status === 400 || reply.status === 403 || reply.status === 404 || reply.status === 409) {
+      return c.body(null, reply.status);
+    }
+    if (reply.status !== 202 && reply.status !== 200) return c.body(null, 503);
+    const body = await reply.json().catch(() => ({ ok: true }));
+    return c.json(body, 202);
   });
   app.post('/mounts/:mount/submit', bodyLimit({ maxSize: 400000 }), async c => {
     if (!c.req.header('x-agentopsdeck-recovery-scope')) return c.body(null, 409);

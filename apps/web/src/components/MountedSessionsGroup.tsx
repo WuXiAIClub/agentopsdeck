@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowDown, ArrowLeftRight, Copy, Link2, RefreshCcw, Server, Share2, ShieldCheck, Wifi, WifiOff } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { ArrowDown, ArrowLeftRight, Copy, Link2, Minimize2, Paperclip, RefreshCcw, Send, Server, Share2, ShieldCheck, Square, Wifi, WifiOff, X } from 'lucide-react';
+import type { ChatMessage } from '@agentopsdeck/shared';
 import { ApiResponseError, openMountedSessions, recoveryEpoch, recoveryScope, subscribeRecoveryScope } from '../api';
 import { useI18n } from '../lib/i18n';
 import type { InboxCreationOffer, InboxInvitation, LocalShareableSession, MountMeta, MountedSession, SharePreview } from '../lib/mounted-sessions';
 import { isPermanentShare } from '../lib/mounted-sessions';
 import { mountedReads } from '../lib/mounted-reads';
-import { MarkdownText, MessageReadingActions } from './messages';
+import { DesktopMessageWithTools, MarkdownText, MessageReadingActions, ToolDetailFetcherContext, desktopMessageItems } from './messages';
 import { Button } from './ui/button';
 
 type Client = Awaited<ReturnType<typeof openMountedSessions>>;
@@ -1049,22 +1050,62 @@ function Sharing({
 
 type Writer = NonNullable<Awaited<ReturnType<Client['writer']>>>;
 
-function SharedComposer({ writer }: { writer: Writer }) {
+type PendingAttachment = {
+  id: string;
+  name: string;
+  mimeType: string;
+  dataUrl: string;
+  size: number;
+};
+
+function fileToAttachment(file: File): Promise<PendingAttachment> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') { reject(new Error('Failed to read file')); return; }
+      resolve({
+        id: crypto.randomUUID(),
+        name: file.name || 'attachment',
+        mimeType: file.type || 'application/octet-stream',
+        dataUrl: reader.result,
+        size: file.size,
+      });
+    };
+    reader.onerror = () => reject(new Error('Failed to read file'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function SharedComposer({
+  writer,
+  running = false,
+  activeRunId,
+  capabilities,
+  onMutated,
+}: {
+  writer: Writer;
+  running?: boolean;
+  activeRunId?: string | undefined;
+  capabilities?: { attachments: boolean; compact: boolean; interrupt: boolean } | undefined;
+  onMutated?: () => void;
+}) {
   const { t } = useI18n();
   const [draft, edit] = useState('');
+  const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const [notice, report] = useState('');
   const [busy, pending] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const active = useRef<AbortController | null>(null);
-  const request = useRef<{ text: string; id: string } | null>(null);
+  const request = useRef<{ signature: string; id: string } | null>(null);
   const [tracking, track] = useState<string>();
   useEffect(() => () => active.current?.abort(), []);
   async function reconcile(id: string, signal: AbortSignal) {
     const state = await writer.receipt(id, signal);
     if (signal.aborted) return;
     if (request.current?.id === id) {
-      const sent = request.current.text;
       request.current = null;
-      edit(value => value === sent ? '' : value);
+      edit('');
+      setAttachments([]);
     }
     report(state === 'accepted' ? t('Received by the execution service. Waiting for a reply.')
       : state === 'blocked' ? t('Execution blocked')
@@ -1085,49 +1126,157 @@ function SharedComposer({ writer }: { writer: Writer }) {
       if (!controller.signal.aborted) pending(false);
     }
   }
+  async function addFiles(files: FileList | File[]) {
+    const picked = Array.from(files).slice(0, Math.max(0, 8 - attachments.length));
+    if (!picked.length) return;
+    const loaded: PendingAttachment[] = [];
+    for (const file of picked) {
+      if (file.size > 5 * 1024 * 1024) {
+        report(`${file.name} > 5 MiB`);
+        continue;
+      }
+      try { loaded.push(await fileToAttachment(file)); }
+      catch { report(file.name); }
+    }
+    if (loaded.length) setAttachments(prev => [...prev, ...loaded].slice(0, 8));
+  }
   async function submit() {
-    if (!draft.trim() || active.current) return;
+    if ((!draft.trim() && !attachments.length) || active.current) return;
     const controller = new AbortController();
     active.current = controller;
     pending(true);
     report('');
+    const mediaPayload = attachments.map(({ name, mimeType, dataUrl, size }) => ({ name, mimeType, dataUrl, size }));
+    const signature = JSON.stringify([draft, mediaPayload.map(m => [m.name, m.size])]);
     try {
-      if (request.current?.text !== draft) request.current = { text: draft, id: crypto.randomUUID() };
+      if (request.current?.signature !== signature) request.current = { signature, id: crypto.randomUUID() };
       const id = request.current.id;
-      track(id);
-      await writer.submit(draft, id, controller.signal);
-      if (controller.signal.aborted) return;
-      request.current = null;
-      edit('');
-      report(t('Queued for the shared agent'));
-      await reconcile(id, controller.signal).catch(() => undefined);
+      try {
+        await writer.command('send', { text: draft, ...(mediaPayload.length ? { media: mediaPayload } : {}) }, id, controller.signal);
+        if (controller.signal.aborted) return;
+        request.current = null;
+        edit('');
+        setAttachments([]);
+        track(undefined);
+        onMutated?.();
+        return;
+      } catch (err) {
+        if (err instanceof ApiResponseError && err.status === 404 && !mediaPayload.length) {
+          track(id);
+          await writer.submit(draft, id, controller.signal);
+          if (controller.signal.aborted) return;
+          request.current = null;
+          edit('');
+          report(t('Queued for the shared agent'));
+          await reconcile(id, controller.signal).catch(() => undefined);
+          return;
+        }
+        throw err;
+      }
     } catch (error) {
       if (!controller.signal.aborted && error instanceof ApiResponseError && error.status === 429) {
         track(undefined);
         request.current = null;
         report(t('Daily collaboration limit reached'));
-      } else if (!controller.signal.aborted && request.current) {
+      } else if (!controller.signal.aborted) {
         report(t('Delivery unconfirmed. Retry unchanged to reuse the request.'));
-        await reconcile(request.current.id, controller.signal).catch(() => undefined);
       }
     } finally {
       active.current = null;
       if (!controller.signal.aborted) pending(false);
     }
   }
-  return <div className="mt-2 space-y-1.5 border-t border-slate-200/80 pt-2 dark:border-slate-700/70">
+  async function runControl(action: 'stop' | 'compact') {
+    if (active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
+    pending(true);
+    report('');
+    try {
+      await writer.command(
+        action,
+        action === 'stop' && activeRunId ? { expectedRunId: activeRunId } : {},
+        crypto.randomUUID(),
+        controller.signal,
+      );
+      if (!controller.signal.aborted) {
+        report(action === 'stop' ? t('Stop current run') : t('Compact session'));
+        onMutated?.();
+      }
+    } catch {
+      if (!controller.signal.aborted) report(t('Could not confirm the change. Check sharing status before trying again.'));
+    } finally {
+      active.current = null;
+      if (!controller.signal.aborted) pending(false);
+    }
+  }
+  const canAttach = capabilities?.attachments !== false;
+  return <div
+    className="mt-1 space-y-1.5 border-t border-slate-200/80 pt-2 dark:border-slate-700/70"
+    onDragOver={event => { if (canAttach && event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
+    onDrop={event => {
+      if (!canAttach || !event.dataTransfer.files.length) return;
+      event.preventDefault();
+      void addFiles(event.dataTransfer.files);
+    }}
+  >
     {writer.budget && <p className="text-xs text-slate-500">{t('Paid by {payer} · {left}/{limit} turns left today (UTC)', {
       payer: writer.budget.payer, left: String(writer.budget.remaining), limit: String(writer.budget.turnsPerDay),
     })}</p>}
-    <div className="flex items-end gap-2">
+    {attachments.length > 0 && (
+      <div className="flex flex-wrap gap-1.5">
+        {attachments.map(item => (
+          <div key={item.id} className="inline-flex max-w-[180px] items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-2 py-1 text-xs shadow-sm dark:border-slate-700 dark:bg-slate-900">
+            {item.mimeType.startsWith('image/') && <img src={item.dataUrl} alt={item.name} className="h-5 w-5 shrink-0 rounded object-cover" />}
+            <span className="truncate">{item.name}</span>
+            <button type="button" aria-label={t('Remove')} className="shrink-0 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200" onClick={() => setAttachments(prev => prev.filter(a => a.id !== item.id))}>
+              <X size={12} />
+            </button>
+          </div>
+        ))}
+      </div>
+    )}
+    <div className="flex items-end gap-1.5">
+      {canAttach && (
+        <>
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept="image/*,.txt,.md,.json,.csv,.log,.ts,.tsx,.js,.py"
+            className="hidden"
+            onChange={event => {
+              if (event.target.files) void addFiles(event.target.files);
+              event.target.value = '';
+            }}
+          />
+          <Button
+            size="sm"
+            type="button"
+            variant="ghost"
+            disabled={busy || attachments.length >= 8}
+            title={t('Attach file')}
+            aria-label={t('Attach file')}
+            className="h-9 w-9 shrink-0 px-0"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <Paperclip size={15} />
+          </Button>
+        </>
+      )}
       <textarea
         name="sharedDraft"
         aria-label={t('Message shared agent')}
         placeholder={t('Write a message to the shared agent…')}
-        className="min-h-10 max-h-36 flex-1 resize-y rounded-lg border border-slate-300/80 bg-white px-2.5 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+        className="min-h-10 max-h-36 flex-1 resize-y rounded-xl border border-slate-300/80 bg-white px-3 py-2 text-sm shadow-inner focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900"
         value={draft}
         disabled={busy}
         onChange={event => edit(event.target.value)}
+        onPaste={event => {
+          if (!canAttach || !event.clipboardData.files.length) return;
+          event.preventDefault();
+          void addFiles(event.clipboardData.files);
+        }}
         onKeyDown={event => {
           if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
             event.preventDefault();
@@ -1135,8 +1284,43 @@ function SharedComposer({ writer }: { writer: Writer }) {
           }
         }}
       />
-      <Button size="sm" type="button" disabled={busy || !draft.trim() || writer.budget?.remaining === 0} onClick={() => void submit()}>
-        {t('Send')}
+      {running && capabilities?.interrupt !== false && (
+        <Button
+          size="sm"
+          type="button"
+          variant="secondary"
+          disabled={busy}
+          title={t('Stop current run')}
+          aria-label={t('Stop current run')}
+          className="h-9 shrink-0 gap-1 px-2.5 text-rose-600 dark:text-rose-400"
+          onClick={() => void runControl('stop')}
+        >
+          <Square size={12} fill="currentColor" />
+        </Button>
+      )}
+      {!running && capabilities?.compact && (
+        <Button
+          size="sm"
+          type="button"
+          variant="ghost"
+          disabled={busy}
+          title={t('Compact session')}
+          aria-label={t('Compact session')}
+          className="h-9 w-9 shrink-0 px-0"
+          onClick={() => void runControl('compact')}
+        >
+          <Minimize2 size={14} />
+        </Button>
+      )}
+      <Button
+        size="sm"
+        type="button"
+        disabled={busy || (!draft.trim() && !attachments.length) || writer.budget?.remaining === 0}
+        onClick={() => void submit()}
+        className="h-9 shrink-0 gap-1 px-3"
+      >
+        <Send size={13} />
+        <span>{t('Send')}</span>
       </Button>
     </div>
     {tracking && <Button size="sm" type="button" variant="ghost" disabled={busy} onClick={() => void checkReceipt()}>{t('Check delivery')}</Button>}
@@ -1177,24 +1361,41 @@ export function Transcript({ id, desktop = false }: { id: string; desktop?: bool
   return <ScopedTranscript key={JSON.stringify([epoch, id])} epoch={epoch} id={id} desktop={desktop} />;
 }
 
+type SnapshotData = Awaited<ReturnType<Client['snapshot']>>;
+
 function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; desktop: boolean }) {
   const { t } = useI18n();
   const [refresh, setRefresh] = useState(0);
   const position = useRef<Page | undefined>(undefined);
+  const legacyOnly = useRef(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const stickBottomRef = useRef(true);
   const initialScrollDoneRef = useRef(false);
   const [showJumpLatest, setShowJumpLatest] = useState(false);
   const [page, setPage] = useState<Page>();
+  const [snapshot, setSnapshot] = useState<SnapshotData>();
   const [meta, setMeta] = useState<MountMeta>();
   const [writer, setWriter] = useState<Writer>();
   const [failed, fail] = useState(false);
   const [busy, loading] = useState(true);
 
-  const lastSeq = page?.messages[page.messages.length - 1]?.sequence;
+  const renderedItems = useMemo(
+    () => (snapshot ? desktopMessageItems(snapshot.messages) : []),
+    [snapshot?.messages],
+  );
+  const fetchToolDetail = useCallback(async (_sessionKey: string, messageId: string, signal: AbortSignal) => {
+    const client = await openMountedSessions(true);
+    return client.toolDetail(id, messageId, signal);
+  }, [id]);
+
+  const contentSignature = snapshot
+    ? `${snapshot.revision}:${snapshot.messages.length}:${snapshot.messages[snapshot.messages.length - 1]?.id ?? ''}:${snapshot.messages[snapshot.messages.length - 1]?.text.length ?? 0}`
+    : `${page?.messages.length ?? 0}:${page?.messages[page.messages.length - 1]?.sequence ?? 0}`;
+
   useEffect(() => {
     const el = scrollRef.current;
-    if (!el || !page?.messages.length) return;
+    const hasContent = Boolean(snapshot?.messages.length || page?.messages.length);
+    if (!el || !hasContent) return;
     if (!initialScrollDoneRef.current || stickBottomRef.current) {
       el.scrollTop = el.scrollHeight;
       initialScrollDoneRef.current = true;
@@ -1202,7 +1403,7 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
     } else {
       setShowJumpLatest(true);
     }
-  }, [lastSeq, page?.messages.length]);
+  }, [contentSignature]);
 
   const handleScroll = () => {
     const el = scrollRef.current;
@@ -1210,7 +1411,7 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
     const nearBottom = distance < 72;
     stickBottomRef.current = nearBottom;
-    if (nearBottom) setShowJumpLatest(false);
+    setShowJumpLatest(!nearBottom && distance > 160);
   };
 
   const jumpToLatest = () => {
@@ -1241,21 +1442,48 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
     const { signal } = controller;
     let timer: number | undefined;
     let retries = 0;
-    const clear = () => { position.current = undefined; setPage(undefined); setWriter(undefined); };
+    const clear = () => {
+      position.current = undefined;
+      setPage(undefined);
+      setSnapshot(undefined);
+      setWriter(undefined);
+    };
     async function read() {
       if (document.hidden || signal.aborted) return;
       try {
+        const client = await openMountedSessions(true);
+        if (recoveryEpoch() !== epoch) throw new DOMException('Account changed', 'AbortError');
+        const access = await client.writer(id, signal).catch(() => undefined);
+        if (signal.aborted || document.hidden || recoveryEpoch() !== epoch) return;
+        setWriter(access);
+        if (!legacyOnly.current) {
+          try {
+            const snap = await client.snapshot(id, signal);
+            if (signal.aborted || document.hidden || recoveryEpoch() !== epoch) return;
+            setSnapshot(snap);
+            setPage(undefined);
+            retries = 0;
+            fail(false);
+            timer = window.setTimeout(read, snap.running ? 1200 : 2500);
+            return;
+          } catch (err) {
+            if (signal.aborted) return;
+            if (err instanceof ApiResponseError && err.status === 404) {
+              legacyOnly.current = true;
+            } else {
+              throw err;
+            }
+          }
+        }
         const previous = position.current;
         const started = performance.now();
         const key = JSON.stringify([epoch, id, previous?.cursor, previous?.checkpoint]);
-        const [value, access] = await sharedRead(key, signal, async shared => {
-          const client = await openMountedSessions(true);
+        const [value] = await sharedRead(key, signal, async shared => {
+          const c2 = await openMountedSessions(true);
           if (recoveryEpoch() !== epoch) throw new DOMException('Account changed', 'AbortError');
-          return Promise.all([client.messages(id, shared, previous, !!previous),
-            client.writer(id, shared).catch(() => undefined)]);
+          return Promise.all([c2.messages(id, shared, previous, !!previous), Promise.resolve(undefined)]);
         });
         if (signal.aborted || document.hidden || recoveryEpoch() !== epoch) return;
-        setWriter(access);
         position.current = { ...value, messages: [...(previous?.messages ?? []), ...value.messages].slice(-100) };
         setPage(position.current);
         retries = 0;
@@ -1305,65 +1533,102 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
     };
   }, [epoch, id, refresh]);
 
-  return <div className={desktop ? 'relative flex h-full min-h-0 flex-col overflow-hidden text-sm' : 'max-h-96 overflow-auto border-l-2 pl-3 text-sm'} aria-busy={busy}>
-    <div className={desktop
-      ? 'flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-slate-200/70 px-3 py-1.5 text-xs dark:border-slate-700/70'
-      : 'mb-2 flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-200/70 pb-1.5 text-xs dark:border-slate-700/70'}>
-      <div className="flex min-w-0 items-center gap-1.5">
-        {!desktop && <strong className="truncate">{meta?.title ?? meta?.alias ?? (writer ? t('Shared conversations') : t('Shared chats · read only'))}</strong>}
-        {meta?.runtime && <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">{meta.runtime}</span>}
-        {meta && <span className="truncate text-slate-500 dark:text-slate-400">{t('From {source}', { source: meta.publisherLabel ?? meta.publisher })}</span>}
-      </div>
-      <span className={writer ? 'shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-        : 'shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300'}>
-        {writer ? t('Collaborating') : t('View only')}
-      </span>
-    </div>
-    <div className={desktop ? 'relative min-h-0 flex-1 overflow-hidden' : ''}>
-      <div
-        ref={scrollRef}
-        onScroll={handleScroll}
-        className={desktop ? 'h-full space-y-3 overflow-y-auto px-3 py-3' : 'space-y-3 py-1'}
-      >
-        {page?.messages.map(row => {
-          const isUser = row.role === 'user';
-          return <div key={row.sequence} className={`flex min-w-0 items-start ${isUser ? 'justify-end' : 'justify-start'}`}>
-            <article
-              data-message-bubble
-              className={isUser
-                ? 'min-w-0 max-w-[calc(100%-0.75rem)] overflow-hidden rounded-2xl bg-blue-600 px-3 py-2 text-white shadow-sm shadow-blue-600/20 [overflow-wrap:anywhere] xl:max-w-[78%]'
-                : 'min-w-0 max-w-[calc(100%-0.75rem)] overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 px-3 py-2 text-slate-800 shadow-sm shadow-slate-900/5 [overflow-wrap:anywhere] xl:max-w-[82%] dark:border-slate-700/80 dark:bg-slate-900/85 dark:text-slate-100'}
-            >
-              <MarkdownText text={row.text} tone={isUser ? 'user' : 'default'} remote />
-              <footer className="message-footer">
-                <MessageReadingActions text={row.text} media={undefined} remote />
-              </footer>
-            </article>
-          </div>;
-        })}
-        {failed ? <div role="alert" className="mt-2 flex items-center justify-between gap-2 text-xs text-red-600">
-          <span>{t('Shared chat unavailable. Refresh to check access.')}</span>
-          <Button size="sm" disabled={busy} onClick={() => setRefresh(n => n + 1)}>{t('Check for new messages')}</Button>
+  const modelLabel = typeof snapshot?.session?.model === 'string' && snapshot.session.model
+    ? snapshot.session.model
+    : typeof snapshot?.session?.activeModel === 'string' && snapshot.session.activeModel
+      ? snapshot.session.activeModel
+      : undefined;
+  const loaded = Boolean(snapshot || page);
+
+  return <ToolDetailFetcherContext.Provider value={fetchToolDetail}>
+    <div className={desktop ? 'relative flex h-full min-h-0 flex-col overflow-hidden text-sm' : 'max-h-96 overflow-auto border-l-2 pl-3 text-sm'} aria-busy={busy}>
+      <div className={desktop
+        ? 'flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-slate-200/70 px-3 py-1.5 text-xs dark:border-slate-700/70'
+        : 'mb-2 flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-200/70 pb-1.5 text-xs dark:border-slate-700/70'}>
+        <div className="flex min-w-0 items-center gap-1.5">
+          {!desktop && <strong className="truncate">{meta?.title ?? meta?.alias ?? (writer ? t('Shared conversations') : t('Shared chats · read only'))}</strong>}
+          {meta?.runtime && <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">{meta.runtime}</span>}
+          {modelLabel && <span className="truncate rounded-md bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">{modelLabel}</span>}
+          {snapshot?.running && (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-500" />
+              {t('Running')}
+            </span>
+          )}
+          {meta && <span className="truncate text-slate-500 dark:text-slate-400">{t('From {source}', { source: meta.publisherLabel ?? meta.publisher })}</span>}
         </div>
-          : busy ? <p role="status" className="mt-2 text-xs text-slate-500">{t('Loading shared chats…')}</p>
-          : null}
+        <span className={writer ? 'shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+          : 'shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300'}>
+          {writer ? t('Collaborating') : t('View only')}
+        </span>
       </div>
-      {desktop && showJumpLatest && (
-        <button
-          type="button"
-          onClick={jumpToLatest}
-          className="absolute bottom-3 right-3 z-10 inline-flex items-center gap-1 rounded-full border border-slate-200/90 bg-white/95 px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-md backdrop-blur hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-200 dark:hover:bg-slate-800"
+      <div className={desktop ? 'relative min-h-0 flex-1 overflow-hidden' : ''}>
+        <div
+          ref={scrollRef}
+          onScroll={handleScroll}
+          className={desktop ? 'message-selection-surface h-full space-y-3 overflow-y-auto px-3 py-3' : 'message-selection-surface space-y-3 py-1'}
         >
-          <ArrowDown size={13} aria-hidden="true" />
-          <span>{t('Jump to latest messages')}</span>
-        </button>
-      )}
-    </div>
-    {(!writer && page && !failed) || writer ? (
-      <div className={desktop ? 'shrink-0 px-3 pb-2.5' : ''}>
-        {!writer && page && !failed && <RequestAccess key={id} id={id} available={meta?.collaborationAvailable ?? true} />}
-        {writer && <SharedComposer key={writer.key} writer={writer} />}
+          {snapshot
+            ? renderedItems.map((item, idx) => (
+                item.kind === 'message'
+                  ? <DesktopMessageWithTools
+                      key={item.message.id}
+                      message={item.message}
+                      attachedTools={item.attachedTools}
+                      isRecent={idx >= renderedItems.length - 4}
+                      onMediaLoad={undefined}
+                    />
+                  : null
+              ))
+            : page?.messages.map(row => {
+                const isUser = row.role === 'user';
+                return <div key={row.sequence} className={`flex min-w-0 items-start ${isUser ? 'justify-end' : 'justify-start'}`}>
+                  <article
+                    data-message-bubble
+                    className={isUser
+                      ? 'min-w-0 max-w-[calc(100%-0.75rem)] overflow-hidden rounded-2xl bg-blue-600 px-3 py-2 text-white shadow-sm shadow-blue-600/20 [overflow-wrap:anywhere] xl:max-w-[78%]'
+                      : 'min-w-0 max-w-[calc(100%-0.75rem)] overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 px-3 py-2 text-slate-800 shadow-sm shadow-slate-900/5 [overflow-wrap:anywhere] xl:max-w-[82%] dark:border-slate-700/80 dark:bg-slate-900/85 dark:text-slate-100'}
+                  >
+                    <MarkdownText text={row.text} tone={isUser ? 'user' : 'default'} remote />
+                    <footer className="message-footer">
+                      <MessageReadingActions text={row.text} media={undefined} remote />
+                    </footer>
+                  </article>
+                </div>;
+              })}
+          {failed ? <div role="alert" className="mt-2 flex items-center justify-between gap-2 text-xs text-red-600">
+            <span>{t('Shared chat unavailable. Refresh to check access.')}</span>
+            <Button size="sm" disabled={busy} onClick={() => setRefresh(n => n + 1)}>{t('Check for new messages')}</Button>
+          </div>
+            : busy ? <p role="status" className="mt-2 text-xs text-slate-500">{t('Loading shared chats…')}</p>
+            : null}
+        </div>
+        {desktop && showJumpLatest && (
+          <button
+            type="button"
+            onClick={jumpToLatest}
+            className="absolute bottom-3 right-3 z-10 inline-flex items-center gap-1 rounded-full border border-slate-200/90 bg-white/95 px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-md backdrop-blur hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <ArrowDown size={13} aria-hidden="true" />
+            <span>{t('Jump to latest messages')}</span>
+          </button>
+        )}
       </div>
-    ) : null}
-  </div>;
+      {(!writer && loaded && !failed) || writer ? (
+        <div className={desktop ? 'shrink-0 px-3 pb-2.5' : ''}>
+          {!writer && loaded && !failed && <RequestAccess key={id} id={id} available={meta?.collaborationAvailable ?? true} />}
+          {writer && (
+            <SharedComposer
+              key={writer.key}
+              writer={writer}
+              running={snapshot?.running === true}
+              activeRunId={snapshot?.activeRunId}
+              capabilities={snapshot?.capabilities}
+              onMutated={() => setRefresh(n => n + 1)}
+            />
+          )}
+        </div>
+      ) : null}
+    </div>
+  </ToolDetailFetcherContext.Provider>;
 }

@@ -7,7 +7,7 @@ import type { Recipient } from './invitations.js';
 
 export type PeerIdentity = { cert: Buffer; key: Buffer; ca: Buffer };
 export type PeerRoute = { recipient: Recipient; certificate: Buffer };
-const maxBytes = 4 * 1024 * 1024;
+const maxBytes = 8 * 1024 * 1024;
 function method(path: string) {
   if (path === '/invitations/pending') return 'GET';
   if (/^\/sessions\/[a-f0-9-]{36}\/receipts\/[a-f0-9-]{36}$/.test(path)) return 'GET';
@@ -15,6 +15,10 @@ function method(path: string) {
   if (/^\/sessions\/[a-f0-9-]{36}\/request-access$/.test(path)) return 'POST';
   if (/^\/sessions\/[a-f0-9-]{36}\/participation$/.test(path)) return 'GET';
   if (/^\/sessions\/[a-f0-9-]{36}\/submit$/.test(path)) return 'POST';
+  if (/^\/sessions\/[a-f0-9-]{36}\/command$/.test(path)) return 'POST';
+  if (/^\/sessions\/[a-f0-9-]{36}\/snapshot$/.test(path)) return 'GET';
+  if (/^\/sessions\/[a-f0-9-]{36}\/detail\/[^/?#]{1,512}$/.test(path)) return 'GET';
+  if (/^\/sessions\/[a-f0-9-]{36}\/media\/[^/?#]{1,512}\/[a-f0-9]{64}$/.test(path)) return 'GET';
   if (path === '/layouts') return 'GET';
   if (/^\/invitations\/[a-f0-9-]{36}\/accept$/.test(path)) return 'POST';
   if (/^\/sessions\/[a-f0-9-]{36}\/(access|meta|messages(?:\?after=\d{1,16}&checkpoint=[a-f0-9]{64}(?:&wait=1)?)?)$/.test(path)) return 'GET';
@@ -93,13 +97,16 @@ export function peerServer(identity: PeerIdentity, routes: readonly PeerRoute[] 
       } catch { res.writeHead(404).end(); return; }
       try {
         let payload: string | undefined;
-        if (path.endsWith('/submit')) {
+        const isCommand = path.endsWith('/command');
+        const hasBody = path.endsWith('/submit') || isCommand;
+        if (hasBody) {
+          const limit = isCommand ? maxBytes : 400000;
           const chunks: Buffer[] = [];
           let size = 0;
-          req.setTimeout(5000, () => req.destroy());
+          req.setTimeout(isCommand ? 15000 : 5000, () => req.destroy());
           for await (const chunk of req) {
             size += chunk.length;
-            if (size > 400000) { res.writeHead(413).end(); return; }
+            if (size > limit) { res.writeHead(413).end(); return; }
             chunks.push(chunk);
           }
           payload = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
@@ -108,10 +115,11 @@ export function peerServer(identity: PeerIdentity, routes: readonly PeerRoute[] 
         res.once('close', () => disconnected.abort());
         const response = await handle(structuredClone(peer), new Request('https://peer.invalid' + path,
           { method: req.method!, ...(payload !== undefined ? { body: payload } : {}),
-            signal: AbortSignal.any([disconnected.signal, AbortSignal.timeout(5000)]) }));
+            signal: AbortSignal.any([disconnected.signal, AbortSignal.timeout(isCommand ? 15000 : 5000)]) }));
         const body = Buffer.from(await response.arrayBuffer());
         if (body.length > maxBytes) throw new Error();
-        res.setHeader('Content-Type', 'application/json');
+        const contentType = response.headers.get('content-type') || 'application/json';
+        res.setHeader('Content-Type', contentType);
         res.writeHead(response.status).end(body);
       } catch { res.writeHead(503).end(); }
     });
@@ -134,14 +142,16 @@ export function peerDispatch(origin: string, identity: PeerIdentity, route: Peer
   const binding = bindingKey(route.recipient.binding), actor = principalKey(route.recipient.actor);
   const trustedCas = [identity.ca, Buffer.from(route.certificate)];
   return async (target: Recipient, path: string, signal: AbortSignal,
-    submission?: { requestId: string; version: number; text: string }) => {
+    submission?: Record<string, unknown>) => {
     if (bindingKey(target.binding) !== binding || principalKey(target.actor) !== actor)
       throw new Error('Wrong peer scope');
     const verb = method(path);
-    if (path.endsWith('/submit') !== !!submission) throw new Error('Invalid peer payload');
+    const expectsBody = path.endsWith('/submit') || path.endsWith('/command');
+    if (expectsBody !== !!submission) throw new Error('Invalid peer payload');
+    const timeoutMs = path.endsWith('/command') ? 15000 : 8000;
     return new Promise<Response>((resolve, reject) => {
       const req = request(endpoint, { ...identity, ca: trustedCas, path, method: verb, agent: false, rejectUnauthorized: true,
-        signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
         checkServerIdentity: (host, cert) => checkServerIdentity(host, cert)
           ?? (cert.fingerprint256 === pin ? undefined : new Error('Wrong peer certificate')),
       }, incoming => {
@@ -156,7 +166,9 @@ export function peerDispatch(origin: string, identity: PeerIdentity, route: Peer
         incoming.on('end', () => {
           const status = incoming.statusCode ?? 502;
           if (status >= 300 && status < 400) return reject(new Error('Unexpected redirect'));
-          resolve(new Response(status === 204 ? null : new Uint8Array(Buffer.concat(chunks)), { status }));
+          const contentType = incoming.headers['content-type'];
+          const headers = typeof contentType === 'string' && contentType ? { 'content-type': contentType } : undefined;
+          resolve(new Response(status === 204 ? null : new Uint8Array(Buffer.concat(chunks)), { status, ...(headers ? { headers } : {}) }));
         });
       });
       req.on('error', reject);

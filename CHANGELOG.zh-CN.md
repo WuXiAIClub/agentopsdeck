@@ -38,7 +38,9 @@
 - **federation**：修复 `createSurfaceNativeBridge.createSession()` 未解析 Connector 返回的 `{ key }` 字段导致 M4 原生创建误报 `outcome_unknown` 的问题，并补齐 `availableRuntimes()` 对启动前已配置 Hermes/SDK 运行时的识别（`540c917`）
 - **antigravity**：移除 `apps/server/src/routes/connector.ts` 中过期的 `409 Antigravity attachments are not supported` 拦截，并在 `routes/connector.ts` 与 `async-connector-surface.ts` 将 `antigravity.features.attachments` 修正为 `true`（对齐 `agy acp` 的 `promptCapabilities.image: true`），恢复图片与文本附件发送
 - **web**：修复 `.session-workspace-controls button`（`1.65rem` 方框）导致书签菜单中 `SharedLayouts` 全部文字按钮被挤压成竖排重叠的问题，并在打开共享卡片组副本后自动收起快捷布局菜单、优化表单排版与主按钮对比度（`418ca6c`、`d252a7d`）
-- **federation**：跨 Hub 共享会话（`MountedSessionsGroup` `Transcript`）改用 AOD 原生消息气泡（`data-message-bubble`）、`MarkdownText`（标题、列表、表格、引用、行内代码、带复制按钮的代码块、编排消息卡片及远端链接安全处理）、`MessageReadingActions`（复制/专注阅读）以及自动滚动与「跳到最新消息」，替代原先缺少 `@tailwindcss/typography` 的裸 `prose` 文本渲染
+- **federation**：跨 Hub 共享会话（`MountedSessionsGroup` `Transcript`）改用 AOD 原生消息气泡（`data-message-bubble`）、`MarkdownText`（标题、列表、表格、引用、行内代码、带复制按钮的代码块、编排消息卡片及远端链接安全处理）、`MessageReadingActions`（复制/专注阅读）以及自动滚动与「跳到最新消息」，替代原先缺少 `@tailwindcss/typography` 的裸 `prose` 文本渲染（`ea9cc55`）
+- **federation**：新增联邦 mTLS `/snapshot`、`/media`、`/detail`、`/command` 路由与 Worker RPC，前端复用原生 `DesktopMessageWithTools`（工具时间线与点击加载完整输出、时间戳、媒体附件代理、运行状态与模型徽章、支持附件上传/粘贴/拖拽、`/stop`、`/compact` 的输入框以及上翻即显示的「跳到最新消息」），对旧版对端保留 `/messages` 自动回退
+- **web**：为 `useLayoutSync('current')` 增加 `shouldAutoApplyRemote` 保护，避免其他标签页或设备同步过来时静默替换当前已打开的非空布局（改为弹出冲突提示由用户决定）
 - **sse**：修复 `apps/server/src/hub/event-stream.ts` 持久事件多页补发在页间休眠 2 秒的问题，游标推进后立即连续读取下一页（`3999248`）
 - **codex**：修复 `cleanup-unconfirmed` 高频空转重试、`rollout-snapshot-wait` 误报、冷加载丢失历史停止证明以及 `abandonUnboundUnknown` 未清理无绑定执行记录导致队列阻塞的问题（`3aef0f3`、`8563601`、`cf63efc`）
 - **codex**：在 `retainAssistantOutput` 中落实单会话 `outputBudgetExceeded` 拦截并在回合/缓冲区重置时清理（`3999248`）

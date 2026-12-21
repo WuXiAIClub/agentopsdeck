@@ -20,8 +20,19 @@ export type NativeCreationProfileConfig = {
   budget?: { payer: string; turnsPerDay: number };
 };
 
+export type NativeRichCommandInput = {
+  commandId: string;
+  action: 'send' | 'stop' | 'compact';
+  text?: string;
+  media?: unknown[];
+  expectedRunId?: string;
+};
+
 export type NativeFederationBridge = {
   sendMessage(sessionKey: string, input: { commandId: string; text: string }): Promise<string>;
+  sendRichCommand?(sessionKey: string, input: NativeRichCommandInput): Promise<{ ok: true; commandId: string; status?: string }>;
+  fetchMedia?(sessionKey: string, messageId: string, resourceId: string, signal: AbortSignal): Promise<{ contentType: string; bytes: Uint8Array } | undefined>;
+  fetchToolDetail?(sessionKey: string, messageId: string, signal: AbortSignal): Promise<{ message: unknown; updatedAt: number } | undefined>;
   createSession?(input: {
     runtime: NativeCreationRuntime;
     title?: string;
@@ -153,6 +164,107 @@ export function createSurfaceNativeBridge(surface: {
         throw new Error(`Native session dispatch failed (${res.status}): ${body.slice(0, 200)}`);
       }
       return commandId;
+    },
+
+    async sendRichCommand(sessionKey, input) {
+      if (input.action === 'compact') {
+        const res = await surface.app.fetch(new Request(
+          `http://local.invalid/api/connector/v1/sessions/${encodeURIComponent(sessionKey)}/compact`,
+          {
+            method: 'POST',
+            headers: {
+              authorization: authHeader(),
+              'content-type': 'application/json',
+              'idempotency-key': input.commandId,
+            },
+            body: '{}',
+          },
+        ));
+        if (!res.ok) {
+          const body = await res.text().catch(() => '');
+          const err = new Error(`Native compact failed (${res.status}): ${body.slice(0, 200)}`) as Error & { status?: number };
+          err.status = res.status;
+          throw err;
+        }
+        return { ok: true as const, commandId: input.commandId, status: 'compact_requested' };
+      }
+      if (input.action === 'stop') {
+        const res = await surface.app.fetch(new Request(
+          `http://local.invalid/api/connector/v1/sessions/${encodeURIComponent(sessionKey)}/messages`,
+          {
+            method: 'POST',
+            headers: {
+              authorization: authHeader(),
+              'content-type': 'application/json',
+              'idempotency-key': input.commandId,
+            },
+            body: JSON.stringify({
+              message: '/stop',
+              ...(input.expectedRunId ? { expectedRunId: input.expectedRunId } : {}),
+            }),
+          },
+        ));
+        if (!res.ok) {
+          const body = await res.text().catch(() => '');
+          const err = new Error(`Native stop failed (${res.status}): ${body.slice(0, 200)}`) as Error & { status?: number };
+          err.status = res.status;
+          throw err;
+        }
+        return { ok: true as const, commandId: input.commandId, status: 'interrupt_requested' };
+      }
+      const res = await surface.app.fetch(new Request(
+        `http://local.invalid/api/connector/v1/sessions/${encodeURIComponent(sessionKey)}/messages`,
+        {
+          method: 'POST',
+          headers: {
+            authorization: authHeader(),
+            'content-type': 'application/json',
+            'idempotency-key': input.commandId,
+          },
+          body: JSON.stringify({
+            message: input.text ?? '',
+            ...(input.media?.length ? { media: input.media } : {}),
+          }),
+        },
+      ));
+      if (!res.ok) {
+        const body = await res.text().catch(() => '');
+        const err = new Error(`Native send failed (${res.status}): ${body.slice(0, 200)}`) as Error & { status?: number };
+        err.status = res.status;
+        throw err;
+      }
+      const data = await res.json().catch(() => null) as { status?: string } | null;
+      return { ok: true as const, commandId: input.commandId, ...(data?.status ? { status: data.status } : {}) };
+    },
+
+    async fetchMedia(sessionKey, messageId, resourceId, signal) {
+      const res = await surface.app.fetch(new Request(
+        `http://local.invalid/api/connector/v1/sessions/${encodeURIComponent(sessionKey)}/messages/${encodeURIComponent(messageId)}/media/${encodeURIComponent(resourceId)}`,
+        {
+          method: 'GET',
+          headers: { authorization: authHeader() },
+          signal,
+        },
+      ));
+      if (!res.ok) return undefined;
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      const contentType = res.headers.get('content-type') || 'application/octet-stream';
+      return { contentType, bytes };
+    },
+
+    async fetchToolDetail(sessionKey, messageId, signal) {
+      const res = await surface.app.fetch(new Request(
+        `http://local.invalid/api/connector/v1/sessions/${encodeURIComponent(sessionKey)}/messages/${encodeURIComponent(messageId)}`,
+        {
+          method: 'GET',
+          headers: { authorization: authHeader() },
+          signal,
+        },
+      ));
+      if (!res.ok) return undefined;
+      const data = await res.json().catch(() => null) as { message?: unknown; updatedAt?: number } | null;
+      if (!data || data.message === undefined) return undefined;
+      return { message: data.message, updatedAt: typeof data.updatedAt === 'number' ? data.updatedAt : Date.now() };
     },
 
     async createSession({ runtime, title, model, commandId }) {

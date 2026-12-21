@@ -12,6 +12,7 @@ import { ReadAuthority, type ReadTarget } from './read-authority.js';
 import { MountStore } from './mount-store.js';
 import { Layouts, shape } from './layouts.js';
 import { decodeHubSessionId, encodeHubSessionId } from '../hub/session-id.js';
+import { TurnAuthorizationError } from '../commands/turn-queue.js';
 import { createPeerRouteRegistry, peerDispatch } from './peer-transport.js';
 import { publicationServer } from './peer-service.js';
 import type { ImportManagement, ImportPeer, Management } from './member-http.js';
@@ -680,6 +681,78 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
         }
         db.prepare('DELETE FROM federation_auto_participate WHERE grant_id=?').run(grantId);
       },
+      richHandlers: (() => {
+        const resolveTargetKey = (peer: Recipient, target: ReadTarget): string | undefined => {
+          if (target.resource.alias === 'created-' + target.grantId) {
+            return creation?.access(peer, target.grantId)?.native;
+          }
+          return aliases.resolve(peer.binding, target.resource.alias);
+        };
+        const isRunning = (session: Record<string, unknown> | undefined): boolean => {
+          if (!session) return false;
+          const runtime = session.runtime as { phase?: string } | undefined;
+          return session.status === 'running' || session.hasActiveRun === true
+            || ['running', 'starting', 'waiting'].includes(runtime?.phase ?? '');
+        };
+        return {
+          async snapshot(peer, target, signal) {
+            const key = resolveTargetKey(peer, target);
+            if (!key) return undefined;
+            const snap = source.remoteDeck
+              ? await source.remoteDeck.snapshot(key, signal)
+              : await (async () => {
+                  if (!source.ready(key) && source.hydrate) {
+                    try { await source.hydrate(key, signal); } catch { /* ignore */ }
+                  }
+                  const session = source.deck.getSession(key);
+                  return {
+                    ready: source.ready(key),
+                    session,
+                    messages: session ? source.deck.getMessages(key) : [],
+                    revision: source.deck.changes.revision,
+                  };
+                })();
+            if (!snap.ready || !snap.session) return undefined;
+            const rawSession = snap.session as unknown as Record<string, unknown>;
+            const runtimeId = key.split(':')[0] || '';
+            const rtObj = rawSession.runtime as { turnId?: string } | undefined;
+            const activeRunId = typeof rtObj?.turnId === 'string' && rtObj.turnId
+              ? rtObj.turnId
+              : typeof rawSession.activeRunId === 'string' && rawSession.activeRunId
+                ? rawSession.activeRunId
+                : undefined;
+            return {
+              revision: snap.revision,
+              session: snap.session,
+              messages: snap.messages.slice(-160),
+              running: isRunning(rawSession),
+              ...(activeRunId ? { activeRunId } : {}),
+              capabilities: {
+                attachments: runtimeId !== 'hermes',
+                compact: runtimeId === 'claude-code' || runtimeId === 'ghcp' || runtimeId === 'antigravity',
+                interrupt: true,
+              },
+            };
+          },
+          async media(peer, target, messageId, resourceId, signal) {
+            const key = resolveTargetKey(peer, target);
+            if (!key || !source.nativeBridge?.fetchMedia) return undefined;
+            return source.nativeBridge.fetchMedia(key, messageId, resourceId, signal);
+          },
+          async detail(peer, target, messageId, signal) {
+            const key = resolveTargetKey(peer, target);
+            if (!key || !source.nativeBridge?.fetchToolDetail) return undefined;
+            return source.nativeBridge.fetchToolDetail(key, messageId, signal);
+          },
+          async command(peer, target, input) {
+            const key = resolveTargetKey(peer, target);
+            if (!key || !source.nativeBridge?.sendRichCommand) {
+              throw new TurnAuthorizationError();
+            }
+            return source.nativeBridge.sendRichCommand(key, input);
+          },
+        };
+      })(),
     },
   );
   return { management, server, execution };

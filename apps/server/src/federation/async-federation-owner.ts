@@ -7,10 +7,10 @@ import type {
   FederationWorkerInit,
   FederationWorkerPublicationMeta,
 } from './federation-owner-worker.js';
-import type { NativeCreationRuntime } from './native-bridge.js';
+import type { NativeCreationRuntime, NativeRichCommandInput } from './native-bridge.js';
 import type { LocalPublication } from './runtime.js';
 
-const MAX_FORWARDED_BODY_BYTES = 512 * 1024;
+const MAX_FORWARDED_BODY_BYTES = 8 * 1024 * 1024;
 const SKIP_FORWARD_HEADERS = new Set([
   'host',
   'connection',
@@ -31,6 +31,9 @@ type WorkerMessage =
   | { kind: 'rpc'; id: number; method: 'deckSnapshot'; key: string }
   | { kind: 'rpc'; id: number; method: 'waitDeckChange'; afterRevision: number; timeoutMs: number }
   | { kind: 'rpc'; id: number; method: 'sendMessage'; sessionKey: string; input: { commandId: string; text: string } }
+  | { kind: 'rpc'; id: number; method: 'sendRichCommand'; sessionKey: string; input: NativeRichCommandInput }
+  | { kind: 'rpc'; id: number; method: 'fetchMedia'; sessionKey: string; messageId: string; resourceId: string }
+  | { kind: 'rpc'; id: number; method: 'fetchToolDetail'; sessionKey: string; messageId: string }
   | { kind: 'rpc'; id: number; method: 'createSession'; input: { runtime: NativeCreationRuntime; title?: string; model?: string; commandId: string } };
 
 export type AsyncFederationService = {
@@ -153,6 +156,15 @@ export async function startAsyncFederation(
       } else if (msg.method === 'sendMessage') {
         if (!source?.nativeBridge) throw new Error('Native bridge unavailable');
         value = await source.nativeBridge.sendMessage(msg.sessionKey, msg.input);
+      } else if (msg.method === 'sendRichCommand') {
+        if (!source?.nativeBridge?.sendRichCommand) throw new Error('Rich command bridge unavailable');
+        value = await source.nativeBridge.sendRichCommand(msg.sessionKey, msg.input);
+      } else if (msg.method === 'fetchMedia') {
+        if (!source?.nativeBridge?.fetchMedia) value = undefined;
+        else value = await source.nativeBridge.fetchMedia(msg.sessionKey, msg.messageId, msg.resourceId, combinedSignal);
+      } else if (msg.method === 'fetchToolDetail') {
+        if (!source?.nativeBridge?.fetchToolDetail) value = undefined;
+        else value = await source.nativeBridge.fetchToolDetail(msg.sessionKey, msg.messageId, combinedSignal);
       } else if (msg.method === 'createSession') {
         if (!source?.nativeBridge?.createSession) throw new Error('Native session creation unavailable');
         const created = await source.nativeBridge.createSession(msg.input);

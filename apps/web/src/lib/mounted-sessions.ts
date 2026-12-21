@@ -1,3 +1,4 @@
+import type { ChatMessage } from '@agentopsdeck/shared';
 const root = '/api/hub/v1/federation/mounts';
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const digest = /^[a-f0-9]{64}$/;
@@ -303,6 +304,28 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
           const receipt = await send('/mounts/' + id + '/submit', abort, { source, grant, version, text, requestId });
           mountId(receipt.commandId);
           mountId(receipt.messageId);
+        },
+        async command(
+          action: 'send' | 'stop' | 'compact',
+          payload: {
+            text?: string;
+            media?: Array<{ name: string; mimeType: string; dataUrl: string; size: number }>;
+            expectedRunId?: string;
+          },
+          requestId: string,
+          abort: AbortSignal,
+        ) {
+          mountId(requestId);
+          return send('/mounts/' + id + '/command', abort, {
+            source,
+            grant,
+            version,
+            requestId,
+            action,
+            ...(payload.text !== undefined ? { text: payload.text } : {}),
+            ...(payload.media?.length ? { media: payload.media } : {}),
+            ...(payload.expectedRunId ? { expectedRunId: payload.expectedRunId } : {}),
+          });
         } };
     },
     async permission(binding: string, grant: string, signal: AbortSignal) {
@@ -452,6 +475,42 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
         });
       }
       return { sessions, cursor };
+    },
+    async snapshot(id: string, signal: AbortSignal): Promise<{
+      revision: number;
+      session: Record<string, unknown> | null;
+      messages: ChatMessage[];
+      running: boolean;
+      activeRunId?: string;
+      capabilities: { attachments: boolean; compact: boolean; interrupt: boolean };
+    }> {
+      if (!enabled) throw new Error('Sharing disabled');
+      mountId(id);
+      const data = await get(root + '/' + id + '/snapshot', signal);
+      if (!Array.isArray(data.messages)) throw new Error('Invalid shared snapshot');
+      const caps = data.capabilities && typeof data.capabilities === 'object' ? data.capabilities as Record<string, unknown> : {};
+      return {
+        revision: typeof data.revision === 'number' ? data.revision : 0,
+        session: data.session && typeof data.session === 'object' ? data.session as Record<string, unknown> : null,
+        messages: data.messages as ChatMessage[],
+        running: data.running === true,
+        ...(typeof data.activeRunId === 'string' && data.activeRunId ? { activeRunId: data.activeRunId } : {}),
+        capabilities: {
+          attachments: caps.attachments === true,
+          compact: caps.compact === true,
+          interrupt: caps.interrupt !== false,
+        },
+      };
+    },
+    async toolDetail(id: string, messageId: string, signal: AbortSignal): Promise<{ message: ChatMessage; updatedAt: number }> {
+      if (!enabled) throw new Error('Sharing disabled');
+      mountId(id);
+      const data = await get(root + '/' + id + '/detail/' + encodeURIComponent(messageId), signal);
+      if (!data.message || typeof data.message !== 'object') throw new Error('Invalid tool detail');
+      return {
+        message: data.message as ChatMessage,
+        updatedAt: typeof data.updatedAt === 'number' ? data.updatedAt : Date.now(),
+      };
     },
     async messages(id: string, signal: AbortSignal, position?: Position, wait = false) {
       if (!enabled) throw new Error('Sharing disabled');

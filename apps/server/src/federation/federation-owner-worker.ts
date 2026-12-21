@@ -5,7 +5,7 @@ import type { DeckStore } from '../projection/deck-store.js';
 import { HubMemberRequestError, type AsyncHubMemberRequests } from '../hub/async-member-request.js';
 import type { RemoteDeckReader } from './deck-reader.js';
 import { memberHttp } from './member-http.js';
-import type { NativeCreationRuntime, NativeFederationBridge } from './native-bridge.js';
+import type { NativeCreationRuntime, NativeFederationBridge, NativeRichCommandInput } from './native-bridge.js';
 import { startFederation, type LocalPublication } from './runtime.js';
 
 // Dedicated worker owning federation SQLite, mTLS publication server, peer clients,
@@ -38,6 +38,9 @@ type WorkerToMainRpcPayload =
   | { method: 'deckSnapshot'; key: string }
   | { method: 'waitDeckChange'; afterRevision: number; timeoutMs: number }
   | { method: 'sendMessage'; sessionKey: string; input: { commandId: string; text: string } }
+  | { method: 'sendRichCommand'; sessionKey: string; input: NativeRichCommandInput }
+  | { method: 'fetchMedia'; sessionKey: string; messageId: string; resourceId: string }
+  | { method: 'fetchToolDetail'; sessionKey: string; messageId: string }
   | { method: 'createSession'; input: { runtime: NativeCreationRuntime; title?: string; model?: string; commandId: string } };
 
 type MainToWorkerMessage =
@@ -147,6 +150,9 @@ if (init.publication) {
     nativeBridge = {
       availableRuntimes: () => [...(pubMeta.availableRuntimes ?? [])],
       sendMessage: (sessionKey, input) => callMain<string>({ method: 'sendMessage', sessionKey, input }),
+      sendRichCommand: (sessionKey, input) => callMain<{ ok: true; commandId: string; status?: string }>({ method: 'sendRichCommand', sessionKey, input }),
+      fetchMedia: (sessionKey, messageId, resourceId, signal) => callMain<{ contentType: string; bytes: Uint8Array } | undefined>({ method: 'fetchMedia', sessionKey, messageId, resourceId }, signal),
+      fetchToolDetail: (sessionKey, messageId, signal) => callMain<{ message: unknown; updatedAt: number } | undefined>({ method: 'fetchToolDetail', sessionKey, messageId }, signal),
       ...(pubMeta.hasCreateSession
         ? {
             async createSession(input) {
