@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readModelCatalog } from './model-catalog.js';
-import { configuredModelProvider } from './provider-model-catalog.js';
+import { configuredModelProvider, mergeNativeAndProviderModels, resolveModelCatalogSource } from './provider-model-catalog.js';
 
 test('an explicit native model catalog takes precedence over custom provider HTTP discovery', () => {
   const effective = { config: {
@@ -10,8 +10,34 @@ test('an explicit native model catalog takes precedence over custom provider HTT
     model_providers: { private: { base_url: 'http://localhost/v1', env_key: 'CATALOG_TEST_KEY' } },
   } };
   assert.equal(configuredModelProvider(effective, 'private', {}), undefined);
+  assert.deepEqual(resolveModelCatalogSource(effective, 'private', {}), { hasNativeCatalog: true });
+  const withKey = resolveModelCatalogSource(effective, 'private', { CATALOG_TEST_KEY: 'own-key' });
+  assert.equal(withKey.hasNativeCatalog, true);
+  assert.equal(withKey.provider?.url, 'http://localhost/v1/models');
   effective.config.model_catalog_json = '';
   assert.throws(() => configuredModelProvider(effective, 'private', {}), /unavailable/);
+});
+
+test('mergeNativeAndProviderModels preserves native labels and appends new chat models while excluding non-chat models', () => {
+  const merged = mergeNativeAndProviderModels(
+    [
+      { id: 'gpt-6.1-sol', label: 'GPT-6.1-Sol' },
+      { id: 'gpt-6.3-astra', label: 'GPT-6.3-Astra (Azure)' },
+    ],
+    [
+      { id: 'gpt-6.1-sol', label: 'gpt-6.1-sol' },
+      { id: 'gpt-6.2-sol', label: 'gpt-6.2-sol' },
+      { id: 'gpt-image-2', label: 'gpt-image-2' },
+      { id: 'text-embedding-3-large', label: 'text-embedding-3-large' },
+      { id: 'auto', label: 'auto' },
+    ],
+  );
+  assert.deepEqual(merged, [
+    { id: 'gpt-6.1-sol', label: 'GPT-6.1-Sol' },
+    { id: 'gpt-6.3-astra', label: 'GPT-6.3-Astra (Azure)' },
+    { id: 'gpt-6.2-sol', label: 'gpt-6.2-sol' },
+    { id: 'auto', label: 'auto' },
+  ]);
 });
 
 test('native models are paginated, deduplicated and sanitized', async () => {

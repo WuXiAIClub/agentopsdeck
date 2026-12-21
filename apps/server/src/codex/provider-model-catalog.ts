@@ -5,11 +5,25 @@ const unavailable = () => new Error('Provider model discovery unavailable');
 const record = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 type Provider = { url: string; headers: Record<string, string>; fingerprint: string };
 
-/** Only the runtime's effective configuration and its own environment may select
- * an endpoint/credential. Nothing from a browser request enters this resolver. */
-export function configuredModelProvider(raw: unknown, explicit?: string, env: NodeJS.ProcessEnv = process.env): Provider | undefined {
+const NON_CHAT_MODEL_RE = /^(?:gpt-image|dall-e|whisper|tts|text-embedding|embedding|omni-moderation|moderation|babbage|davinci|sora|gpt-.*-(?:transcribe|tts|realtime))/i;
+
+export function isLikelyChatModel(id: string): boolean {
+  return !NON_CHAT_MODEL_RE.test(id.trim());
+}
+
+export function mergeNativeAndProviderModels(native: readonly ModelChoice[], discovered: readonly ModelChoice[]): ModelChoice[] {
+  const merged = native.map(model => ({ ...model }));
+  const seen = new Set(merged.map(model => model.id));
+  for (const model of discovered) {
+    if (seen.has(model.id) || !isLikelyChatModel(model.id)) continue;
+    seen.add(model.id);
+    merged.push({ ...model });
+  }
+  return merged;
+}
+
+function resolveProvider(raw: unknown, explicit: string | undefined, env: NodeJS.ProcessEnv): Provider | undefined {
   const config = record(record(raw).config), name = explicit || config.model_provider;
-  if (typeof config.model_catalog_json === 'string' && config.model_catalog_json.trim()) return undefined;
   if (!name || name === 'openai') return undefined;
   if (typeof name !== 'string') throw unavailable();
   const provider = record(record(config.model_providers)[name]);
@@ -36,6 +50,35 @@ export function configuredModelProvider(raw: unknown, explicit?: string, env: No
   else if (provider.requires_openai_auth === true && !headers.authorization) throw unavailable();
   const fingerprint = createHash('sha256').update(JSON.stringify([name, url.href, Object.entries(headers).sort()])).digest('hex');
   return { url: url.href, headers, fingerprint };
+}
+
+/** Only the runtime's effective configuration and its own environment may select
+ * an endpoint/credential. Nothing from a browser request enters this resolver. */
+export function configuredModelProvider(raw: unknown, explicit?: string, env: NodeJS.ProcessEnv = process.env): Provider | undefined {
+  const config = record(record(raw).config);
+  if (typeof config.model_catalog_json === 'string' && config.model_catalog_json.trim()) return undefined;
+  return resolveProvider(raw, explicit, env);
+}
+
+/** Resolves both explicit native catalog presence and any custom provider HTTP endpoint
+ * so Codex runtimes using `model_catalog_json` can still merge live `/v1/models` entries. */
+export function resolveModelCatalogSource(raw: unknown, explicit?: string, env: NodeJS.ProcessEnv = process.env): {
+  hasNativeCatalog: boolean;
+  provider?: Provider;
+} {
+  const config = record(record(raw).config);
+  const hasNativeCatalog = typeof config.model_catalog_json === 'string' && config.model_catalog_json.trim().length > 0;
+  if (!hasNativeCatalog) {
+    const provider = resolveProvider(raw, explicit, env);
+    return provider ? { hasNativeCatalog: false, provider } : { hasNativeCatalog: false };
+  }
+  try {
+    const provider = resolveProvider(raw, explicit, env);
+    return provider ? { hasNativeCatalog: true, provider } : { hasNativeCatalog: true };
+  } catch {
+    // Keep the explicit native catalog available if provider discovery env/URL is absent.
+    return { hasNativeCatalog: true };
+  }
 }
 
 /** Bounded, coalesced and credential-scoped. Errors never expose provider URLs,
