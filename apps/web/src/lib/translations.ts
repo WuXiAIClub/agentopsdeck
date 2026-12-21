@@ -4005,6 +4005,16 @@ export const chinese = {
   "Valid bidirectional pairing card ({target}). You can add as recipient and/or paired source.": "已识别双向配对卡片（{target}），可添加为接收方配对和/或来源配对。",
   "Valid publisher pairing card ({target}). Click Add paired source to import from this Hub.": "已识别发布端配对卡片（{target}），点击“添加来源配对”即可从该 Hub 导入会话。",
   "Valid client pairing card ({target}). Click Add recipient pairing to share with this Hub.": "已识别客户端配对卡片（{target}），点击“添加接收方配对”即可向该 Hub 分享会话。",
+  "Share to Hub…": "分享到其他 Hub…",
+  "Share to Hub": "分享到其他 Hub",
+  "Share now": "立即分享",
+  "Target Hub": "目标 Hub",
+  "Duration": "有效期",
+  "7 days": "7 天",
+  "Allow collaborator to send messages": "允许对方协作发送消息",
+  "No paired recipient Hubs yet. Pair a Hub under Management → Sharing first.": "暂无已配对的接收端 Hub，请先在「管理 → 共享」完成配对。",
+  "Shared with {target}. They can accept it from their inbox.": "已分享给 {target}，对方在收件箱接受即可查看/协作。",
+  "Failed to share session. Check Hub pairing status and try again.": "分享失败，请检查 Hub 配对状态后重试。",
 } as const;
 
 export type TranslationKey = keyof typeof chinese;

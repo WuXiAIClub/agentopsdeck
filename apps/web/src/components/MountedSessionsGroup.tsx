@@ -101,6 +101,7 @@ function ScopedMountedSessions({
       if (controller.signal.aborted) return;
       select(undefined);
       setQuery({});
+      window.dispatchEvent(new CustomEvent('aod:mount-changed', { detail: { epoch } }));
     } catch { if (!controller.signal.aborted) fail(true); }
     finally { leaving.current = undefined; if (!controller.signal.aborted) pending(false); }
   }
@@ -536,7 +537,10 @@ function Sharing({
           </div>
           <Button size="sm" disabled={busy} onClick={() => void change(async (client, signal) => {
             await client.accept(inv.binding, inv.id, signal);
-            if (!signal.aborted) onAccepted();
+            if (!signal.aborted) {
+              onAccepted();
+              window.dispatchEvent(new CustomEvent('aod:mount-changed', { detail: { epoch: recoveryEpoch() } }));
+            }
             return t('Shared chat added.');
           })}>{t('Accept')}</Button>
         </div>)}
@@ -847,7 +851,10 @@ function Sharing({
         const data = new FormData(event.currentTarget);
         void change(async (client, signal) => {
           await client.accept(String(data.get('publisher')), String(data.get('invite')).trim(), signal);
-          if (!signal.aborted) onAccepted();
+          if (!signal.aborted) {
+            onAccepted();
+            window.dispatchEvent(new CustomEvent('aod:mount-changed', { detail: { epoch: recoveryEpoch() } }));
+          }
           return t('Shared chat added.');
         });
       }}>

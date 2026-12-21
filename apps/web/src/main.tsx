@@ -46,7 +46,7 @@ const LazyGatewayStatus = lazy(() => import('./components/GatewayStatus').then(m
 const GatewayStatus = (props: React.ComponentProps<typeof LazyGatewayStatus>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyGatewayStatus {...props} /></Suspense>;
 import { createPortal } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
-import { Archive, ArchiveRestore, ArrowLeft, BookOpen, Bot, Check, ChevronDown, Clock3, Eye, EyeOff, Film, LayoutDashboard, LogOut, MessageSquareText, Mic, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, Pin, PinOff, Plus, Radio, RefreshCcw, RotateCcw, Search, Send, Server, Settings, SlidersHorizontal, Sparkles, Square, Sun, Trash2, Users, Wifi, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowLeft, BookOpen, Bot, Check, ChevronDown, Clock3, Eye, EyeOff, Film, LayoutDashboard, LogOut, MessageSquareText, Mic, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, Pin, PinOff, Plus, Radio, RefreshCcw, RotateCcw, Search, Send, Server, Settings, Share2, SlidersHorizontal, Sparkles, Square, Sun, Trash2, Users, Wifi, X } from 'lucide-react';
 import { COLOR_MODE_CHANGE_EVENT, readWorkspaceColorMode, toggleWorkspaceColorMode, type WorkspaceColorMode } from './lib/desktop-os-mode';
 import { handleContextMenuKeyDown, useContextMenuPosition } from './lib/context-menu-position';
 import type { AgentSummary, ChatMessage, GatewayHealth, SessionHistoryStatus, SendDeliveryMode, SendMessageUpload, SessionSummary } from '@agentopsdeck/shared';
@@ -57,6 +57,7 @@ const StartupAuth = lazy(() => import('./components/StartupAuth'));
 const LazyUnlockScreen = lazy(() => import('./components/auth').then(module => ({ default: module.UnlockScreen })));
 const UnlockScreen = (props: React.ComponentProps<typeof LazyUnlockScreen>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyUnlockScreen {...props} /></Suspense>;
 import { DesktopComposerDock } from './components/DesktopComposerDock';
+import { QuickShareSessionDialog, isFederationShareEnabled } from './components/QuickShareSessionDialog';
 import { confirmAction } from './components/ui/confirm';
 import { editText } from './components/ui/edit-text';
 import { WorkspacePreferencesProvider, useWorkspacePreferences, useSessionTone } from './components/WorkspacePreferences';
@@ -1334,6 +1335,8 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
   const closeModelSession = useCallback(() => setModelSessionKey(undefined), []);
   const [quickMessageSession, setQuickMessageSession] = useState<SessionSummary>();
   const closeQuickMessage = useCallback(() => setQuickMessageSession(undefined), []);
+  const [quickShareSession, setQuickShareSession] = useState<SessionSummary>();
+  const closeQuickShare = useCallback(() => setQuickShareSession(undefined), []);
   const [sessionActionSavingKey, setSessionActionSavingKey] = useState<string>();
   const [selectedAgentId, setSelectedAgentId] = useState('');
   const sessionRail = useSessionRail(viewportWidth);
@@ -1963,12 +1966,14 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
       onArchiveChange={(archived) => void setSessionArchivedFromList(sessionListContextMenu.session, archived)}
       onDelete={() => void deleteSessionFromList(sessionListContextMenu.session)}
       onQuickMessage={() => { setQuickMessageSession(sessionListContextMenu.session); setSessionListContextMenu(undefined); }}
+      onShare={() => { setQuickShareSession(sessionListContextMenu.session); setSessionListContextMenu(undefined); }}
       onModel={() => { setModelSessionKey(sessionListContextMenu.session.sessionKey); setSessionListContextMenu(undefined); }}
       onRename={() => { const session = sessionListContextMenu.session; setSessionListContextMenu(undefined); renameSessionDialog(session, applyRenamedSession); }}
       onClose={() => setSessionListContextMenu(undefined)}
     /> : null}
 
     {quickMessageSession ? <QuickSessionMessage key={`${recoveryScope()}:${quickMessageSession.sessionKey}`} session={quickMessageSession} onClose={closeQuickMessage} onAccepted={() => { void refresh().catch(() => {}); }} /> : null}
+    {quickShareSession ? <QuickShareSessionDialog key={`${recoveryScope()}:${quickShareSession.sessionKey}`} session={quickShareSession} onClose={closeQuickShare} /> : null}
     {allSessions.filter(session => session.sessionKey === modelSessionKey).map(session => <SessionModelDialog key={`${recoveryScope()}:${session.sessionKey}`} session={session} onClose={closeModelSession} onUpdated={applyRenamedSession} />)}
 
     <main style={{ gridColumn: 3, gridRow: 1 }} className={`relative z-10 flex min-h-0 min-w-0 flex-col overflow-hidden ${tab === 'sessions' ? 'desktop-session-main' : 'desktop-tab-main p-2 md:p-3 xl:p-5'}`}>
@@ -2780,8 +2785,20 @@ function messageScrollKey(messages: ChatMessage[]) {
   return `${messages.length}:${last.id}:${readableText(last.text).length}:${last.status ?? ''}:${last.media?.length ?? 0}`;
 }
 
+function QuickSharePaneButton({ session }: { session: SessionSummary }) {
+  const { t: tr } = useI18n();
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  return <>
+    <CaptionIconButton priority={38} label={tr('Share to Hub…')} title={tr('Share to Hub…')} onClick={() => setOpen(true)}>
+      <Share2 size={14} />
+    </CaptionIconButton>
+    {open ? <QuickShareSessionDialog key={`${recoveryScope()}:${session.sessionKey}`} session={session} onClose={close} /> : null}
+  </>;
+}
+
 /** @deprecated Used only by the deprecated left desktop session selector panel. */
-function SessionListContextMenu({ state, saving, onPinChange, onHideChange, onArchiveChange, onDelete, onRename, onQuickMessage, onModel, onClose }: { state: SessionListContextMenuState; saving: boolean; onPinChange: (pinned: boolean) => void; onHideChange: (hidden: boolean) => void; onArchiveChange: (archived: boolean) => void; onDelete: () => void; onRename: () => void; onQuickMessage: () => void; onModel: () => void; onClose: () => void }) {
+function SessionListContextMenu({ state, saving, onPinChange, onHideChange, onArchiveChange, onDelete, onRename, onQuickMessage, onShare, onModel, onClose }: { state: SessionListContextMenuState; saving: boolean; onPinChange: (pinned: boolean) => void; onHideChange: (hidden: boolean) => void; onArchiveChange: (archived: boolean) => void; onDelete: () => void; onRename: () => void; onQuickMessage: () => void; onShare?: () => void; onModel: () => void; onClose: () => void }) {
   const { t: tr } = useI18n();
   const menuRef = useRef<HTMLDivElement>(null);
   const isHidden = Boolean(state.session.hidden);
@@ -2810,6 +2827,11 @@ function SessionListContextMenu({ state, saving, onPinChange, onHideChange, onAr
     <button type="button" role="menuitem" disabled={saving || isArchived} onClick={onQuickMessage} className="session-list-context-item is-primary">
       <span className="session-list-context-item-main"><Send size={14} aria-hidden="true" /><span>{tr('Quick message')}</span></span>
     </button>
+    {onShare && isFederationShareEnabled() && (
+      <button type="button" role="menuitem" disabled={saving} onClick={onShare} className="session-list-context-item">
+        <span className="session-list-context-item-main"><Share2 size={14} aria-hidden="true" /><span>{tr('Share to Hub…')}</span></span>
+      </button>
+    )}
     <button type="button" role="menuitem" disabled={saving} onClick={onModel} className="session-list-context-item">
       <span className="session-list-context-item-main"><Bot size={14} aria-hidden="true" /><span>{tr('Session model')}</span></span>
     </button>
@@ -3532,6 +3554,7 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
       <SessionNotebook caption key={`notebook:${recoveryScope()}:${session.sessionKey}`} sessionKey={session.sessionKey} title={session.title || session.sessionKey} />
       {session.source === 'codex' ? <SessionSkills caption key={`skills:${recoveryScope()}:${session.sessionKey}`} sessionKey={session.sessionKey} /> : null}
       {session.source === 'codex' ? <SessionSharing key={`${recoveryScope()}:${session.sessionKey}`} sessionKey={session.sessionKey} placement="toolbar" /> : null}
+      {isFederationShareEnabled() ? <QuickSharePaneButton session={session} /> : null}
       <AutoScrollControl enabled={autoScrollEnabled} onChange={toggleAutoScroll} />
       <SessionHandoffButton caption key={`handoff:${recoveryScope()}:${session.sessionKey}`} session={session} messages={conversationMessages} deliveryMode={deliveryMode} maxMessageChars={COMPOSER_MAX_MESSAGE_CHARS} onError={setSendError} />
       <button type="button" data-caption-priority={30} className="pane-compact-control" disabled={compacting || isSessionBusy(session) || !sessionRuntimeUi(session).compact}
@@ -4849,6 +4872,7 @@ function SessionDetail({ syncError, olderHistoryError, maxMessageChars, session,
         {session.source === 'codex' ? <SessionSkills key={`skills:${recoveryScope()}:${session.sessionKey}`} sessionKey={session.sessionKey} /> : null}
         <SessionNotebook key={`notebook:${recoveryScope()}:${session.sessionKey}`} sessionKey={session.sessionKey} title={session.title || session.sessionKey} />
         {session.source === 'codex' ? <SessionSharing key={`${recoveryScope()}:${session.sessionKey}`} sessionKey={session.sessionKey} placement="toolbar" /> : null}
+      {isFederationShareEnabled() ? <QuickSharePaneButton session={session} /> : null}
         <Button type="button" variant="secondary" size="sm" className="h-7 shrink-0 rounded-xl px-2 text-[0.64rem] font-black" onClick={() => renameSessionDialog(session, onRenamed)} aria-label={tr("Rename chat")}><Pencil size={12} /></Button>
         </div>
         <Button type="button" variant="secondary" size="icon" className={cn("mobile-tools-drawer-toggle h-8 w-8 shrink-0 rounded-xl", mobileToolsExpanded && "bg-slate-900 text-white hover:bg-slate-800")} aria-pressed={mobileToolsExpanded} aria-label={tr(mobileToolsExpanded ? "Collapse session tools" : "Expand session tools")} title={tr(mobileToolsExpanded ? "Collapse session tools" : "Expand session tools")} onClick={() => setMobileToolsExpanded((value) => !value)}><MoreHorizontal size={15} /></Button>
