@@ -16,7 +16,8 @@
 
 ### 核心亮点
 
-- **跨 Hub 资源联邦与免重启热配对**：提供完整的跨 Hub mTLS 会话共享与协作能力——支持全运行时本机会话动态分享（Codex / Claude Code / Antigravity / Hermes / OpenClaw）、基于配对卡片的免重启热配对（发布端通过 `server.setSecureContext` 动态刷新受信叶证书上下文，接收端按对端叶证书做严格指纹钉扎，无需预合并 CA）、收件箱自动拉取待接受邀请、挂载目录富元数据展示、来源配对在线/离线状态与移除管理、带控制命令防护与 UTC 每日配额的原生协作、受限原生/隔离创建、多源故障自动回退、独立 Connector 冷会话按需水合，以及混合桌面共享布局（`a73b535`、`5830547`、`cc69ec1`、`8a02d04`）。
+- **跨 Hub 资源联邦与免重启热配对**：提供完整的跨 Hub mTLS 会话共享与协作能力——支持全运行时本机会话动态分享（Codex / Claude Code / Antigravity / Hermes / OpenClaw）、联邦 SQLite 独立 Worker 线程隔离（`federation-owner-worker.ts`）、基于配对卡片的免重启热配对（发布端通过 `server.setSecureContext` 动态刷新受信叶证书上下文，接收端按对端叶证书做严格指纹钉扎，无需预合并 CA）、收件箱自动拉取待接受邀请、挂载目录富元数据展示、来源配对在线/离线状态与移除管理、可视化跨 Hub 联邦拓扑布局、带控制命令防护与 UTC 每日配额的原生协作、受限原生/隔离创建、多源故障自动回退、独立 Connector 冷会话按需水合，以及混合桌面共享布局（`a73b535`、`5830547`、`cc69ec1`、`8a02d04`、`215ff9a`、`af00fd6`、`540c917`）。
+- **Hub / Connector / 联邦设置 UI/UX 与深色模式统一**：对齐 Tailwind v4 `@custom-variant dark` 与 `html[data-color-mode="dark"]`，全面优化设置页、Hub/Connector 管理页与执行环境向导的深色视觉与信息层级，新增独立的 **Cross-Hub Federation** 联邦拓扑页签，并修正 `AOD_FEDERATION_FILE` 环境变量与双端同 `bindingId` 热配对引导（`a7a6670`、`af00fd6`）。
 - **Codex 恢复与队列解锁加固**：节流 `cleanup-unconfirmed` 队列重试并消除误报 `rollout-snapshot-wait` 循环；冷加载保留历史停止恢复证明，并在 `abandonUnboundUnknown` 中清理无绑定执行记录与过期排队，彻底解决会话假死卡队列问题（`3aef0f3`、`8563601`、`cf63efc`）。
 - **Hub SSE 多页追赶卡顿修复与 CI/CD 体系治理**：修复 Hub SSE 持久事件多页补发（每页 16 条）在页间强制休眠 2 秒的线上缺陷；一次性修复 4 个长期红灯的 `server-source` 测试分片（3/5/6/11，GitHub Actions 12/12 全部转绿）、修复 Windows 跨平台 smoke 断言、补齐 `core:federation` 测试分类、优化 `.github/dependabot.yml`（指向 `dev`、分组管理 `@tiptap/*` 与 `@simplewebauthn/*`、屏蔽 TS 7 / Node 26 破坏性大版本）并新增变更文件定向服务端测试脚本 `scripts/ci-dev-server-tests.mjs`（`3999248`）。
 - **前端包体积守卫与核心依赖现代化**：将 `MountedSessionsGroup` 改为懒加载，确保 `markdown-renderer` 不进入首屏 JS 预算；整组同步升级全部 8 个 `@tiptap/*` 包至 `3.35.3`、双端升级 `@simplewebauthn/*` 至 v14，并合入 `lucide-react`（`1.91.0`）、`@tailwindcss/vite`（`4.3.5`）与 `actions/setup-node`（`7.2.0`）更新（`8a02d04`、`b0cb261`、#301、#305、#306）。
@@ -26,10 +27,13 @@
 - **federation**：新增可选跨 Hub 会话共享、共享工作区布局、隔离参与/创建原语及架构 RFC 文档（`a73b535`、`5830547`）
 - **federation**：支持全运行时本机会话动态分享、分享前范围预览、原生协作与创建桥接、配对卡片热配对与收件箱 UI（`cc69ec1`）
 - **federation**：支持零预共享 CA 自签 Hub 动态刷新 mTLS 受信叶证书、`GET /mounts` 富元数据目录、已配对来源列表与离线提示、多源故障回退及独立 Connector 冷会话 `hydrate`（`8a02d04`）
+- **web**：全面优化 Hub / Connector / Federation / Settings 页面 UI/UX 与深色模式（对齐 `@custom-variant dark`），新增独立的 **Cross-Hub Federation** 联邦拓扑布局页签并修正 `AOD_FEDERATION_FILE` 及双端同 `bindingId` 配对引导（`a7a6670`、`af00fd6`）
 - **ci**：新增按变更文件挑选服务端单测的守卫脚本 `scripts/ci-dev-server-tests.mjs`，并在 `scripts/test-modules.mjs` 中新增 `core:federation` 子类（`3999248`）
 
 ### 问题修复
 
+- **federation**：将联邦运行时 SQLite 独立至专用 Worker 线程（`federation-owner-worker.ts` / `async-federation-owner.ts`），满足生产数据库根审计约束并避免阻塞主事件循环（`215ff9a`）
+- **federation**：修复 `createSurfaceNativeBridge.createSession()` 未解析 Connector 返回的 `{ key }` 字段导致 M4 原生创建误报 `outcome_unknown` 的问题，并补齐 `availableRuntimes()` 对启动前已配置 Hermes/SDK 运行时的识别（`540c917`）
 - **sse**：修复 `apps/server/src/hub/event-stream.ts` 持久事件多页补发在页间休眠 2 秒的问题，游标推进后立即连续读取下一页（`3999248`）
 - **codex**：修复 `cleanup-unconfirmed` 高频空转重试、`rollout-snapshot-wait` 误报、冷加载丢失历史停止证明以及 `abandonUnboundUnknown` 未清理无绑定执行记录导致队列阻塞的问题（`3aef0f3`、`8563601`、`cf63efc`）
 - **codex**：在 `retainAssistantOutput` 中落实单会话 `outputBudgetExceeded` 拦截并在回合/缓冲区重置时清理（`3999248`）
