@@ -221,7 +221,8 @@ export async function createAsyncStandaloneConnectorLayer(config: ServerConfig, 
           publication = import('./federation/runtime.js').then(({ startFederation }) =>
             startFederation({ ...options, importEnabled: false, database: options.database + '.connector' },
               nodeId, { standalone: true, nodeId, connectionId: nodeId, deck: originalSurface.deck,
-                ready: key => !frozen && started && originalSurface.historyReady(key) }));
+                ready: key => !frozen && started && originalSurface.historyReady(key),
+                hydrate: key => originalSurface.hydrateHistory(key) }));
           await publication;
           if (frozen || !originalSurface.ready) throw new ConnectorOwnerUnavailable();
         }

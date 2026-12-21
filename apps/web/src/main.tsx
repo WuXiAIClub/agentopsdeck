@@ -4171,7 +4171,8 @@ function MobileApp() {
   );
 }
 
-import { MountedSessionsGroup } from './components/MountedSessionsGroup';
+const LazyMountedSessionsGroup = lazy(() => import('./components/MountedSessionsGroup').then(module => ({ default: module.MountedSessionsGroup })));
+const MountedSessionsGroup = (props: React.ComponentProps<typeof LazyMountedSessionsGroup>) => <Suspense fallback={null}><LazyMountedSessionsGroup {...props} /></Suspense>;
 function SessionsPage({ state, agents, gateway, creating, newGroupId, onOpen, onCreate, onRenamed }: { state: HubSessionsState; agents: AgentSummary[]; gateway?: GatewayHealth; creating: boolean; newGroupId: string; onOpen: (session: SessionSummary) => void; onCreate: (target: NewSessionTarget, title: string) => Promise<void>; onRenamed: (session: SessionEdit) => Promise<void> | void }) {
   const { t: tr } = useI18n();
   const [createDialogOpen, setCreateDialogOpen] = useState(false);

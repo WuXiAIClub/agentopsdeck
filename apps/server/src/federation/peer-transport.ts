@@ -26,29 +26,53 @@ export type PeerRouteRegistry = {
   add(route: PeerRoute): void;
   removeByBinding(bindingId: string): void;
   list(): Recipient[];
+  certificates(): Buffer[];
+  subscribe(listener: () => void): () => void;
 };
 
 export function createPeerRouteRegistry(initial: readonly PeerRoute[]): PeerRouteRegistry {
-  const byFingerprint = new Map<string, Recipient>();
-  const add = (route: PeerRoute) => {
+  const byFingerprint = new Map<string, { recipient: Recipient; certificate: Buffer }>();
+  const listeners = new Set<() => void>();
+  const notify = () => {
+    for (const listener of listeners) {
+      try { listener(); } catch { /* Listener errors never corrupt registry state. */ }
+    }
+  };
+  const insert = (route: PeerRoute) => {
     const fingerprint = new X509Certificate(route.certificate).fingerprint256;
-    const existing = byFingerprint.get(fingerprint);
+    const existing = byFingerprint.get(fingerprint)?.recipient;
     if (existing && (bindingKey(existing.binding) !== bindingKey(route.recipient.binding)
       || principalKey(existing.actor) !== principalKey(route.recipient.actor))) {
       throw new Error('Ambiguous peer identity');
     }
-    byFingerprint.set(fingerprint, structuredClone(route.recipient));
+    byFingerprint.set(fingerprint, {
+      recipient: structuredClone(route.recipient),
+      certificate: Buffer.from(route.certificate),
+    });
   };
-  for (const route of initial) add(route);
+  for (const route of initial) insert(route);
   return {
-    get: fingerprint => byFingerprint.get(fingerprint),
-    add,
-    removeByBinding(bindingId: string) {
-      for (const [fp, rec] of byFingerprint) {
-        if (rec.binding.bindingId === bindingId) byFingerprint.delete(fp);
-      }
+    get: fingerprint => byFingerprint.get(fingerprint)?.recipient,
+    add(route: PeerRoute) {
+      insert(route);
+      notify();
     },
-    list: () => [...byFingerprint.values()],
+    removeByBinding(bindingId: string) {
+      let changed = false;
+      for (const [fp, entry] of byFingerprint) {
+        if (entry.recipient.binding.bindingId === bindingId) {
+          byFingerprint.delete(fp);
+          changed = true;
+        }
+      }
+      if (changed) notify();
+    },
+    list: () => [...byFingerprint.values()].map(entry => entry.recipient),
+    certificates: () => [...byFingerprint.values()].map(entry => entry.certificate),
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
   };
 }
 
@@ -56,7 +80,8 @@ export function createPeerRouteRegistry(initial: readonly PeerRoute[]): PeerRout
 export function peerServer(identity: PeerIdentity, routes: readonly PeerRoute[] | PeerRouteRegistry,
   handle: (recipient: Recipient, request: Request) => Promise<Response> | Response) {
   const registry = Array.isArray(routes) ? createPeerRouteRegistry(routes) : routes as PeerRouteRegistry;
-  return createServer({ ...identity, requestCert: true, rejectUnauthorized: true, minVersion: 'TLSv1.2' },
+  const trustedCas = () => [identity.ca, ...registry.certificates()];
+  const server = createServer({ ...identity, ca: trustedCas(), requestCert: true, rejectUnauthorized: true, minVersion: 'TLSv1.2' },
     async (req, res) => {
       res.setHeader('Cache-Control', 'private, no-store');
       const socket = req.socket as TLSSocket;
@@ -90,6 +115,16 @@ export function peerServer(identity: PeerIdentity, routes: readonly PeerRoute[] 
         res.writeHead(response.status).end(body);
       } catch { res.writeHead(503).end(); }
     });
+  const unsubscribe = registry.subscribe(() => {
+    server.setSecureContext({
+      cert: identity.cert,
+      key: identity.key,
+      ca: trustedCas(),
+      minVersion: 'TLSv1.2',
+    });
+  });
+  server.once('close', unsubscribe);
+  return server;
 }
 
 export function peerDispatch(origin: string, identity: PeerIdentity, route: PeerRoute) {
@@ -97,6 +132,7 @@ export function peerDispatch(origin: string, identity: PeerIdentity, route: Peer
   if (endpoint.protocol !== 'https:' || endpoint.origin !== origin) throw new Error('Expected HTTPS origin');
   const pin = new X509Certificate(route.certificate).fingerprint256;
   const binding = bindingKey(route.recipient.binding), actor = principalKey(route.recipient.actor);
+  const trustedCas = [identity.ca, Buffer.from(route.certificate)];
   return async (target: Recipient, path: string, signal: AbortSignal,
     submission?: { requestId: string; version: number; text: string }) => {
     if (bindingKey(target.binding) !== binding || principalKey(target.actor) !== actor)
@@ -104,7 +140,7 @@ export function peerDispatch(origin: string, identity: PeerIdentity, route: Peer
     const verb = method(path);
     if (path.endsWith('/submit') !== !!submission) throw new Error('Invalid peer payload');
     return new Promise<Response>((resolve, reject) => {
-      const req = request(endpoint, { ...identity, path, method: verb, agent: false, rejectUnauthorized: true,
+      const req = request(endpoint, { ...identity, ca: trustedCas, path, method: verb, agent: false, rejectUnauthorized: true,
         signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
         checkServerIdentity: (host, cert) => checkServerIdentity(host, cert)
           ?? (cert.fingerprint256 === pin ? undefined : new Error('Wrong peer certificate')),

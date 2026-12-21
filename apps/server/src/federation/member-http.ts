@@ -11,6 +11,7 @@ import type { Recipient } from './invitations.js';
 export type ImportPeer = {
   recipient: Recipient;
   dispatch: ReturnType<typeof import('./peer-transport.js').peerDispatch>;
+  origin?: string;
   dynamic?: boolean;
   label?: string;
 };
@@ -104,13 +105,24 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
   });
   app.get('/sharing', c => {
     const admin = admins.has(c.req.raw);
+    const actor = actors.get(c.req.raw)!;
+    const imports = peers
+      .filter(p => principalKey(p.recipient.actor) === principalKey(actor))
+      .map(p => ({
+        binding: p.recipient.binding.bindingId,
+        nodeId: p.recipient.binding.nodeId,
+        ...(p.origin ? { origin: p.origin } : {}),
+        ...(p.label ? { label: p.label } : {}),
+        ...(p.dynamic ? { dynamic: true } : {}),
+      }));
     return c.json({
       hub: issuer,
-      subject: actors.get(c.req.raw)!.subject,
+      subject: actor.subject,
       node: admin ? localNode : undefined,
       canAddImport: importManagement?.canAddImport() ?? false,
       canAddRecipient: admin && !!management?.addRecipientPairing,
-      recipients: admin && management ? management.list(JSON.stringify([issuer, actors.get(c.req.raw)!.subject])) : [],
+      imports,
+      recipients: admin && management ? management.list(JSON.stringify([issuer, actor.subject])) : [],
     });
   });
   app.get('/pairing/bundle', c => {
@@ -425,18 +437,23 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     const mount = c.req.param('mount');
     if (!/^[a-f0-9-]{36}$/.test(mount)) return c.body(null, 400);
     const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(4000)]);
+    let hadError = false;
     for (const target of mounts.sources(actor, mount)) {
       const peer = peers.find(p => bindingKey(p.recipient.binding) === bindingKey(target.binding)
         && principalKey(p.recipient.actor) === principalKey(actor));
       if (!peer) continue;
       await checks.get(c.req)!();
       signal.throwIfAborted();
-      const reply = await peer.dispatch(peer.recipient, '/sessions/' + target.grantId + '/request-access', signal);
-      await reply.body?.cancel();
-      if (reply.status === 204) return c.json({ requested: true });
-      if (reply.status !== 404) return c.body(null, 503);
+      try {
+        const reply = await peer.dispatch(peer.recipient, '/sessions/' + target.grantId + '/request-access', signal);
+        await reply.body?.cancel();
+        if (reply.status === 204) return c.json({ requested: true });
+        if (reply.status !== 404) hadError = true;
+      } catch {
+        hadError = true;
+      }
     }
-    return c.notFound();
+    return hadError ? c.body(null, 503) : c.notFound();
   });
   app.get('/mounts/:mount/meta', async c => {
     const actor = actors.get(c.req.raw)!;
@@ -468,21 +485,24 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     const actor = actors.get(c.req.raw)!;
     const mount = c.req.param('mount');
     const sources = mounts.sources(actor, mount);
+    const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(4000)]);
     for (const target of sources) {
       const peer = peers.find(p => bindingKey(p.recipient.binding) === bindingKey(target.binding)
         && principalKey(p.recipient.actor) === principalKey(actor));
       if (!peer) continue;
-      const reply = await peer.dispatch(peer.recipient, '/sessions/' + target.grantId + '/participation', c.req.raw.signal);
-      if (reply.status !== 200) continue;
-      const { version, budget } = await reply.json() as { version: number;
-        budget?: { payer: string; remaining: number; turnsPerDay: number } };
-      if (budget !== undefined && (!budget || typeof budget.payer !== 'string'
-        || !/^[a-zA-Z0-9_-][a-zA-Z0-9_.:-]{0,127}$/.test(budget.payer)
-        || !Number.isSafeInteger(budget.remaining) || !Number.isSafeInteger(budget.turnsPerDay)
-        || budget.remaining < 0 || budget.turnsPerDay < 1 || budget.remaining > budget.turnsPerDay)) continue;
-      if (Number.isSafeInteger(version) && version > 0)
-        return c.json({ source: target.binding.bindingId, grant: target.grantId, version,
-          ...(budget ? { budget: { payer: budget.payer, remaining: budget.remaining, turnsPerDay: budget.turnsPerDay } } : {}) });
+      try {
+        const reply = await peer.dispatch(peer.recipient, '/sessions/' + target.grantId + '/participation', signal);
+        if (reply.status !== 200) { await reply.body?.cancel(); continue; }
+        const { version, budget } = await reply.json() as { version: number;
+          budget?: { payer: string; remaining: number; turnsPerDay: number } };
+        if (budget !== undefined && (!budget || typeof budget.payer !== 'string'
+          || !/^[a-zA-Z0-9_-][a-zA-Z0-9_.:-]{0,127}$/.test(budget.payer)
+          || !Number.isSafeInteger(budget.remaining) || !Number.isSafeInteger(budget.turnsPerDay)
+          || budget.remaining < 0 || budget.turnsPerDay < 1 || budget.remaining > budget.turnsPerDay)) continue;
+        if (Number.isSafeInteger(version) && version > 0)
+          return c.json({ source: target.binding.bindingId, grant: target.grantId, version,
+            ...(budget ? { budget: { payer: budget.payer, remaining: budget.remaining, turnsPerDay: budget.turnsPerDay } } : {}) });
+      } catch { /* Try next source if available. */ }
     }
     return c.json({ version: 0 });
   });
@@ -549,26 +569,56 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     if (after && !/^[0-9a-f-]{36}$/.test(after)) return c.body(null, 400);
     const rows = mounts.candidates(actor, after, c.req.query('hidden') === '1');
     const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(4000)]);
-    const approved = new Set<number>();
+    const approved = new Map<number, { title?: string; runtime?: string; collaborationEnabled?: boolean }>();
     let next = 0;
     async function worker() {
       while (!signal.aborted && next < rows.length) {
         const index = next++;
         const { target } = rows[index]!;
+        const grant = identifier(target.grantId);
         try {
-          const response = await dispatch(target, '/sessions/' + identifier(target.grantId) + '/access', signal);
+          if (peers.length) {
+            const metaRes = await dispatch(target, '/sessions/' + grant + '/meta', signal);
+            if (!signal.aborted && !metaRes.redirected && metaRes.status === 200) {
+              const data = await metaRes.json().catch(() => null) as Record<string, unknown> | null;
+              approved.set(index, {
+                ...(typeof data?.title === 'string' && data.title ? { title: data.title.slice(0, 200) } : {}),
+                ...(typeof data?.runtime === 'string' && data.runtime ? { runtime: data.runtime.slice(0, 64) } : {}),
+                ...(data?.collaborationEnabled === true ? { collaborationEnabled: true } : {}),
+              });
+              continue;
+            }
+            await metaRes.body?.cancel();
+          }
+          const response = await dispatch(target, '/sessions/' + grant + '/access', signal);
           await response.body?.cancel();
-          if (!signal.aborted && !response.redirected && response.status === 204) approved.add(index);
+          if (!signal.aborted && !response.redirected && response.status === 204) approved.set(index, {});
         } catch { /* A failed source cannot contribute access to this page. */ }
       }
     }
     await Promise.all(Array.from({ length: Math.min(4, rows.length) }, worker));
-    const visible = new Map<string, { mountId: string; readOnly: true; alias?: string; publisher?: string }>();
+    const visible = new Map<string, {
+      mountId: string; readOnly: true; alias?: string; publisher?: string;
+      publisherLabel?: string; title?: string; runtime?: string; collaborationEnabled?: boolean;
+    }>();
     rows.forEach(({ mountId, target }, index) => {
-      if (approved.has(index) && !visible.has(mountId) && mounts.sources(actor, mountId).some(s =>
+      const meta = approved.get(index);
+      if (meta && !visible.has(mountId) && mounts.sources(actor, mountId).some(s =>
         s.grantId === target.grantId && bindingKey(s.binding) === bindingKey(target.binding))) {
-        visible.set(mountId, { mountId, readOnly: true, ...(peers.length ?
-          { alias: target.resource.alias, publisher: target.binding.bindingId } : {}) });
+        const peer = peers.length ? peers.find(p => bindingKey(p.recipient.binding) === bindingKey(target.binding)
+          && principalKey(p.recipient.actor) === principalKey(actor)) : undefined;
+        visible.set(mountId, {
+          mountId,
+          readOnly: true,
+          ...(peers.length ? {
+            alias: target.resource.alias,
+            publisher: target.binding.bindingId,
+            ...(peer?.label ? { publisherLabel: peer.label } : {}),
+            ...(meta.title ? { title: meta.title } : {}),
+            ...(meta.runtime ? { runtime: meta.runtime } : {}),
+            ...(meta.collaborationEnabled ? { collaborationEnabled: true } : {}),
+          } : {}),
+        });
       }
     });
     return c.json({ sessions: [...visible.values()], cursor: rows.at(-1)?.mountId });

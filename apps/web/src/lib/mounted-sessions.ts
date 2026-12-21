@@ -1,7 +1,23 @@
 const root = '/api/hub/v1/federation/mounts';
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const digest = /^[a-f0-9]{64}$/;
-export type MountedSession = { kind: 'mounted'; mountId: string; readOnly: true; label?: string };
+export type MountedSession = {
+  kind: 'mounted';
+  mountId: string;
+  readOnly: true;
+  label?: string;
+  title?: string;
+  runtime?: string;
+  publisherLabel?: string;
+  collaborationEnabled?: boolean;
+};
+export type PairedImportSource = {
+  binding: string;
+  nodeId: string;
+  origin?: string;
+  label?: string;
+  dynamic?: boolean;
+};
 export type LocalShareableSession = { sessionKey: string; title: string; runtime: string; updatedAt?: number };
 export type SharePreviewItem =
   | { sessionKey: string; shareable: false; reason: string }
@@ -320,8 +336,21 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
             };
           }) };
       });
+      const imports: PairedImportSource[] = Array.isArray(targets.imports)
+        ? targets.imports.map((item: unknown) => {
+          record(item);
+          return {
+            binding: label(item.binding),
+            nodeId: label(item.nodeId),
+            ...(typeof item.origin === 'string' && item.origin ? { origin: item.origin } : {}),
+            ...(typeof item.label === 'string' && item.label ? { label: item.label } : {}),
+            ...(item.dynamic === true ? { dynamic: true } : {}),
+          };
+        })
+        : [];
       return {
         publishers: sources.publishers.map(label),
+        imports,
         recipients,
         hub: label(targets.hub),
         subject: label(targets.subject),
@@ -393,10 +422,29 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
         if (!cursor || item.mountId <= previous || item.mountId > cursor || item.readOnly !== true)
           throw new Error('Invalid shared session');
         previous = item.mountId;
-        const title = item.publisher ? label(item.publisher) + ' · ' + label(item.alias) : undefined;
-        if (search && !(title ?? previous.slice(0, 8)).toLowerCase().includes(search.trim().toLowerCase())) continue;
-        sessions.push({ kind: 'mounted', mountId: previous, readOnly: true,
-          ...(title ? { label: title } : {}) });
+        const publisher = item.publisher ? label(item.publisher) : undefined;
+        const alias = item.alias ? label(item.alias) : undefined;
+        const publisherLabel = typeof item.publisherLabel === 'string' && item.publisherLabel ? item.publisherLabel : undefined;
+        const sessionTitle = typeof item.title === 'string' && item.title ? item.title : undefined;
+        const runtime = typeof item.runtime === 'string' && item.runtime ? item.runtime : undefined;
+        const collaborationEnabled = item.collaborationEnabled === true ? true : undefined;
+        const sourceName = publisherLabel ?? publisher;
+        const displayLabel = sessionTitle
+          ? (sourceName ? `${sessionTitle} · ${sourceName}` : sessionTitle)
+          : (publisher && alias ? `${sourceName} · ${alias}` : undefined);
+        const searchHaystack = [displayLabel, sessionTitle, runtime, publisherLabel, publisher, alias, previous.slice(0, 8)]
+          .filter(Boolean).join(' ').toLowerCase();
+        if (search && !searchHaystack.includes(search.trim().toLowerCase())) continue;
+        sessions.push({
+          kind: 'mounted',
+          mountId: previous,
+          readOnly: true,
+          ...(displayLabel ? { label: displayLabel } : {}),
+          ...(sessionTitle ? { title: sessionTitle } : {}),
+          ...(runtime ? { runtime } : {}),
+          ...(publisherLabel ? { publisherLabel } : {}),
+          ...(collaborationEnabled ? { collaborationEnabled } : {}),
+        });
       }
       return { sessions, cursor };
     },

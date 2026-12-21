@@ -64,7 +64,7 @@ Use only the applicable section on each host. Replace placeholders and use absol
 }
 ```
 
-Use a unique binding ID per pair and stable, non-sensitive aliases. Dynamic pairings can also be exchanged and added live without restarting via **Manage pairings → Copy my pairing card** (public metadata and leaf certificate only, never private keys) and pasting the partner's card on each Hub (requires `publication` listener on the publisher and `clientIdentity` or an existing `imports` TLS identity on the receiver). Invalid configuration disables sharing without blocking personal connections.
+Use a unique binding ID per pair and stable, non-sensitive aliases. Dynamic pairings can also be exchanged and added live without pre-sharing a central CA or restarting via **Manage pairings → Copy my pairing card** (public metadata and leaf certificate only, never private keys) and pasting the partner's card on each Hub (the publisher dynamically refreshes its mTLS trusted leaf set and the receiver strictly pins each peer's leaf fingerprint; requires `publication` listener on the publisher and `clientIdentity` or an existing `imports` TLS identity on the receiver). Invalid configuration disables sharing without blocking personal connections.
 
 ## Use and stop
 

@@ -338,3 +338,143 @@ test('nativeCreationProfile rejects unsupported runtimes', () => {
     () => true,
   ), /Unsupported/);
 });
+
+test('hot-paired self-signed Hubs complete mTLS without pre-shared CA, enrich /mounts, list imports, and reject retired binding reuse', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'aod-hot-selfsigned-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const pubCert = cert(root, 'hub-a');
+  const recCert = cert(root, 'hub-b');
+  const port = await freePort();
+  const nodeId = 'node_00000000-0000-4000-8000-000000000088';
+
+  const deck = new DeckStore();
+  const sessionKey = 'codex:live-chat';
+  deck.upsertSession({ sessionKey, agentId: 'codex', source: 'codex', title: 'Multi-Hub Architecture', status: 'idle', lastActiveAt: 500 });
+  deck.addMessage({ id: 'u1', sessionKey, role: 'user', text: 'Plan federation', createdAt: 10 });
+  deck.addMessage({ id: 'a1', sessionKey, role: 'assistant', phase: 'final_answer', text: 'Ready to pair', createdAt: 11 });
+
+  const pubFile = join(root, 'hub-a.json');
+  const recFile = join(root, 'hub-b.json');
+  // Neither Hub trusts the other's cert at startup: each only has its OWN self-signed cert as CA!
+  writeFileSync(pubFile, JSON.stringify({
+    publication: {
+      host: '127.0.0.1',
+      port,
+      publicOrigin: `https://127.0.0.1:${port}`,
+      ...pubCert,
+      ca: pubCert.cert,
+      allowNativeCollaboration: true,
+      recipients: [],
+    },
+  }));
+  writeFileSync(recFile, JSON.stringify({
+    clientIdentity: { ...recCert, ca: recCert.cert },
+    imports: [],
+  }));
+
+  const pubService = await startFederation(
+    { file: pubFile, database: join(root, 'a.sqlite'), exportEnabled: true, importEnabled: false },
+    'hub-a',
+    {
+      nodeId,
+      connectionId: 'local',
+      deck,
+      ready: () => true,
+      nativeBridge: { async sendMessage(_key, input) { return input.commandId; } },
+    },
+  );
+  t.after(() => pubService.close());
+
+  const recService = await startFederation(
+    { file: recFile, database: join(root, 'b.sqlite'), exportEnabled: false, importEnabled: true },
+    'hub-b',
+  );
+  t.after(() => recService.close());
+
+  const reqAuthA = new AsyncHubMemberRequests({
+    command: async () => ({ principal: { userId: 'owner', admin: true }, recoveryScope: 'a'.repeat(64) }),
+  } as Pick<AsyncHubMemberOwner, 'command'>);
+  const reqAuthB = new AsyncHubMemberRequests({
+    command: async () => ({ principal: { userId: 'bob', admin: false }, recoveryScope: 'b'.repeat(64) }),
+  } as Pick<AsyncHubMemberOwner, 'command'>);
+  t.after(() => Promise.all([reqAuthA.close(), reqAuthB.close()]));
+
+  const appA = memberHttp('hub-a', reqAuthA, pubService.mounts, pubService.dispatch,
+    pubService.peers, pubService.management, nodeId, pubService.importManagement);
+  const appB = memberHttp('hub-b', reqAuthB, recService.mounts, recService.dispatch,
+    recService.peers, recService.management, undefined, recService.importManagement);
+
+  const reqA = (path: string, method = 'GET', body?: unknown) => appA.request(path, {
+    method,
+    headers: { 'x-agentopsdeck-recovery-scope': 'a'.repeat(64), ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+  const reqB = (path: string, method = 'GET', body?: unknown) => appB.request(path, {
+    method,
+    headers: { 'x-agentopsdeck-recovery-scope': 'b'.repeat(64), ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+
+  const bundleA = await (await reqA('/pairing/bundle')).json() as {
+    publisher: { nodeId: string; origin: string; certificatePem: string };
+  };
+  const bundleB = await (await reqB('/pairing/bundle')).json() as {
+    hubId: string; subject: string; clientCertificatePem: string;
+  };
+
+  assert.equal((await reqA('/sharing/pairing/recipients', 'POST', {
+    bindingId: 'bob-58', hubId: bundleB.hubId, subject: bundleB.subject,
+    certificatePem: bundleB.clientCertificatePem, label: 'Bob .58',
+  })).status, 201);
+  assert.equal((await reqB('/pairing/imports', 'POST', {
+    bindingId: 'bob-58', nodeId: bundleA.publisher.nodeId, origin: bundleA.publisher.origin,
+    certificatePem: bundleA.publisher.certificatePem, label: 'Hub .85',
+  })).status, 201);
+
+  // /sharing exposes configured import peers for Hub B
+  const sharingB = await (await reqB('/sharing')).json() as {
+    imports: Array<{ binding: string; nodeId: string; origin?: string; label?: string; dynamic?: boolean }>;
+  };
+  assert.equal(sharingB.imports.length, 1);
+  assert.equal(sharingB.imports[0]?.binding, 'bob-58');
+  assert.equal(sharingB.imports[0]?.label, 'Hub .85');
+  assert.equal(sharingB.imports[0]?.dynamic, true);
+
+  // Offer & accept over freshly established self-signed mTLS without restart!
+  const { id: inviteId } = await (await reqA('/sharing/bob-58/offer-session', 'POST', {
+    sessionKey, hours: 24, allowParticipation: true,
+  })).json() as { id: string };
+  const inbox = await (await reqB('/inbox')).json() as { invitations: Array<{ id: string }>; offlineBindings: string[] };
+  assert.deepEqual(inbox.offlineBindings, []);
+  assert.equal(inbox.invitations[0]?.id, inviteId);
+
+  const accept = await reqB(`/publishers/bob-58/invitations/${inviteId}/accept`, 'POST');
+  assert.equal(accept.status, 200);
+  const { mountId } = await accept.json() as { mountId: string };
+
+  // /mounts directory returns enriched metadata directly
+  const dir = await (await reqB('/mounts')).json() as {
+    sessions: Array<{ mountId: string; title?: string; runtime?: string; publisherLabel?: string; collaborationEnabled?: boolean }>;
+  };
+  assert.equal(dir.sessions.length, 1);
+  assert.equal(dir.sessions[0]?.mountId, mountId);
+  assert.equal(dir.sessions[0]?.title, 'Multi-Hub Architecture');
+  assert.equal(dir.sessions[0]?.runtime, 'codex');
+  assert.equal(dir.sessions[0]?.publisherLabel, 'Hub .85');
+  assert.equal(dir.sessions[0]?.collaborationEnabled, true);
+
+  // Removing recipient immediately revokes TLS trust and prevents reusing retired bindingId
+  assert.equal((await reqA('/sharing/pairing/recipients/bob-58', 'DELETE')).status, 200);
+  const inboxAfter = await (await reqB('/inbox')).json() as { offlineBindings: string[] };
+  assert.deepEqual(inboxAfter.offlineBindings, ['bob-58']);
+  const reuseRes = await reqA('/sharing/pairing/recipients', 'POST', {
+    bindingId: 'bob-58', hubId: bundleB.hubId, subject: bundleB.subject,
+    certificatePem: bundleB.clientCertificatePem,
+  });
+  assert.equal(reuseRes.status, 400);
+
+  // Removing import peer cleans up Hub B's /sharing imports list
+  assert.equal((await reqB('/pairing/imports/bob-58', 'DELETE')).status, 200);
+  const sharingAfter = await (await reqB('/sharing')).json() as { imports: unknown[] };
+  assert.deepEqual(sharingAfter.imports, []);
+});

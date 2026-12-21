@@ -3937,6 +3937,12 @@ export const chinese = {
   "e.g. alice-mac": "例如：alice-mac",
   "e.g. Alice · Mac": "例如：Alice · Mac",
   "Leave this shared chat? You will need a new invitation to rejoin.": "退出此共享会话？再次加入需要重新接受邀请。",
+  "Offline paired sources: {sources}": "离线来源配对：{sources}",
+  "Paired sources": "已配对来源",
+  "Online": "在线",
+  "Remove paired source": "移除来源配对",
+  "Paired source removed.": "已移除来源配对。",
+  "Remove this paired source? You will no longer receive invitations or updates from it.": "移除此来源配对？移除后将不再接收该来源的邀请与更新。",
 } as const;
 
 export type TranslationKey = keyof typeof chinese;

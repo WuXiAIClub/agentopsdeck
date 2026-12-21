@@ -343,6 +343,8 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
       for (const { recipient: r } of affected) {
         byId.delete(r.binding.bindingId);
         registry.removeByBinding(r.binding.bindingId);
+        const idx = routes.findIndex(item => item.recipient.binding.bindingId === r.binding.bindingId);
+        if (idx !== -1) routes.splice(idx, 1);
       }
       return true;
     },
@@ -503,9 +505,16 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
     addRecipientPairing(input) {
       if (source.standalone) throw new Error('Standalone Connector does not support dynamic pairing');
       if (byId.has(input.bindingId)) throw new Error('Binding ID already exists');
+      const candidateKey = bindingKey({ nodeId: source.nodeId, hubId: input.hubId, bindingId: input.bindingId });
+      if (db.prepare('SELECT 1 FROM federation_bindings WHERE id=? AND retired=1').get(candidateKey)) {
+        throw new Error('Binding ID was previously retired; choose a new pairing ID');
+      }
       const saved = pairingStore.addRecipient(input);
       const { recipient: peer, certificate } = recipientFromDynamic(saved, source.nodeId);
-      owner.bind(peer.binding);
+      if (!owner.bind(peer.binding)) {
+        pairingStore.removeRecipient(saved.bindingId);
+        throw new Error('Binding ID was previously retired; choose a new pairing ID');
+      }
       registry.add({ recipient: peer, certificate });
       const entry: RouteEntry = {
         recipient: peer,
@@ -534,6 +543,8 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
       } catch (error) { db.exec('ROLLBACK'); throw error; }
       byId.delete(binding);
       registry.removeByBinding(binding);
+      const idx = routes.findIndex(item => item.recipient.binding.bindingId === binding);
+      if (idx !== -1) routes.splice(idx, 1);
       return true;
     },
     pairingBundle() {
@@ -628,6 +639,7 @@ export async function startFederation(options: NonNullable<ServerConfig['federat
       const entry: ImportPeer = {
         recipient: peer,
         dispatch: peerDispatch(row.origin, identity(row), { recipient: peer, certificate: file(row.certificate) }),
+        origin: row.origin,
       };
       peers.push(entry);
       byId.set(peer.binding.bindingId, entry);
@@ -644,6 +656,7 @@ export async function startFederation(options: NonNullable<ServerConfig['federat
           recipient: peer,
           dispatch: peerDispatch(dyn.origin, defaultClientIdentity,
             { recipient: peer, certificate: Buffer.from(dyn.certificatePem, 'utf8') }),
+          origin: dyn.origin,
           dynamic: true,
           ...(dyn.label ? { label: dyn.label } : {}),
         };
@@ -682,6 +695,7 @@ export async function startFederation(options: NonNullable<ServerConfig['federat
           recipient: peer,
           dispatch: peerDispatch(saved.origin, defaultClientIdentity,
             { recipient: peer, certificate: Buffer.from(saved.certificatePem, 'utf8') }),
+          origin: saved.origin,
           dynamic: true,
           ...(saved.label ? { label: saved.label } : {}),
         };

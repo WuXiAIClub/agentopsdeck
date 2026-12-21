@@ -93,11 +93,18 @@ function ScopedMountedSessions({ epoch, search, desktop }: { epoch: number; sear
     </div>
     <p role="status" className="text-xs text-slate-500">{failed ? t('Shared chat unavailable. Refresh to check access.') :
       !page ? t('Loading shared chats…') : !page.sessions.length ? t('No shared chats available.') : null}</p>
-    {page?.sessions.map(({ mountId, label }) => <div key={mountId} className="rounded-lg border border-slate-200/80 bg-white/70 p-2 dark:border-slate-700/70 dark:bg-slate-900/50">
+    {page?.sessions.map(({ mountId, label, title, runtime, publisherLabel, collaborationEnabled }) => <div key={mountId} className="rounded-lg border border-slate-200/80 bg-white/70 p-2 dark:border-slate-700/70 dark:bg-slate-900/50">
       <div className="flex items-center justify-between gap-2">
-        <button type="button" aria-expanded={selected === mountId} className="min-h-9 flex-1 truncate text-left text-sm font-medium"
+        <button type="button" aria-expanded={selected === mountId} className="min-h-9 min-w-0 flex-1 text-left"
           onClick={() => select(selected === mountId ? undefined : mountId)}>
-          {label ?? t('Shared chat {id}', { id: mountId.slice(0, 8) })}
+          <div className="truncate text-sm font-medium">
+            {title ?? label ?? t('Shared chat {id}', { id: mountId.slice(0, 8) })}
+          </div>
+          {(runtime || publisherLabel || collaborationEnabled) && <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+            {runtime && <span className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-slate-800">{runtime}</span>}
+            {publisherLabel && <span className="truncate">{t('From {source}', { source: publisherLabel })}</span>}
+            {collaborationEnabled && <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">{t('Collaborating')}</span>}
+          </div>}
         </button>
         {desktop && <Button size="sm" variant="secondary" onClick={() => window.dispatchEvent(
           new CustomEvent('aod:open-mounted', { detail: { scope: recoveryScope(), id: mountId, label } }))}>{t('Open on my desktop')}</Button>}
@@ -201,6 +208,14 @@ function Sharing({ onAccepted }: { onAccepted: () => void }) {
     return localList.filter(s => s.title.toLowerCase().includes(q)
       || s.runtime.toLowerCase().includes(q) || s.sessionKey.toLowerCase().includes(q));
   }, [localList, sessionFilter]);
+
+  useEffect(() => {
+    if (!sharePanelOpen || !localList) return;
+    if (!filteredLocalSessions.some(s => s.sessionKey === shareSessionKey)) {
+      setShareSessionKey(filteredLocalSessions[0]?.sessionKey ?? '');
+      setPreview(undefined);
+    }
+  }, [sharePanelOpen, localList, filteredLocalSessions, shareSessionKey]);
 
   async function change(action: (client: Client, signal: AbortSignal) => Promise<string>) {
     if (active.current) return;
@@ -344,6 +359,9 @@ function Sharing({ onAccepted }: { onAccepted: () => void }) {
         </strong>
       </div>
       {pendingCount === 0 && <p className="text-xs text-slate-500">{t('No pending invitations.')}</p>}
+      {inbox && inbox.offlineBindings.length > 0 && <p role="status" className="mt-1 rounded bg-amber-50 px-2 py-1 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+        {t('Offline paired sources: {sources}', { sources: inbox.offlineBindings.join(', ') })}
+      </p>}
       <div className="space-y-1.5">
         {inbox?.invitations.map(inv => <div key={inv.id} className="flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-900">
           <div className="min-w-0 flex-1">
@@ -451,6 +469,33 @@ function Sharing({ onAccepted }: { onAccepted: () => void }) {
         <Button size="sm" variant="secondary" type="button" disabled={busy} onClick={copyBundle}>
           {t('Copy my pairing card')}
         </Button>
+        {settings.imports.length > 0 && <div className="space-y-1.5 border-t pt-2">
+          <div className="font-semibold text-slate-700 dark:text-slate-200">{t('Paired sources')}</div>
+          {settings.imports.map(src => {
+            const offline = inbox?.offlineBindings.includes(src.binding) ?? false;
+            return <div key={src.binding} className="flex items-center justify-between gap-2 rounded-md border border-slate-200/80 bg-white/70 px-2 py-1.5 dark:border-slate-700/70 dark:bg-slate-900/50">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 font-medium">
+                  <span className="truncate">{src.label ? `${src.label} (${src.binding})` : src.binding}</span>
+                  <span className={offline
+                    ? 'rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                    : 'rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'}>
+                    {offline ? t('Offline') : t('Online')}
+                  </span>
+                </div>
+                {src.origin && <div className="truncate text-[11px] text-slate-500">{src.origin}</div>}
+              </div>
+              {src.dynamic && <Button size="sm" variant="ghost" disabled={busy} onClick={() => {
+                if (!window.confirm(t('Remove this paired source? You will no longer receive invitations or updates from it.'))) return;
+                void change(async (client, signal) => {
+                  await client.removeImportPairing(src.binding, signal);
+                  if (!signal.aborted) onAccepted();
+                  return t('Paired source removed.');
+                });
+              }}>{t('Remove paired source')}</Button>}
+            </div>;
+          })}
+        </div>}
         {(settings.canAddRecipient || settings.canAddImport) && <div className="grid gap-1.5 border-t pt-2">
           <label className="grid gap-1">{t('Pairing ID (binding)')}
             <input className={field} name="pairBindingId" value={pairBindingId} onChange={e => setPairBindingId(e.target.value)} placeholder={t('e.g. alice-mac')} />

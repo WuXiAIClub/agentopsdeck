@@ -94,10 +94,27 @@ test('delivery checks use the selected source and never replay a write', async (
 test('search filters paired publisher and alias without reading history', async () => {
   const client = mountedSessions(async path => {
     assert.equal(path, '/api/hub/v1/federation/mounts');
-    return { sessions: [{ ...entry, publisher: 'Studio', alias: 'Design' }], cursor: id };
+    return {
+      sessions: [{
+        ...entry,
+        publisher: 'Studio',
+        publisherLabel: 'Studio Mac',
+        alias: 'Design',
+        title: 'Design Review',
+        runtime: 'codex',
+        collaborationEnabled: true,
+      }],
+      cursor: id,
+    };
   }, () => 1, true);
-  assert.equal((await client.directory(signal, undefined, 'studio')).sessions.length, 1);
+  const byPublisher = await client.directory(signal, undefined, 'studio');
+  assert.equal(byPublisher.sessions.length, 1);
+  assert.equal(byPublisher.sessions[0]?.title, 'Design Review');
+  assert.equal(byPublisher.sessions[0]?.runtime, 'codex');
+  assert.equal(byPublisher.sessions[0]?.publisherLabel, 'Studio Mac');
+  assert.equal(byPublisher.sessions[0]?.collaborationEnabled, true);
   assert.equal((await client.directory(signal, undefined, 'DESIGN')).sessions.length, 1);
+  assert.equal((await client.directory(signal, undefined, 'codex')).sessions.length, 1);
   assert.equal((await client.directory(signal, undefined, 'other')).sessions.length, 0);
 });
 
