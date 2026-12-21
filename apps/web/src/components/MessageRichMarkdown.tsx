@@ -3,10 +3,10 @@ import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markd
 import remarkGfm from 'remark-gfm';
 import { sourceLink } from '../lib/source-preview';
 
-export default function MessageRichMarkdown({ text, components }: { text: string; components: Components }) {
+export default function MessageRichMarkdown({ text, components, remote = false }: { text: string; components: Components; remote?: boolean }) {
   return <ReactMarkdown
     remarkPlugins={[remarkGfm]}
-    urlTransform={url => sourceLink(url, window.location.origin) ? url : defaultUrlTransform(url)}
+    urlTransform={url => !remote && sourceLink(url, window.location.origin) ? url : defaultUrlTransform(url)}
     components={components}
   >{text}</ReactMarkdown>;
 }

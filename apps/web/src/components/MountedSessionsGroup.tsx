@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowLeftRight, Copy, Link2, RefreshCcw, Server, Share2, ShieldCheck, Wifi, WifiOff } from 'lucide-react';
-import type { Components } from 'react-markdown';
+import { ArrowDown, ArrowLeftRight, Copy, Link2, RefreshCcw, Server, Share2, ShieldCheck, Wifi, WifiOff } from 'lucide-react';
 import { ApiResponseError, openMountedSessions, recoveryEpoch, recoveryScope, subscribeRecoveryScope } from '../api';
 import { useI18n } from '../lib/i18n';
 import type { InboxCreationOffer, InboxInvitation, LocalShareableSession, MountMeta, MountedSession, SharePreview } from '../lib/mounted-sessions';
 import { isPermanentShare } from '../lib/mounted-sessions';
 import { mountedReads } from '../lib/mounted-reads';
-import MessageRichMarkdown from './MessageRichMarkdown';
+import { MarkdownText, MessageReadingActions } from './messages';
 import { Button } from './ui/button';
 
 type Client = Awaited<ReturnType<typeof openMountedSessions>>;
@@ -1173,18 +1172,6 @@ function RequestAccess({ id, available }: { id: string; available: boolean }) {
   </div>;
 }
 
-const markdownComponents: Components = {
-  a: ({ href, children }) => (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="text-blue-600 underline hover:text-blue-700">{children}</a>
-  ),
-  pre: ({ children }) => (
-    <pre className="my-1.5 overflow-x-auto rounded-md bg-slate-900 p-2 text-xs text-slate-100">{children}</pre>
-  ),
-  code: ({ children }) => (
-    <code className="rounded bg-slate-200/70 px-1 py-0.5 text-xs dark:bg-slate-800">{children}</code>
-  ),
-};
-
 export function Transcript({ id, desktop = false }: { id: string; desktop?: boolean }) {
   const epoch = useSyncExternalStore(subscribeRecoveryScope, recoveryEpoch);
   return <ScopedTranscript key={JSON.stringify([epoch, id])} epoch={epoch} id={id} desktop={desktop} />;
@@ -1194,11 +1181,45 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
   const { t } = useI18n();
   const [refresh, setRefresh] = useState(0);
   const position = useRef<Page | undefined>(undefined);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const stickBottomRef = useRef(true);
+  const initialScrollDoneRef = useRef(false);
+  const [showJumpLatest, setShowJumpLatest] = useState(false);
   const [page, setPage] = useState<Page>();
   const [meta, setMeta] = useState<MountMeta>();
   const [writer, setWriter] = useState<Writer>();
   const [failed, fail] = useState(false);
   const [busy, loading] = useState(true);
+
+  const lastSeq = page?.messages[page.messages.length - 1]?.sequence;
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !page?.messages.length) return;
+    if (!initialScrollDoneRef.current || stickBottomRef.current) {
+      el.scrollTop = el.scrollHeight;
+      initialScrollDoneRef.current = true;
+      setShowJumpLatest(false);
+    } else {
+      setShowJumpLatest(true);
+    }
+  }, [lastSeq, page?.messages.length]);
+
+  const handleScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const nearBottom = distance < 72;
+    stickBottomRef.current = nearBottom;
+    if (nearBottom) setShowJumpLatest(false);
+  };
+
+  const jumpToLatest = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    stickBottomRef.current = true;
+    setShowJumpLatest(false);
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -1284,40 +1305,65 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
     };
   }, [epoch, id, refresh]);
 
-  return <div className={desktop ? 'flex h-full flex-col overflow-hidden p-3 text-sm' : 'max-h-96 overflow-auto border-l-2 pl-3 text-sm'} aria-busy={busy}>
-    <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-200/70 pb-1.5 text-xs dark:border-slate-700/70">
+  return <div className={desktop ? 'relative flex h-full min-h-0 flex-col overflow-hidden text-sm' : 'max-h-96 overflow-auto border-l-2 pl-3 text-sm'} aria-busy={busy}>
+    <div className={desktop
+      ? 'flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-slate-200/70 px-3 py-1.5 text-xs dark:border-slate-700/70'
+      : 'mb-2 flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-200/70 pb-1.5 text-xs dark:border-slate-700/70'}>
       <div className="flex min-w-0 items-center gap-1.5">
-        <strong className="truncate">{meta?.title ?? meta?.alias ?? (writer ? t('Shared conversations') : t('Shared chats · read only'))}</strong>
-        {meta?.runtime && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">{meta.runtime}</span>}
-        {meta && <span className="text-slate-500">{t('From {source}', { source: meta.publisherLabel ?? meta.publisher })}</span>}
+        {!desktop && <strong className="truncate">{meta?.title ?? meta?.alias ?? (writer ? t('Shared conversations') : t('Shared chats · read only'))}</strong>}
+        {meta?.runtime && <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">{meta.runtime}</span>}
+        {meta && <span className="truncate text-slate-500 dark:text-slate-400">{t('From {source}', { source: meta.publisherLabel ?? meta.publisher })}</span>}
       </div>
-      <span className={writer ? 'rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-        : 'rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300'}>
+      <span className={writer ? 'shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+        : 'shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300'}>
         {writer ? t('Collaborating') : t('View only')}
       </span>
     </div>
-    <div className={desktop ? 'flex-1 space-y-2.5 overflow-auto pr-1' : 'space-y-2.5'}>
-      {page?.messages.map(row => <article key={row.sequence}
-        className={row.role === 'user'
-          ? 'rounded-lg bg-blue-50/70 px-3 py-2 dark:bg-blue-950/30'
-          : 'rounded-lg border border-slate-200/70 bg-white/80 px-3 py-2 dark:border-slate-700/70 dark:bg-slate-900/50'}>
-        <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-          {row.role === 'user' ? t('Participant') : t('Agent reply')}
+    <div className={desktop ? 'relative min-h-0 flex-1 overflow-hidden' : ''}>
+      <div
+        ref={scrollRef}
+        onScroll={handleScroll}
+        className={desktop ? 'h-full space-y-3 overflow-y-auto px-3 py-3' : 'space-y-3 py-1'}
+      >
+        {page?.messages.map(row => {
+          const isUser = row.role === 'user';
+          return <div key={row.sequence} className={`flex min-w-0 items-start ${isUser ? 'justify-end' : 'justify-start'}`}>
+            <article
+              data-message-bubble
+              className={isUser
+                ? 'min-w-0 max-w-[calc(100%-0.75rem)] overflow-hidden rounded-2xl bg-blue-600 px-3 py-2 text-white shadow-sm shadow-blue-600/20 [overflow-wrap:anywhere] xl:max-w-[78%]'
+                : 'min-w-0 max-w-[calc(100%-0.75rem)] overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 px-3 py-2 text-slate-800 shadow-sm shadow-slate-900/5 [overflow-wrap:anywhere] xl:max-w-[82%] dark:border-slate-700/80 dark:bg-slate-900/85 dark:text-slate-100'}
+            >
+              <MarkdownText text={row.text} tone={isUser ? 'user' : 'default'} remote />
+              <footer className="message-footer">
+                <MessageReadingActions text={row.text} media={undefined} remote />
+              </footer>
+            </article>
+          </div>;
+        })}
+        {failed ? <div role="alert" className="mt-2 flex items-center justify-between gap-2 text-xs text-red-600">
+          <span>{t('Shared chat unavailable. Refresh to check access.')}</span>
+          <Button size="sm" disabled={busy} onClick={() => setRefresh(n => n + 1)}>{t('Check for new messages')}</Button>
         </div>
-        {row.role === 'assistant'
-          ? <div className="prose prose-sm max-w-none break-words dark:prose-invert">
-              <MessageRichMarkdown text={row.text} components={markdownComponents} />
-            </div>
-          : <p className="whitespace-pre-wrap break-words">{row.text}</p>}
-      </article>)}
+          : busy ? <p role="status" className="mt-2 text-xs text-slate-500">{t('Loading shared chats…')}</p>
+          : null}
+      </div>
+      {desktop && showJumpLatest && (
+        <button
+          type="button"
+          onClick={jumpToLatest}
+          className="absolute bottom-3 right-3 z-10 inline-flex items-center gap-1 rounded-full border border-slate-200/90 bg-white/95 px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-md backdrop-blur hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-200 dark:hover:bg-slate-800"
+        >
+          <ArrowDown size={13} aria-hidden="true" />
+          <span>{t('Jump to latest messages')}</span>
+        </button>
+      )}
     </div>
-    {!writer && page && !failed && <RequestAccess key={id} id={id} available={meta?.collaborationAvailable ?? true} />}
-    {writer && <SharedComposer key={writer.key} writer={writer} />}
-    {failed ? <div role="alert" className="mt-2 flex items-center justify-between gap-2 text-xs text-red-600">
-      <span>{t('Shared chat unavailable. Refresh to check access.')}</span>
-      <Button size="sm" disabled={busy} onClick={() => setRefresh(n => n + 1)}>{t('Check for new messages')}</Button>
-    </div>
-      : busy ? <p role="status" className="mt-2 text-xs text-slate-500">{t('Loading shared chats…')}</p>
-      : null}
+    {(!writer && page && !failed) || writer ? (
+      <div className={desktop ? 'shrink-0 px-3 pb-2.5' : ''}>
+        {!writer && page && !failed && <RequestAccess key={id} id={id} available={meta?.collaborationAvailable ?? true} />}
+        {writer && <SharedComposer key={writer.key} writer={writer} />}
+      </div>
+    ) : null}
   </div>;
 }

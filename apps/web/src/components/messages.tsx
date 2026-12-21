@@ -937,7 +937,7 @@ function DesktopMessageBubbleContent({ message, isRecent, onMediaLoad }: { messa
 }
 
 /** A reading snapshot, not a second live session or a second set of queue controls. */
-function MessageReadingActions({ text, media }: { text: string; media: ChatMessage['media'] }) {
+export function MessageReadingActions({ text, media, remote = false }: { text: string; media: ChatMessage['media']; remote?: boolean }) {
   const { t } = useI18n();
   const [snapshot, setSnapshot] = useState<{ text: string; media: ChatMessage['media'] } | null>(null);
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
@@ -982,7 +982,7 @@ function MessageReadingActions({ text, media }: { text: string; media: ChatMessa
       <section ref={dialog} role="dialog" aria-modal="false" aria-labelledby={titleId} tabIndex={-1} className="message-focus-panel">
         <header><span id={titleId}>{t('Focus message')}</span><div className="message-reading-actions">{copyButton(snapshot.text)}<button type="button" title={t('Close')} aria-label={t('Close')} onClick={() => setSnapshot(null)}><X size={16} /></button></div></header>
         <div className="message-focus-content">
-          <MarkdownText text={snapshot.text} media={snapshot.media} />
+          <MarkdownText text={snapshot.text} media={snapshot.media} {...(remote ? { remote: true } : {})} />
           <DesktopMessageMedia media={snapshot.media} onLoad={undefined} />
         </div>
         <span className="sr-only" role="status">{copyState === 'copied' ? t('Copied') : copyState === 'failed' ? t('Copy failed. Select text to copy manually.') : ''}</span>
@@ -1116,11 +1116,17 @@ function formatBytes(bytes: number) {
 }
 
 const MarkdownMedia = React.createContext<ChatMessage['media']>(undefined);
-function MarkdownLink({ children, href, isUser }: { children?: React.ReactNode; href?: string | undefined; isUser: boolean }) {
+function MarkdownLink({ children, href, isUser, remote = false }: { children?: React.ReactNode; href?: string | undefined; isUser: boolean; remote?: boolean }) {
   const media = React.useContext(MarkdownMedia);
-  const video = media?.find(item => item.url === href && isVideoAttachment(item));
+  const video = !remote ? media?.find(item => item.url === href && isVideoAttachment(item)) : undefined;
   if (video) return <MessageVideoPreview key={video.url} item={video}>{children}</MessageVideoPreview>;
   const style = cn('font-semibold underline underline-offset-4 break-words break-all text-left', isUser ? 'text-white decoration-white/70' : 'text-blue-700 decoration-blue-300');
+  if (remote) {
+    if (href && /^(?:https?:\/\/|mailto:)/i.test(href)) {
+      return <a className={style} href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
+    }
+    return <span className={cn('font-medium break-words', isUser ? 'text-white/90' : 'text-slate-700')}>{children}</span>;
+  }
   const reference = href ? sourceLink(href, window.location.origin) : undefined;
   const item = reference && media?.find(item => item.sourceReference?.path === reference.path && item.sourceReference?.line === reference.line);
   return reference ? <SourceReferencePreview reference={reference} media={item} className={style}>{children}</SourceReferencePreview>
@@ -1129,10 +1135,10 @@ function MarkdownLink({ children, href, isUser }: { children?: React.ReactNode; 
 
 // Keep renderer types stable even when an API refresh supplies new media objects
 // or streaming appends text. Otherwise React remounts every code preview.
-const MarkdownText = React.memo(function MarkdownText({ text, tone = 'default', className, media }: { text: string; tone?: 'default' | 'user'; className?: string; media?: ChatMessage['media'] }) {
+export const MarkdownText = React.memo(function MarkdownText({ text, tone = 'default', className, media, remote = false }: { text: string; tone?: 'default' | 'user'; className?: string; media?: ChatMessage['media']; remote?: boolean }) {
   if (looksLikeOrchestrationMessage(text)) {
     const renderMarkdown = (segmentText: string, key: string) => (
-      <MarkdownTextContent key={key} text={segmentText} tone={tone} media={media} />
+      <MarkdownTextContent key={key} text={segmentText} tone={tone} media={media} {...(remote ? { remote: true } : {})} />
     );
     if (loadedOrchestrationMessageRenderer) {
       const SyncOrchestrationMessageRenderer = loadedOrchestrationMessageRenderer;
@@ -1156,8 +1162,8 @@ const MarkdownText = React.memo(function MarkdownText({ text, tone = 'default', 
       </React.Suspense>
     );
   }
-  return tone === 'user' ? <LongTextReference text={text}><MarkdownTextContent text={text} tone={tone} {...(className ? { className } : {})} media={media} /></LongTextReference>
-    : <MarkdownTextContent text={text} tone={tone} {...(className ? { className } : {})} media={media} />;
+  return tone === 'user' ? <LongTextReference text={text}><MarkdownTextContent text={text} tone={tone} {...(className ? { className } : {})} media={media} {...(remote ? { remote: true } : {})} /></LongTextReference>
+    : <MarkdownTextContent text={text} tone={tone} {...(className ? { className } : {})} media={media} {...(remote ? { remote: true } : {})} />;
 });
 
 export function markdownImageSource(src: string, media: ChatMessage['media']): { url: string; trusted: boolean } | undefined {
@@ -1242,11 +1248,11 @@ function MarkdownCodeBlock({ children, isUser }: { children: React.ReactNode; is
   );
 }
 
-const MarkdownTextContent = React.memo(function MarkdownTextContent({ text, tone = 'default', className, media }: { text: string; tone?: 'default' | 'user'; className?: string; media?: ChatMessage['media'] }) {
+const MarkdownTextContent = React.memo(function MarkdownTextContent({ text, tone = 'default', className, media, remote = false }: { text: string; tone?: 'default' | 'user'; className?: string; media?: ChatMessage['media']; remote?: boolean }) {
   const isUser = tone === 'user';
   const components = React.useMemo<Components>(() => ({
         p: ({ children }) => <p className="mb-1 whitespace-pre-wrap break-words [overflow-wrap:anywhere] last:mb-0">{children}</p>,
-        a: ({ children, href }) => <MarkdownLink href={href} isUser={isUser}>{children}</MarkdownLink>,
+        a: ({ children, href }) => <MarkdownLink href={href} isUser={isUser} {...(remote ? { remote: true } : {})}>{children}</MarkdownLink>,
         img: ({ src, alt }) => typeof src === 'string' && src ? <MarkdownImage key={src} src={src} alt={alt} media={media} /> : null,
         ul: ({ children }) => <ul className="mb-2 list-disc space-y-0.5 pl-5 last:mb-0">{children}</ul>,
         ol: ({ children }) => <ol className="mb-2 list-decimal space-y-0.5 pl-5 last:mb-0">{children}</ol>,
@@ -1258,7 +1264,7 @@ const MarkdownTextContent = React.memo(function MarkdownTextContent({ text, tone
         strong: ({ children }) => <strong className="font-black text-inherit">{children}</strong>,
         code: ({ className: codeClassName, children, ...props }: any) => {
           const isBlock = /language-/.test(codeClassName ?? '');
-          if (!isUser && !isBlock && typeof children === 'string' && !children.includes('\n') && sourceLink(children, window.location.origin)) {
+          if (!remote && !isUser && !isBlock && typeof children === 'string' && !children.includes('\n') && sourceLink(children, window.location.origin)) {
             return <MarkdownLink href={children} isUser={false}>{children}</MarkdownLink>;
           }
           return <code className={cn(
@@ -1276,7 +1282,7 @@ const MarkdownTextContent = React.memo(function MarkdownTextContent({ text, tone
         th: ({ children }) => <th className={cn('border-b px-3 py-2 font-bold', isUser ? 'border-white/20' : 'border-slate-200 bg-slate-50')}>{children}</th>,
         td: ({ children }) => <td className={cn('border-b px-3 py-2 align-top last:border-b-0', isUser ? 'border-white/15' : 'border-slate-100')}>{children}</td>,
         hr: () => <hr className={cn('my-3', isUser ? 'border-white/20' : 'border-slate-200')} />,
-      }), [isUser, media]);
+      }), [isUser, media, remote]);
   // Metadata/wrapper updates do not change Markdown syntax. Reuse only this
   // mounted body's element; context still reaches source-link consumers below
   // it. Text/tone changes invalidate it, and unmount retains no global cache.
@@ -1289,13 +1295,13 @@ const MarkdownTextContent = React.memo(function MarkdownTextContent({ text, tone
     }
     if (loadedMessageRichMarkdown) {
       const SyncRichMarkdown = loadedMessageRichMarkdown;
-      return <SyncRichMarkdown text={text} components={components} />;
+      return <SyncRichMarkdown text={text} components={components} {...(remote ? { remote: true } : {})} />;
     }
     const element = <Suspense fallback={<RichMarkdownLoadingFallback text={text} />}>
-      <LazyMessageRichMarkdown text={text} components={components} />
+      <LazyMessageRichMarkdown text={text} components={components} {...(remote ? { remote: true } : {})} />
     </Suspense>;
     return element;
-  }, [text, tone, components]);
+  }, [text, tone, components, remote]);
   return <MarkdownMedia.Provider value={media}><div className={cn('markdown-body min-w-0 max-w-full break-words text-[12px] leading-[1.5] [overflow-wrap:anywhere] [&_*]:max-w-full', isUser ? 'text-white' : 'text-slate-800', className)}>
     {renderedMarkdown}
   </div></MarkdownMedia.Provider>;

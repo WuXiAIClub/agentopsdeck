@@ -865,7 +865,7 @@ test('Rules of Hooks: no React component or hook calls use* after an early retur
 
 test('MarkdownText and Focus modal preload and route orchestration messages without raw markdown fallback', () => {
   assert.match(messages, /preloadOrchestrationMessageRenderer/);
-  assert.match(messages, /<div className="message-focus-content">\s*<MarkdownText text=\{snapshot\.text\} media=\{snapshot\.media\} \/>/);
+  assert.match(messages, /<div className="message-focus-content">\s*<MarkdownText text=\{snapshot\.text\} media=\{snapshot\.media\}(?: \{\.\.\.\(remote \? \{ remote: true \} : \{\}\)\})? \/>/);
   const SyncOrchestrationRenderer = 'sync-orchestration-renderer';
   const LazyOrchestrationMessageRenderer = 'lazy-orchestration-renderer';
   const RichMarkdownLoadingFallback = 'rich-markdown-loading-fallback';
