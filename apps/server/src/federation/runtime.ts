@@ -7,7 +7,7 @@ import type { ServerConfig } from '../config.js';
 import type { DeckStore } from '../projection/deck-store.js';
 import { bindingKey, identifier, principalKey } from './foundation.js';
 import { Invitations, type Recipient } from './invitations.js';
-import { PublishedSessions, deckReader } from './deck-reader.js';
+import { PublishedSessions, deckReader, type RemoteDeckReader } from './deck-reader.js';
 import { ReadAuthority, type ReadTarget } from './read-authority.js';
 import { MountStore } from './mount-store.js';
 import { Layouts, shape } from './layouts.js';
@@ -32,6 +32,7 @@ export type LocalPublication = {
   deck: DeckStore;
   ready(key: string): boolean;
   hydrate?(key: string, signal: AbortSignal): Promise<void>;
+  remoteDeck?: RemoteDeckReader;
   nativeBridge?: NativeFederationBridge;
   standalone?: boolean;
   isolatedExecution?: ReturnType<typeof isolatedExecution>;
@@ -185,7 +186,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
     }
   }
   const nativeCreationProfiles = nativeCreationConfigs.map(cfg =>
-    nativeCreationProfile(cfg, source.nativeBridge!, source.deck, source.ready, source.hydrate));
+    nativeCreationProfile(cfg, source.nativeBridge!, source.deck, source.ready, source.hydrate, source.remoteDeck));
   const nativeCreationWritable = new Map(
     nativeCreationConfigs.filter(cfg => cfg.allowParticipation !== false).map(cfg => [cfg.id, cfg]),
   );
@@ -562,7 +563,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
     owner,
     invites,
     approved,
-    deckReader(source.deck, aliases, source.ready, source.hydrate),
+    deckReader(source.deck, aliases, source.ready, source.hydrate, source.remoteDeck),
     peer => {
       const grants = new Map<string, string>();
       for (const row of invites.active(peer)) {

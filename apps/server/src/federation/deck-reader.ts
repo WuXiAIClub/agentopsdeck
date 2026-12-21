@@ -5,6 +5,16 @@ import type { DeckStore } from '../projection/deck-store.js';
 import { bindingKey, identifier, type Binding } from './foundation.js';
 import type { ConversationReader, ConversationRow } from './read-http.js';
 
+export type RemoteDeckReader = {
+  snapshot(key: string, signal: AbortSignal): Promise<{
+    ready: boolean;
+    session: ReturnType<DeckStore['getSession']>;
+    messages: readonly ChatMessage[];
+    revision: number;
+  }>;
+  waitChange(afterRevision: number, signal: AbortSignal, timeoutMs: number): Promise<void>;
+};
+
 const SESSION_KEY_RE = /^[a-z][a-z0-9_-]{0,31}:[^\x00-\x1f]{1,4096}$/;
 const ALIAS_SEGMENT_RE = /^[a-zA-Z0-9_-][a-zA-Z0-9_.:-]{0,127}$/;
 
@@ -88,22 +98,20 @@ function visible(m: ChatMessage, sessionKey: string) {
 export function readSessionFromDeck(deck: DeckStore,
   resolveKey: (target: Parameters<ConversationReader>[0]) => string | undefined,
   ready: (nativeKey: string) => boolean,
-  hydrate?: (nativeKey: string, signal: AbortSignal) => Promise<void>): ConversationReader {
-  const snapshot: ConversationReader = async (target, after, limit, signal, checkpoint) => {
-    signal.throwIfAborted();
-    const key = resolveKey(target);
-    if (!key) throw new Error('Projection unavailable');
-    if (!ready(key) && hydrate) {
-      try { await hydrate(key, signal); }
-      catch { /* Fall through to readiness check below. */ }
-      signal.throwIfAborted();
-    }
-    const session = deck.getSession(key);
-    if (!ready(key) || !session) throw new Error('Projection unavailable');
+  hydrate?: (nativeKey: string, signal: AbortSignal) => Promise<void>,
+  remoteDeck?: RemoteDeckReader): ConversationReader {
+  const project = (
+    target: Parameters<ConversationReader>[0],
+    key: string,
+    messages: readonly ChatMessage[],
+    after: number,
+    limit: number,
+    checkpoint?: string,
+  ): ReturnType<ConversationReader> extends Promise<infer R> ? R : never => {
     const rows: ConversationRow[] = [];
     const hash = createHash('sha256').update(JSON.stringify([target.grantId, target.resource.alias]));
     let sequence = 0;
-    for (const message of deck.getMessages(key)) {
+    for (const message of messages) {
       if (message.sessionKey !== key) throw new Error('Mismatched projection');
       const role = visible(message, key);
       if (!role) continue;
@@ -115,6 +123,36 @@ export function readSessionFromDeck(deck: DeckStore,
     }
     if (sequence < after) return 'reset';
     return { rows, checkpoint: hash.digest('hex') };
+  };
+  if (remoteDeck) {
+    return async (target, after, limit, signal, checkpoint, wait) => {
+      const until = performance.now() + 3000;
+      for (;;) {
+        signal.throwIfAborted();
+        const key = resolveKey(target);
+        if (!key) throw new Error('Projection unavailable');
+        const snap = await remoteDeck.snapshot(key, signal);
+        signal.throwIfAborted();
+        if (!snap.ready || !snap.session) throw new Error('Projection unavailable');
+        const page = project(target, key, snap.messages, after, limit, checkpoint);
+        const remaining = until - performance.now();
+        if (!wait || remaining <= 0 || page === 'reset' || !('rows' in page) || page.rows.length) return page;
+        await remoteDeck.waitChange(snap.revision, signal, remaining);
+      }
+    };
+  }
+  const snapshot: ConversationReader = async (target, after, limit, signal, checkpoint) => {
+    signal.throwIfAborted();
+    const key = resolveKey(target);
+    if (!key) throw new Error('Projection unavailable');
+    if (!ready(key) && hydrate) {
+      try { await hydrate(key, signal); }
+      catch { /* Fall through to readiness check below. */ }
+      signal.throwIfAborted();
+    }
+    const session = deck.getSession(key);
+    if (!ready(key) || !session) throw new Error('Projection unavailable');
+    return project(target, key, deck.getMessages(key), after, limit, checkpoint);
   };
   return async (target, after, limit, signal, checkpoint, wait) => {
     const until = performance.now() + 3000;
@@ -131,6 +169,7 @@ export function readSessionFromDeck(deck: DeckStore,
 
 export function deckReader(deck: DeckStore, aliases: PublishedSessions,
   ready: (nativeKey: string) => boolean,
-  hydrate?: (nativeKey: string, signal: AbortSignal) => Promise<void>): ConversationReader {
-  return readSessionFromDeck(deck, target => aliases.resolve(target.binding, target.resource.alias), ready, hydrate);
+  hydrate?: (nativeKey: string, signal: AbortSignal) => Promise<void>,
+  remoteDeck?: RemoteDeckReader): ConversationReader {
+  return readSessionFromDeck(deck, target => aliases.resolve(target.binding, target.resource.alias), ready, hydrate, remoteDeck);
 }

@@ -218,11 +218,11 @@ export async function createAsyncStandaloneConnectorLayer(config: ServerConfig, 
         const options = config.federation;
         if (options?.exportEnabled) {
           const nodeId = originalSurface.nodeId;
-          publication = import('./federation/runtime.js').then(({ startFederation }) =>
-            startFederation({ ...options, importEnabled: false, database: options.database + '.connector' },
+          publication = import('./federation/async-federation-owner.js').then(({ startAsyncFederation }) =>
+            startAsyncFederation({ ...options, importEnabled: false, database: options.database + '.connector' },
               nodeId, { standalone: true, nodeId, connectionId: nodeId, deck: originalSurface.deck,
                 ready: key => !frozen && started && originalSurface.historyReady(key),
-                hydrate: key => originalSurface.hydrateHistory(key) }));
+                hydrate: key => originalSurface.hydrateHistory(key) }, { withMemberHttp: false }));
           await publication;
           if (frozen || !originalSurface.ready) throw new ConnectorOwnerUnavailable();
         }

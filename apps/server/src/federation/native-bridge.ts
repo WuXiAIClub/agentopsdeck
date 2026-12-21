@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { DeckStore } from '../projection/deck-store.js';
 import type { CreationProfile } from './creation.js';
-import { readSessionFromDeck } from './deck-reader.js';
+import { readSessionFromDeck, type RemoteDeckReader } from './deck-reader.js';
 import { identifier } from './foundation.js';
 import type { IsolatedWorker } from './submissions.js';
 
@@ -77,6 +77,7 @@ export function nativeCreationProfile(
   deck: DeckStore,
   ready: (nativeKey: string) => boolean,
   hydrate?: (nativeKey: string, signal: AbortSignal) => Promise<void>,
+  remoteDeck?: RemoteDeckReader,
 ): CreationProfile {
   const id = identifier(config.id);
   if (!ALLOWED_RUNTIMES.has(config.runtime)) throw new Error('Unsupported native creation runtime');
@@ -99,7 +100,7 @@ export function nativeCreationProfile(
       });
       return { commandId: command.commandId, alias: identifier(created.sessionKey) };
     },
-    read: readSessionFromDeck(deck, target => target.resource.alias, ready, hydrate),
+    read: readSessionFromDeck(deck, target => target.resource.alias, ready, hydrate, remoteDeck),
   };
 }
 

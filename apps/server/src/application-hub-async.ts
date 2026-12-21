@@ -213,13 +213,20 @@ async function assembleAsyncHub(config: ServerConfig, link?: LocalHubLink, optio
     let importReady = false;
     if (options.federationImport || config.federation) {
       try {
-        const { memberHttp } = await import('./federation/member-http.js');
-        const service = options.federationImport ? options.federationImport(hubId)
-          : await (await import('./federation/runtime.js')).startFederation(config.federation!, hubId, options.publication);
-        if (service) {
+        if (options.federationImport) {
+          const { memberHttp } = await import('./federation/member-http.js');
+          const service = options.federationImport(hubId);
+          if (service) {
+            drains.push(() => service.close());
+            app.route('/api/hub/v1/federation', memberHttp(hubId, administrative.members,
+              service.mounts, service.dispatch, service.peers, service.management, options.publication?.nodeId, service.importManagement));
+            importReady = true;
+          }
+        } else {
+          const { startAsyncFederation } = await import('./federation/async-federation-owner.js');
+          const service = await startAsyncFederation(config.federation!, hubId, options.publication, { withMemberHttp: true });
           drains.push(() => service.close());
-          app.route('/api/hub/v1/federation', memberHttp(hubId, administrative.members,
-            service.mounts, service.dispatch, service.peers, service.management, options.publication?.nodeId, service.importManagement));
+          app.route('/api/hub/v1/federation', service.createMemberRouter(administrative.members));
           importReady = true;
         }
       } catch {

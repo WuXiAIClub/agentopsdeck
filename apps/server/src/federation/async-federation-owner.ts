@@ -1,0 +1,373 @@
+import { Worker } from 'node:worker_threads';
+import { Hono } from 'hono';
+import type { ServerConfig } from '../config.js';
+import { HubMemberRequestError, type AsyncHubMemberRequests } from '../hub/async-member-request.js';
+import type {
+  DeckSessionsStateSnapshot,
+  FederationWorkerInit,
+  FederationWorkerPublicationMeta,
+} from './federation-owner-worker.js';
+import type { NativeCreationRuntime } from './native-bridge.js';
+import type { LocalPublication } from './runtime.js';
+
+const MAX_FORWARDED_BODY_BYTES = 512 * 1024;
+const SKIP_FORWARD_HEADERS = new Set([
+  'host',
+  'connection',
+  'content-length',
+  'transfer-encoding',
+  'cookie',
+  'authorization',
+  'x-agentopsdeck-key',
+]);
+
+type WorkerMessage =
+  | { kind: 'ready' }
+  | { kind: 'startupError'; message: string }
+  | { kind: 'closed' }
+  | { kind: 'httpResult'; reqId: number; status: number; headers: [string, string][]; body: Uint8Array }
+  | { kind: 'rpcAbort'; id: number }
+  | { kind: 'rpc'; id: number; method: 'authCheck'; reqId: number }
+  | { kind: 'rpc'; id: number; method: 'deckSnapshot'; key: string }
+  | { kind: 'rpc'; id: number; method: 'waitDeckChange'; afterRevision: number; timeoutMs: number }
+  | { kind: 'rpc'; id: number; method: 'sendMessage'; sessionKey: string; input: { commandId: string; text: string } }
+  | { kind: 'rpc'; id: number; method: 'createSession'; input: { runtime: NativeCreationRuntime; title?: string; model?: string; commandId: string } };
+
+export type AsyncFederationService = {
+  createMemberRouter(requests: Pick<AsyncHubMemberRequests, 'begin'>): Hono;
+  close(): Promise<void>;
+};
+
+function snapshotSessionsState(source: LocalPublication): DeckSessionsStateSnapshot {
+  return source.deck.getSessionsState();
+}
+
+/**
+ * Starts the federation runtime in a dedicated Worker thread so all federation
+ * SQLite operations stay off the main server event loop.
+ */
+export async function startAsyncFederation(
+  options: NonNullable<ServerConfig['federation']>,
+  hubId: string,
+  source?: LocalPublication,
+  runtimeOpts?: { withMemberHttp?: boolean },
+): Promise<AsyncFederationService> {
+  if (source?.isolatedExecution || source?.creationProfiles?.length) {
+    throw new Error('In-process federation collaboration callbacks are not supported by the worker owner');
+  }
+
+  const publicationMeta: FederationWorkerPublicationMeta | undefined = source
+    ? {
+        nodeId: source.nodeId,
+        connectionId: source.connectionId,
+        ...(source.standalone !== undefined ? { standalone: source.standalone } : {}),
+        hasNativeBridge: !!source.nativeBridge,
+        hasCreateSession: !!source.nativeBridge?.createSession,
+        availableRuntimes: source.nativeBridge?.availableRuntimes?.() ?? [],
+        initialSessionsState: snapshotSessionsState(source),
+      }
+    : undefined;
+
+  const init: FederationWorkerInit = {
+    options: { ...options },
+    hubId,
+    withMemberHttp: runtimeOpts?.withMemberHttp ?? true,
+    ...(publicationMeta ? { publication: publicationMeta } : {}),
+  };
+
+  const isTsSource = new URL(import.meta.url).pathname.endsWith('.ts');
+  const entry = new URL(isTsSource ? './federation-owner-worker.ts' : './federation-owner-worker.js', import.meta.url);
+  const worker = new Worker(
+    `(async () => {
+      const { workerData } = require('node:worker_threads');
+      if (workerData.loader) {
+        const { tsImport } = await import(workerData.loader);
+        await tsImport(workerData.entry, workerData.entry);
+      } else {
+        await import(workerData.entry);
+      }
+    })().catch((err) => { console.error(err); process.exit(1); });`,
+    {
+      eval: true,
+      execArgv: [],
+      workerData: {
+        ...init,
+        entry: entry.href,
+        loader: isTsSource ? import.meta.resolve('tsx/esm/api') : undefined,
+      },
+    },
+  );
+
+  let closed = false;
+  let closingPromise: Promise<void> | undefined;
+  let reqSeq = 0;
+  const stop = new AbortController();
+  const pendingHttp = new Map<
+    number,
+    { resolve(res: { status: number; headers: [string, string][]; body: Uint8Array }): void; reject(err: Error): void }
+  >();
+  const activeChecks = new Map<number, () => Promise<unknown>>();
+  const activeRpcAborts = new Map<number, AbortController>();
+
+  let resolveClosed!: () => void;
+  const closedAck = new Promise<void>(resolve => { resolveClosed = resolve; });
+  const exited = new Promise<void>(resolve => {
+    worker.once('exit', () => {
+      closed = true;
+      resolveClosed();
+      for (const [, waiter] of pendingHttp) waiter.reject(new Error('Federation owner exited'));
+      pendingHttp.clear();
+      activeChecks.clear();
+      for (const [, ac] of activeRpcAborts) ac.abort();
+      activeRpcAborts.clear();
+      resolve();
+    });
+  });
+
+  async function handleWorkerRpc(msg: Extract<WorkerMessage, { kind: 'rpc' }>) {
+    const ac = new AbortController();
+    const combinedSignal = AbortSignal.any([ac.signal, stop.signal]);
+    activeRpcAborts.set(msg.id, ac);
+    try {
+      let value: unknown;
+      if (msg.method === 'authCheck') {
+        const check = activeChecks.get(msg.reqId);
+        if (!check) throw new HubMemberRequestError(401);
+        await check();
+        value = true;
+      } else if (msg.method === 'deckSnapshot') {
+        if (!source) throw new Error('Local Connector unavailable');
+        if (!source.ready(msg.key) && source.hydrate) {
+          try { await source.hydrate(msg.key, combinedSignal); }
+          catch { /* Fall through to readiness check below. */ }
+        }
+        combinedSignal.throwIfAborted();
+        const ready = source.ready(msg.key);
+        const session = source.deck.getSession(msg.key);
+        const messages = ready && session ? source.deck.getMessages(msg.key) : [];
+        value = { ready, session, messages, revision: source.deck.changes.revision };
+      } else if (msg.method === 'waitDeckChange') {
+        if (!source) throw new Error('Local Connector unavailable');
+        await source.deck.changes.wait(msg.afterRevision, combinedSignal, msg.timeoutMs);
+        value = true;
+      } else if (msg.method === 'sendMessage') {
+        if (!source?.nativeBridge) throw new Error('Native bridge unavailable');
+        value = await source.nativeBridge.sendMessage(msg.sessionKey, msg.input);
+      } else if (msg.method === 'createSession') {
+        if (!source?.nativeBridge?.createSession) throw new Error('Native session creation unavailable');
+        const created = await source.nativeBridge.createSession(msg.input);
+        value = { created, sessionsState: snapshotSessionsState(source) };
+      } else {
+        throw new Error('Unknown federation RPC');
+      }
+      if (!closed) worker.postMessage({ kind: 'rpcResult', id: msg.id, ok: true, value });
+    } catch (err) {
+      if (!closed) {
+        const errorStatus = err instanceof HubMemberRequestError ? err.status : undefined;
+        worker.postMessage({
+          kind: 'rpcResult',
+          id: msg.id,
+          ok: false,
+          ...(errorStatus !== undefined ? { errorStatus } : {}),
+          errorMessage: err instanceof Error ? err.message : String(err),
+        });
+      }
+    } finally {
+      activeRpcAborts.delete(msg.id);
+    }
+  }
+
+  let readySettled = false;
+  let resolveReady!: () => void;
+  let rejectReady!: (err: Error) => void;
+  const readyPromise = new Promise<void>((resolve, reject) => {
+    resolveReady = resolve;
+    rejectReady = reject;
+  });
+
+  worker.on('message', (msg: WorkerMessage) => {
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.kind === 'ready') {
+      if (!readySettled) {
+        readySettled = true;
+        resolveReady();
+      }
+      return;
+    }
+    if (msg.kind === 'startupError') {
+      if (!readySettled) {
+        readySettled = true;
+        rejectReady(new Error(msg.message || 'Federation worker startup failed'));
+      }
+      return;
+    }
+    if (msg.kind === 'closed') {
+      resolveClosed();
+      return;
+    }
+    if (msg.kind === 'httpResult') {
+      const waiter = pendingHttp.get(msg.reqId);
+      if (waiter) {
+        pendingHttp.delete(msg.reqId);
+        waiter.resolve({ status: msg.status, headers: msg.headers, body: msg.body });
+      }
+      return;
+    }
+    if (msg.kind === 'rpcAbort') {
+      activeRpcAborts.get(msg.id)?.abort();
+      activeRpcAborts.delete(msg.id);
+      return;
+    }
+    if (msg.kind === 'rpc') {
+      void handleWorkerRpc(msg);
+    }
+  });
+
+  worker.once('error', err => {
+    if (!readySettled) {
+      readySettled = true;
+      rejectReady(err instanceof Error ? err : new Error(String(err)));
+    }
+  });
+  worker.once('exit', code => {
+    if (!readySettled) {
+      readySettled = true;
+      rejectReady(new Error(`Federation worker exited during startup (${code})`));
+    }
+  });
+
+  async function close(): Promise<void> {
+    if (closingPromise) return closingPromise;
+    closingPromise = (async () => {
+      if (closed) return;
+      stop.abort();
+      try { worker.postMessage({ kind: 'close' }); } catch { /* worker already gone */ }
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        Promise.all([closedAck, exited]),
+        new Promise<void>(resolve => {
+          timer = setTimeout(() => {
+            void worker.terminate().finally(resolve);
+          }, 5000);
+          timer.unref?.();
+        }),
+      ]);
+      if (timer) clearTimeout(timer);
+      closed = true;
+    })();
+    return closingPromise;
+  }
+
+  try {
+    await readyPromise;
+  } catch (err) {
+    await close();
+    throw err;
+  }
+
+  if (source) {
+    void (async () => {
+      let revision = source.deck.changes.revision;
+      while (!stop.signal.aborted && !closed) {
+        try {
+          await source.deck.changes.wait(revision, stop.signal, 5000);
+        } catch {
+          break;
+        }
+        if (stop.signal.aborted || closed) break;
+        const nextRev = source.deck.changes.revision;
+        if (nextRev !== revision) {
+          revision = nextRev;
+          try {
+            worker.postMessage({ kind: 'sessions', sessionsState: snapshotSessionsState(source) });
+          } catch {
+            break;
+          }
+        }
+      }
+    })();
+  }
+
+  function createMemberRouter(requests: Pick<AsyncHubMemberRequests, 'begin'>): Hono {
+    const app = new Hono();
+    app.all('*', async c => {
+      const request = c.req.raw;
+      c.header('Cache-Control', 'private, no-store');
+      if (closed) return c.body(null, 503);
+      try {
+        const authority = await requests.begin(request);
+        const hint = request.headers.get('x-agentopsdeck-recovery-scope');
+        if (hint !== null && hint !== authority.recoveryScope) return c.body(null, 409);
+
+        const url = new URL(c.req.url);
+        const prefix = '/api/hub/v1/federation';
+        const subPath = url.pathname.startsWith(prefix) ? (url.pathname.slice(prefix.length) || '/') : url.pathname;
+        const forwardPath = subPath + url.search;
+
+        const headers: [string, string][] = [];
+        request.headers.forEach((value, key) => {
+          if (!SKIP_FORWARD_HEADERS.has(key.toLowerCase())) headers.push([key, value]);
+        });
+
+        let body: Uint8Array | undefined;
+        if (request.method !== 'GET' && request.method !== 'HEAD') {
+          const contentLen = Number(request.headers.get('content-length') ?? '0');
+          if (Number.isFinite(contentLen) && contentLen > MAX_FORWARDED_BODY_BYTES) {
+            return c.body(null, 413);
+          }
+          const buf = new Uint8Array(await request.arrayBuffer());
+          if (buf.byteLength > MAX_FORWARDED_BODY_BYTES) return c.body(null, 413);
+          body = buf;
+        }
+
+        const reqId = ++reqSeq;
+        activeChecks.set(reqId, authority.check);
+        const onAbort = () => {
+          if (!closed) {
+            try { worker.postMessage({ kind: 'httpAbort', reqId }); } catch { /* ignore */ }
+          }
+        };
+        request.signal.addEventListener('abort', onAbort, { once: true });
+
+        let result: { status: number; headers: [string, string][]; body: Uint8Array };
+        try {
+          result = await new Promise((resolve, reject) => {
+            pendingHttp.set(reqId, { resolve, reject });
+            const payload = {
+              kind: 'http' as const,
+              reqId,
+              method: request.method,
+              path: forwardPath,
+              headers,
+              ...(body ? { body } : {}),
+              userId: authority.principal.userId,
+              admin: authority.principal.admin,
+              recoveryScope: authority.recoveryScope,
+              ...(source ? { sessionsState: snapshotSessionsState(source) } : {}),
+            };
+            const transfer = body && body.byteLength > 0 && body.buffer instanceof ArrayBuffer ? [body.buffer] : [];
+            worker.postMessage(payload, transfer);
+          });
+        } finally {
+          request.signal.removeEventListener('abort', onAbort);
+          activeChecks.delete(reqId);
+          pendingHttp.delete(reqId);
+        }
+
+        await authority.check();
+        const resHeaders = new Headers(result.headers);
+        if (!resHeaders.has('cache-control')) resHeaders.set('cache-control', 'private, no-store');
+        return new Response(result.body.byteLength > 0 ? Buffer.from(result.body) : null, {
+          status: result.status,
+          headers: resHeaders,
+        });
+      } catch (error) {
+        const status = error instanceof HubMemberRequestError ? error.status : 503;
+        return new Response(null, { status, headers: { 'Cache-Control': 'private, no-store' } });
+      }
+    });
+    return app;
+  }
+
+  return { createMemberRouter, close };
+}
