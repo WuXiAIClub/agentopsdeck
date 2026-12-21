@@ -135,7 +135,7 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
 
   return (
     <ToolDetailFetcherContext.Provider value={fetchDetail}>
-      <div className="relative flex h-full min-h-0 flex-col overflow-hidden text-sm">
+      <div data-font-area="chat" className="desktop-session-frame relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden text-sm">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-slate-200/70 px-3 py-1.5 text-xs dark:border-slate-700/70">
           <div className="flex min-w-0 items-center gap-1.5">
             {runtime && <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">{runtime}</span>}

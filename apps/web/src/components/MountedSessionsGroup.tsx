@@ -1409,7 +1409,11 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
   const loaded = Boolean(snapshot || page);
 
   return <ToolDetailFetcherContext.Provider value={fetchToolDetail}>
-    <div className={desktop ? 'relative flex h-full min-h-0 flex-col overflow-hidden text-sm' : 'max-h-96 overflow-auto border-l-2 pl-3 text-sm'} aria-busy={busy}>
+    <div
+      data-font-area={desktop ? 'chat' : undefined}
+      className={desktop ? 'desktop-session-frame relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden text-sm' : 'max-h-96 overflow-auto border-l-2 pl-3 text-sm'}
+      aria-busy={busy}
+    >
       <div className={desktop
         ? 'flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-slate-200/70 px-3 py-1.5 text-xs dark:border-slate-700/70'
         : 'mb-2 flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-200/70 pb-1.5 text-xs dark:border-slate-700/70'}>
@@ -1482,21 +1486,21 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
           </button>
         )}
       </div>
-      {(!writer && loaded && !failed) || writer ? (
+      {!writer && loaded && !failed && (
         <div className={desktop ? 'shrink-0 px-3 pb-2.5' : ''}>
-          {!writer && loaded && !failed && <RequestAccess key={id} id={id} available={meta?.collaborationAvailable ?? true} />}
-          {writer && (
-            <SharedComposer
-              key={writer.key}
-              writer={writer}
-              running={snapshot?.running === true}
-              activeRunId={snapshot?.activeRunId}
-              capabilities={snapshot?.capabilities}
-              onMutated={() => setRefresh(n => n + 1)}
-            />
-          )}
+          <RequestAccess key={id} id={id} available={meta?.collaborationAvailable ?? true} />
         </div>
-      ) : null}
+      )}
+      {writer && (
+        <SharedComposer
+          key={writer.key}
+          writer={writer}
+          running={snapshot?.running === true}
+          activeRunId={snapshot?.activeRunId}
+          capabilities={snapshot?.capabilities}
+          onMutated={() => setRefresh(n => n + 1)}
+        />
+      )}
     </div>
   </ToolDetailFetcherContext.Provider>;
 }

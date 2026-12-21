@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react';
-import { ChevronDown, Minimize2, Paperclip, Send, Square, X } from 'lucide-react';
+import { Minimize2, Send, Square, X } from 'lucide-react';
 import { MAX_MESSAGE_CHARS } from '@agentopsdeck/shared';
 import { useI18n } from '../lib/i18n';
 import { isPlainEnter } from '../lib/ime';
-import { cn } from '../lib/cn';
+import { DesktopComposerDock } from './DesktopComposerDock';
 import { Button } from './ui/button';
 
 export type FederatedAttachment = {
@@ -114,40 +114,15 @@ export function FederatedNativeComposer({
   const displayError = error || localError;
 
   return (
-    <form
-      className="composer shrink-0 px-3 pt-1.5 pb-2.5"
-      onSubmit={event => {
-        event.preventDefault();
-        if (!sendDisabled) void onSubmit();
-      }}
-    >
-      <input
-        ref={fileInputRef}
-        className="hidden"
-        type="file"
-        multiple
-        accept="image/*,.txt,.md,.json,.csv,.log,.ts,.tsx,.js,.py"
-        onChange={event => {
-          if (event.target.files) void addFiles(event.target.files);
-          event.currentTarget.value = '';
-        }}
-      />
-      <div
-        className="relative min-w-0 rounded-[1.25rem] border border-slate-200/90 bg-white/92 p-1.5 transition focus-within:border-slate-300 dark:border-slate-700/80 dark:bg-slate-900/90 dark:focus-within:border-slate-600"
-        onDragOver={event => {
-          if (canAttach && event.dataTransfer?.types?.includes('Files')) {
-            event.preventDefault();
-            event.dataTransfer.dropEffect = 'copy';
-          }
-        }}
-        onDrop={event => {
-          if (!canAttach) return;
-          const files = Array.from(event.dataTransfer?.files ?? []);
-          if (!files.length) return;
-          event.preventDefault();
-          void addFiles(files);
-        }}
-      >
+    <DesktopComposerDock
+      busy={busy || !!displayError}
+      revealLabel={t(draft || attachments.length ? 'Continue draft' : 'Write a message')}
+      inputRef={inputRef}
+      fileInputRef={fileInputRef}
+      fileAccept="image/*,.txt,.md,.json,.csv,.log,.ts,.tsx,.js,.py"
+      onFilesSelected={files => { void addFiles(files); }}
+      onDropFiles={files => { void addFiles(files); }}
+      bannerSlot={<>
         {displayError ? (
           <div className="mb-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300">
             {displayError}
@@ -181,118 +156,79 @@ export function FederatedNativeComposer({
             ))}
           </div>
         ) : null}
-        <textarea
-          ref={inputRef}
-          name="sharedDraft"
-          aria-label={t('Message this agent…')}
-          className="desktop-composer-textarea block max-h-[160px] min-h-[76px] w-full resize-none overflow-y-hidden border-0 bg-white/95 px-3 py-2.5 !text-[12px] font-medium !leading-[1.25] text-slate-950 caret-blue-600 outline-none placeholder:font-medium placeholder:text-slate-500 transition-colors hover:bg-white focus:bg-white focus:text-slate-950 focus:caret-blue-600 focus:ring-0 disabled:bg-slate-50 disabled:text-slate-500 dark:bg-slate-900/90 dark:text-slate-100 dark:placeholder:text-slate-400 dark:hover:bg-slate-900 dark:focus:bg-slate-900 dark:focus:text-slate-100 xl:max-h-[220px] xl:min-h-[104px] xl:py-3"
-          value={draft}
-          rows={3}
-          disabled={busy}
-          placeholder={t(running ? 'Previous run is active; your message will be queued…' : 'Message this agent…')}
-          onChange={event => {
-            onDraftChange(event.target.value);
-            if (localError) setLocalError('');
-          }}
-          onPaste={event => {
-            if (!canAttach || !event.clipboardData.files.length) return;
-            event.preventDefault();
-            void addFiles(event.clipboardData.files);
-          }}
-          onKeyDown={event => {
-            if (isPlainEnter(event)) {
-              event.preventDefault();
-              if (!sendDisabled) void onSubmit();
-            }
-          }}
-        />
-        <div
-          className="desktop-composer-toolbar flex items-center gap-2 border-t border-slate-100 px-2 pt-1.5 pb-0.5 dark:border-slate-800"
-          aria-label={t('Composer tools')}
-        >
-          <div className="min-w-0 flex-1 text-[0.66rem] font-semibold text-slate-400">
-            <span className="block truncate">
-              {attachments.length
-                ? t('{count}/{max} attachments · {size}', {
-                    count: String(attachments.length),
-                    max: String(MAX_MEDIA_ITEMS),
-                    size: formatBytes(totalBytes),
-                  })
-                : t('Enter to send · Shift+Enter newline')}
-            </span>
-            <span className={cn('tabular-nums', messageTooLong && 'text-red-600')}>
-              {draft.length.toLocaleString()}/{maxChars.toLocaleString()}
-            </span>
-          </div>
-          {running && canInterrupt && onStop ? (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="composer-action text-rose-600 dark:text-rose-400"
-              type="button"
-              disabled={busy}
-              onClick={() => void onStop()}
-              aria-label={t('Stop current run')}
-              title={t('Stop current run')}
-            >
-              <Square size={15} fill="currentColor" />
-            </Button>
-          ) : null}
-          {!running && canCompact && onCompact ? (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="composer-action"
-              type="button"
-              disabled={busy}
-              onClick={() => void onCompact()}
-              aria-label={t('Compact session')}
-              title={t('Compact session')}
-            >
-              <Minimize2 size={16} />
-            </Button>
-          ) : null}
+      </>}
+      textareaName="sharedDraft"
+      textareaAriaLabel={t('Message this agent…')}
+      text={draft}
+      disabled={busy}
+      placeholder={t(running ? 'Previous run is active; your message will be queued…' : 'Message this agent…')}
+      onPaste={event => {
+        if (!canAttach || !event.clipboardData.files.length) return;
+        event.preventDefault();
+        void addFiles(event.clipboardData.files);
+      }}
+      onChange={event => {
+        onDraftChange(event.target.value);
+        if (localError) setLocalError('');
+      }}
+      onKeyDown={event => {
+        if (isPlainEnter(event)) {
+          event.preventDefault();
+          if (!sendDisabled) void onSubmit();
+        }
+      }}
+      toolbarAriaLabel={t('Composer tools')}
+      statusText={attachments.length
+        ? t('{count}/{max} attachments · {size}', {
+            count: String(attachments.length),
+            max: String(MAX_MEDIA_ITEMS),
+            size: formatBytes(totalBytes),
+          })
+        : t('Enter to send · Shift+Enter newline')}
+      charCount={`${draft.length.toLocaleString()}/${maxChars.toLocaleString()}`}
+      charCountError={messageTooLong}
+      toolbarActions={<>
+        {running && canInterrupt && onStop ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="composer-action text-rose-600 dark:text-rose-400"
+            type="button"
+            disabled={busy}
+            onClick={() => void onStop()}
+            aria-label={t('Stop current run')}
+            title={t('Stop current run')}
+          >
+            <Square size={15} fill="currentColor" />
+          </Button>
+        ) : null}
+        {!running && canCompact && onCompact ? (
           <Button
             variant="ghost"
             size="icon"
             className="composer-action"
             type="button"
-            disabled={busy || !canAttach || attachments.length >= MAX_MEDIA_ITEMS}
-            onClick={() => fileInputRef.current?.click()}
-            aria-label={t('Attach file')}
-            title={t(canAttach ? 'Attach file' : 'This Agent accepts text only')}
+            disabled={busy}
+            onClick={() => void onCompact()}
+            aria-label={t('Compact session')}
+            title={t('Compact session')}
           >
-            <Paperclip size={18} />
+            <Minimize2 size={16} />
           </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="composer-action composer-collapse-btn"
-            type="button"
-            onClick={() => {
-              const pane = inputRef.current?.closest<HTMLElement>('[data-workspace-pane],[data-os-window]');
-              if (pane) {
-                pane.dataset.composerCollapsed = 'true';
-                delete pane.dataset.hoverComposer;
-              }
-              inputRef.current?.blur();
-            }}
-            aria-label={t('Collapse message box')}
-            title={t('Collapse message box')}
-          >
-            <ChevronDown size={17} />
-          </Button>
-          <Button
-            className="composer-send"
-            type="submit"
-            disabled={sendDisabled}
-            aria-label={t('Send message')}
-          >
-            {busy ? '...' : <><Send size={17} /> {t(running ? 'Queue' : 'Send')}</>}
-          </Button>
-        </div>
-        {extraFooter}
-      </div>
-    </form>
+        ) : null}
+      </>}
+      attachDisabled={busy || !canAttach || attachments.length >= MAX_MEDIA_ITEMS}
+      attachLabel={t('Attach file')}
+      attachTitle={t(canAttach ? 'Attach file' : 'This Agent accepts text only')}
+      collapseLabel={t('Collapse message box')}
+      sendDisabled={sendDisabled}
+      sendLabel={t('Send message')}
+      sendContent={busy ? '...' : <><Send size={17} /> {t(running ? 'Queue' : 'Send')}</>}
+      onSubmit={event => {
+        event.preventDefault();
+        if (!sendDisabled) void onSubmit();
+      }}
+      footerSlot={extraFooter}
+    />
   );
 }

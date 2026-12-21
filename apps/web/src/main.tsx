@@ -56,6 +56,7 @@ import type { StartupAuthStatus } from './lib/startup-auth';
 const StartupAuth = lazy(() => import('./components/StartupAuth'));
 const LazyUnlockScreen = lazy(() => import('./components/auth').then(module => ({ default: module.UnlockScreen })));
 const UnlockScreen = (props: React.ComponentProps<typeof LazyUnlockScreen>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyUnlockScreen {...props} /></Suspense>;
+import { DesktopComposerDock } from './components/DesktopComposerDock';
 import { confirmAction } from './components/ui/confirm';
 import { editText } from './components/ui/edit-text';
 import { WorkspacePreferencesProvider, useWorkspacePreferences, useSessionTone } from './components/WorkspacePreferences';
@@ -3581,75 +3582,58 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
       onAutoResume={() => { void submitMessage({ text: 'Continue from where you stopped.', key: `quota-auto:${Date.now()}` }); }}
     />
     {maxMessageChars !== undefined && COMPOSER_MAX_MESSAGE_CHARS < MAX_MESSAGE_CHARS ? <p className="shrink-0 px-4 py-1 text-xs text-slate-500" role="status">{tr('This Connector currently allows {limit} characters. Upgrade it to support longer messages.', { limit: formatNumber(COMPOSER_MAX_MESSAGE_CHARS) })}</p> : null}
-    <div className="desktop-composer-dock" data-busy={sending || uploads.preparing || voiceState === 'listening' || !!sendError || !!voiceError}>
-    <button type="button" className="composer-reveal" onClick={() => {
-      const pane = inputRef.current?.closest<HTMLElement>('[data-workspace-pane],[data-os-window]');
-      if (pane) { delete pane.dataset.composerReading; delete pane.dataset.composerCollapsed; pane.dataset.hoverComposer = 'true'; }
-      inputRef.current?.focus({ preventScroll: true });
-    }}><Pencil size={13} /><span>{tr(text || pendingMedia.length ? 'Continue draft' : 'Write a message')}</span></button>
-    <form className="desktop-message-form shrink-0 flex flex-col gap-2 border-t border-white/60 bg-white/82 px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] xl:gap-2.5 xl:px-4 xl:py-3" onSubmit={async (event) => {
-      event.preventDefault();
-      await submitMessage();
-    }}>
-      {queueDraft && !renderedMessages.some(message => message.id === queueDraft.id && hasQueuedMessageControls(message, queueActive)) ? <QueuedMessageActions maxMessageChars={COMPOSER_MAX_MESSAGE_CHARS} messages={[]} sessionKey={session.sessionKey} onSent={onSent} draft={queueDraft} setDraft={setQueueDraft} /> : null}
-      <input name="main-input-3" ref={fileInputRef} className="hidden" type="file" accept={sessionRuntimeUi(session).sdk ? sdkAttachmentAccept : session.agentId === 'codex' ? 'image/*' : COMPOSER_ACCEPTED_ATTACHMENTS} multiple onChange={(event) => {
-        const files = [...(event.currentTarget.files ?? [])];
-        event.currentTarget.value = '';
-        void uploads.add(files);
-      }} />
-      <div
-        className="relative min-w-0 rounded-[1.25rem] border border-slate-200/90 bg-white/92 p-1.5 transition focus-within:border-slate-300"
-        onDragOver={(event) => {
-          if (event.dataTransfer?.types?.includes('Files')) {
-            event.preventDefault();
-            event.dataTransfer.dropEffect = 'copy';
-          }
-        }}
-        onDrop={(event) => {
-          const files = Array.from(event.dataTransfer?.files ?? []);
-          if (!files.length) return;
-          event.preventDefault();
-          void uploads.add(files);
-        }}
-      >
+    <DesktopComposerDock
+      busy={sending || uploads.preparing || voiceState === 'listening' || !!sendError || !!voiceError}
+      revealLabel={tr(text || pendingMedia.length ? 'Continue draft' : 'Write a message')}
+      inputRef={inputRef}
+      fileInputRef={fileInputRef}
+      fileInputName="main-input-3"
+      fileAccept={sessionRuntimeUi(session).sdk ? sdkAttachmentAccept : session.agentId === 'codex' ? 'image/*' : COMPOSER_ACCEPTED_ATTACHMENTS}
+      onFilesSelected={files => { void uploads.add(files); }}
+      onDropFiles={files => { void uploads.add(files); }}
+      topSlot={queueDraft && !renderedMessages.some(message => message.id === queueDraft.id && hasQueuedMessageControls(message, queueActive)) ? <QueuedMessageActions maxMessageChars={COMPOSER_MAX_MESSAGE_CHARS} messages={[]} sessionKey={session.sessionKey} onSent={onSent} draft={queueDraft} setDraft={setQueueDraft} /> : null}
+      bannerSlot={<>
         <CommandRecoveryNotice sessionKey={session.sessionKey} onRecovered={onSent} />
         {sendError ? <div className="mb-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">{sendError}</div> : null}
         {historyDelayed ? <AdmissionHistoryNotice /> : null}
         {uploads.preparing ? <div className="px-3 py-1 text-xs text-slate-600" role="status">{tr('Preparing attachments…')}</div> : null}
         {voiceError ? <div className="mb-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700">{translate(voiceError)}</div> : null}
         {pendingMedia.length ? <div className="mb-2 flex flex-wrap gap-2 px-1" aria-label={tr("Pending attachments")}>{pendingMedia.map((item, index) => <PendingAttachmentPreview item={item} size="desktop" onRemove={() => setPendingMedia((items) => items.filter((_, itemIndex) => itemIndex !== index))} key={`${item.name}:${index}`} />)}</div> : null}
-        <LongTextReference text={text} editable>
-        <textarea name="main-textarea-4" className="desktop-composer-textarea block max-h-[160px] min-h-[76px] w-full resize-none overflow-y-hidden border-0 bg-white/95 px-3 py-2.5 !text-[12px] font-medium !leading-[1.25] text-slate-950 caret-blue-600 outline-none placeholder:font-medium placeholder:text-slate-500 transition-colors hover:bg-white focus:bg-white focus:text-slate-950 focus:caret-blue-600 focus:ring-0 disabled:bg-slate-50 disabled:text-slate-500 xl:max-h-[220px] xl:min-h-[104px] xl:py-3" ref={inputRef} value={text} rows={3} onPaste={uploads.paste} onChange={(event) => {
-          if (recognitionRef.current) discardVoiceInput();
-          setText(event.target.value);
-          if (sendError) setSendError(undefined);
-        }} onKeyDown={(event) => {
-          if (isPlainEnter(event)) {
-            event.preventDefault();
-            void submitMessage();
-          }
-        }} placeholder={tr(queueActive ? 'Previous run is active; your message will be queued…' : 'Message this agent…')} />
-        </LongTextReference>
-        <div className="desktop-composer-toolbar flex items-center gap-2 border-t border-slate-100 px-2 pt-1.5 pb-0.5" aria-label={tr("Composer tools")}>
-          <div className="min-w-0 flex-1 text-[0.66rem] font-semibold text-slate-400">
-            <span className="block truncate">{pendingMedia.length ? tr('{count}/{max} attachments · {size}', { count: pendingMedia.length, max: COMPOSER_MAX_MEDIA_ITEMS, size: formatBytes(pendingMedia.reduce((sum, item) => sum + (item.size ?? estimateDataUrlBytes(item.dataUrl)), 0)) }) : tr('Enter to send · Shift+Enter newline')}</span>
-            <span className={cn('tabular-nums', messageTooLong && 'text-red-600')}>{formatNumber(text.length)}/{formatNumber(COMPOSER_MAX_MESSAGE_CHARS)}</span>
-          </div>
-          <Button variant="ghost" size="icon" className="composer-action" data-listening={voiceState === 'listening'} type="button" disabled={sending} onClick={toggleVoiceInput} aria-pressed={voiceState === 'listening'} aria-label={tr(voiceState === 'listening' ? 'Stop voice input' : 'Start voice input')} title={translate(voiceState === 'unsupported' ? (getVoiceUnavailableReason() ?? 'Voice input unavailable') : 'Dictate editable text')}><Mic size={18} /></Button>
-          <Button variant="ghost" size="icon" className="composer-action" type="button" disabled={sending || !sessionRuntimeUi(session).attachments} onClick={() => fileInputRef.current?.click()} aria-label={tr("Attach file")} title={tr(!sessionRuntimeUi(session).attachments ? 'This Agent accepts text only' : sessionRuntimeUi(session).sdk ? sdkAttachmentHint : 'Attach file (max 12MB)')}><Paperclip size={18} /></Button>
-          <Button variant="ghost" size="icon" className="composer-action composer-collapse-btn" type="button" onClick={() => {
-            const pane = inputRef.current?.closest<HTMLElement>('[data-workspace-pane],[data-os-window]');
-            if (pane) {
-              pane.dataset.composerCollapsed = 'true';
-              delete pane.dataset.hoverComposer;
-            }
-            inputRef.current?.blur();
-          }} aria-label={tr("Collapse message box")} title={tr("Collapse message box")}><ChevronDown size={17} /></Button>
-          <Button className="composer-send" disabled={sendDisabled} aria-label={tr("Send message")}>{sending ? '...' : <><Send size={17} /> {tr(queueActive ? 'Queue' : 'Send')}</>}</Button>
-        </div>
-      </div>
-    </form>
-    </div>
+      </>}
+      text={text}
+      onPaste={uploads.paste}
+      onChange={event => {
+        if (recognitionRef.current) discardVoiceInput();
+        setText(event.target.value);
+        if (sendError) setSendError(undefined);
+      }}
+      onKeyDown={event => {
+        if (isPlainEnter(event)) {
+          event.preventDefault();
+          void submitMessage();
+        }
+      }}
+      wrapTextarea={textarea => <LongTextReference text={text} editable>{textarea}</LongTextReference>}
+      placeholder={tr(queueActive ? 'Previous run is active; your message will be queued…' : 'Message this agent…')}
+      toolbarAriaLabel={tr("Composer tools")}
+      statusText={pendingMedia.length ? tr('{count}/{max} attachments · {size}', { count: pendingMedia.length, max: COMPOSER_MAX_MEDIA_ITEMS, size: formatBytes(pendingMedia.reduce((sum, item) => sum + (item.size ?? estimateDataUrlBytes(item.dataUrl)), 0)) }) : tr('Enter to send · Shift+Enter newline')}
+      charCount={`${formatNumber(text.length)}/${formatNumber(COMPOSER_MAX_MESSAGE_CHARS)}`}
+      charCountError={messageTooLong}
+      toolbarActions={
+        <Button variant="ghost" size="icon" className="composer-action" data-listening={voiceState === 'listening'} type="button" disabled={sending} onClick={toggleVoiceInput} aria-pressed={voiceState === 'listening'} aria-label={tr(voiceState === 'listening' ? 'Stop voice input' : 'Start voice input')} title={translate(voiceState === 'unsupported' ? (getVoiceUnavailableReason() ?? 'Voice input unavailable') : 'Dictate editable text')}><Mic size={18} /></Button>
+      }
+      attachDisabled={sending || !sessionRuntimeUi(session).attachments}
+      attachLabel={tr("Attach file")}
+      attachTitle={tr(!sessionRuntimeUi(session).attachments ? 'This Agent accepts text only' : sessionRuntimeUi(session).sdk ? sdkAttachmentHint : 'Attach file (max 12MB)')}
+      collapseLabel={tr("Collapse message box")}
+      sendDisabled={sendDisabled}
+      sendLabel={tr("Send message")}
+      sendContent={sending ? '...' : <><Send size={17} /> {tr(queueActive ? 'Queue' : 'Send')}</>}
+      onSubmit={async (event) => {
+        event.preventDefault();
+        await submitMessage();
+      }}
+    />
   </section>;
 }
 
