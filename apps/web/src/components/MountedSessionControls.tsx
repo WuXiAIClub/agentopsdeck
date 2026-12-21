@@ -12,7 +12,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { openMountedSessions } from '../api';
+import { ApiResponseError, openMountedSessions } from '../api';
 import { useI18n } from '../lib/i18n';
 import type { MountMeta } from '../lib/mounted-sessions';
 import { Button } from './ui/button';
@@ -135,7 +135,14 @@ export function MountedSessionControls({
       }
     };
     void load()
-      .catch(() => { if (!controller.signal.aborted) setPanelError(t('Shared chat unavailable. Refresh to check access.')); })
+      .catch(err => {
+        if (controller.signal.aborted) return;
+        if (err instanceof ApiResponseError && err.status === 404 && (openPanel === 'skills' || openPanel === 'files' || openPanel === 'tokens')) {
+          setResourceData({});
+          return;
+        }
+        setPanelError(t('Shared chat unavailable. Refresh to check access.'));
+      })
       .finally(() => { if (!controller.signal.aborted) setPanelLoading(false); });
     return () => controller.abort();
   }, [openPanel, mountId, t]);

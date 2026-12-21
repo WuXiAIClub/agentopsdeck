@@ -151,9 +151,9 @@ export function peerDispatch(origin: string, identity: PeerIdentity, route: Peer
     if (bindingKey(target.binding) !== binding || principalKey(target.actor) !== actor)
       throw new Error('Wrong peer scope');
     const verb = method(path);
-    const expectsBody = path.endsWith('/submit') || path.endsWith('/command') || path === '/hub-proxy';
+    const expectsBody = path.endsWith('/submit') || path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write') || path === '/hub-proxy';
     if (expectsBody !== !!submission) throw new Error('Invalid peer payload');
-    const timeoutMs = path === '/hub-proxy' ? 20000 : path.endsWith('/command') ? 15000 : 8000;
+    const timeoutMs = path === '/hub-proxy' ? 20000 : (path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write')) ? 15000 : 8000;
     return new Promise<Response>((resolve, reject) => {
       const req = request(endpoint, { ...identity, ca: trustedCas, path, method: verb, agent: false, rejectUnauthorized: true,
         signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
