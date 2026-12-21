@@ -14,7 +14,7 @@
   "dependencies": {
     "@agentopsdeck/shared": "workspace:*",
     "@simplewebauthn/browser": "^13.3.0",
-    "@tailwindcss/vite": "^4.3.1",
+    "@tailwindcss/vite": "^4.3.5",
     "@tiptap/extension-image": "^3.31.3",
     "@tiptap/extension-table": "^3.31.3",
     "@tiptap/extension-task-item": "^3.31.3",
