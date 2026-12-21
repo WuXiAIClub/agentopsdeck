@@ -102,7 +102,7 @@ export function peerServer(identity: PeerIdentity, routes: readonly PeerRoute[] 
       } catch { res.writeHead(404).end(); return; }
       try {
         let payload: string | undefined;
-        const isCommand = path.endsWith('/command') || path === '/hub-proxy';
+        const isCommand = path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write') || path === '/hub-proxy';
         const hasBody = path.endsWith('/submit') || isCommand;
         if (hasBody) {
           const limit = isCommand ? maxBytes : 400000;
