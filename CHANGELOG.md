@@ -27,6 +27,8 @@ All notable changes to AgentOpsDeck are documented in this file following the we
 - **federation**: add opt-in cross-Hub shared sessions, shared workspace layouts, isolated participation/creation primitives, and RFC specification (`a73b535`, `5830547`)
 - **federation**: add all-runtime dynamic session sharing, share preview, native collaboration/creation bridge, hot pairing cards, and incoming invitations inbox UI (`cc69ec1`)
 - **federation**: dynamically refresh mTLS trusted leaf certs on hot-paired self-signed Hubs, enrich `GET /mounts` directory metadata, expose paired `imports` management & offline binding warnings in UI, add multi-source failover, and pass `hydrate` on standalone Connectors (`8a02d04`)
+- **federation**: add permanent sharing (`hours: 0`, until manually revoked) as the default alongside `30d`/`7d`/`24h`/`1h`, add atomic `POST /sharing/:binding/share-deck` endpoint with named shared layouts (`federation_layouts.name`), auto-collaboration grant reuse, and `pendingInvitations` metadata on `GET /layouts`
+- **web**: add 1-click **Share current cards** deck composer (pick cards, optional collaboration toggle, permanent default, sync updates) and **Accept & open all** flow inside Saved Layouts (`SharedLayouts.tsx`), with permanent-share badges across `MountedSessionsGroup.tsx`
 - **web**: optimize Hub, Connector, Federation, and Settings UI/UX and dark mode (`@custom-variant dark` alignment), and add a dedicated **Cross-Hub Federation** topology layout tab with accurate `AOD_FEDERATION_FILE` and shared-`bindingId` pairing guidance (`a7a6670`, `af00fd6`)
 - **ci**: add changed-file targeted server test selector (`scripts/ci-dev-server-tests.mjs`) and register `core:federation` in `scripts/test-modules.mjs` (`3999248`)
 

@@ -6,6 +6,16 @@ export type Binding = Readonly<{ nodeId: string; hubId: string; bindingId: strin
 export type ResourceRef = Readonly<{ nodeId: string; kind: 'session'; alias: string }>;
 export type Mount = Readonly<{ mountId: string; resource: ResourceRef }>;
 
+/** Year 9999-12-31T23:59:59Z — safe integer sentinel for "until manually revoked" shares. */
+export const PERMANENT_SHARE_UNTIL_MS = 253_402_300_799_000;
+/** Allowed share durations in hours. `0` means permanent (until manually revoked). */
+export const ALLOWED_SHARE_HOURS = new Set([0, 1, 24, 168, 720]);
+
+export function shareDeadline(hours: number, now = Date.now()): number {
+  if (!ALLOWED_SHARE_HOURS.has(hours)) throw new Error('Invalid share duration');
+  return hours === 0 ? PERMANENT_SHARE_UNTIL_MS : now + hours * 3_600_000;
+}
+
 export function identifier(value: string) {
   if (typeof value !== 'string' || !/^[a-zA-Z0-9_.:-]{1,256}$/.test(value)) throw new Error('Invalid federation identifier');
   return value;

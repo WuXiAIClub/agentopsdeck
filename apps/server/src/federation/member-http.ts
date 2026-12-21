@@ -1,10 +1,10 @@
 import { Hono } from 'hono';
 import { HubMemberRequestError, type AsyncHubMemberRequests } from '../hub/async-member-request.js';
-import { bindingKey, identifier, principalKey, type Principal } from './foundation.js';
+import { ALLOWED_SHARE_HOURS, bindingKey, identifier, principalKey, type Principal } from './foundation.js';
 import type { MountStore } from './mount-store.js';
 import { mountedHttp } from './mounted-http.js';
 import { receiverHttp } from './invitation-http.js';
-import { shape } from './layouts.js';
+import { sanitizeLayoutName, shape } from './layouts.js';
 import { bodyLimit } from 'hono/body-limit';
 import type { Recipient } from './invitations.js';
 
@@ -40,8 +40,23 @@ export type Management = {
   revokeCreation?(id: string): boolean;
   participation?(binding: string, id: string, change?: { expected: number; enabled: boolean }):
     { version: number; enabled: boolean; available: boolean } | 'conflict' | undefined;
-  layoutStatus(): { binding: string; sessions: string[]; layouts: { id: string; revision: number }[] }[];
-  publish(binding: string, id: string, revision: number, input: unknown): { id: string; revision: number } | undefined;
+  layoutStatus(): { binding: string; label?: string; sessions: string[]; layouts: { id: string; revision: number; name?: string }[] }[];
+  publish(binding: string, id: string, revision: number, input: unknown, name?: string): { id: string; revision: number; name?: string } | undefined;
+  shareDeck?(binding: string, input: {
+    id?: string;
+    revision?: number;
+    name?: string;
+    hours: number;
+    allowParticipation?: boolean;
+    content: unknown;
+  }): {
+    id: string;
+    revision: number;
+    name?: string;
+    grantedCount: number;
+    reusedCount: number;
+    grants: Array<{ id: string; alias: string; sessionKey: string; state: 'pending' | 'accepted' }>;
+  } | undefined;
   list(owner: string): { binding: string; hub: string; subject: string; aliases: string[]; group?: string;
     dynamic?: boolean; label?: string;
     shares: { id: string; alias: string; expires: number; state: string; requested?: boolean;
@@ -302,20 +317,35 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     const actor = actors.get(c.req.raw)!;
     const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(5000)]);
     const sources = peers.filter(p => principalKey(p.recipient.actor) === principalKey(actor));
-    const incoming = await Promise.all(sources.map(async ({ recipient, dispatch }) => {
+    const incoming = await Promise.all(sources.map(async ({ recipient, dispatch, label }) => {
       const binding = recipient.binding.bindingId;
       try {
         const result = await dispatch(recipient, '/layouts', signal);
         if (result.status !== 200 || result.redirected) throw Error();
         const rows: unknown = await result.json();
         if (!Array.isArray(rows) || rows.length > 32) throw Error();
-        return { binding, layouts: rows.map(row => {
-          if (!row || typeof row.id !== 'string' || !/^[a-f0-9-]{36}$/.test(row.id)
-            || !Number.isSafeInteger(row.revision) || row.revision < 1) throw Error();
-          return { id: row.id, revision: row.revision, content: shape(row.content,
-            grant => mounts.mountedGrant(actor, recipient.binding, grant)) };
-        }) };
-      } catch { return { binding, layouts: [], offline: true }; }
+        return {
+          binding,
+          ...(label ? { label } : {}),
+          layouts: rows.map(row => {
+            if (!row || typeof row.id !== 'string' || !/^[a-f0-9-]{36}$/.test(row.id)
+              || !Number.isSafeInteger(row.revision) || row.revision < 1) throw Error();
+            const name = sanitizeLayoutName(row.name);
+            const pendingInvitations = Array.isArray(row.pendingInvitations)
+              ? row.pendingInvitations
+                  .filter((id: unknown): id is string => typeof id === 'string' && /^[a-f0-9-]{36}$/.test(id))
+                  .slice(0, 16)
+              : [];
+            return {
+              id: row.id,
+              revision: row.revision,
+              ...(name ? { name } : {}),
+              ...(pendingInvitations.length ? { pendingInvitations } : {}),
+              content: shape(row.content, grant => mounts.mountedGrant(actor, recipient.binding, grant)),
+            };
+          }),
+        };
+      } catch { return { binding, ...(label ? { label } : {}), layouts: [], offline: true }; }
     }));
     return c.json({ incoming, outgoing: admins.has(c.req.raw) && management ? management.layoutStatus() : [] });
   });
@@ -324,11 +354,39 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     if (!/^(new|[a-f0-9-]{36})$/.test(id) || !/^\d{1,9}$/.test(revision)) return c.body(null, 400);
     const input = await c.req.json().catch(() => undefined);
     if (!input || !Object.hasOwn(input, 'content')) return c.body(null, 400);
+    const name = typeof input.name === 'string' ? input.name : undefined;
     await checks.get(c.req)!();
     c.req.raw.signal.throwIfAborted();
     try {
-      const saved = management!.publish(binding, id, Number(revision), input.content);
+      const saved = management!.publish(binding, id, Number(revision), input.content, name);
       return saved ? c.json(saved) : c.body(null, 409);
+    } catch { return c.body(null, 400); }
+  });
+  app.post('/sharing/:binding/share-deck', bodyLimit({ maxSize: 65536 }), async c => {
+    if (!management!.shareDeck) return c.notFound();
+    const binding = c.req.param('binding');
+    const data = await c.req.json().catch(() => null);
+    if (!data || typeof data !== 'object' || Array.isArray(data) || !Object.hasOwn(data, 'content')) return c.body(null, 400);
+    const hours = data.hours === undefined ? 0 : data.hours;
+    if (typeof hours !== 'number' || !ALLOWED_SHARE_HOURS.has(hours)) return c.body(null, 400);
+    const id = data.id === undefined ? 'new' : data.id;
+    const revision = data.revision === undefined ? 0 : data.revision;
+    if (typeof id !== 'string' || !/^(new|[a-f0-9-]{36})$/.test(id)
+      || typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 0) return c.body(null, 400);
+    if (data.name !== undefined && (typeof data.name !== 'string' || data.name.trim().length > 80 || /[\p{Cc}\p{Cf}]/u.test(data.name)))
+      return c.body(null, 400);
+    await checks.get(c.req)!();
+    c.req.raw.signal.throwIfAborted();
+    try {
+      const result = management!.shareDeck(binding, {
+        id,
+        revision,
+        ...(typeof data.name === 'string' && data.name.trim() ? { name: data.name.trim() } : {}),
+        hours,
+        allowParticipation: data.allowParticipation === true,
+        content: data.content,
+      });
+      return result ? c.json(result, id === 'new' ? 201 : 200) : c.body(null, 409);
     } catch { return c.body(null, 400); }
   });
   app.get('/sharing/sessions', c => {
@@ -339,7 +397,7 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     if (!data || typeof data.binding !== 'string' || !Array.isArray(data.sessionKeys)
       || !data.sessionKeys.length || data.sessionKeys.length > 32
       || !data.sessionKeys.every((k: unknown) => typeof k === 'string')
-      || ![1, 24, 168].includes(data.hours)) return c.body(null, 400);
+      || typeof data.hours !== 'number' || !ALLOWED_SHARE_HOURS.has(data.hours)) return c.body(null, 400);
     await checks.get(c.req)!();
     c.req.raw.signal.throwIfAborted();
     const preview = management!.previewShare?.(
@@ -353,7 +411,7 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
   app.post('/sharing/:binding/offer-session', bodyLimit({ maxSize: 8192 }), async c => {
     const binding = c.req.param('binding');
     const data = await c.req.json().catch(() => null);
-    if (!data || typeof data.sessionKey !== 'string' || ![1, 24, 168].includes(data.hours)) return c.body(null, 400);
+    if (!data || typeof data.sessionKey !== 'string' || typeof data.hours !== 'number' || !ALLOWED_SHARE_HOURS.has(data.hours)) return c.body(null, 400);
     await checks.get(c.req)!();
     c.req.raw.signal.throwIfAborted();
     const offered = management!.offerSession?.(binding, data.sessionKey, data.hours, {
@@ -390,7 +448,7 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
   });
   app.post('/sharing/:binding/offer/:alias/:hours', c => {
     const { binding, alias, hours } = c.req.param();
-    if (!['1', '24', '168'].includes(hours)) return c.body(null, 400);
+    if (!['0', '1', '24', '168', '720'].includes(hours)) return c.body(null, 400);
     const id = management!.offer(binding, alias, Number(hours));
     return id ? c.json({ id }) : c.notFound();
   });

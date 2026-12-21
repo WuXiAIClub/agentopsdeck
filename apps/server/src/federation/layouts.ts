@@ -54,27 +54,52 @@ export function shape(value: unknown, resolve: (ref: string) => string | null): 
   return { slots, dock };
 }
 
+export function sanitizeLayoutName(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 80 || /[\p{Cc}\p{Cf}]/u.test(trimmed)) return undefined;
+  return trimmed;
+}
+
 export class Layouts {
   constructor(private db: DatabaseSync) {
     db.exec(`CREATE TABLE IF NOT EXISTS federation_layouts (
-      id TEXT PRIMARY KEY, audience TEXT NOT NULL, revision INTEGER NOT NULL, content TEXT NOT NULL, retired INTEGER NOT NULL)`);
+      id TEXT PRIMARY KEY, audience TEXT NOT NULL, revision INTEGER NOT NULL, content TEXT NOT NULL, retired INTEGER NOT NULL, name TEXT)`);
+    const cols = db.prepare('PRAGMA table_info(federation_layouts)').all() as Array<{ name?: string }>;
+    if (!cols.some(col => col.name === 'name')) {
+      db.exec('ALTER TABLE federation_layouts ADD COLUMN name TEXT');
+    }
   }
   private key(peer: Recipient) { return JSON.stringify([bindingKey(peer.binding), principalKey(peer.actor)]); }
   list(peer: Recipient) {
-    return this.db.prepare('SELECT id,revision,content FROM federation_layouts WHERE audience=? AND retired=0 ORDER BY rowid')
-      .all(this.key(peer)).map(r => ({ id: String(r.id), revision: Number(r.revision), content: JSON.parse(String(r.content)) as Shape }));
+    return this.db.prepare('SELECT id,revision,content,name FROM federation_layouts WHERE audience=? AND retired=0 ORDER BY rowid')
+      .all(this.key(peer)).map(r => {
+        const name = typeof r.name === 'string' && r.name ? r.name : undefined;
+        return {
+          id: String(r.id),
+          revision: Number(r.revision),
+          ...(name ? { name } : {}),
+          content: JSON.parse(String(r.content)) as Shape,
+        };
+      });
   }
-  publish(peer: Recipient, id: string, expected: number, content: Shape | null) {
+  publish(peer: Recipient, id: string, expected: number, content: Shape | null, name?: string) {
     const key = this.key(peer);
+    const cleanName = sanitizeLayoutName(name);
     if (id === 'new' && expected === 0 && content) {
       if (this.list(peer).length >= 32) return;
       const next = randomUUID();
-      this.db.prepare('INSERT INTO federation_layouts VALUES(?,?,1,?,0)').run(next, key, JSON.stringify(content));
-      return { id: next, revision: 1 };
+      this.db.prepare('INSERT INTO federation_layouts(id,audience,revision,content,retired,name) VALUES(?,?,1,?,0,?)')
+        .run(next, key, JSON.stringify(content), cleanName ?? null);
+      return { id: next, revision: 1, ...(cleanName ? { name: cleanName } : {}) };
     }
-    if (this.db.prepare(`UPDATE federation_layouts SET revision=revision+1,content=?,retired=?
+    const existing = this.db.prepare('SELECT name FROM federation_layouts WHERE id=? AND audience=? AND revision=? AND retired=0')
+      .get(id, key, expected) as { name?: string | null } | undefined;
+    if (!existing) return;
+    const nextName = name !== undefined ? (cleanName ?? null) : (existing.name ?? null);
+    if (this.db.prepare(`UPDATE federation_layouts SET revision=revision+1,content=?,retired=?,name=?
       WHERE id=? AND audience=? AND revision=? AND retired=0`)
-      .run(JSON.stringify(content), content ? 0 : 1, id, key, expected).changes === 1)
-      return { id, revision: expected + 1 };
+      .run(JSON.stringify(content), content ? 0 : 1, nextName, id, key, expected).changes === 1)
+      return { id, revision: expected + 1, ...(typeof nextName === 'string' && nextName ? { name: nextName } : {}) };
   }
 }

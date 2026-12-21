@@ -517,3 +517,180 @@ test('createSurfaceNativeBridge parses Connector { key } creation responses and 
   assert.ok(seen[0]!.url.endsWith('/api/connector/v1/agents/codex/sessions'));
   assert.equal(seen[0]!.idempotencyKey, 'cmd-1234');
 });
+
+test('permanent sharing (hours: 0) and 1-click share-deck bundle sessions, collaboration, named layout, and pendingInvitations', async t => {
+  const { PERMANENT_SHARE_UNTIL_MS } = await import('./foundation.js');
+  const root = mkdtempSync(join(tmpdir(), 'aod-share-deck-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const serverCred = cert(root, 'server');
+  const clientCred = cert(root, 'client');
+  const port = await freePort();
+  const nodeId = 'node_00000000-0000-4000-8000-000000000099';
+
+  const deck = new DeckStore();
+  const s1 = 'codex:019c1234-5678-7000-8000-000000000011';
+  const s2 = 'antigravity:019c1234-5678-7000-8000-000000000022';
+  const sPriv = 'codex:019c1234-5678-7000-8000-000000000099';
+  deck.upsertSession({ sessionKey: s1, agentId: 'codex', source: 'codex', title: 'Backend Spec', status: 'idle' });
+  deck.upsertSession({ sessionKey: s2, agentId: 'antigravity', source: 'antigravity', title: 'Frontend Board', status: 'idle' });
+  deck.upsertSession({ sessionKey: sPriv, agentId: 'codex', source: 'codex', title: 'Private Notes', status: 'idle' });
+  deck.addMessage({ id: 'm1', sessionKey: s1, role: 'user', text: 'spec', createdAt: 1 });
+  deck.addMessage({ id: 'm2', sessionKey: s2, role: 'assistant', text: 'board', createdAt: 2 });
+
+  const pubFile = join(root, 'fed-a.json');
+  const recFile = join(root, 'fed-b.json');
+  writeFileSync(pubFile, JSON.stringify({
+    publication: {
+      host: '127.0.0.1', port,
+      cert: serverCred.cert, key: serverCred.key, ca: serverCred.cert,
+      allowNativeCollaboration: true,
+      defaultBudget: { payer: 'team', turnsPerDay: 50 },
+    },
+  }));
+  writeFileSync(recFile, JSON.stringify({
+    clientIdentity: { cert: clientCred.cert, key: clientCred.key, ca: clientCred.cert },
+  }));
+
+  const pubService = await startFederation(
+    { file: pubFile, database: join(root, 'a.sqlite'), exportEnabled: true, importEnabled: false },
+    'hub-a',
+    {
+      nodeId, connectionId: 'local', deck, ready: () => true,
+      nativeBridge: { async sendMessage(_key, input) { return input.commandId; } },
+    },
+  );
+  t.after(() => pubService.close());
+  const recService = await startFederation(
+    { file: recFile, database: join(root, 'b.sqlite'), exportEnabled: false, importEnabled: true },
+    'hub-b',
+  );
+  t.after(() => recService.close());
+
+  const reqAuthA = new AsyncHubMemberRequests({
+    command: async () => ({ principal: { userId: 'alice', admin: true }, recoveryScope: 'a'.repeat(64) }),
+  } as Pick<AsyncHubMemberOwner, 'command'>);
+  const reqAuthB = new AsyncHubMemberRequests({
+    command: async () => ({ principal: { userId: 'bob', admin: false }, recoveryScope: 'b'.repeat(64) }),
+  } as Pick<AsyncHubMemberOwner, 'command'>);
+  t.after(() => Promise.all([reqAuthA.close(), reqAuthB.close()]));
+
+  const appA = memberHttp('hub-a', reqAuthA, pubService.mounts, pubService.dispatch,
+    pubService.peers, pubService.management, nodeId, pubService.importManagement);
+  const appB = memberHttp('hub-b', reqAuthB, recService.mounts, recService.dispatch,
+    recService.peers, recService.management, undefined, recService.importManagement);
+
+  const reqA = (path: string, method = 'GET', body?: unknown) => appA.request(path, {
+    method,
+    headers: { 'x-agentopsdeck-recovery-scope': 'a'.repeat(64), ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+  const reqB = (path: string, method = 'GET', body?: unknown) => appB.request(path, {
+    method,
+    headers: { 'x-agentopsdeck-recovery-scope': 'b'.repeat(64), ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+
+  // Pair A <-> B
+  const bundleA = await (await reqA('/pairing/bundle')).json() as {
+    publisher: { nodeId: string; origin: string; certificatePem: string };
+  };
+  const bundleB = await (await reqB('/pairing/bundle')).json() as {
+    hubId: string; subject: string; clientCertificatePem: string;
+  };
+  assert.equal((await reqA('/sharing/pairing/recipients', 'POST', {
+    bindingId: 'team-ab', hubId: bundleB.hubId, subject: bundleB.subject,
+    certificatePem: bundleB.clientCertificatePem, label: 'Bob Hub',
+  })).status, 201);
+  assert.equal((await reqB('/pairing/imports', 'POST', {
+    bindingId: 'team-ab', nodeId: bundleA.publisher.nodeId, origin: bundleA.publisher.origin,
+    certificatePem: bundleA.publisher.certificatePem, label: 'Alice Hub',
+  })).status, 201);
+
+  // 1-click share-deck with permanent duration (hours: 0), allowParticipation: true, friendly name
+  const shareRes = await reqA('/sharing/team-ab/share-deck', 'POST', {
+    name: 'Team Sprint Board',
+    hours: 0,
+    allowParticipation: true,
+    content: {
+      slots: [
+        { ref: s1, floating: null, frame: null },
+        { ref: s2, floating: null, frame: null },
+        { ref: null, floating: null, frame: null },
+      ],
+      dock: { axis: 'horizontal', ratio: 0.5, first: 0, second: { axis: 'vertical', ratio: 0.5, first: 1, second: 2 } },
+    },
+  });
+  assert.equal(shareRes.status, 201);
+  const shared = await shareRes.json() as {
+    id: string; revision: number; name?: string; grantedCount: number; reusedCount: number;
+    grants: Array<{ id: string; alias: string; sessionKey: string; state: string }>;
+  };
+  assert.equal(shared.revision, 1);
+  assert.equal(shared.name, 'Team Sprint Board');
+  assert.equal(shared.grantedCount, 2);
+  assert.equal(shared.reusedCount, 0);
+
+  // Verify permanent expiry on A's sharing list
+  const sharingA = await (await reqA('/sharing')).json() as {
+    recipients: Array<{ binding: string; shares: Array<{ id: string; expires: number }> }>;
+  };
+  const shares = sharingA.recipients[0]?.shares ?? [];
+  assert.equal(shares.length, 2);
+  assert.ok(shares.every(s => s.expires === PERMANENT_SHARE_UNTIL_MS));
+
+  // Before accept: B sees named layout + pendingInvitations, with slots still null (zero pre-accept disclosure)
+  const layBefore = await (await reqB('/layouts')).json() as {
+    incoming: Array<{
+      binding: string; label?: string;
+      layouts: Array<{ id: string; revision: number; name?: string; pendingInvitations?: string[]; content: { slots: Array<{ ref: string | null }> } }>;
+    }>;
+  };
+  const incBefore = layBefore.incoming[0]!;
+  assert.equal(incBefore.label, 'Alice Hub');
+  const rowBefore = incBefore.layouts[0]!;
+  assert.equal(rowBefore.name, 'Team Sprint Board');
+  assert.equal(rowBefore.pendingInvitations?.length, 2);
+  assert.deepEqual(rowBefore.content.slots.map(s => s.ref), [null, null, null]);
+
+  // B accepts all pendingInvitations in 1 batch -> both mounts get auto-collaboration enabled
+  const mountIds: string[] = [];
+  for (const invId of rowBefore.pendingInvitations!) {
+    const acc = await reqB(`/publishers/team-ab/invitations/${invId}/accept`, 'POST');
+    assert.equal(acc.status, 200);
+    mountIds.push((await acc.json() as { mountId: string }).mountId);
+  }
+  const layAfter = await (await reqB('/layouts')).json() as {
+    incoming: Array<{
+      layouts: Array<{ id: string; name?: string; pendingInvitations?: string[]; content: { slots: Array<{ ref: string | null }> } }>;
+    }>;
+  };
+  const rowAfter = layAfter.incoming[0]!.layouts[0]!;
+  assert.equal(rowAfter.pendingInvitations, undefined);
+  assert.deepEqual(rowAfter.content.slots.map(s => s.ref), [mountIds[0], mountIds[1], null]);
+
+  // Verify collaboration was auto-enabled on accepted mounts
+  const p0 = await (await reqB(`/mounts/${mountIds[0]}/participation`)).json() as { version: number };
+  assert.equal(p0.version, 1);
+
+  // Re-sharing updated deck reuses existing permanent grants without creating duplicates
+  const updateRes = await reqA('/sharing/team-ab/share-deck', 'POST', {
+    id: shared.id,
+    revision: 1,
+    name: 'Team Sprint Board v2',
+    hours: 0,
+    allowParticipation: true,
+    content: {
+      slots: [
+        { ref: s1, floating: null, frame: null },
+        { ref: s2, floating: null, frame: null },
+      ],
+      dock: { axis: 'horizontal', ratio: 0.5, first: 0, second: 1 },
+    },
+  });
+  assert.equal(updateRes.status, 200);
+  const updated = await updateRes.json() as { revision: number; name?: string; grantedCount: number; reusedCount: number };
+  assert.equal(updated.revision, 2);
+  assert.equal(updated.name, 'Team Sprint Board v2');
+  assert.equal(updated.grantedCount, 0);
+  assert.equal(updated.reusedCount, 2);
+});

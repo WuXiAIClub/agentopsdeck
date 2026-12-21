@@ -26,6 +26,23 @@ export function exportShape(workspace: SessionWorkspace, sessions: string[]): Sh
   return { slots, dock: split(workspace.dock) };
 }
 
+export function exportRawShape(workspace: SessionWorkspace, includedSessionKeys?: ReadonlySet<string>): SharedShape {
+  const panes = workspace.panes;
+  const slots = panes.map(pane => ({
+    ref: isSessionPane(pane) && (!includedSessionKeys || includedSessionKeys.has(pane.sessionKey)) ? pane.sessionKey : null,
+    floating: rect(workspace.floating.find(item => item.id === pane.id)), frame: rect(pane.dockFrame),
+  }));
+  function split(node: Dock | null): Split {
+    if (!node || node.kind === 'empty') return null;
+    if (node.kind === 'pane') return panes.findIndex(pane => pane.id === node.id);
+    const first = split(node.first), second = split(node.second);
+    if (first === null) return second;
+    if (second === null) return first;
+    return { axis: node.axis, ratio: node.ratio, first, second };
+  }
+  return { slots, dock: split(workspace.dock) };
+}
+
 export function importShape(shape: SharedShape): SessionWorkspace {
   if (!Array.isArray(shape.slots) || shape.slots.length < 1 || shape.slots.length > 16) throw Error('Invalid slots');
   const panes = shape.slots.map(slot => ({

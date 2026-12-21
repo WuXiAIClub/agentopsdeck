@@ -27,6 +27,8 @@
 - **federation**：新增可选跨 Hub 会话共享、共享工作区布局、隔离参与/创建原语及架构 RFC 文档（`a73b535`、`5830547`）
 - **federation**：支持全运行时本机会话动态分享、分享前范围预览、原生协作与创建桥接、配对卡片热配对与收件箱 UI（`cc69ec1`）
 - **federation**：支持零预共享 CA 自签 Hub 动态刷新 mTLS 受信叶证书、`GET /mounts` 富元数据目录、已配对来源列表与离线提示、多源故障回退及独立 Connector 冷会话 `hydrate`（`8a02d04`）
+- **federation**：支持默认「长期有效（直到取消）」（`hours: 0`，兼容 `30 天`/`7 天`/`24 小时`/`1 小时`），新增原子打包接口 `POST /sharing/:binding/share-deck`、命名共享布局（`federation_layouts.name`）、授权复用与自动开启协作，并在 `GET /layouts` 中返回 `pendingInvitations`
+- **web**：在桌面布局菜单中新增 **一键分享当前卡片组**（勾选卡片、可选一起对话、长期默认、一键同步更新）与接收端 **一键接收并打开**，并在 `MountedSessionsGroup.tsx` 同步显示长期共享标识
 - **web**：全面优化 Hub / Connector / Federation / Settings 页面 UI/UX 与深色模式（对齐 `@custom-variant dark`），新增独立的 **Cross-Hub Federation** 联邦拓扑布局页签并修正 `AOD_FEDERATION_FILE` 及双端同 `bindingId` 配对引导（`a7a6670`、`af00fd6`）
 - **ci**：新增按变更文件挑选服务端单测的守卫脚本 `scripts/ci-dev-server-tests.mjs`，并在 `scripts/test-modules.mjs` 中新增 `core:federation` 子类（`3999248`）
 

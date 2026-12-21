@@ -1,6 +1,11 @@
 const root = '/api/hub/v1/federation/mounts';
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const digest = /^[a-f0-9]{64}$/;
+export const PERMANENT_SHARE_THRESHOLD_MS = 3_250_000_000_000;
+export function isPermanentShare(expires: number): boolean {
+  return expires >= PERMANENT_SHARE_THRESHOLD_MS;
+}
+export const ALLOWED_SHARE_HOURS = new Set([0, 1, 24, 168, 720]);
 export type MountedSession = {
   kind: 'mounted';
   mountId: string;
@@ -151,7 +156,7 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
     },
     async previewShare(binding: string, sessionKeys: string[], hours: number, allowParticipation: boolean,
       signal: AbortSignal): Promise<SharePreview> {
-      if (![1, 24, 168].includes(hours) || !sessionKeys.length) throw new Error('Invalid preview request');
+      if (!ALLOWED_SHARE_HOURS.has(hours) || !sessionKeys.length) throw new Error('Invalid preview request');
       const data = await send('/sharing/preview', signal, { binding: label(binding), sessionKeys, hours, allowParticipation });
       if (!Array.isArray(data.items) || !Array.isArray(data.excludes)) throw new Error('Invalid share preview');
       return {
@@ -166,7 +171,7 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
     },
     async offerSession(binding: string, sessionKey: string, hours: number,
       options: { alias?: string; allowParticipation?: boolean }, signal: AbortSignal) {
-      if (![1, 24, 168].includes(hours)) throw new Error('Invalid duration');
+      if (!ALLOWED_SHARE_HOURS.has(hours)) throw new Error('Invalid duration');
       const reply = await send('/sharing/' + label(binding) + '/offer-session', signal, {
         sessionKey,
         hours,

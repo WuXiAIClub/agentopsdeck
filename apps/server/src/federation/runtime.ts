@@ -5,13 +5,13 @@ import { DatabaseSync } from 'node:sqlite';
 import { createSecureContext } from 'node:tls';
 import type { ServerConfig } from '../config.js';
 import type { DeckStore } from '../projection/deck-store.js';
-import { bindingKey, identifier, principalKey } from './foundation.js';
+import { ALLOWED_SHARE_HOURS, bindingKey, identifier, principalKey, shareDeadline } from './foundation.js';
 import { Invitations, type Recipient } from './invitations.js';
 import { PublishedSessions, deckReader, type RemoteDeckReader } from './deck-reader.js';
 import { ReadAuthority, type ReadTarget } from './read-authority.js';
 import { MountStore } from './mount-store.js';
 import { Layouts, shape } from './layouts.js';
-import { encodeHubSessionId } from '../hub/session-id.js';
+import { decodeHubSessionId, encodeHubSessionId } from '../hub/session-id.js';
 import { createPeerRouteRegistry, peerDispatch } from './peer-transport.js';
 import { publicationServer } from './peer-service.js';
 import type { ImportManagement, ImportPeer, Management } from './member-http.js';
@@ -400,22 +400,89 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
       if (change) db.prepare('DELETE FROM federation_requests WHERE grant_id=?').run(id);
       return execution.policy.status(target);
     },
-    layoutStatus: () => liveRoutes().map(({ recipient: peer }) => {
+    layoutStatus: () => liveRoutes().map(({ recipient: peer, label }) => {
       const published = aliases.list(peer.binding);
       return {
         binding: peer.binding.bindingId,
+        ...(label ? { label } : {}),
         sessions: published.map(({ sessionKey }) => encodeHubSessionId(source.connectionId, sessionKey)),
-        layouts: layouts.list(peer).map(({ id, revision }) => ({ id, revision })),
+        layouts: layouts.list(peer).map(({ id, revision, name }) => ({ id, revision, ...(name ? { name } : {}) })),
       };
     }),
-    publish(binding, id, revision, input) {
+    publish(binding, id, revision, input, name) {
       const route = byId.get(binding);
       if (!route) return;
       const peer = route.recipient;
       const published = aliases.list(peer.binding);
       const content = input === null ? null : shape(input, ref =>
         published.find(item => encodeHubSessionId(source.connectionId, item.sessionKey) === ref)?.alias ?? null);
-      return layouts.publish(peer, id, revision, content);
+      return layouts.publish(peer, id, revision, content, name);
+    },
+    shareDeck(binding, input) {
+      const route = byId.get(binding);
+      if (!route || !ALLOWED_SHARE_HOURS.has(input.hours)) return;
+      const peer = route.recipient;
+      const deadline = shareDeadline(input.hours);
+      const active = invites.active(peer);
+      const resolveLocalSessionKey = (ref: string): string | null => {
+        if (source.deck.getSession(ref)) return ref;
+        const decoded = decodeHubSessionId(ref);
+        if (decoded && decoded.connectionId === source.connectionId && source.deck.getSession(decoded.remoteSessionKey)) {
+          return decoded.remoteSessionKey;
+        }
+        return null;
+      };
+      const resolvedKeys: string[] = [];
+      const keyToAlias = new Map<string, string>();
+      const prepared = shape(input.content, ref => {
+        const localKey = resolveLocalSessionKey(ref);
+        if (!localKey) return null;
+        if (!keyToAlias.has(localKey)) {
+          resolvedKeys.push(localKey);
+          keyToAlias.set(localKey, '');
+        }
+        return localKey;
+      });
+      let grantedCount = 0;
+      let reusedCount = 0;
+      const grants: Array<{ id: string; alias: string; sessionKey: string; state: 'pending' | 'accepted' }> = [];
+      for (const sessionKey of resolvedKeys) {
+        const alias = aliases.publishDynamic(peer.binding, sessionKey);
+        keyToAlias.set(sessionKey, alias);
+        const existing = active
+          .filter(row => row.alias === alias && row.expires >= deadline)
+          .sort((a, b) => (a.state === 'accepted' ? 0 : 1) - (b.state === 'accepted' ? 0 : 1))[0];
+        if (existing) {
+          reusedCount++;
+          if (input.allowParticipation && execution) {
+            if (existing.state === 'accepted') {
+              const target = owner.resolve(peer.binding, peer.actor, existing.id);
+              if (target) {
+                const st = execution.policy.status(target);
+                if (st.available && !st.enabled) {
+                  execution.policy.set(target, st.version, true);
+                  db.prepare('DELETE FROM federation_requests WHERE grant_id=?').run(existing.id);
+                }
+              }
+            } else {
+              db.prepare('INSERT OR IGNORE INTO federation_auto_participate VALUES (?)').run(existing.id);
+            }
+          }
+          grants.push({ id: existing.id, alias, sessionKey, state: existing.state });
+        } else {
+          const id = invites.offer(peer, alias, deadline);
+          grantedCount++;
+          if (input.allowParticipation && execution) {
+            db.prepare('INSERT OR IGNORE INTO federation_auto_participate VALUES (?)').run(id);
+          }
+          grants.push({ id, alias, sessionKey, state: 'pending' });
+        }
+      }
+      syncRouteAliases(route);
+      const layoutContent = shape(prepared, localKey => keyToAlias.get(localKey) ?? null);
+      const saved = layouts.publish(peer, input.id ?? 'new', input.revision ?? 0, layoutContent, input.name);
+      if (!saved) return;
+      return { ...saved, grantedCount, reusedCount, grants };
     },
     list: ownerId => liveRoutes().map(route => {
       syncRouteAliases(route);
@@ -445,7 +512,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
     localSessions: () => localSessionsList(),
     previewShare(binding, sessionKeys, hours, allowParticipation = false) {
       const route = byId.get(binding);
-      if (!route || ![1, 24, 168].includes(hours)) return;
+      if (!route || !ALLOWED_SHARE_HOURS.has(hours)) return;
       const active = invites.active(route.recipient);
       const items = sessionKeys.map(sessionKey => {
         const session = source.deck.getSession(sessionKey);
@@ -480,11 +547,11 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
     },
     offerSession(binding, sessionKey, hours, options = {}) {
       const route = byId.get(binding);
-      if (!route || ![1, 24, 168].includes(hours)) return;
+      if (!route || !ALLOWED_SHARE_HOURS.has(hours)) return;
       if (!source.deck.getSession(sessionKey)) return;
       const alias = aliases.publishDynamic(route.recipient.binding, sessionKey, options.alias);
       syncRouteAliases(route);
-      const id = invites.offer(route.recipient, alias, Date.now() + hours * 3600000);
+      const id = invites.offer(route.recipient, alias, shareDeadline(hours));
       if (options.allowParticipation && execution) {
         db.prepare('INSERT OR IGNORE INTO federation_auto_participate VALUES (?)').run(id);
       }
@@ -492,10 +559,10 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
     },
     offer(binding, alias, hours) {
       const route = byId.get(binding);
-      if (!route || ![1, 24, 168].includes(hours)) return;
+      if (!route || !ALLOWED_SHARE_HOURS.has(hours)) return;
       const key = aliases.resolve(route.recipient.binding, alias);
       if (!key || !source.deck.getSession(key)) return;
-      return invites.offer(route.recipient, alias, Date.now() + hours * 3600000);
+      return invites.offer(route.recipient, alias, shareDeadline(hours));
     },
     revoke(binding, id) {
       const route = byId.get(binding);
@@ -566,13 +633,31 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
     deckReader(source.deck, aliases, source.ready, source.hydrate, source.remoteDeck),
     peer => {
       const grants = new Map<string, string>();
+      const pending = new Map<string, string>();
       for (const row of invites.active(peer)) {
-        if (row.state === 'accepted' && approved(row.id) && owner.resolve(peer.binding, peer.actor, row.id))
+        if (!approved(row.id)) continue;
+        if (row.state === 'accepted' && owner.resolve(peer.binding, peer.actor, row.id))
           grants.set(row.alias, row.id);
+        else if (row.state === 'pending')
+          pending.set(row.alias, row.id);
       }
-      return layouts.list(peer).map(({ id, revision, content }) => ({
-        id, revision, content: shape(content, alias => grants.get(alias) ?? null),
-      }));
+      return layouts.list(peer).map(({ id, revision, name, content }) => {
+        const pendingInvitations: string[] = [];
+        const shaped = shape(content, alias => {
+          const accepted = grants.get(alias);
+          if (accepted) return accepted;
+          const pendingId = pending.get(alias);
+          if (pendingId) pendingInvitations.push(pendingId);
+          return null;
+        });
+        return {
+          id,
+          revision,
+          ...(name ? { name } : {}),
+          ...(pendingInvitations.length ? { pendingInvitations } : {}),
+          content: shaped,
+        };
+      });
     },
     execution?.submissions,
     creation,

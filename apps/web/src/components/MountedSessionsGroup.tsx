@@ -4,6 +4,7 @@ import type { Components } from 'react-markdown';
 import { ApiResponseError, openMountedSessions, recoveryEpoch, recoveryScope, subscribeRecoveryScope } from '../api';
 import { useI18n } from '../lib/i18n';
 import type { InboxCreationOffer, InboxInvitation, LocalShareableSession, MountMeta, MountedSession, SharePreview } from '../lib/mounted-sessions';
+import { isPermanentShare } from '../lib/mounted-sessions';
 import { mountedReads } from '../lib/mounted-reads';
 import MessageRichMarkdown from './MessageRichMarkdown';
 import { Button } from './ui/button';
@@ -11,7 +12,8 @@ import { Button } from './ui/button';
 type Client = Awaited<ReturnType<typeof openMountedSessions>>;
 type Page = Awaited<ReturnType<Client['messages']>>;
 
-function formatDurationBadge(expires: number): string {
+function formatDurationBadge(expires: number, permanentLabel: string): string {
+  if (isPermanentShare(expires)) return permanentLabel;
   const mins = Math.max(0, Math.round((expires - Date.now()) / 60000));
   if (mins < 60) return `${mins}m`;
   const hours = Math.round(mins / 60);
@@ -200,7 +202,7 @@ function Sharing({
   const [sessionFilter, setSessionFilter] = useState('');
   const [shareBinding, setShareBinding] = useState('');
   const [shareSessionKey, setShareSessionKey] = useState('');
-  const [shareHours, setShareHours] = useState<1 | 24 | 168>(24);
+  const [shareHours, setShareHours] = useState<0 | 1 | 24 | 168 | 720>(0);
   const [shareCollab, setShareCollab] = useState(false);
   const [preview, setPreview] = useState<SharePreview>();
   const [sharePanelOpen, setSharePanelOpen] = useState(false);
@@ -529,7 +531,7 @@ function Sharing({
             <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
               <span>{t('From {source}', { source: inv.publisherLabel ?? inv.binding })}</span>
               {inv.runtime && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] dark:bg-slate-800">{inv.runtime}</span>}
-              <span>· {formatDurationBadge(inv.expires)}</span>
+              <span>· {formatDurationBadge(inv.expires, t('Permanent'))}</span>
             </div>
           </div>
           <Button size="sm" disabled={busy} onClick={() => void change(async (client, signal) => {
@@ -542,7 +544,7 @@ function Sharing({
           <div className="min-w-0 flex-1">
             <div className="truncate font-medium">{offer.profile}</div>
             <div className="text-xs text-slate-500">
-              {t('From {source}', { source: offer.publisherLabel ?? offer.binding })} · {formatDurationBadge(offer.expires)}
+              {t('From {source}', { source: offer.publisherLabel ?? offer.binding })} · {formatDurationBadge(offer.expires, t('Permanent'))}
             </div>
           </div>
           <Button size="sm" variant="secondary" disabled={busy} onClick={() => void change(async (client, signal) => {
@@ -728,10 +730,12 @@ function Sharing({
         </label>
         <div className="grid grid-cols-2 gap-2">
           <label className="grid gap-1 text-xs">{t('Sharing duration')}
-            <select className={field} name="shareHours" value={shareHours} onChange={e => { setShareHours(Number(e.target.value) as 1 | 24 | 168); setPreview(undefined); }}>
-              <option value={1}>{t('1 hour')}</option>
-              <option value={24}>{t('24 hours')}</option>
+            <select className={field} name="shareHours" value={shareHours} onChange={e => { setShareHours(Number(e.target.value) as 0 | 1 | 24 | 168 | 720); setPreview(undefined); }}>
+              <option value={0}>{t('Permanent (until revoked)')}</option>
+              <option value={720}>{t('30 days')}</option>
               <option value={168}>{t('One week')}</option>
+              <option value={24}>{t('24 hours')}</option>
+              <option value={1}>{t('1 hour')}</option>
             </select>
           </label>
           <label className="grid gap-1 text-xs">{t('Permission level')}
@@ -908,7 +912,7 @@ function Sharing({
         <p>{row.status === 'active' ? t('Active invitation') : row.status === 'expired' ? t('Invitation expired')
           : row.status === 'revoked' ? t('Revoked grant') : t('Isolated execution unavailable')} · {' '}
           {row.outcome === 'created' ? t('Conversation created') : row.outcome === 'unknown' ? t('Creation unconfirmed') : t('Unused invitation')}</p>
-        <p>{t('Shared until {time}', { time: new Date(row.expires).toLocaleString() })}</p>
+        <p>{isPermanentShare(row.expires) ? t('Permanent (until revoked)') : t('Shared until {time}', { time: new Date(row.expires).toLocaleString() })}</p>
         <code className="block select-all">{row.id}</code>
         {(row.status === 'active' || row.status === 'unavailable') && <Button size="sm" variant="secondary"
           value={row.id} onClick={retire} disabled={busy}>{t('Revoke')}</Button>}
@@ -963,7 +967,7 @@ function Sharing({
           {share.runtime && <span className="ml-1.5 rounded bg-slate-100 px-1 py-0.5 text-[10px] dark:bg-slate-800">{share.runtime}</span>}
           {' · '}{share.accepted ? t('Invitation accepted') : t('Awaiting acceptance')}
         </div>
-        <p className="text-slate-500">{t('Shared until {time}', { time: new Date(share.expires).toLocaleString() })}</p>
+        <p className="text-slate-500">{isPermanentShare(share.expires) ? t('Permanent (until revoked)') : t('Shared until {time}', { time: new Date(share.expires).toLocaleString() })}</p>
         {share.autoParticipate && !share.accepted && <p className="text-blue-600">{t('Auto-enable collaboration on accept')}</p>}
         <code className="block select-all break-all text-[11px] text-slate-400">{share.id}</code>
         <div className="mt-1 flex flex-wrap gap-1.5">

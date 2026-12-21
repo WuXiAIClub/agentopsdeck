@@ -374,7 +374,7 @@ function ScopedSavedLayouts({ workspace, collapsedKeys, onRestore, onApplyTempla
     <div ref={menuRef} className="saved-layouts-menu">
       <div className="saved-layouts-header"><strong>{t('Saved layouts')}</strong><LayoutSyncStatus sync={sync} /></div>
       {menuOpen && scope && document.querySelector('meta[name="aod-federation-import"][content="enabled"]') &&
-        <SharedLayouts scope={scope} workspace={workspace} onCopy={(name, copy) => {
+        <SharedLayouts scope={scope} workspace={workspace} activeName={selected?.name} onCopy={(name, copy) => {
           if (syncPhase === 'loading' || syncPhase === 'conflict' || recoveryScope() !== scope) return false;
           const latest = read();
           const preserve = workspace.panes.length && !latest.some(row =>
