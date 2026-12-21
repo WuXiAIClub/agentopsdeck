@@ -478,3 +478,42 @@ test('hot-paired self-signed Hubs complete mTLS without pre-shared CA, enrich /m
   const sharingAfter = await (await reqB('/sharing')).json() as { imports: unknown[] };
   assert.deepEqual(sharingAfter.imports, []);
 });
+
+test('createSurfaceNativeBridge parses Connector { key } creation responses and pre-start configured runtimes', async () => {
+  const { createSurfaceNativeBridge } = await import('./native-bridge.js');
+  const seen: Array<{ url: string; idempotencyKey: string | null; body: unknown }> = [];
+  const bridge = createSurfaceNativeBridge({
+    ready: true,
+    credentials: { token: () => 'daily-tok' },
+    deck: new DeckStore(),
+    runtimes: {
+      codex: { enabled: true },
+      hermes: { ready: false, agents: [{ id: 'hermes' }] },
+      sdk: { agents: [{ id: 'antigravity' }, { id: 'claude-code' }] },
+    },
+    app: {
+      async fetch(req) {
+        seen.push({
+          url: req.url,
+          idempotencyKey: req.headers.get('idempotency-key'),
+          body: await req.json(),
+        });
+        return new Response(JSON.stringify({ key: 'codex:019c1234-5678-7000-8000-000000000001' }), {
+          status: 201,
+          headers: { 'content-type': 'application/json' },
+        });
+      },
+    },
+  });
+
+  assert.deepEqual(bridge.availableRuntimes?.(), ['codex', 'hermes', 'claude-code', 'antigravity']);
+  const created = await bridge.createSession!({
+    runtime: 'codex',
+    title: 'Shared (native-codex) · abcd1234',
+    commandId: 'cmd-1234',
+  });
+  assert.equal(created.sessionKey, 'codex:019c1234-5678-7000-8000-000000000001');
+  assert.equal(seen.length, 1);
+  assert.ok(seen[0]!.url.endsWith('/api/connector/v1/agents/codex/sessions'));
+  assert.equal(seen[0]!.idempotencyKey, 'cmd-1234');
+});

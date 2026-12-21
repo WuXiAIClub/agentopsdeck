@@ -115,8 +115,9 @@ export function createSurfaceNativeBridge(surface: {
   deck: DeckStore;
   runtimes?: {
     codex?: { enabled?: boolean; isSessionListReady?: () => boolean } | undefined;
-    hermes?: { ready?: boolean } | undefined;
+    hermes?: { ready?: boolean; agents?: readonly unknown[] } | undefined;
     sdk?: {
+      agents?: readonly { id: string }[] | undefined;
       claude?: { ready?: boolean } | undefined;
       antigravity?: { ready?: boolean } | undefined;
       copilot?: { ready?: boolean } | undefined;
@@ -176,11 +177,14 @@ export function createSurfaceNativeBridge(surface: {
         throw new Error(`Native session creation failed (${res.status}): ${body.slice(0, 200)}`);
       }
       const data = await res.json().catch(() => null) as Record<string, unknown> | null;
-      const sessionKey = (typeof data?.sessionKey === 'string' && data.sessionKey)
-        || (typeof (data?.session as Record<string, unknown> | undefined)?.sessionKey === 'string'
-          && String((data?.session as Record<string, unknown>).sessionKey))
-        || (typeof (data?.result as Record<string, unknown> | undefined)?.sessionKey === 'string'
-          && String((data?.result as Record<string, unknown>).sessionKey))
+      const sessionObj = data?.session as Record<string, unknown> | undefined;
+      const resultObj = data?.result as Record<string, unknown> | undefined;
+      const sessionKey = (typeof data?.key === 'string' && data.key)
+        || (typeof data?.sessionKey === 'string' && data.sessionKey)
+        || (typeof sessionObj?.key === 'string' && sessionObj.key)
+        || (typeof sessionObj?.sessionKey === 'string' && sessionObj.sessionKey)
+        || (typeof resultObj?.key === 'string' && resultObj.key)
+        || (typeof resultObj?.sessionKey === 'string' && resultObj.sessionKey)
         || '';
       if (!sessionKey) throw new Error('Missing created sessionKey in native response');
       return { sessionKey };
@@ -189,11 +193,12 @@ export function createSurfaceNativeBridge(surface: {
     availableRuntimes() {
       const available: NativeCreationRuntime[] = [];
       const rt = surface.runtimes;
+      const sdkAgentIds = new Set((rt?.sdk?.agents ?? []).map(agent => agent.id));
       if (rt?.codex?.enabled) available.push('codex');
-      if (rt?.hermes?.ready) available.push('hermes');
-      if (rt?.sdk?.claude?.ready) available.push('claude-code');
-      if (rt?.sdk?.antigravity?.ready) available.push('antigravity');
-      if (rt?.sdk?.copilot?.ready) available.push('ghcp');
+      if (rt?.hermes?.ready || (rt?.hermes?.agents?.length ?? 0) > 0) available.push('hermes');
+      if (rt?.sdk?.claude?.ready || sdkAgentIds.has('claude-code')) available.push('claude-code');
+      if (rt?.sdk?.antigravity?.ready || sdkAgentIds.has('antigravity')) available.push('antigravity');
+      if (rt?.sdk?.copilot?.ready || sdkAgentIds.has('ghcp')) available.push('ghcp');
       return available;
     },
 
