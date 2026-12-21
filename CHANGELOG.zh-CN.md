@@ -6,6 +6,44 @@
 
 ## [Unreleased]
 
+## [1.0.8] - 2026-12-21
+
+### 升级说明
+
+- 向下兼容 `1.0.0`–`1.0.7`，直接替换发布包并重启 Hub / Connector 服务即可，保留旧版本目录以便随时回滚。
+- 跨 Hub 资源联邦默认保持关闭（`AOD_FEDERATION_ENABLED=true` 按需开启），使用独立 SQLite 数据库，既有单 Hub 部署无需修改配置。
+- 后端 `@simplewebauthn/server`（`14.2.1`）与前端 `@simplewebauthn/browser`（`14.2.0`）已同步升至 v14，兼容既有 Passkey 凭据并新增 WebAuthn L3 标准 transport 白名单校验。
+
+### 核心亮点
+
+- **跨 Hub 资源联邦与免重启热配对**：提供完整的跨 Hub mTLS 会话共享与协作能力——支持全运行时本机会话动态分享（Codex / Claude Code / Antigravity / Hermes / OpenClaw）、基于配对卡片的免重启热配对（发布端通过 `server.setSecureContext` 动态刷新受信叶证书上下文，接收端按对端叶证书做严格指纹钉扎，无需预合并 CA）、收件箱自动拉取待接受邀请、挂载目录富元数据展示、来源配对在线/离线状态与移除管理、带控制命令防护与 UTC 每日配额的原生协作、受限原生/隔离创建、多源故障自动回退、独立 Connector 冷会话按需水合，以及混合桌面共享布局（`a73b535`、`5830547`、`cc69ec1`、`8a02d04`）。
+- **Codex 恢复与队列解锁加固**：节流 `cleanup-unconfirmed` 队列重试并消除误报 `rollout-snapshot-wait` 循环；冷加载保留历史停止恢复证明，并在 `abandonUnboundUnknown` 中清理无绑定执行记录与过期排队，彻底解决会话假死卡队列问题（`3aef0f3`、`8563601`、`cf63efc`）。
+- **Hub SSE 多页追赶卡顿修复与 CI/CD 体系治理**：修复 Hub SSE 持久事件多页补发（每页 16 条）在页间强制休眠 2 秒的线上缺陷；一次性修复 4 个长期红灯的 `server-source` 测试分片（3/5/6/11，GitHub Actions 12/12 全部转绿）、修复 Windows 跨平台 smoke 断言、补齐 `core:federation` 测试分类、优化 `.github/dependabot.yml`（指向 `dev`、分组管理 `@tiptap/*` 与 `@simplewebauthn/*`、屏蔽 TS 7 / Node 26 破坏性大版本）并新增变更文件定向服务端测试脚本 `scripts/ci-dev-server-tests.mjs`（`3999248`）。
+- **前端包体积守卫与核心依赖现代化**：将 `MountedSessionsGroup` 改为懒加载，确保 `markdown-renderer` 不进入首屏 JS 预算；整组同步升级全部 8 个 `@tiptap/*` 包至 `3.35.3`、双端升级 `@simplewebauthn/*` 至 v14，并合入 `lucide-react`（`1.91.0`）、`@tailwindcss/vite`（`4.3.5`）与 `actions/setup-node`（`7.2.0`）更新（`8a02d04`、`b0cb261`、#301、#305、#306）。
+
+### 新增功能
+
+- **federation**：新增可选跨 Hub 会话共享、共享工作区布局、隔离参与/创建原语及架构 RFC 文档（`a73b535`、`5830547`）
+- **federation**：支持全运行时本机会话动态分享、分享前范围预览、原生协作与创建桥接、配对卡片热配对与收件箱 UI（`cc69ec1`）
+- **federation**：支持零预共享 CA 自签 Hub 动态刷新 mTLS 受信叶证书、`GET /mounts` 富元数据目录、已配对来源列表与离线提示、多源故障回退及独立 Connector 冷会话 `hydrate`（`8a02d04`）
+- **ci**：新增按变更文件挑选服务端单测的守卫脚本 `scripts/ci-dev-server-tests.mjs`，并在 `scripts/test-modules.mjs` 中新增 `core:federation` 子类（`3999248`）
+
+### 问题修复
+
+- **sse**：修复 `apps/server/src/hub/event-stream.ts` 持久事件多页补发在页间休眠 2 秒的问题，游标推进后立即连续读取下一页（`3999248`）
+- **codex**：修复 `cleanup-unconfirmed` 高频空转重试、`rollout-snapshot-wait` 误报、冷加载丢失历史停止证明以及 `abandonUnboundUnknown` 未清理无绑定执行记录导致队列阻塞的问题（`3aef0f3`、`8563601`、`cf63efc`）
+- **codex**：在 `retainAssistantOutput` 中落实单会话 `outputBudgetExceeded` 拦截并在回合/缓冲区重置时清理（`3999248`）
+- **web**：将 `MountedSessionsGroup` 改为 `React.lazy` 懒加载，恢复首屏 JS gzip 包体积预算通过（`8a02d04`）
+- **ci,tests**：修复 `scripts/run-script-tests.test.mjs` 与 `scripts/run-source-tests.test.mjs` 的 Windows 路径/平台断言，并同步修复 `codex/app-server-completion-security.test.ts`、`projection/deck-store.test.ts` 与 `lifecycle/process-entrypoint.test.ts`（`3999248`）
+
+### 依赖与 CI 更新
+
+- **web**：8 个 `@tiptap/*` 包同步升至 `3.35.3`，合入 `lucide-react`（`1.21.0 → 1.91.0`，#305）与 `@tailwindcss/vite`（`4.3.1 → 4.3.5`，#306）（`b0cb261`、`43b8d5c`、`6366453`）
+- **server,web**：同步升级 `@simplewebauthn/server`（`13.3.2 → 14.2.1`）与 `@simplewebauthn/browser`（`13.3.0 → 14.2.0`），并补齐 WebAuthn L3 `AuthenticatorTransport` 白名单清洗（`b0cb261`）
+- **ci**：升级 `actions/setup-node`（`7.1.0 → 7.2.0`，#301），重构 `.github/dependabot.yml` 指向 `dev` 并为 `@tiptap/*` 与 `@simplewebauthn/*` 建组（`3d7ba23`、`3999248`）
+
+**完整提交对比**：[v1.0.7...v1.0.8](https://github.com/WuXiAIClub/agentopsdeck/compare/v1.0.7...v1.0.8)
+
 ## [1.0.7] - 2026-12-17
 
 ### 升级说明

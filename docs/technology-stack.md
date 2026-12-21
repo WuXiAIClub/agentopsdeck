@@ -2,7 +2,7 @@
 
 **English · [简体中文](technology-stack.zh-CN.md)**
 
-Snapshot: November 22, 2026, AgentOpsDeck 1.0.0. Versions below are this
+Snapshot: December 21, 2026, AgentOpsDeck 1.0.8. Versions below are this
 checkout's frozen-lock resolutions, **not a claim to use every upstream's latest
 release**. The [module map](modules.md) provides implementation navigation; the
 [review standard](open-source-review-standard.md) defines approval evidence.
@@ -22,10 +22,11 @@ release**. The [module map](modules.md) provides implementation navigation; the
 - Authentication: access/session keys, explicit authority/grants and issuer
   versions, SimpleWebAuthn/passkeys. Hub manages workspace/session/permission
   state; Connector controls configured resources; the all role combines both.
-- Browser: React/ReactDOM 19.2.7, Vite 6.4.6, Tailwind 4.3.1, TipTap 3.31.3
-  and ProseMirror, xterm 6.0.0, Markdown renderers, Lucide icons and QR codes.
-  Responsive PWA with English/Simplified Chinese; built assets are served by the
-  application, not by a Vite development server in production.
+- Browser: React/ReactDOM 19.2.7, Vite 6.4.6, Tailwind 4.3.1 (`@tailwindcss/vite`
+  4.3.5), TipTap 3.35.3 and ProseMirror, xterm 6.0.0, Markdown renderers, Lucide
+  icons (1.91.0) and QR codes. Responsive PWA with English/Simplified Chinese;
+  built assets are served by the application, not by a Vite development server in
+  production.
 - Shared package: typed protocol, version/build information and resource/limit
   contracts. There is no additional independently deployed shared service.
 - Optional integrations: external agent/provider runtimes configured separately,
@@ -43,7 +44,7 @@ not granted.** Fresh production and development-inclusive registry audits both
 reported zero advisories at all severities. This detects known advisories, not
 all vulnerable code, compromised packages, license issues or environment leaks.
 
-All four manifests agree on product 1.0.0 and Apache-2.0 metadata. Workspace links
+All four manifests agree on product 1.0.8 and Apache-2.0 metadata. Workspace links
 remain local package links; frozen installation/build/typecheck passed in the
 previous remediation round. The major Node-adapter change has real ephemeral
 HTTP path/auth/cookie/stream regressions. Six parent-scoped compatible overrides
@@ -75,7 +76,7 @@ frozen installation and reviewed lock changes, not from the ranges alone.
 | `agentopsdeck` | `typescript` | `^5.7.2` | `5.9.3` | `devDependencies` |
 | `@agentopsdeck/server` | `@agentopsdeck/shared` | `workspace:*` | `link:../../packages/shared` | `dependencies` |
 | `@agentopsdeck/server` | `@hono/node-server` | `^2.1.3` | `2.1.11` | `dependencies` |
-| `@agentopsdeck/server` | `@simplewebauthn/server` | `^13.3.2` | `13.3.3` | `dependencies` |
+| `@agentopsdeck/server` | `@simplewebauthn/server` | `^14.2.1` | `14.2.1` | `dependencies` |
 | `@agentopsdeck/server` | `hono` | `^4.13.16` | `4.13.20` | `dependencies` |
 | `@agentopsdeck/server` | `nanoid` | `^5.1.16` | `5.1.16` | `dependencies` |
 | `@agentopsdeck/server` | `node-pty` | `1.1.0` | `1.1.0` | `dependencies` |
@@ -85,22 +86,22 @@ frozen installation and reviewed lock changes, not from the ranges alone.
 | `@agentopsdeck/server` | `tsx` | `^4.19.2` | `4.22.4` | `devDependencies` |
 | `@agentopsdeck/server` | `typescript` | `^5.7.2` | `5.9.3` | `devDependencies` |
 | `@agentopsdeck/web` | `@agentopsdeck/shared` | `workspace:*` | `link:../../packages/shared` | `dependencies` |
-| `@agentopsdeck/web` | `@simplewebauthn/browser` | `^13.3.0` | `13.3.0` | `dependencies` |
-| `@agentopsdeck/web` | `@tailwindcss/vite` | `^4.3.1` | `4.3.1` | `dependencies` |
-| `@agentopsdeck/web` | `@tiptap/extension-image` | `^3.31.3` | `3.31.3` | `dependencies` |
-| `@agentopsdeck/web` | `@tiptap/extension-table` | `^3.31.3` | `3.31.3` | `dependencies` |
-| `@agentopsdeck/web` | `@tiptap/extension-task-item` | `^3.31.3` | `3.31.3` | `dependencies` |
-| `@agentopsdeck/web` | `@tiptap/extension-task-list` | `^3.31.3` | `3.31.3` | `dependencies` |
-| `@agentopsdeck/web` | `@tiptap/markdown` | `^3.31.3` | `3.31.3` | `dependencies` |
-| `@agentopsdeck/web` | `@tiptap/pm` | `^3.31.3` | `3.31.3` | `dependencies` |
-| `@agentopsdeck/web` | `@tiptap/react` | `^3.31.3` | `3.31.3` | `dependencies` |
-| `@agentopsdeck/web` | `@tiptap/starter-kit` | `^3.31.3` | `3.31.3` | `dependencies` |
+| `@agentopsdeck/web` | `@simplewebauthn/browser` | `^14.2.0` | `14.2.0` | `dependencies` |
+| `@agentopsdeck/web` | `@tailwindcss/vite` | `^4.3.5` | `4.3.5` | `dependencies` |
+| `@agentopsdeck/web` | `@tiptap/extension-image` | `^3.35.3` | `3.35.3` | `dependencies` |
+| `@agentopsdeck/web` | `@tiptap/extension-table` | `^3.35.3` | `3.35.3` | `dependencies` |
+| `@agentopsdeck/web` | `@tiptap/extension-task-item` | `^3.35.3` | `3.35.3` | `dependencies` |
+| `@agentopsdeck/web` | `@tiptap/extension-task-list` | `^3.35.3` | `3.35.3` | `dependencies` |
+| `@agentopsdeck/web` | `@tiptap/markdown` | `^3.35.3` | `3.35.3` | `dependencies` |
+| `@agentopsdeck/web` | `@tiptap/pm` | `^3.35.3` | `3.35.3` | `dependencies` |
+| `@agentopsdeck/web` | `@tiptap/react` | `^3.35.3` | `3.35.3` | `dependencies` |
+| `@agentopsdeck/web` | `@tiptap/starter-kit` | `^3.35.3` | `3.35.3` | `dependencies` |
 | `@agentopsdeck/web` | `@vitejs/plugin-react` | `^4.3.4` | `4.7.0` | `dependencies` |
 | `@agentopsdeck/web` | `@xterm/addon-fit` | `0.11.0` | `0.11.0` | `dependencies` |
 | `@agentopsdeck/web` | `@xterm/xterm` | `6.0.0` | `6.0.0` | `dependencies` |
 | `@agentopsdeck/web` | `class-variance-authority` | `^0.7.1` | `0.7.1` | `dependencies` |
 | `@agentopsdeck/web` | `clsx` | `^2.1.1` | `2.1.1` | `dependencies` |
-| `@agentopsdeck/web` | `lucide-react` | `^1.21.0` | `1.21.0` | `dependencies` |
+| `@agentopsdeck/web` | `lucide-react` | `^1.91.0` | `1.91.0` | `dependencies` |
 | `@agentopsdeck/web` | `marked` | `17.0.6` | `17.0.6` | `dependencies` |
 | `@agentopsdeck/web` | `qrcode.react` | `4.2.0` | `4.2.0` | `dependencies` |
 | `@agentopsdeck/web` | `react` | `^19.0.0` | `19.2.7` | `dependencies` |

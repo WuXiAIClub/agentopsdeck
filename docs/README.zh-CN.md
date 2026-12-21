@@ -2,9 +2,8 @@
 
 **简体中文 · [English](README.md)**
 
-AgentOpsDeck（AOD）1.0.0 是从源码运行的、自托管智能体运维工作台。
-首次使用建议选择一体化实例；启用原生执行前先审查权限。本文不假设已存在
-公开镜像、安装包或 GitHub 仓库。
+AgentOpsDeck（AOD）**1.0.8** 是面向多智能体、多主机协同的源码优先自托管运维工作台。
+首次使用建议选择一体化实例；启用原生执行或跨 Hub 联邦共享前请先审查权限。
 
 | 目标 | 指引 |
 | --- | --- |
@@ -12,7 +11,7 @@ AgentOpsDeck（AOD）1.0.0 是从源码运行的、自托管智能体运维工�
 | 安装并从源码运行 | [安装指南](installation.zh-CN.md) |
 | 登录及使用工作区 | [使用指南](user-guide.zh-CN.md) |
 | 配置独立实例 | [配置指南](configuration.zh-CN.md) |
-| 跨 Hub 共享会话、签发受限创建邀请 | [会话共享](federation.zh-CN.md) |
+| 跨 Hub 共享会话、配对卡片热配对、原生协作与受限创建 | [跨 Hub 会话共享](federation.zh-CN.md) · [资源联邦 RFC](design/AOD-resource-federation-rfc.zh-CN.md) |
 | 启用智能体、拆分 Hub/Connector | [集成指南](integrations.zh-CN.md) |
 | 了解权限模型与 Connector Token Scope | [权限与 Scope 说明](permissions.zh-CN.md) |
 | 跨 Connector 配置会话角色与多会话编排 | [会话编排指南](orchestration.zh-CN.md) |

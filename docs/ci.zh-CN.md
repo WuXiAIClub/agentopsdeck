@@ -11,7 +11,11 @@
 这是清单/证据门禁，不是语义批准；更严格的 `pnpm check:review:complete`
 作为独立发布复审门禁。未完成的深审及未关闭的问题不能称为可公开发布。
 12个独立后端分片通过已有隔离runner精确覆盖全部发现的 `*.test.ts`，关闭fail-fast，
-避免一片失败掩盖其他结果。测试不读取操作者目录/密钥。原生/真实供应商和物理浏览器
+避免一片失败掩盖其他结果。针对合入 `dev` 的 PR，`scripts/ci-dev-server-tests.mjs`
+支持按变更的 `apps/server/src/**` 文件自动挑选同模块及跨模块服务端回归测试（如
+`lifecycle/process-entrypoint.test.ts`、`routes/hub.test.ts`）；
+`.github/dependabot.yml` 指向 `dev` 并对 `@tiptap/*`、`@simplewebauthn/*` 分组更新。
+测试不读取操作者目录/密钥。原生/真实供应商和物理浏览器
 交互不在该workflow范围内，不能记为通过。
 
 源码检查后执行 `pnpm audit --prod --audit-level=high` 及

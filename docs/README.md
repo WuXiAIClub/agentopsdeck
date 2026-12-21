@@ -2,9 +2,9 @@
 
 **English · [简体中文](README.zh-CN.md)**
 
-AgentOpsDeck (AOD) 1.0.0 is a source-first, self-hosted agent operations deck.
-Start with the all-in-one instance; enable native execution only after reviewing
-its permissions. No public image, installer or GitHub repository is assumed here.
+AgentOpsDeck (AOD) **1.0.8** is a source-first, self-hosted operations deck for
+multi-agent, multi-host sessions. Start with the all-in-one instance; enable
+native execution or cross-Hub federation only after reviewing their permissions.
 
 | Goal | Guide |
 | --- | --- |
@@ -12,7 +12,7 @@ its permissions. No public image, installer or GitHub repository is assumed here
 | Install and run from source | [Installation](installation.md) |
 | Log in and use the workspace | [User guide](user-guide.md) |
 | Configure an independent instance | [Configuration](configuration.md) |
-| Share conversations and issue restricted creation invitations | [Session sharing](federation.md) |
+| Share sessions across Hubs, hot-pair mTLS peers, collaborate & issue restricted creation invitations | [Session sharing & federation](federation.md) |
 | Enable agents or separate Hub/Connector | [Integrations](integrations.md) |
 | Understand permissions & Connector token scopes | [Permissions & scopes](permissions.md) |
 | Coordinate multi-session roles across Connectors | [Session orchestration](orchestration.md) |

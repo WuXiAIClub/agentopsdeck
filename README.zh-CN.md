@@ -2,15 +2,16 @@
 
 **简体中文 · [English](README.md)**
 
-面向智能体会话的双语、自托管运维工作台。AgentOpsDeck 1.0.0 从已整合的
-前身项目的纯源码快照独立出来，使用新的 Git 历史和独立的应用配置。
-稳定版本遵循周度发布列车（见 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md) 与 [许可状态](LICENSE-STATUS.md)）。
+面向多智能体、多主机协同的自托管双语运维工作台。
+当前目标版本：**v1.0.8**（遵循周度发布列车，详见
+[CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md) 与 [许可状态](LICENSE-STATUS.md)）。
 
 **发布阻断：**[详细源码审查](docs/open-source-review-1.0.0.zh-CN.md)记录了未修复风险
 和未完成的语义覆盖；依赖零告警不等于源码安全通过。
 
 **从这里开始：**[安装](docs/installation.zh-CN.md) · [使用](docs/user-guide.zh-CN.md) ·
-[配置](docs/configuration.zh-CN.md) · [全部文档](docs/README.zh-CN.md)
+[配置](docs/configuration.zh-CN.md) · [跨 Hub 联邦共享](docs/federation.zh-CN.md) ·
+[全部文档](docs/README.zh-CN.md)
 
 ## 官网与联系
 
@@ -19,14 +20,13 @@
 
 ## 包含的能力
 
-- Hub / Connector / all 一体化角色、响应式 React PWA、英文和简体中文界面。
-- 会话历史、消息和工具时间线、队列、工作区看板、笔记、文件和权限管理。
-- 原有执行身份恢复、历史同步，以及结果未知任务的保护机制。
-- 跨 Connector、跨智能体的[会话角色与多会话编排](docs/orchestration.zh-CN.md)（主持人 / 执行者 / 评审者 / 观察者角色、通用指令协议与实时画布拓扑）。
-- 动态「编排舞台」与多 Connector 工作区卡片（Antigravity 额度、终端、仪表盘、会话中心、子智能体、主持人），并针对高分小屏优化紧凑布局。
-- 支持升级优雅排空、重启自动续接账本及跨平台[独立运行时守护进程](docs/codex-daemon.md)（Codex 与 Antigravity），实现零中断重启。
-- 低延迟 SSE 快路径消息/会话流式推送与 SQLite 持久化对账、拖拽图片自动压缩上传及支持适应窗口 / 1:1 缩放的悬浮图片预览灯箱。
-- 可选原生智能体适配器，不包含供应商账号、凭据、历史或本机工作区。
+- **多 Hub 与多 Connector 架构**：支持 Hub / Connector / `all` 一体化部署角色、按需懒加载的响应式 React PWA 与中英文双语界面。
+- **跨 Hub 资源联邦与热配对**（[指南](docs/federation.zh-CN.md)）：可选开启的 mTLS 跨 Hub 会话共享，支持配对卡片免重启热配对（服务端动态刷新受信叶证书上下文 + 客户端严格指纹钉扎）、收件箱自动拉取待接受邀请、全运行时本机会话动态分享（Codex / Claude Code / Antigravity / Hermes / OpenClaw）、带斜杠命令防护与 UTC 每日轮次配额的原生协作、受限创建、多源故障回退与共享工作区布局。
+- **会话运维与高可靠恢复**：会话历史、消息与工具时间线、排队控制、工作区看板、TipTap `3.35` 富文本 Markdown 笔记、文件浏览、WebAuthn Passkey（`@simplewebauthn` v14）与权限管理；内置执行身份恢复、冷启动历史停止证明与 `outcome_unknown` 队列保护。
+- **后台自主多智能体编排**（[指南](docs/orchestration.zh-CN.md)）：事件驱动的 Connector SSE 精准指令收割、主持人 / 执行者 / 评审者 / 观察者角色、动态编排舞台、堆叠卡片组与笔记本组工作区卡片，并针对高分小屏优化紧凑布局。
+- **零中断升级与守护进程**：升级优雅排空、重启后自动续接账本及跨平台[独立运行时守护进程](docs/codex-daemon.md)（Codex 与 Antigravity）。
+- **低延迟流式传输与多媒体**：支持连续多页无卡顿追赶的持久 SSE + 临时快路径推送、拖拽图片压缩上传与悬浮预览灯箱（适应窗口 / 1:1 缩放）。
+- **可选原生适配器**：支持 Codex、Claude Code、Antigravity、Hermes、OpenClaw 与 VS Code Agent Host（AHP），源码不包含任何供应商账号、凭据、历史或本机工作区。
 
 核心包名、协议头、cookie和Connector令牌采用独立AOD命名空间；剩余隔离及验收
 缺口见审查报告。上游补丁移植前需规范化并审查。产品版本与协议版本独立，
@@ -82,8 +82,8 @@ pnpm --filter @agentopsdeck/server start
 ## 架构与安全操作
 
 ```text
-浏览器 → Hub（会话、工作区、权限）
-          → Connector（已配置资源和原生智能体）
+浏览器 → Hub A（会话、工作区、权限）⇄ mTLS 跨 Hub 联邦 ⇄ Hub B
+            ↘ Connectors（本机与远端主机 / 原生智能体）
 ```
 
 默认 `all` 将 Hub 与 Connector 一体化运行；拆分部署需要独立状态、授权和

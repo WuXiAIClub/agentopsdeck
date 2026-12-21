@@ -6,6 +6,44 @@ All notable changes to AgentOpsDeck are documented in this file following the we
 
 ## [Unreleased]
 
+## [1.0.8] - 2026-12-21
+
+### Upgrade Notes
+
+- Backward-compatible release from `1.0.0`–`1.0.7`. Replace the release archive and restart Hub / Connector services; retain the previous release directory for instant rollback.
+- Cross-Hub Resource Federation remains opt-in (`AOD_FEDERATION_ENABLED=true`) with its own isolated SQLite database; existing single-Hub deployments require no configuration changes.
+- `@simplewebauthn/server` (`14.2.1`) and `@simplewebauthn/browser` (`14.2.0`) upgraded together with existing Passkey credential storage compatibility and strict WebAuthn L3 transport sanitization.
+
+### Highlights
+
+- **Cross-Hub Resource Federation & Zero-Restart Hot Pairing**: Added full opt-in mTLS federation across independent Hubs — dynamic sharing for all local runtimes (Codex, Claude Code, Antigravity, Hermes, OpenClaw), zero-restart pairing card exchange with live mTLS trusted leaf-certificate refresh (`server.setSecureContext`) and strict per-peer fingerprint pinning, auto-pulled incoming invitations inbox, rich mounted-session directory metadata, paired import source management with online/offline indicators, bounded native collaboration (control slash-command guardrails + UTC daily turn budgets), restricted native/isolated session creation, multi-source failover, standalone Connector cold-session hydration, and shared workspace layouts (`a73b535`, `5830547`, `cc69ec1`, `8a02d04`).
+- **Codex Recovery & Queue Unblocking Hardening**: Throttled `cleanup-unconfirmed` queue retries, eliminated false `rollout-snapshot-wait` failure loops, preserved historical stopped-recovery proofs on cold-load, and ensured `abandonUnboundUnknown` removes unbound execution rows and clears stale queues so queued turns unblock cleanly (`3aef0f3`, `8563601`, `cf63efc`).
+- **Multi-Page Hub SSE Catch-Up & CI/CD Reliability**: Fixed a production stall in Hub SSE durable replay where multi-page catch-up (`LIMIT 16`) slept 2 seconds between consecutive pages; resolved all 4 recurring CI `server-source` shard regressions (shards 3, 5, 6, 11), fixed Windows cross-platform smoke test assertions, registered `core:federation` in the test taxonomy, hardened `.github/dependabot.yml` (targeting `dev`, grouping `@tiptap/*` & `@simplewebauthn/*`, ignoring TS 7 / Node 26 major jumps), and added a changed-file targeted server test runner (`scripts/ci-dev-server-tests.mjs`) (`3999248`).
+- **Frontend Bundle Budget & Dependency Modernization**: Lazy-loaded `MountedSessionsGroup` to keep `markdown-renderer` out of the initial JS bundle budget, upgraded all 8 `@tiptap/*` packages together to `3.35.3`, upgraded `@simplewebauthn/*` to v14, and merged Dependabot updates for `lucide-react` (`1.91.0`), `@tailwindcss/vite` (`4.3.5`), and `actions/setup-node` (`7.2.0`) (`8a02d04`, `b0cb261`, #301, #305, #306).
+
+### Features
+
+- **federation**: add opt-in cross-Hub shared sessions, shared workspace layouts, isolated participation/creation primitives, and RFC specification (`a73b535`, `5830547`)
+- **federation**: add all-runtime dynamic session sharing, share preview, native collaboration/creation bridge, hot pairing cards, and incoming invitations inbox UI (`cc69ec1`)
+- **federation**: dynamically refresh mTLS trusted leaf certs on hot-paired self-signed Hubs, enrich `GET /mounts` directory metadata, expose paired `imports` management & offline binding warnings in UI, add multi-source failover, and pass `hydrate` on standalone Connectors (`8a02d04`)
+- **ci**: add changed-file targeted server test selector (`scripts/ci-dev-server-tests.mjs`) and register `core:federation` in `scripts/test-modules.mjs` (`3999248`)
+
+### Bug Fixes
+
+- **sse**: drain consecutive durable replay pages immediately (`durableMore`) in `apps/server/src/hub/event-stream.ts` instead of stalling 2 seconds per 16 missed events (`3999248`)
+- **codex**: throttle `cleanup-unconfirmed` queue retries, avoid false `rollout-snapshot-wait` failures, preserve historical stopped-recovery proofs on cold-load, and delete unbound execution rows in `abandonUnboundUnknown` (`3aef0f3`, `8563601`, `cf63efc`)
+- **codex**: enforce per-session `outputBudgetExceeded` inside `retainAssistantOutput` and clear it on turn/buffer reset (`3999248`)
+- **web**: lazy-load `MountedSessionsGroup` in `apps/web/src/main.tsx` to preserve the initial JS gzip bundle budget (`8a02d04`)
+- **ci,tests**: fix Windows path/platform assertions in `scripts/run-script-tests.test.mjs` and `scripts/run-source-tests.test.mjs`, and align `codex/app-server-completion-security.test.ts`, `projection/deck-store.test.ts`, and `lifecycle/process-entrypoint.test.ts` with hardened runtime contracts (`3999248`)
+
+### Dependencies
+
+- **web**: upgrade all 8 `@tiptap/*` packages in lockstep (`3.31.3 → 3.35.3`), `lucide-react` (`1.21.0 → 1.91.0`, #305), `@tailwindcss/vite` (`4.3.1 → 4.3.5`, #306) (`b0cb261`, `43b8d5c`, `6366453`)
+- **server,web**: upgrade `@simplewebauthn/server` (`13.3.2 → 14.2.1`) and `@simplewebauthn/browser` (`13.3.0 → 14.2.0`) with WebAuthn L3 `AuthenticatorTransport` sanitization (`b0cb261`)
+- **ci**: bump `actions/setup-node` (`7.1.0 → 7.2.0`, #301) and update `.github/dependabot.yml` to target `dev` with `@tiptap/*` and `@simplewebauthn/*` groups (`3d7ba23`, `3999248`)
+
+**Full Changelog**: [v1.0.7...v1.0.8](https://github.com/WuXiAIClub/agentopsdeck/compare/v1.0.7...v1.0.8)
+
 ## [1.0.7] - 2026-12-17
 
 ### Upgrade Notes

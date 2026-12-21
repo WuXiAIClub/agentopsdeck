@@ -16,7 +16,12 @@ file-review evidence. This is an inventory/evidence gate, not semantic approval:
 Incomplete reviews and open findings must not be described as publication-ready.
 Twelve independent backend shards partition every discovered `*.test.ts` file
 exactly once via the existing isolated source runner. Fail-fast is disabled so a
-failed shard does not conceal other shard results. Tests do not load operator
+failed shard does not conceal other shard results. For PRs targeting `dev`,
+`scripts/ci-dev-server-tests.mjs` maps changed `apps/server/src/**` files to
+sibling and cross-module server tests (such as `lifecycle/process-entrypoint.test.ts`
+and `routes/hub.test.ts`) for fast pre-merge regression checks, and
+`.github/dependabot.yml` targets `dev` with grouped `@tiptap/*` and
+`@simplewebauthn/*` updates. Tests do not load operator
 homes or keys. Native/real-provider integration and physical browser interaction
 are outside this workflow, not silently counted as passing.
 
