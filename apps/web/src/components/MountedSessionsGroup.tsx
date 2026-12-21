@@ -7,6 +7,7 @@ import { isPermanentShare } from '../lib/mounted-sessions';
 import { mountedReads } from '../lib/mounted-reads';
 import { DesktopMessageWithTools, MarkdownText, MessageReadingActions, ToolDetailFetcherContext, desktopMessageItems } from './messages';
 import { FederatedNativeComposer, type FederatedAttachment } from './FederatedNativeComposer';
+import { MountedSessionControls } from './MountedSessionControls';
 import { Button } from './ui/button';
 
 type Client = Awaited<ReturnType<typeof openMountedSessions>>;
@@ -1253,11 +1254,28 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
   const [writer, setWriter] = useState<Writer>();
   const [failed, fail] = useState(false);
   const [busy, loading] = useState(true);
+  const [autoScroll, setAutoScroll] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [activeMatchIndex, setActiveMatchIndex] = useState(0);
 
   const renderedItems = useMemo(
     () => (snapshot ? desktopMessageItems(snapshot.messages) : []),
     [snapshot?.messages],
   );
+  const matchIds = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q || !snapshot) return [];
+    return snapshot.messages
+      .filter(m => (m.text ?? '').toLowerCase().includes(q))
+      .map(m => m.id);
+  }, [searchQuery, snapshot]);
+  useEffect(() => { setActiveMatchIndex(0); }, [searchQuery]);
+  useEffect(() => {
+    const targetId = matchIds[activeMatchIndex];
+    if (!targetId || !scrollRef.current) return;
+    const node = scrollRef.current.querySelector<HTMLElement>(`[data-mounted-msg-id="${CSS.escape(targetId)}"]`);
+    node?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [matchIds, activeMatchIndex]);
   const fetchToolDetail = useCallback(async (_sessionKey: string, messageId: string, signal: AbortSignal) => {
     const client = await openMountedSessions(true);
     return client.toolDetail(id, messageId, signal);
@@ -1271,6 +1289,10 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
     const el = scrollRef.current;
     const hasContent = Boolean(snapshot?.messages.length || page?.messages.length);
     if (!el || !hasContent) return;
+    if (!autoScroll && initialScrollDoneRef.current) {
+      setShowJumpLatest(true);
+      return;
+    }
     if (!initialScrollDoneRef.current || stickBottomRef.current) {
       el.scrollTop = el.scrollHeight;
       initialScrollDoneRef.current = true;
@@ -1278,7 +1300,7 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
     } else {
       setShowJumpLatest(true);
     }
-  }, [contentSignature]);
+  }, [contentSignature, autoScroll]);
 
   const handleScroll = () => {
     const el = scrollRef.current;
@@ -1421,26 +1443,44 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
       className={desktop ? 'desktop-session-frame relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden text-sm' : 'max-h-96 overflow-auto border-l-2 pl-3 text-sm'}
       aria-busy={busy}
     >
-      <div className={desktop
-        ? 'flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-slate-200/70 px-3 py-1.5 text-xs dark:border-slate-700/70'
-        : 'mb-2 flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-200/70 pb-1.5 text-xs dark:border-slate-700/70'}>
-        <div className="flex min-w-0 items-center gap-1.5">
-          {!desktop && <strong className="truncate">{meta?.title ?? meta?.alias ?? (writer ? t('Shared conversations') : t('Shared chats · read only'))}</strong>}
-          {meta?.runtime && <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">{meta.runtime}</span>}
-          {modelLabel && <span className="truncate rounded-md bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">{modelLabel}</span>}
-          {snapshot?.running && (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-500" />
-              {t('Running')}
-            </span>
-          )}
-          {meta && <span className="truncate text-slate-500 dark:text-slate-400">{t('From {source}', { source: meta.publisherLabel ?? meta.publisher })}</span>}
+      {desktop ? (
+        <MountedSessionControls
+          mountId={id}
+          meta={meta}
+          session={snapshot?.session}
+          writer={writer}
+          modelLabel={modelLabel}
+          running={snapshot?.running === true}
+          autoScroll={autoScroll}
+          onToggleAutoScroll={() => setAutoScroll(v => !v)}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          matchCount={matchIds.length}
+          activeMatchIndex={activeMatchIndex}
+          onPrevMatch={() => setActiveMatchIndex(i => matchIds.length ? (i - 1 + matchIds.length) % matchIds.length : 0)}
+          onNextMatch={() => setActiveMatchIndex(i => matchIds.length ? (i + 1) % matchIds.length : 0)}
+          onMutated={() => setRefresh(n => n + 1)}
+        />
+      ) : (
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-200/70 pb-1.5 text-xs dark:border-slate-700/70">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <strong className="truncate">{meta?.title ?? meta?.alias ?? (writer ? t('Shared conversations') : t('Shared chats · read only'))}</strong>
+            {meta?.runtime && <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">{meta.runtime}</span>}
+            {modelLabel && <span className="truncate rounded-md bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">{modelLabel}</span>}
+            {snapshot?.running && (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-500" />
+                {t('Running')}
+              </span>
+            )}
+            {meta && <span className="truncate text-slate-500 dark:text-slate-400">{t('From {source}', { source: meta.publisherLabel ?? meta.publisher })}</span>}
+          </div>
+          <span className={writer ? 'shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+            : 'shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300'}>
+            {writer ? t('Collaborating') : t('View only')}
+          </span>
         </div>
-        <span className={writer ? 'shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-          : 'shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300'}>
-          {writer ? t('Collaborating') : t('View only')}
-        </span>
-      </div>
+      )}
       <div className={desktop ? 'relative min-h-0 flex-1 overflow-hidden' : ''}>
         <div
           ref={scrollRef}
@@ -1448,17 +1488,30 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
           className={desktop ? 'message-selection-surface h-full space-y-3 overflow-y-auto px-3 py-3' : 'message-selection-surface space-y-3 py-1'}
         >
           {snapshot
-            ? renderedItems.map((item, idx) => (
-                item.kind === 'message'
-                  ? <DesktopMessageWithTools
-                      key={item.message.id}
+            ? renderedItems.map((item, idx) => {
+                if (item.kind !== 'message') return null;
+                const matchIdx = matchIds.indexOf(item.message.id);
+                const isMatch = matchIdx !== -1;
+                const isActiveMatch = isMatch && matchIdx === activeMatchIndex;
+                return (
+                  <div
+                    key={item.message.id}
+                    data-mounted-msg-id={item.message.id}
+                    className={isActiveMatch
+                      ? 'rounded-2xl bg-amber-100/75 ring-2 ring-amber-400'
+                      : isMatch
+                        ? 'rounded-2xl bg-amber-100/40 ring-1 ring-amber-300/70'
+                        : undefined}
+                  >
+                    <DesktopMessageWithTools
                       message={item.message}
                       attachedTools={item.attachedTools}
                       isRecent={idx >= renderedItems.length - 4}
                       onMediaLoad={undefined}
                     />
-                  : null
-              ))
+                  </div>
+                );
+              })
             : page?.messages.map(row => {
                 const isUser = row.role === 'user';
                 return <div key={row.sequence} className={`flex min-w-0 items-start ${isUser ? 'justify-end' : 'justify-start'}`}>

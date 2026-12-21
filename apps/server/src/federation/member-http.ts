@@ -723,6 +723,107 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     }
     return c.notFound();
   });
+  app.get('/mounts/:mount/models', async c => {
+    const actor = actors.get(c.req.raw)!;
+    const mount = c.req.param('mount');
+    if (!/^[a-f0-9-]{36}$/.test(mount)) return c.body(null, 400);
+    const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(10000)]);
+    for (const target of mounts.sources(actor, mount)) {
+      const peer = peers.find(p => bindingKey(p.recipient.binding) === bindingKey(target.binding)
+        && principalKey(p.recipient.actor) === principalKey(actor));
+      if (!peer) continue;
+      try {
+        const reply = await peer.dispatch(peer.recipient, `/sessions/${target.grantId}/models`, signal);
+        if (reply.status !== 200) { await reply.body?.cancel(); continue; }
+        return c.json(await reply.json());
+      } catch { /* Try next source. */ }
+    }
+    return c.notFound();
+  });
+  app.patch('/mounts/:mount/settings', bodyLimit({ maxSize: 64 * 1024 }), async c => {
+    if (!c.req.header('x-agentopsdeck-recovery-scope')) return c.body(null, 409);
+    const actor = scoped.get(c.req)!;
+    const data = await c.req.json().catch(() => null) as Record<string, unknown> | null;
+    if (!data
+      || typeof data.source !== 'string'
+      || typeof data.grant !== 'string'
+      || typeof data.requestId !== 'string' || !/^[a-f0-9-]{36}$/.test(data.requestId)
+      || !Number.isSafeInteger(data.version) || (data.version as number) < 1
+      || !data.payload || typeof data.payload !== 'object' || Array.isArray(data.payload)) {
+      return c.body(null, 400);
+    }
+    await checks.get(c.req)!();
+    c.req.raw.signal.throwIfAborted();
+    const target = mounts.sources(actor, c.req.param('mount')).find(s =>
+      s.binding.bindingId === data.source && s.grantId === data.grant);
+    if (!target) return c.notFound();
+    const peer = peers.find(p => bindingKey(p.recipient.binding) === bindingKey(target.binding)
+      && principalKey(p.recipient.actor) === principalKey(actor));
+    if (!peer) return c.notFound();
+    const reply = await peer.dispatch(peer.recipient, `/sessions/${target.grantId}/settings`, AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(15000)]), {
+      requestId: data.requestId,
+      version: data.version,
+      payload: data.payload,
+      sender: { label: actor.subject },
+    });
+    const contentType = reply.headers.get('content-type') || 'application/json';
+    const bytes = new Uint8Array(await reply.arrayBuffer());
+    return new Response(bytes, { status: reply.status, headers: { 'content-type': contentType } });
+  });
+  app.get('/mounts/:mount/resource/:kind', async c => {
+    const actor = actors.get(c.req.raw)!;
+    const { mount, kind } = c.req.param();
+    const allowedReads = new Set(['token-usage', 'files', 'skills', 'goal', 'guidance', 'interactions', 'automation']);
+    if (!/^[a-f0-9-]{36}$/.test(mount) || !allowedReads.has(kind)) return c.body(null, 400);
+    const search = new URL(c.req.url).search;
+    const safeSearch = search && /^\?[a-zA-Z0-9_=&.%-]{0,512}$/.test(search) ? search : '';
+    const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(10000)]);
+    for (const target of mounts.sources(actor, mount)) {
+      const peer = peers.find(p => bindingKey(p.recipient.binding) === bindingKey(target.binding)
+        && principalKey(p.recipient.actor) === principalKey(actor));
+      if (!peer) continue;
+      try {
+        const reply = await peer.dispatch(peer.recipient, `/sessions/${target.grantId}/resource/${kind}${safeSearch}`, signal);
+        const contentType = reply.headers.get('content-type') || 'application/json';
+        const bytes = new Uint8Array(await reply.arrayBuffer());
+        if (reply.status === 404) continue;
+        return new Response(bytes, { status: reply.status, headers: { 'content-type': contentType } });
+      } catch { /* Try next source. */ }
+    }
+    return c.notFound();
+  });
+  app.post('/mounts/:mount/resource-write', bodyLimit({ maxSize: 128 * 1024 }), async c => {
+    if (!c.req.header('x-agentopsdeck-recovery-scope')) return c.body(null, 409);
+    const actor = scoped.get(c.req)!;
+    const data = await c.req.json().catch(() => null) as Record<string, unknown> | null;
+    if (!data
+      || typeof data.source !== 'string'
+      || typeof data.grant !== 'string'
+      || !Number.isSafeInteger(data.version) || (data.version as number) < 1
+      || typeof data.kind !== 'string'
+      || (data.method !== 'PUT' && data.method !== 'POST')) {
+      return c.body(null, 400);
+    }
+    await checks.get(c.req)!();
+    c.req.raw.signal.throwIfAborted();
+    const target = mounts.sources(actor, c.req.param('mount')).find(s =>
+      s.binding.bindingId === data.source && s.grantId === data.grant);
+    if (!target) return c.notFound();
+    const peer = peers.find(p => bindingKey(p.recipient.binding) === bindingKey(target.binding)
+      && principalKey(p.recipient.actor) === principalKey(actor));
+    if (!peer) return c.notFound();
+    const reply = await peer.dispatch(peer.recipient, `/sessions/${target.grantId}/resource-write`, AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(15000)]), {
+      version: data.version,
+      kind: data.kind,
+      method: data.method,
+      ...(typeof data.subId === 'string' ? { subId: data.subId } : {}),
+      payload: data.payload ?? {},
+      sender: { label: actor.subject },
+    });
+    const contentType = reply.headers.get('content-type') || 'application/json';
+    const bytes = new Uint8Array(await reply.arrayBuffer());
+    return new Response(bytes, { status: reply.status, headers: { 'content-type': contentType } });
+  });
   app.post('/mounts/:mount/command', bodyLimit({ maxSize: 8 * 1024 * 1024 }), async c => {
     if (!c.req.header('x-agentopsdeck-recovery-scope')) return c.body(null, 409);
     const actor = scoped.get(c.req)!;

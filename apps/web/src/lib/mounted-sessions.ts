@@ -71,7 +71,7 @@ function mountId(id: unknown): asserts id is string {
 // Create per signed-in view. No requests on construction and no persistent transcript cache.
 export function mountedSessions(read: (path: string, signal: AbortSignal) => Promise<unknown>,
   epoch: () => number, enabled = false,
-  write?: (path: string, signal: AbortSignal, body?: object, method?: 'POST' | 'DELETE') => Promise<unknown>) {
+  write?: (path: string, signal: AbortSignal, body?: object, method?: 'POST' | 'PATCH' | 'DELETE') => Promise<unknown>) {
   const original = epoch();
   function check(signal: AbortSignal) {
     signal.throwIfAborted();
@@ -85,7 +85,7 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
     record(data);
     return data;
   }
-  async function send(path: string, signal: AbortSignal, body?: object, method: 'POST' | 'DELETE' = 'POST') {
+  async function send(path: string, signal: AbortSignal, body?: object, method: 'POST' | 'PATCH' | 'DELETE' = 'POST') {
     if (!enabled || !write) throw new Error('Sharing disabled');
     check(signal);
     const response = await write(base + path, signal, body, method);
@@ -326,6 +326,20 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
             ...(payload.media?.length ? { media: payload.media } : {}),
             ...(payload.expectedRunId ? { expectedRunId: payload.expectedRunId } : {}),
           });
+        },
+        async updateSettings(
+          payload: { title: string } | { model: string | null; thinking?: string | null },
+          requestId: string,
+          abort: AbortSignal,
+        ) {
+          mountId(requestId);
+          return send('/mounts/' + id + '/settings', abort, {
+            source,
+            grant,
+            version,
+            requestId,
+            payload,
+          }, 'PATCH');
         } };
     },
     async permission(binding: string, grant: string, signal: AbortSignal) {
@@ -501,6 +515,38 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
           interrupt: caps.interrupt !== false,
         },
       };
+    },
+    async models(id: string, signal: AbortSignal): Promise<{
+      supported: boolean;
+      runtime: string;
+      supportsThinking: boolean;
+      models: Array<{ id: string; label: string }>;
+      currentModel: string | null;
+      modelOverride: string | null;
+      currentThinking: string | null;
+    }> {
+      if (!enabled) throw new Error('Sharing disabled');
+      mountId(id);
+      const data = await get(root + '/' + id + '/models', signal);
+      const models = Array.isArray(data.models)
+        ? data.models.filter((m): m is { id: string; label: string } =>
+            !!m && typeof m === 'object' && typeof (m as { id?: unknown }).id === 'string' && typeof (m as { label?: unknown }).label === 'string')
+        : [];
+      return {
+        supported: data.supported === true,
+        runtime: typeof data.runtime === 'string' ? data.runtime : '',
+        supportsThinking: data.supportsThinking === true,
+        models,
+        currentModel: typeof data.currentModel === 'string' ? data.currentModel : null,
+        modelOverride: typeof data.modelOverride === 'string' ? data.modelOverride : null,
+        currentThinking: typeof data.currentThinking === 'string' ? data.currentThinking : null,
+      };
+    },
+    async resource(id: string, kind: 'token-usage' | 'files' | 'skills' | 'goal' | 'guidance' | 'interactions' | 'automation', query: string | undefined, signal: AbortSignal): Promise<Record<string, unknown>> {
+      if (!enabled) throw new Error('Sharing disabled');
+      mountId(id);
+      const q = query && /^\?[a-zA-Z0-9_=&.%-]{0,512}$/.test(query) ? query : '';
+      return get(root + '/' + id + '/resource/' + kind + q, signal);
     },
     async toolDetail(id: string, messageId: string, signal: AbortSignal): Promise<{ message: ChatMessage; updatedAt: number }> {
       if (!enabled) throw new Error('Sharing disabled');

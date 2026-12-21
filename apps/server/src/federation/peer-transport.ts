@@ -17,6 +17,10 @@ function method(path: string) {
   if (/^\/sessions\/[a-f0-9-]{36}\/participation$/.test(path)) return 'GET';
   if (/^\/sessions\/[a-f0-9-]{36}\/submit$/.test(path)) return 'POST';
   if (/^\/sessions\/[a-f0-9-]{36}\/command$/.test(path)) return 'POST';
+  if (/^\/sessions\/[a-f0-9-]{36}\/models$/.test(path)) return 'GET';
+  if (/^\/sessions\/[a-f0-9-]{36}\/settings$/.test(path)) return 'POST';
+  if (/^\/sessions\/[a-f0-9-]{36}\/resource\/(?:token-usage|files|skills|goal|guidance|interactions|automation)(?:\?[a-zA-Z0-9_=&.%-]{0,512})?$/.test(path)) return 'GET';
+  if (/^\/sessions\/[a-f0-9-]{36}\/resource-write$/.test(path)) return 'POST';
   if (/^\/sessions\/[a-f0-9-]{36}\/snapshot$/.test(path)) return 'GET';
   if (/^\/sessions\/[a-f0-9-]{36}\/detail\/[^/?#]{1,512}$/.test(path)) return 'GET';
   if (/^\/sessions\/[a-f0-9-]{36}\/media\/[^/?#]{1,512}\/[a-f0-9]{64}$/.test(path)) return 'GET';

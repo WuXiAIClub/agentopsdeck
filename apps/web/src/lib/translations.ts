@@ -4015,6 +4015,9 @@ export const chinese = {
   "No paired recipient Hubs yet. Pair a Hub under Management → Sharing first.": "暂无已配对的接收端 Hub，请先在「管理 → 共享」完成配对。",
   "Shared with {target}. They can accept it from their inbox.": "已分享给 {target}，对方在收件箱接受即可查看/协作。",
   "Failed to share session. Check Hub pairing status and try again.": "分享失败，请检查 Hub 配对状态后重试。",
+  "Token usage": "Token 用量",
+  "Thinking": "思考深度",
+  "Reset": "重置",
 } as const;
 
 export type TranslationKey = keyof typeof chinese;

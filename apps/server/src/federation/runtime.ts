@@ -836,6 +836,161 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
               status: input.status,
             });
           },
+          async models(peer, target, signal) {
+            const key = resolveTargetKey(peer, target);
+            if (!key || !source.hubProxy) return undefined;
+            const session = source.deck.getSession(key) as unknown as Record<string, unknown> | undefined;
+            if (!session) return undefined;
+            const src = typeof session.source === 'string' ? session.source : (key.split(':')[0] || '');
+            if (src === 'hermes') {
+              return {
+                supported: false,
+                runtime: 'hermes',
+                supportsThinking: false,
+                models: [],
+                currentModel: typeof session.model === 'string' ? session.model : null,
+                modelOverride: null,
+                currentThinking: null,
+              };
+            }
+            const sdk = src === 'claude-code' || src === 'ghcp' || src === 'antigravity';
+            const runtime = sdk ? src : src === 'codex' ? 'codex' : 'openclaw';
+            const decoded = decodeHubSessionId(key);
+            const envConn = typeof session.envConnectionId === 'string' && session.envConnectionId ? session.envConnectionId : undefined;
+            const connectionId = envConn ?? (decoded ? decoded.connectionId : source.connectionId);
+            const res = await source.hubProxy({
+              method: 'GET',
+              path: `/api/hub/v1/connections/${encodeURIComponent(connectionId)}/models/${encodeURIComponent(runtime)}`,
+              signal,
+            });
+            let models: Array<{ id: string; label: string }> = [];
+            if (res.status === 200) {
+              try {
+                const parsed = JSON.parse(Buffer.from(res.body).toString('utf8')) as { models?: unknown };
+                if (Array.isArray(parsed.models)) {
+                  models = parsed.models.filter(
+                    (m): m is { id: string; label: string } =>
+                      !!m && typeof m === 'object' && typeof (m as { id?: unknown }).id === 'string' && typeof (m as { label?: unknown }).label === 'string',
+                  );
+                }
+              } catch { /* Return empty catalog on malformed JSON. */ }
+            }
+            return {
+              supported: res.status === 200 || models.length > 0,
+              runtime,
+              supportsThinking: runtime === 'codex' || runtime === 'openclaw',
+              models,
+              currentModel: typeof session.modelOverride === 'string' && session.modelOverride
+                ? session.modelOverride
+                : typeof session.model === 'string' && session.model
+                  ? session.model
+                  : null,
+              modelOverride: typeof session.modelOverride === 'string' && session.modelOverride ? session.modelOverride : null,
+              currentThinking: typeof session.thinkingOverride === 'string' && session.thinkingOverride ? session.thinkingOverride : null,
+            };
+          },
+          async settings(peer, target, input) {
+            const key = resolveTargetKey(peer, target);
+            if (!key || !source.hubProxy) {
+              return { status: 404, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Unavailable"}')) };
+            }
+            const raw = input.payload;
+            let sanitized: Record<string, unknown> | undefined;
+            if (typeof raw.title === 'string' && Object.keys(raw).length === 1) {
+              const title = raw.title.trim().slice(0, 200);
+              if (title) sanitized = { title };
+            } else if (Object.hasOwn(raw, 'model') && (raw.model === null || (typeof raw.model === 'string' && raw.model.length <= 200))) {
+              const next: Record<string, unknown> = { model: raw.model };
+              if (Object.hasOwn(raw, 'thinking')) {
+                if (raw.thinking !== null && (typeof raw.thinking !== 'string' || raw.thinking.length > 64)) {
+                  return { status: 400, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Invalid thinking override"}')) };
+                }
+                next.thinking = raw.thinking;
+              }
+              sanitized = next;
+            } else if (Object.hasOwn(raw, 'goal') && Object.keys(raw).length === 1) {
+              sanitized = { goal: raw.goal };
+            }
+            if (!sanitized) {
+              return { status: 400, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Invalid settings payload"}')) };
+            }
+            const decoded = decodeHubSessionId(key);
+            const hubSessionId = decoded ? key : encodeHubSessionId(source.connectionId, key);
+            const bodyJson = JSON.stringify({ ...sanitized, idempotencyKey: input.commandId });
+            const res = await source.hubProxy({
+              method: 'PATCH',
+              path: `/api/sessions/${encodeURIComponent(hubSessionId)}`,
+              contentType: 'application/json',
+              body: new Uint8Array(Buffer.from(bodyJson, 'utf8')),
+              signal: input.signal,
+            });
+            const route = byId.get(peer.binding.bindingId);
+            audit.record({
+              id: input.commandId,
+              event: 'remote_command',
+              bindingId: peer.binding.bindingId,
+              hubId: peer.actor.issuer,
+              ...(route?.label ? { hubLabel: route.label } : {}),
+              actorSubject: peer.actor.subject,
+              ...(input.senderLabel ? { senderLabel: input.senderLabel } : {}),
+              grantId: target.grantId,
+              sessionKey: key,
+              action: 'update_settings',
+              textChars: bodyJson.length,
+              mediaCount: 0,
+              textPreview: JSON.stringify(sanitized).slice(0, 120),
+              status: res.status,
+            });
+            return res;
+          },
+          async resource(peer, target, input) {
+            const key = resolveTargetKey(peer, target);
+            if (!key || !source.hubProxy) {
+              return { status: 404, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Unavailable"}')) };
+            }
+            const decoded = decodeHubSessionId(key);
+            const hubSessionId = decoded ? key : encodeHubSessionId(source.connectionId, key);
+            let targetPath: string | undefined;
+            if (input.method === 'GET') {
+              const allowedReads = new Set(['token-usage', 'files', 'skills', 'goal', 'guidance', 'interactions', 'automation']);
+              if (allowedReads.has(input.kind)) {
+                const q = input.query && /^\?[a-zA-Z0-9_=&.%-]{0,512}$/.test(input.query) ? input.query : '';
+                targetPath = `/api/hub/v1/sessions/${encodeURIComponent(hubSessionId)}/${input.kind}${q}`;
+              }
+            } else if (input.method === 'PUT' && input.kind === 'guidance') {
+              targetPath = `/api/hub/v1/sessions/${encodeURIComponent(hubSessionId)}/guidance`;
+            } else if (input.method === 'POST' && input.kind === 'interactions' && input.subId) {
+              targetPath = `/api/hub/v1/sessions/${encodeURIComponent(hubSessionId)}/interactions/${encodeURIComponent(input.subId)}/answer`;
+            }
+            if (!targetPath) {
+              return { status: 403, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Forbidden"}')) };
+            }
+            const res = await source.hubProxy({
+              method: input.method,
+              path: targetPath,
+              ...(input.contentType ? { contentType: input.contentType } : {}),
+              ...(input.body ? { body: input.body } : {}),
+              signal: input.signal,
+            });
+            if (input.method !== 'GET') {
+              const route = byId.get(peer.binding.bindingId);
+              audit.record({
+                event: 'remote_command',
+                bindingId: peer.binding.bindingId,
+                hubId: peer.actor.issuer,
+                ...(route?.label ? { hubLabel: route.label } : {}),
+                actorSubject: peer.actor.subject,
+                ...(input.senderLabel ? { senderLabel: input.senderLabel } : {}),
+                grantId: target.grantId,
+                sessionKey: key,
+                action: input.kind === 'guidance' ? 'update_guidance' : 'answer_interaction',
+                textChars: input.body?.byteLength ?? 0,
+                mediaCount: 0,
+                status: res.status,
+              });
+            }
+            return res;
+          },
         };
       })(),
       ...(source.hubProxy
