@@ -18,6 +18,25 @@ function formatDurationBadge(expires: number): string {
   return `${Math.round(hours / 24)}d`;
 }
 
+function trPairingSummary(
+  t: ReturnType<typeof useI18n>['t'],
+  card: { hasRecipient: boolean; hasImport: boolean; origin: string; subject: string; hubId: string },
+): string {
+  if (card.hasRecipient && card.hasImport) {
+    return t('Valid bidirectional pairing card ({target}). You can add as recipient and/or paired source.', {
+      target: card.origin || card.subject || card.hubId,
+    });
+  }
+  if (card.hasImport) {
+    return t('Valid publisher pairing card ({target}). Click Add paired source to import from this Hub.', {
+      target: card.origin || card.hubId,
+    });
+  }
+  return t('Valid client pairing card ({target}). Click Add recipient pairing to share with this Hub.', {
+    target: card.subject || card.hubId,
+  });
+}
+
 export function MountedSessionsGroup({ search = '', desktop = false }: { search?: string; desktop?: boolean }) {
   const epoch = useSyncExternalStore(subscribeRecoveryScope, recoveryEpoch);
   return <ScopedMountedSessions key={epoch} epoch={epoch} search={search} desktop={desktop} />;
@@ -310,6 +329,58 @@ function Sharing({ onAccepted }: { onAccepted: () => void }) {
     });
   }
 
+  const parsedPairCard = useMemo(() => {
+    const raw = pairJson.trim();
+    if (!raw) return undefined;
+    try {
+      const obj = JSON.parse(raw) as Record<string, unknown>;
+      if (!obj || typeof obj !== 'object') return { valid: false as const };
+      const hubId = typeof obj.hubId === 'string' ? obj.hubId : '';
+      const subject = typeof obj.subject === 'string' ? obj.subject : '';
+      const clientCert = typeof obj.clientCertificatePem === 'string' ? obj.clientCertificatePem : '';
+      const pub = obj.publisher && typeof obj.publisher === 'object' ? (obj.publisher as Record<string, unknown>) : undefined;
+      const nodeId = typeof pub?.nodeId === 'string' ? pub.nodeId : '';
+      const origin = typeof pub?.origin === 'string' ? pub.origin : '';
+      const serverCert = typeof pub?.certificatePem === 'string' ? pub.certificatePem : '';
+      const hasRecipient = !!(hubId && subject && clientCert);
+      const hasImport = !!(nodeId && origin && serverCert);
+      if (!hasRecipient && !hasImport) return { valid: false as const };
+      const suggestedBinding = (nodeId || hubId || subject)
+        .replace(/[^a-zA-Z0-9_.:-]/g, '-')
+        .replace(/^[^a-zA-Z0-9_-]+/, '')
+        .slice(0, 48);
+      const suggestedLabel = origin ? `${subject || nodeId} (${origin.replace(/^https?:\/\//, '')})` : (subject || nodeId || hubId);
+      return { valid: true as const, hasRecipient, hasImport, hubId, subject, nodeId, origin, suggestedBinding, suggestedLabel };
+    } catch {
+      return { valid: false as const };
+    }
+  }, [pairJson]);
+
+  function handlePairJsonChange(nextText: string) {
+    setPairJson(nextText);
+    try {
+      const obj = JSON.parse(nextText.trim()) as Record<string, unknown>;
+      if (!obj || typeof obj !== 'object') return;
+      const pub = obj.publisher && typeof obj.publisher === 'object' ? (obj.publisher as Record<string, unknown>) : undefined;
+      const rawId = (typeof pub?.nodeId === 'string' && pub.nodeId)
+        || (typeof obj.hubId === 'string' && obj.hubId)
+        || (typeof obj.subject === 'string' && obj.subject)
+        || '';
+      if (!pairBindingId.trim() && rawId) {
+        const clean = rawId.replace(/[^a-zA-Z0-9_.:-]/g, '-').replace(/^[^a-zA-Z0-9_-]+/, '').slice(0, 48);
+        if (clean) setPairBindingId(clean);
+      }
+      if (!pairLabel.trim()) {
+        const origin = typeof pub?.origin === 'string' ? pub.origin.replace(/^https?:\/\//, '') : '';
+        const subj = typeof obj.subject === 'string' ? obj.subject : '';
+        const suggested = origin && subj ? `${subj} · ${origin}` : (origin || subj || rawId);
+        if (suggested) setPairLabel(suggested.slice(0, 64));
+      }
+    } catch {
+      // Incomplete JSON while typing
+    }
+  }
+
   function submitPairing(mode: 'recipient' | 'import') {
     let parsed: Record<string, unknown>;
     try {
@@ -466,6 +537,9 @@ function Sharing({ onAccepted }: { onAccepted: () => void }) {
           <p>{t('Member ID')}: <code className="select-all">{settings.subject}</code></p>
           {settings.node && <p>{t('Connector node ID')}: <code className="select-all">{settings.node}</code></p>}
         </div>
+        <p className="rounded-md bg-slate-100/80 px-2 py-1.5 text-[11px] leading-relaxed text-slate-600 dark:bg-slate-800/70 dark:text-slate-300">
+          {t('Hot pairing takes effect immediately without restart: 1) Copy your pairing card and send it to the partner Hub; 2) Paste the partner card below and click Add recipient pairing (to share out) and/or Add paired source (to import).')}
+        </p>
         <Button size="sm" variant="secondary" type="button" disabled={busy} onClick={copyBundle}>
           {t('Copy my pairing card')}
         </Button>
@@ -505,12 +579,21 @@ function Sharing({ onAccepted }: { onAccepted: () => void }) {
           </label>
           <label className="grid gap-1">{t('Paste partner pairing card JSON')}
             <textarea className="min-h-16 w-full rounded-lg border border-slate-300/80 bg-transparent p-2 font-mono text-xs dark:border-slate-700"
-              name="pairJson" value={pairJson} onChange={e => setPairJson(e.target.value)} />
+              name="pairJson" value={pairJson} onChange={e => handlePairJsonChange(e.target.value)} />
           </label>
+          {parsedPairCard && (
+            <div className={parsedPairCard.valid
+              ? 'rounded-md border border-emerald-200 bg-emerald-50/70 px-2 py-1.5 text-[11px] text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-950/40 dark:text-emerald-300'
+              : 'rounded-md border border-amber-200 bg-amber-50/70 px-2 py-1.5 text-[11px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-300'}>
+              {parsedPairCard.valid
+                ? trPairingSummary(t, parsedPairCard)
+                : t('Invalid pairing card JSON.')}
+            </div>
+          )}
           <div className="flex flex-wrap gap-1.5">
-            {settings.canAddRecipient && <Button size="sm" type="button" disabled={busy || !pairBindingId.trim() || !pairJson.trim()}
+            {settings.canAddRecipient && <Button size="sm" type="button" disabled={busy || !pairBindingId.trim() || !pairJson.trim() || (parsedPairCard?.valid === true && !parsedPairCard.hasRecipient)}
               onClick={() => submitPairing('recipient')}>{t('Add recipient pairing')}</Button>}
-            {settings.canAddImport && <Button size="sm" variant="secondary" type="button" disabled={busy || !pairBindingId.trim() || !pairJson.trim()}
+            {settings.canAddImport && <Button size="sm" variant="secondary" type="button" disabled={busy || !pairBindingId.trim() || !pairJson.trim() || (parsedPairCard?.valid === true && !parsedPairCard.hasImport)}
               onClick={() => submitPairing('import')}>{t('Add paired source')}</Button>}
           </div>
         </div>}

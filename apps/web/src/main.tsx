@@ -2038,7 +2038,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
           setCreateDialogOpen(false);
         }}
       /> : null}
-      {tab !== 'sessions' ? <div className="h-full overflow-auto rounded-[2rem] border border-white/70 bg-white/62 p-5">
+      {tab !== 'sessions' ? <div className="aod-non-session-stage h-full overflow-auto rounded-[2rem] border border-white/70 bg-white/62 p-5">
         {tab === 'dashboard' ? <AnalyticsDashboardPage sessions={sessionsState} agents={agents} gateway={gateway} onOpenManagement={() => setTab('gateway')} /> : null}
         {tab === 'notebooks' ? <NotebooksPage sessions={allSessions} onOpenSession={selectSession} /> : null}
         {tab === 'agents' ? <AgentsPage agents={agents} sessions={sessionsState} selectedAgentId={selectedAgentId} onSelectAgent={setSelectedAgentId} onOpenSession={selectSession} /> : null}
@@ -2050,8 +2050,8 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
             hubConnections={sessionsState.connections ?? []}
             environmentHealth={(sessionsState.connections?.length ?? 0) > 0 ? <EnvironmentHealthSummary connections={sessionsState.connections ?? []} /> : null}
             recoveryScope={recoveryScope() ?? ''}
-            usersPanel={<UsersAccessPage connections={sessionsState.connections ?? []} />}
-            settingsPanel={<SettingsPage onSignOut={() => void confirmSignOut()} />}
+            usersPanel={<UsersAccessPage embedded connections={sessionsState.connections ?? []} />}
+            settingsPanel={<SettingsPage embedded onSignOut={() => void confirmSignOut()} />}
           />
         ) : null}
         {tab === 'settings' ? <SettingsPage onSignOut={() => void confirmSignOut()} /> : null}
@@ -4150,8 +4150,8 @@ function MobileApp() {
               hubConnections={sessionsState.connections ?? []}
               environmentHealth={(sessionsState.connections?.length ?? 0) > 0 ? <EnvironmentHealthSummary connections={sessionsState.connections ?? []} /> : null}
               recoveryScope={recoveryScope() ?? ''}
-              usersPanel={<UsersAccessPage connections={sessionsState.connections ?? []} />}
-              settingsPanel={<SettingsPage onSignOut={() => void confirmSignOut()} />}
+            usersPanel={<UsersAccessPage embedded connections={sessionsState.connections ?? []} />}
+            settingsPanel={<SettingsPage embedded onSignOut={() => void confirmSignOut()} />}
             />
           ) : null}
           {tab === 'settings' ? <SettingsPage onSignOut={() => void confirmSignOut()} /> : null}
@@ -6098,10 +6098,10 @@ function EnvironmentHealthSummary({ connections }: { connections: HubConnection[
   return (
     <div
       className={cn(
-        'rounded-2xl border px-4 py-3',
+        'aod-env-health-banner rounded-2xl border px-4 py-3',
         hasDegraded
-          ? 'border-red-200 bg-red-50'
-          : 'border-emerald-200 bg-emerald-50',
+          ? 'is-degraded border-red-200 bg-red-50'
+          : 'is-healthy border-emerald-200 bg-emerald-50',
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -6129,7 +6129,7 @@ function EnvironmentHealthSummary({ connections }: { connections: HubConnection[
   );
 }
 
-function UsersAccessPage({ connections }: { connections: HubConnection[] }) {
+function UsersAccessPage({ connections, embedded = false }: { connections: HubConnection[]; embedded?: boolean }) {
   const { t: tr } = useI18n();
   const [principal, setPrincipal] = useState<import('./api').HubPrincipal>();
   const [principalError, setPrincipalError] = useState(false);
@@ -6196,21 +6196,30 @@ function UsersAccessPage({ connections }: { connections: HubConnection[] }) {
   }
 
   return <div className="w-full min-w-0 space-y-4" aria-label={tr("Users and access workspace")}>
-    <Card className="overflow-hidden border-white/80 bg-white/82 p-4 shadow-sm sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-[0.68rem] font-black uppercase tracking-[0.18em] text-blue-600">{tr("Access control")}</p>
-          <h2 className="mt-1 text-2xl font-black tracking-[-0.045em] text-slate-950">{tr("Users & access")}</h2>
-          <p className="mt-1 text-xs font-medium text-slate-500">{tr("Manage Hub people, member login keys, environment grants, and Connector accounts.")}</p>
+    {!embedded ? (
+      <Card className="aod-access-panel overflow-hidden border-white/80 bg-white/82 p-4 shadow-sm sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-[0.68rem] font-black uppercase tracking-[0.18em] text-blue-600">{tr("Access control")}</p>
+            <h2 className="mt-1 text-2xl font-black tracking-[-0.045em] text-slate-950">{tr("Users & access")}</h2>
+            <p className="mt-1 text-xs font-medium text-slate-500">{tr("Manage Hub people, member login keys, environment grants, and Connector accounts.")}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {principal ? <Badge variant={principal.admin ? 'running' : 'muted'} className="px-2.5 py-1 text-[0.68rem] font-bold">
+              {principal.userId} · {tr(principal.admin ? 'Administrator' : 'Member')}
+            </Badge> : null}
+            <Button variant="secondary" size="sm" disabled={hubUsersLoading || connectorUsersLoading || directoryWrites > 0} onClick={() => void refreshHubUsers()}>{tr("Refresh directories")}</Button>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {principal ? <Badge variant={principal.admin ? 'running' : 'muted'} className="px-2.5 py-1 text-[0.68rem] font-bold">
-            {principal.userId} · {tr(principal.admin ? 'Administrator' : 'Member')}
-          </Badge> : null}
-          <Button variant="secondary" size="sm" disabled={hubUsersLoading || connectorUsersLoading || directoryWrites > 0} onClick={() => void refreshHubUsers()}>{tr("Refresh directories")}</Button>
-        </div>
+      </Card>
+    ) : (
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {principal ? <Badge variant={principal.admin ? 'running' : 'muted'} className="px-2.5 py-1 text-[0.68rem] font-bold">
+          {principal.userId} · {tr(principal.admin ? 'Administrator' : 'Member')}
+        </Badge> : null}
+        <Button variant="secondary" size="sm" disabled={hubUsersLoading || connectorUsersLoading || directoryWrites > 0} onClick={() => void refreshHubUsers()}>{tr("Refresh directories")}</Button>
       </div>
-    </Card>
+    )}
     {principalError ? <p role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">{tr("Current permissions unavailable. Administration is disabled; refresh to retry.")}</p> : null}
     {hubUsersError ? <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{tr("Hub directory unavailable; any previous records may be stale:")}{hubUsersError}</p> : null}
     {connectorUsersError ? <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{tr("Connector directory unavailable; any previous records may be stale:")}{connectorUsersError}</p> : null}

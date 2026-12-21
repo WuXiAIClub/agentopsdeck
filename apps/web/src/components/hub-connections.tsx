@@ -11,7 +11,7 @@ import { useI18n } from '../lib/i18n';
  *   the DOM after submission.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowUpCircle, Check, ChevronDown, ChevronUp, Clock, Cpu, HardDrive, Loader2, Pencil, Plus, RefreshCcw, Server, ShieldCheck, Terminal, Trash2, UserPlus, Users, Wifi, WifiOff, X } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowUpCircle, Check, ChevronDown, ChevronUp, Clock, Copy, Cpu, HardDrive, Loader2, Pencil, Plus, RefreshCcw, Search, Server, ShieldCheck, Terminal, Trash2, UserPlus, Users, Wifi, WifiOff, X } from 'lucide-react';
 import { AGENTOPSDECK_VERSION, AGENTOPSDECK_BUILD, CONNECTOR_PROTOCOL, isAodSelfUpdateActivePhase, negotiateConnectorProtocol, type AodSelfUpdatePhase, type AodSelfUpdateSnapshot, type ConnectorCapabilities, type ConnectorUpdateStatus, type GatewayModelSetStatus } from '@agentopsdeck/shared';
 import { api, recoveryEpoch, recoveryScope, type HubPrincipal, type ConnectorUser, type ConnectorUsersByConnection, type HubConnection, type HubConnectionTestResult, type HubUser } from '../api';
 import { newCommandKey } from '../lib/command-recovery';
@@ -48,10 +48,10 @@ type TestState =
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-function connectionStatusBadge(conn: HubConnection): { label: string; variant: 'default' | 'running' | 'accent' | 'muted' | 'active' } {
-  if (conn.status === 'degraded') return { label: 'degraded', variant: 'accent' };
-  if (conn.status === 'disabled') return { label: 'disabled', variant: 'muted' };
-  return { label: 'connected', variant: 'running' };
+function connectionStatusBadge(conn: HubConnection): { labelKey: 'degraded' | 'disabled' | 'connected'; variant: 'default' | 'running' | 'accent' | 'muted' | 'active'; className?: string } {
+  if (conn.status === 'degraded') return { labelKey: 'degraded', variant: 'default', className: 'border-red-300 bg-red-50 text-red-700 dark:border-red-500/40 dark:bg-red-950/50 dark:text-red-300' };
+  if (conn.status === 'disabled') return { labelKey: 'disabled', variant: 'muted' };
+  return { labelKey: 'connected', variant: 'running' };
 }
 
 function envLabel(conn: HubConnection) {
@@ -213,8 +213,8 @@ function MaintenanceControls({ conn, recovery, controlRecovery }: { conn: HubCon
       setSelfUpdate(nextSelfUpdate.value.update);
       setSelfUpdateError(undefined);
     }
-    const failed = results.slice(0, 3).flatMap((result, index) => result.status === 'rejected' ? [['Capabilities', 'Model set', 'Update'][index]] : []);
-    if (failed.length) setError(`${failed.join(', ')} unavailable. Other status panels remain usable; check Connector permissions and version.`);
+    const failed = results.slice(0, 3).flatMap((result, index) => result.status === 'rejected' ? [[tr('Capabilities'), tr('Model set'), tr('Update')][index]!] : []);
+    if (failed.length) setError(tr('{items} unavailable. Other status panels remain usable; check Connector permissions and version.', { items: failed.join(', ') }));
     setBusy(undefined);
   }, [conn.id, recovery.epoch]);
   const handleRemoteSelfUpdateCheck = useCallback(async () => {
@@ -276,7 +276,7 @@ function MaintenanceControls({ conn, recovery, controlRecovery }: { conn: HubCon
   const usedMemBytes = host?.totalMemoryBytes !== undefined && host?.freeMemoryBytes !== undefined
     ? Math.max(0, host.totalMemoryBytes - host.freeMemoryBytes)
     : undefined;
-  return <div className="mt-3 rounded-xl border border-blue-100 bg-blue-50/50 p-2 sm:col-span-2">
+  return <div className="aod-maintenance-box mt-3 rounded-xl border border-blue-100 bg-blue-50/50 p-3">
     {conn.kind === 'local' && terminalAccess?.canToggle && (
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200/80 bg-white/80 px-2.5 py-2">
         <div>
@@ -302,7 +302,7 @@ function MaintenanceControls({ conn, recovery, controlRecovery }: { conn: HubCon
     )}
     <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-[0.68rem] font-black uppercase tracking-wide text-blue-700">{tr("Connector maintenance")}</p><Button type="button" size="sm" variant="secondary" className="h-7 rounded-xl px-2 text-[0.68rem]" disabled={!!busy} onClick={() => void refresh()}>{busy === 'refresh' ? <Loader2 size={11} className="animate-spin" /> : tr("Refresh status")}</Button></div>
     <div className="mt-2 grid gap-2 text-xs sm:grid-cols-3">
-      <div className="rounded-lg bg-white/70 p-2"><b>Connector</b><br />{caps ? `${caps.connector.version} · ${(caps.connector.build?.revision ?? caps.connector.revision ?? 'unknown').slice(0, 12)}${caps.connector.build?.dirty ? ' · dirty' : ''}` : tr('not loaded')}</div>
+      <div className="rounded-lg bg-white/70 p-2"><b>{tr('Connector')}</b><br />{caps ? `${caps.connector.version} · ${(caps.connector.build?.revision ?? caps.connector.revision ?? 'unknown').slice(0, 12)}${caps.connector.build?.dirty ? ' · dirty' : ''}` : tr('not loaded')}</div>
       <div className="rounded-lg bg-white/70 p-2"><b>{tr("Model set")}</b><br />{formatModelSetStatus(model, locale)}</div>
       <div className="rounded-lg bg-white/70 p-2"><b>{tr("Update")}</b><br />{formatConnectorUpdateStatus(update, locale)}</div>
     </div>
@@ -464,13 +464,17 @@ function MaintenanceControls({ conn, recovery, controlRecovery }: { conn: HubCon
     <p className="mt-1 text-xs text-slate-500">{tr('Product versions identify releases. Protocol ranges determine compatibility; optional features require Connector capabilities.')}</p>
     {update?.restartRequired ? <p role="status" className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">{tr('Release installed; restart and business readiness are not verified. A node supervisor must finish maintenance.')}</p> : null}
     {error && <p className="mt-2 rounded-lg bg-red-50 px-2 py-1 text-xs font-semibold text-red-700">{error}</p>}
-    <div className="mt-2 flex flex-wrap gap-1.5">
-      <Input aria-label={tr("Maintenance credential")} className="h-8 max-w-[15rem] rounded-xl text-xs" type="password" placeholder={tr("Maintenance token (write-only)")} value={token} onChange={(e) => setToken(e.currentTarget.value)} />
-      <Button type="button" size="sm" className="h-8 rounded-xl px-2 text-xs" disabled={!!busy || !token.trim()} onClick={() => void run('save credential', async () => { await api.hubSaveMaintenanceCredential(conn.id, { token }); setToken(''); return update ?? await api.hubUpdateStatus(conn.id); })}>{tr("Save credential")}</Button>
-      <Button type="button" size="sm" variant="secondary" className="h-8 rounded-xl px-2 text-xs" disabled={!!busy || controlRecovery.blocked(conn.id)} onClick={() => void run('reconcile model', () => controlRecovery.send({connectionId: conn.id, operation: 'reconcile'}))}>{tr("Reconcile model set")}</Button>
-      <Button type="button" size="sm" variant="secondary" className="h-8 rounded-xl px-2 text-xs" disabled={!!busy || controlRecovery.blocked(conn.id)} onClick={() => void run('check update', () => controlRecovery.send({connectionId: conn.id, operation: 'updateCheck'}))}>{tr("Check update")}</Button>
-      <Button type="button" size="sm" variant="secondary" className="h-8 rounded-xl px-2 text-xs" disabled={!canApplyConnectorUpdate(!!busy || recovery.blocked(conn.id), update)} onClick={() => { const payload = update ? buildConnectorUpdateApplyPayload(update) : undefined; if (payload) void run('apply update', () => recovery.send({ connectionId: conn.id, operation: 'apply' }, payload)); }}>{tr("Apply approved update")}</Button>
-      <Button type="button" size="sm" variant="secondary" className="h-8 rounded-xl px-2 text-xs" disabled={!canRollbackConnectorUpdate(!!busy || recovery.blocked(conn.id), update)} onClick={() => void run('rollback update', () => recovery.send({ connectionId: conn.id, operation: 'rollback' }, {}))}>{tr("Rollback Connector")}</Button>
+    <div className="mt-3 space-y-2 border-t border-blue-100/80 pt-2.5 dark:border-slate-700/70">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Input aria-label={tr("Maintenance credential")} className="h-8 max-w-[16rem] rounded-xl text-xs" type="password" placeholder={tr("Maintenance token (write-only)")} value={token} onChange={(e) => setToken(e.currentTarget.value)} />
+        <Button type="button" size="sm" className="h-8 rounded-xl px-2.5 text-xs" disabled={!!busy || !token.trim()} onClick={() => void run('save credential', async () => { await api.hubSaveMaintenanceCredential(conn.id, { token }); setToken(''); return update ?? await api.hubUpdateStatus(conn.id); })}>{tr("Save credential")}</Button>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        <Button type="button" size="sm" variant="secondary" className="h-8 rounded-xl px-2.5 text-xs" disabled={!!busy || controlRecovery.blocked(conn.id)} onClick={() => void run('reconcile model', () => controlRecovery.send({connectionId: conn.id, operation: 'reconcile'}))}>{tr("Reconcile model set")}</Button>
+        <Button type="button" size="sm" variant="secondary" className="h-8 rounded-xl px-2.5 text-xs" disabled={!!busy || controlRecovery.blocked(conn.id)} onClick={() => void run('check update', () => controlRecovery.send({connectionId: conn.id, operation: 'updateCheck'}))}>{tr("Check update")}</Button>
+        <Button type="button" size="sm" variant="secondary" className="h-8 rounded-xl px-2.5 text-xs" disabled={!canApplyConnectorUpdate(!!busy || recovery.blocked(conn.id), update)} onClick={() => { const payload = update ? buildConnectorUpdateApplyPayload(update) : undefined; if (payload) void run('apply update', () => recovery.send({ connectionId: conn.id, operation: 'apply' }, payload)); }}>{tr("Apply approved update")}</Button>
+        <Button type="button" size="sm" variant="secondary" className="h-8 rounded-xl px-2.5 text-xs" disabled={!canRollbackConnectorUpdate(!!busy || recovery.blocked(conn.id), update)} onClick={() => void run('rollback update', () => recovery.send({ connectionId: conn.id, operation: 'rollback' }, {}))}>{tr("Rollback Connector")}</Button>
+      </div>
     </div>
   </div>;
 }
@@ -501,6 +505,9 @@ function ConnectionRow({
   const [editing, setEditing] = useState(false);
   const [savingRename, setSavingRename] = useState(false);
   const [renameValue, setRenameValue] = useState(envLabel(conn));
+  const [copiedUrl, setCopiedUrl] = useState(false);
+  const [pinging, setPinging] = useState(false);
+  const [pingResult, setPingResult] = useState<{ ok: boolean; latencyMs?: number; error?: string }>();
   const badge = connectionStatusBadge(conn);
   const isReverse = isReverseTunnelConnection(conn);
   const healthScore = scoreConnectionHealth(conn);
@@ -508,6 +515,26 @@ function ConnectionRow({
   const currentIdentity = useRef(identity);
   currentIdentity.current = identity;
   useEffect(() => () => { currentIdentity.current = ''; }, []);
+
+  async function handleQuickPing() {
+    if (!conn.connectorUrl || isReverse || pinging) return;
+    setPinging(true);
+    setPingResult(undefined);
+    const started = performance.now();
+    try {
+      const res = await api.hubTestConnection({ connectorUrl: conn.connectorUrl });
+      const latencyMs = Math.max(1, Math.round(performance.now() - started));
+      if (currentIdentity.current === identity) {
+        setPingResult(res.ok ? { ok: true, latencyMs } : { ok: false, ...(res.error ? { error: res.error } : {}) });
+      }
+    } catch (err) {
+      if (currentIdentity.current === identity) {
+        setPingResult({ ok: false, error: err instanceof Error ? err.message : String(err) });
+      }
+    } finally {
+      if (currentIdentity.current === identity) setPinging(false);
+    }
+  }
 
   async function handleDelete() {
     if (!await confirmAction({ title: tr('Remove “{name}”?', { name: envLabel(conn) }),
@@ -534,11 +561,11 @@ function ConnectionRow({
   }
 
   return (
-    <li className="rounded-2xl border border-white/70 bg-white/60 px-3 py-2.5 shadow-sm">
-      <div className="flex min-w-0 items-center gap-3">
+    <li className="aod-connection-row rounded-2xl border border-white/70 bg-white/60 px-3.5 py-3 shadow-sm transition hover:border-blue-200/80">
+      <div className="flex min-w-0 flex-wrap items-center gap-3">
         {conn.status === 'degraded'
           ? <WifiOff size={16} className="shrink-0 text-red-500" aria-hidden="true" />
-          : <Wifi size={16} className={cn('shrink-0', conn.status === 'disabled' ? 'text-slate-400' : 'text-emerald-600')} aria-hidden="true" />}
+          : <Wifi size={16} className={cn('shrink-0', conn.status === 'disabled' ? 'text-slate-400' : 'text-emerald-600 dark:text-emerald-400')} aria-hidden="true" />}
 
         <div className="min-w-0 flex-1">
           {editing ? <div className="flex min-w-0 items-center gap-1.5">
@@ -554,17 +581,37 @@ function ConnectionRow({
               }}
             />
             <Button type="button" size="sm" className="h-8 rounded-xl px-2 text-xs" disabled={savingRename} onClick={() => void handleRename()}>{savingRename ? <Loader2 size={12} className="animate-spin" /> : tr('Save')}</Button>
-          </div> : <p className="truncate text-sm font-bold text-slate-900">{envLabel(conn)}</p>}
-          <p className="truncate text-xs text-slate-500">{conn.kind === 'local' ? tr('local connector') : conn.connectorUrl ?? conn.id}</p>
-          <p className="truncate text-[0.68rem] font-semibold text-blue-700">{tr("Owner ·")} {ownerLabel(conn, users)} <span className="text-blue-400">({conn.ownerUserId ?? 'default'})</span></p>
+          </div> : <div className="flex flex-wrap items-center gap-1.5">
+            <p className="truncate text-sm font-bold text-slate-900">{envLabel(conn)}</p>
+            <Badge variant={badge.variant} className={cn('px-2 py-0.5 text-[0.62rem]', badge.className)}>{tr(badge.labelKey)}</Badge>
+            {isReverse && (
+              <Badge variant="default" className="border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[0.6rem] text-indigo-700 dark:border-indigo-500/40 dark:bg-indigo-950/50 dark:text-indigo-300" title={tr("Reverse Tunnel (Outbound NAT Traversal)")}>
+                ⇄ {tr("Reverse")}
+              </Badge>
+            )}
+          </div>}
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+            <span className="truncate font-mono text-[0.72rem]">{conn.kind === 'local' ? tr('local connector') : conn.connectorUrl ?? conn.id}</span>
+            {conn.connectorUrl && (
+              <button
+                type="button"
+                className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-slate-200"
+                title={copiedUrl ? tr('Copied') : tr('Copy Connector URL')}
+                aria-label={tr('Copy Connector URL')}
+                onClick={() => {
+                  void navigator.clipboard?.writeText(conn.connectorUrl!);
+                  setCopiedUrl(true);
+                  window.setTimeout(() => setCopiedUrl(false), 1600);
+                }}
+              >
+                {copiedUrl ? <Check size={11} className="text-emerald-600" /> : <Copy size={11} />}
+              </button>
+            )}
+          </div>
+          <p className="truncate text-[0.68rem] font-semibold text-blue-700 dark:text-blue-400">{tr("Owner ·")} {ownerLabel(conn, users)} <span className="text-blue-400 dark:text-blue-500">({conn.ownerUserId ?? 'default'})</span></p>
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
-          {isReverse && (
-            <Badge variant="default" className="hidden border-indigo-200 bg-indigo-50 text-[0.62rem] text-indigo-700 sm:inline-flex" title={tr("Reverse Tunnel (Outbound NAT Traversal)")}>
-              ⇄ {tr("Reverse")}
-            </Badge>
-          )}
           {poolRole === 'primary' && (
             <Badge variant="running" className="hidden text-[0.62rem] sm:inline-flex" title={tr("Primary route in environment pool")}>
               ★ {tr("Primary")}
@@ -575,16 +622,27 @@ function ConnectionRow({
               {tr("Failover")}
             </Badge>
           )}
-          <span className="hidden rounded-lg bg-slate-100 px-1.5 py-0.5 font-mono text-[0.62rem] font-bold text-slate-600 sm:inline" title={tr("Connection health score")}>
+          <span className="hidden rounded-lg bg-slate-100 px-1.5 py-0.5 font-mono text-[0.62rem] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300 sm:inline" title={tr("Connection health score")}>
             {healthScore}%
           </span>
-          <Badge variant={badge.variant} className="hidden text-[0.65rem] sm:inline-flex">{badge.label}</Badge>
           {conn.hasCredential && (
-            <span className="hidden text-[0.65rem] font-semibold text-emerald-700 sm:inline" title={tr("Credential stored server-side")}>🔒</span>
+            <span className="hidden text-[0.65rem] font-semibold text-emerald-700 dark:text-emerald-400 sm:inline" title={tr("Credential stored server-side")}>🔒</span>
+          )}
+          {conn.kind === 'remote' && conn.connectorUrl && !isReverse && (
+            <button
+              type="button"
+              className="grid h-7 w-7 place-items-center rounded-xl text-slate-500 hover:bg-emerald-50 hover:text-emerald-600 disabled:opacity-40 dark:hover:bg-emerald-950/50 dark:hover:text-emerald-400"
+              disabled={pinging || deleting}
+              onClick={() => void handleQuickPing()}
+              aria-label={tr('Test connection {name}', { name: envLabel(conn) })}
+              title={tr('Test connectivity')}
+            >
+              {pinging ? <Loader2 size={13} className="animate-spin" /> : <Activity size={13} />}
+            </button>
           )}
           <button
             type="button"
-            className="grid h-7 w-7 place-items-center rounded-xl text-slate-500 hover:bg-blue-50 hover:text-blue-600 disabled:opacity-40"
+            className="grid h-7 w-7 place-items-center rounded-xl text-slate-500 hover:bg-blue-50 hover:text-blue-600 disabled:opacity-40 dark:hover:bg-blue-950/50 dark:hover:text-blue-400"
             disabled={savingRename || deleting}
             onClick={() => { setEditing((value) => !value); setRenameValue(envLabel(conn)); }}
             aria-label={tr('Rename connection {name}', { name: envLabel(conn) })}
@@ -595,7 +653,7 @@ function ConnectionRow({
           {conn.kind === 'remote' && (
             <button
               type="button"
-              className="grid h-7 w-7 place-items-center rounded-xl text-slate-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-40"
+              className="grid h-7 w-7 place-items-center rounded-xl text-slate-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-40 dark:hover:bg-red-950/50 dark:hover:text-red-400"
               disabled={deleting}
               onClick={() => void handleDelete()}
               aria-label={tr('Delete connection {name}', { name: envLabel(conn) })}
@@ -606,34 +664,72 @@ function ConnectionRow({
           )}
           <button
             type="button"
-            className="grid h-7 w-7 place-items-center rounded-xl text-slate-500 hover:bg-slate-100"
+            className="grid h-7 w-7 place-items-center rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700/70"
             onClick={() => setExpanded((v) => !v)}
             aria-expanded={expanded}
             aria-label={tr(expanded ? 'Collapse details' : 'Expand details')}
+            title={tr(expanded ? 'Collapse details' : 'Expand details')}
           >
             {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
           </button>
         </div>
       </div>
 
-      <div className="mt-2">
-        <button type="button" className="py-1 text-xs font-semibold text-blue-700" aria-expanded={memberExecution} onClick={() => setMemberExecution(value => !value)}>{tr("Member execution")}</button>
-        {memberExecution ? <EnvironmentExecutionSettings key={JSON.stringify([recovery.scope, conn.id])} connectionId={conn.id} /> : null}
+      {pingResult && (
+        <div
+          role="status"
+          className={cn(
+            'mt-2 flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-xs',
+            pingResult.ok
+              ? 'border-emerald-200 bg-emerald-50/80 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-950/40 dark:text-emerald-300'
+              : 'border-red-200 bg-red-50/80 text-red-700 dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-300',
+          )}
+        >
+          <span>
+            {pingResult.ok
+              ? tr('Reachable ({ms} ms)', { ms: pingResult.latencyMs ?? 1 })
+              : tr('Test failed: {reason}', { reason: pingResult.error ?? tr('unknown error') })}
+          </span>
+          <button type="button" className="opacity-70 hover:opacity-100" aria-label={tr('Close')} onClick={() => setPingResult(undefined)}>
+            <X size={12} />
+          </button>
+        </div>
+      )}
+
+      {'error' in conn && conn.error && !expanded && (
+        <p className="mt-1.5 truncate rounded-lg bg-red-50/80 px-2 py-1 text-[0.7rem] font-medium text-red-700 dark:bg-red-950/40 dark:text-red-300">
+          {String(conn.error)}
+        </p>
+      )}
+
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          className="inline-flex items-center gap-1 rounded-lg border border-blue-200/70 bg-blue-50/50 px-2 py-0.5 text-[0.72rem] font-semibold text-blue-700 transition hover:bg-blue-100/70 dark:border-blue-500/30 dark:bg-blue-950/40 dark:text-blue-300 dark:hover:bg-blue-900/50"
+          aria-expanded={memberExecution}
+          onClick={() => setMemberExecution(value => !value)}
+        >
+          {memberExecution ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+          {tr("Member execution")}
+        </button>
       </div>
+      {memberExecution ? <div className="mt-2"><EnvironmentExecutionSettings key={JSON.stringify([recovery.scope, conn.id])} connectionId={conn.id} /></div> : null}
       {expanded && (
-        <dl className="mt-2.5 grid gap-1 border-t border-slate-100 pt-2.5 text-xs sm:grid-cols-2">
-          <div><dt className="font-bold text-slate-500 uppercase tracking-wide text-[0.6rem]">{tr("Kind")}</dt><dd className="text-slate-800">{conn.kind}</dd></div>
-          <div><dt className="font-bold text-slate-500 uppercase tracking-wide text-[0.6rem]">{tr("Status")}</dt><dd className="text-slate-800">{conn.status}</dd></div>
-          <div><dt className="font-bold text-slate-500 uppercase tracking-wide text-[0.6rem]">{tr("Owner")}</dt><dd className="text-slate-800 truncate">{ownerLabel(conn, users)} ({conn.ownerUserId ?? 'default'})</dd></div>
-          {conn.environmentId && <div><dt className="font-bold text-slate-500 uppercase tracking-wide text-[0.6rem]">{tr("Env ID")}</dt><dd className="text-slate-800 truncate">{conn.environmentId}</dd></div>}
-          {conn.capabilities && <div className="sm:col-span-2"><dt className="font-bold text-slate-500 uppercase tracking-wide text-[0.6rem]">{tr("Capabilities")}</dt><dd className="text-slate-800">{conn.capabilities.join(', ')}</dd></div>}
-          {conn.connectorUrl && <div className="sm:col-span-2"><dt className="font-bold text-slate-500 uppercase tracking-wide text-[0.6rem]">{tr("Connector URL")}</dt><dd className="text-slate-800 truncate">{conn.connectorUrl}</dd></div>}
-          {'error' in conn && conn.error && <div className="sm:col-span-2"><dt className="font-bold text-red-500 uppercase tracking-wide text-[0.6rem]">{tr("Last error")}</dt><dd className="text-red-700">{String(conn.error)}</dd></div>}
-            <MaintenanceControls conn={conn} recovery={recovery} controlRecovery={controlRecovery} />
-            {conn.status !== 'disabled' && <AhpChat key={identity} connectionId={conn.id} />}
-            <AdmissionMaintenanceControls key={JSON.stringify([recovery.scope, conn.id])} connectionId={conn.id} recovery={recovery} />
-            {conn.kind === 'remote' && <LifecycleControls key={JSON.stringify([recovery.scope, recovery.epoch, conn.id, conn.updatedAt])} connectionId={conn.id} recovery={lifecycleRecovery} />}
-        </dl>
+        <div className="mt-2.5 space-y-3 border-t border-slate-100 pt-2.5 dark:border-slate-700/70">
+          <dl className="grid gap-1.5 text-xs sm:grid-cols-2">
+            <div><dt className="font-bold text-slate-500 uppercase tracking-wide text-[0.6rem]">{tr("Kind")}</dt><dd className="text-slate-800">{conn.kind}</dd></div>
+            <div><dt className="font-bold text-slate-500 uppercase tracking-wide text-[0.6rem]">{tr("Status")}</dt><dd className="text-slate-800">{tr(badge.labelKey)}</dd></div>
+            <div><dt className="font-bold text-slate-500 uppercase tracking-wide text-[0.6rem]">{tr("Owner")}</dt><dd className="text-slate-800 truncate">{ownerLabel(conn, users)} ({conn.ownerUserId ?? 'default'})</dd></div>
+            {conn.environmentId && <div><dt className="font-bold text-slate-500 uppercase tracking-wide text-[0.6rem]">{tr("Env ID")}</dt><dd className="text-slate-800 truncate font-mono">{conn.environmentId}</dd></div>}
+            {conn.capabilities && <div className="sm:col-span-2"><dt className="font-bold text-slate-500 uppercase tracking-wide text-[0.6rem]">{tr("Capabilities")}</dt><dd className="text-slate-800">{conn.capabilities.join(', ')}</dd></div>}
+            {conn.connectorUrl && <div className="sm:col-span-2"><dt className="font-bold text-slate-500 uppercase tracking-wide text-[0.6rem]">{tr("Connector URL")}</dt><dd className="text-slate-800 truncate font-mono">{conn.connectorUrl}</dd></div>}
+            {'error' in conn && conn.error && <div className="sm:col-span-2"><dt className="font-bold text-red-500 uppercase tracking-wide text-[0.6rem]">{tr("Last error")}</dt><dd className="text-red-700 dark:text-red-300">{String(conn.error)}</dd></div>}
+          </dl>
+          <MaintenanceControls conn={conn} recovery={recovery} controlRecovery={controlRecovery} />
+          {conn.status !== 'disabled' && <AhpChat key={identity} connectionId={conn.id} />}
+          <AdmissionMaintenanceControls key={JSON.stringify([recovery.scope, conn.id])} connectionId={conn.id} recovery={recovery} />
+          {conn.kind === 'remote' && <LifecycleControls key={JSON.stringify([recovery.scope, recovery.epoch, conn.id, conn.updatedAt])} connectionId={conn.id} recovery={lifecycleRecovery} />}
+        </div>
       )}
     </li>
   );
@@ -646,13 +742,15 @@ function AddConnectionForm({
   onSave,
   onCancel,
   onSandboxLaunched,
+  initialTunnelMode = 'direct',
 }: {
   onSave: (conn: HubConnection) => void;
   onCancel: () => void;
   onSandboxLaunched?: (sandbox: HubDockerSandboxInstance, conn?: HubConnection) => void;
+  initialTunnelMode?: ConnectorTunnelMode;
 }) {
   const { t: tr } = useI18n();
-  const [tunnelMode, setTunnelMode] = useState<ConnectorTunnelMode>('direct');
+  const [tunnelMode, setTunnelMode] = useState<ConnectorTunnelMode>(initialTunnelMode);
   const [label, setLabel] = useState('');
   const [connectorUrl, setConnectorUrl] = useState('');
   const [environmentLabel, setEnvironmentLabel] = useState('');
@@ -786,7 +884,8 @@ function AddConnectionForm({
 
   async function handleTest() {
     const url = connectorUrl.trim();
-    if (!url) { setFormError('Connector URL is required to test.'); return; }
+    if (!url) { setFormError(tr('Connector URL is required to test.')); return; }
+    if (url.startsWith('reverse://')) { setFormError(tr('Reverse tunnel URIs connect outbound from the remote node; add the connection first, then run the reverse CLI command on the node.')); return; }
     setFormError(undefined);
     setTestState({ phase: 'testing' });
     try {
@@ -805,7 +904,7 @@ function AddConnectionForm({
 
   async function handleSave() {
     const url = connectorUrl.trim();
-    if (!url) { setFormError('Connector URL is required.'); return; }
+    if (!url) { setFormError(tr('Connector URL is required.')); return; }
     setFormError(undefined);
     setSaving(true);
     const token = tokenRef.current;
@@ -1182,37 +1281,42 @@ function AddConnectionForm({
           </div>
         )}
 
-        <div>
-          <label className="block text-xs font-bold text-slate-600 mb-1" htmlFor="hc-label">{tr("Label")}</label>
-          <Input
-            id="hc-label"
-            placeholder={tr("Production connector")}
-            value={label}
-            onChange={(e) => setLabel(e.currentTarget.value)}
-            className="h-9 rounded-xl text-sm"
-          />
-        </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div>
+            <label className="block text-xs font-bold text-slate-600 mb-1" htmlFor="hc-label">{tr("Label")}</label>
+            <Input
+              id="hc-label"
+              placeholder={tr("Production connector")}
+              value={label}
+              onChange={(e) => setLabel(e.currentTarget.value)}
+              onKeyDown={(e) => { if (isPlainEnter(e) && !saving && connectorUrl.trim()) void handleSave(); }}
+              className="h-9 rounded-xl text-sm"
+            />
+          </div>
 
-        <div>
-          <label className="block text-xs font-bold text-slate-600 mb-1" htmlFor="hc-env-label">{tr("Environment label")}</label>
-          <Input
-            id="hc-env-label"
-            placeholder={tr("Production")}
-            value={environmentLabel}
-            onChange={(e) => setEnvironmentLabel(e.currentTarget.value)}
-            className="h-9 rounded-xl text-sm"
-          />
-        </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-600 mb-1" htmlFor="hc-env-label">{tr("Environment label")}</label>
+            <Input
+              id="hc-env-label"
+              placeholder={tr("Production")}
+              value={environmentLabel}
+              onChange={(e) => setEnvironmentLabel(e.currentTarget.value)}
+              onKeyDown={(e) => { if (isPlainEnter(e) && !saving && connectorUrl.trim()) void handleSave(); }}
+              className="h-9 rounded-xl text-sm"
+            />
+          </div>
 
-        <div>
-          <label className="block text-xs font-bold text-slate-600 mb-1" htmlFor="hc-env-id">{tr("Environment ID")}</label>
-          <Input
-            id="hc-env-id"
-            placeholder="prod"
-            value={environmentId}
-            onChange={(e) => setEnvironmentId(e.currentTarget.value)}
-            className="h-9 rounded-xl text-sm"
-          />
+          <div>
+            <label className="block text-xs font-bold text-slate-600 mb-1" htmlFor="hc-env-id">{tr("Environment ID")}</label>
+            <Input
+              id="hc-env-id"
+              placeholder="prod"
+              value={environmentId}
+              onChange={(e) => setEnvironmentId(e.currentTarget.value)}
+              onKeyDown={(e) => { if (isPlainEnter(e) && !saving && connectorUrl.trim()) void handleSave(); }}
+              className="h-9 rounded-xl text-sm font-mono"
+            />
+          </div>
         </div>
 
         <div>
@@ -1250,7 +1354,8 @@ function AddConnectionForm({
           variant="secondary"
           size="sm"
           className="h-8 rounded-xl text-xs"
-          disabled={testState.phase === 'testing' || saving}
+          disabled={testState.phase === 'testing' || saving || connectorUrl.trim().startsWith('reverse://')}
+          title={connectorUrl.trim().startsWith('reverse://') ? tr('Reverse tunnel connections dial out from the remote node.') : undefined}
           onClick={() => void handleTest()}
         >
           {testState.phase === 'testing' ? <><Loader2 size={12} className="animate-spin mr-1" />{tr("Testing…")}</> : tr("Test")}
@@ -1321,7 +1426,7 @@ export function AccessControlPage({
   async function handleCreate() {
     if (savingNew || loading) return;
     const label = newLabel.trim();
-    if (!label) { setError('User label is required.'); return; }
+    if (!label) { setError(tr('User label is required.')); return; }
     setError(undefined);
     setSavingNew(true);
     try {
@@ -1338,7 +1443,7 @@ export function AccessControlPage({
   async function handleRename(user: HubUser) {
     if (savingEdit || loading) return;
     const label = editingLabel.trim();
-    if (!label) { setError('User label is required.'); return; }
+    if (!label) { setError(tr('User label is required.')); return; }
     if (label === user.label) { setEditingId(undefined); return; }
     setError(undefined);
     setSavingEdit(true);
@@ -1364,7 +1469,7 @@ export function AccessControlPage({
   const defaultUser = users.find((user) => user.id === 'default');
 
   return (
-    <Card className="min-w-0 overflow-hidden border-white/80 bg-white/82 shadow-sm">
+    <Card className="aod-access-panel min-w-0 overflow-hidden border-white/80 bg-white/82 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/70 px-4 py-3.5 sm:px-5" aria-label={tr("People overview")}>
         <div className="flex min-w-0 items-center gap-2">
           <ShieldCheck size={20} className="shrink-0 text-blue-600" />
@@ -1557,7 +1662,7 @@ function ConnectorUsersConnectionCard({
   async function handleCreate() {
     if (savingNew) return;
     const next = newLabel.trim();
-    if (!next) { setError('Connector account label is required.'); return; }
+    if (!next) { setError(tr('Connector account label is required.')); return; }
     setError(undefined);
     setSavingNew(true);
     try {
@@ -1573,7 +1678,7 @@ function ConnectorUsersConnectionCard({
   async function handleRename(user: ConnectorUser) {
     if (savingEdit) return;
     const next = editingLabel.trim();
-    if (!next) { setError('Connector account label is required.'); return; }
+    if (!next) { setError(tr('Connector account label is required.')); return; }
     if (next === user.label) { setEditingId(undefined); return; }
     setError(undefined);
     setSavingEdit(true);
@@ -1687,6 +1792,9 @@ export function HubConnectionsPanel({
   const [usersLoading, setUsersLoading] = useState(true);
   const [loading, setLoading] = useState(!initialConnections);
   const [panelState, setPanelState] = useState<PanelState>('list');
+  const [addInitialMode, setAddInitialMode] = useState<ConnectorTunnelMode>('direct');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'enabled' | 'degraded' | 'disabled'>('all');
   const [error, setError] = useState<string>();
   const [lastPollAt, setLastPollAt] = useState<number | undefined>();
   const [dockerEngine, setDockerEngine] = useState<HubDockerEngineStatus | undefined>();
@@ -1842,14 +1950,32 @@ export function HubConnectionsPanel({
   }
 
   const [groupBy, setGroupBy] = useState<ConnectorTopologyGroupBy>('environment');
+  const filteredConnections = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return connectionsWithOwnerLabels.filter((conn) => {
+      if (statusFilter !== 'all' && conn.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        envLabel(conn).toLowerCase().includes(q)
+        || (conn.connectorUrl ?? '').toLowerCase().includes(q)
+        || (conn.environmentId ?? '').toLowerCase().includes(q)
+        || conn.id.toLowerCase().includes(q)
+        || ownerLabel(conn, users).toLowerCase().includes(q)
+      );
+    });
+  }, [connectionsWithOwnerLabels, users, searchQuery, statusFilter]);
   const topology = useMemo(
+    () => summarizeConnectorTopology(filteredConnections, users, groupBy),
+    [filteredConnections, users, groupBy],
+  );
+  const fullTopology = useMemo(
     () => summarizeConnectorTopology(connectionsWithOwnerLabels, users, groupBy),
     [connectionsWithOwnerLabels, users, groupBy],
   );
 
   return (
     <div className="space-y-4">
-      <Card className="border-white/70 bg-white/70 p-5">
+      <Card className="aod-hub-panel border-white/70 bg-white/70 p-5">
       <div className="flex items-start justify-between gap-4">
         <div>
           <p className="text-xs font-black uppercase tracking-[0.18em] text-blue-600">{tr("Hub Connections")}</p>
@@ -1871,7 +1997,7 @@ export function HubConnectionsPanel({
             <RefreshCcw size={14} className={loading ? 'animate-spin' : ''} />
           </button>
           {panelState === 'list' && (
-            <Button type="button" size="sm" className="h-8 rounded-xl text-xs" onClick={() => setPanelState('add')}>
+            <Button type="button" size="sm" className="h-8 rounded-xl text-xs" onClick={() => { setAddInitialMode('direct'); setPanelState('add'); }}>
               <Plus size={13} className="mr-1" />{tr("Add remote")}
             </Button>
           )}
@@ -1886,8 +2012,10 @@ export function HubConnectionsPanel({
       <ConnectionControlRecoveryNotice recovery={controlRecovery} />
       <LifecycleRecoveryNotice recovery={lifecycleRecovery} />
       {panelState === 'add' ? (
-        <div className="mt-4 rounded-2xl border border-blue-100 bg-blue-50/60 p-4">
+        <div className="aod-add-connector-box mt-4 rounded-2xl border border-blue-100 bg-blue-50/60 p-4">
           <AddConnectionForm
+            key={addInitialMode}
+            initialTunnelMode={addInitialMode}
             onSave={handleSaved}
             onCancel={() => setPanelState('list')}
             onSandboxLaunched={handleSandboxLaunched}
@@ -1900,23 +2028,23 @@ export function HubConnectionsPanel({
           )}
 
           {connectionsWithOwnerLabels.length > 0 && (
-            <div className="rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3" data-connector-topology>
+            <div className="aod-topology-bar space-y-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3" data-connector-topology>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="font-black text-slate-800">{tr("Topology Matrix")}</span>
                   <span className="rounded-lg bg-white px-2 py-0.5 font-semibold text-slate-600 shadow-xs">
-                    {topology.uniqueEnvironments} {tr("Envs")} · {topology.uniqueOwners} {tr("Owners")} · {topology.totalConnections} {tr("Nodes")}
+                    {fullTopology.uniqueEnvironments} {tr("Envs")} · {fullTopology.uniqueOwners} {tr("Owners")} · {fullTopology.totalConnections} {tr("Nodes")}
                   </span>
-                  {topology.reverseCount > 0 && (
-                    <span className="rounded-lg bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-700">
-                      ⇄ {topology.reverseCount} {tr("Reverse NAT")}
+                  {fullTopology.reverseCount > 0 && (
+                    <span className="rounded-lg bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300">
+                      ⇄ {fullTopology.reverseCount} {tr("Reverse NAT")}
                     </span>
                   )}
-                  <span className="rounded-lg bg-emerald-50 px-2 py-0.5 font-mono font-bold text-emerald-700">
-                    {tr("Pool Health")} {topology.overallHealthScore}%
+                  <span className="rounded-lg bg-emerald-50 px-2 py-0.5 font-mono font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                    {tr("Pool Health")} {fullTopology.overallHealthScore}%
                   </span>
                 </div>
-                <div className="flex items-center gap-1 rounded-xl bg-white p-0.5 text-[0.68rem] font-bold ring-1 ring-slate-200" role="tablist" aria-label={tr("Group connectors by")}>
+                <div className="flex items-center gap-1 rounded-xl bg-white p-0.5 text-[0.68rem] font-bold ring-1 ring-slate-200 dark:ring-slate-700" role="tablist" aria-label={tr("Group connectors by")}>
                   {([
                     { id: 'environment', label: tr("By Env Pool") },
                     { id: 'owner', label: tr("By User") },
@@ -1929,7 +2057,7 @@ export function HubConnectionsPanel({
                       aria-selected={groupBy === tab.id}
                       className={cn(
                         "rounded-lg px-2 py-1 transition",
-                        groupBy === tab.id ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-100"
+                        groupBy === tab.id ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
                       )}
                       onClick={() => setGroupBy(tab.id)}
                     >
@@ -1938,6 +2066,62 @@ export function HubConnectionsPanel({
                   ))}
                 </div>
               </div>
+              {connectionsWithOwnerLabels.length > 1 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2 dark:border-slate-700/70">
+                  <div className="relative min-w-[12rem] flex-1 max-w-xs">
+                    <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <Input
+                      aria-label={tr('Filter connectors')}
+                      placeholder={tr('Filter by name, URL, env or owner…')}
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.currentTarget.value)}
+                      className="h-7 rounded-xl pl-7 pr-7 text-xs"
+                    />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        aria-label={tr('Clear filter')}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                        onClick={() => setSearchQuery('')}
+                      >
+                        <X size={12} />
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1" role="group" aria-label={tr('Filter by status')}>
+                    {([
+                      { id: 'all', label: tr('All') },
+                      { id: 'enabled', label: tr('Healthy') },
+                      { id: 'degraded', label: tr('Degraded') },
+                      { id: 'disabled', label: tr('Disabled') },
+                    ] as const).map((pill) => (
+                      <button
+                        key={pill.id}
+                        type="button"
+                        aria-pressed={statusFilter === pill.id}
+                        onClick={() => setStatusFilter(pill.id)}
+                        className={cn(
+                          'rounded-lg px-2 py-0.5 text-[0.68rem] font-bold transition',
+                          statusFilter === pill.id
+                            ? 'bg-slate-900 text-white dark:bg-blue-600'
+                            : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700',
+                        )}
+                      >
+                        {pill.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {!loading && connectionsWithOwnerLabels.length > 0 && topology.groups.length === 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-dashed border-slate-300/80 bg-slate-50/70 px-4 py-4 text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-400">
+              <span>{tr('No connectors match the current filter.')}</span>
+              <Button type="button" size="sm" variant="secondary" className="h-7 rounded-xl text-xs" onClick={() => { setSearchQuery(''); setStatusFilter('all'); }}>
+                {tr('Clear filter')}
+              </Button>
             </div>
           )}
 
@@ -1985,7 +2169,7 @@ export function HubConnectionsPanel({
           )}
 
           {(dockerSandboxes.length > 0 || dockerEngine) && (
-            <div className="mt-4 rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-3.5" data-docker-sandboxes-fleet>
+            <div className="aod-sandbox-fleet mt-4 rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-3.5" data-docker-sandboxes-fleet>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs font-black uppercase tracking-[0.12em] text-emerald-900">
@@ -2018,7 +2202,7 @@ export function HubConnectionsPanel({
                     type="button"
                     size="sm"
                     className="h-7 rounded-lg bg-emerald-600 px-2.5 text-[0.68rem] text-white hover:bg-emerald-700"
-                    onClick={() => setPanelState('add')}
+                    onClick={() => { setAddInitialMode('docker-sandbox'); setPanelState('add'); }}
                   >
                     + {tr("New Sandbox")}
                   </Button>
