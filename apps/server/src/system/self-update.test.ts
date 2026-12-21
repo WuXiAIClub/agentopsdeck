@@ -335,6 +335,7 @@ test('AodSelfUpdateService auto-check tracks newer release tags without flagging
         const joined = args.join(' ');
         if (joined.includes('tag --points-at HEAD')) return { stdout: 'v1.0.0\n', stderr: '' };
         if (joined.includes('ls-remote --tags')) return { stdout: remoteTagsOutput, stderr: '' };
+        if (joined.includes('merge-base --is-ancestor')) throw new Error('not ancestor');
         if (joined.includes('rev-parse HEAD')) return { stdout: '1111111111111111111111111111111111111111\n', stderr: '' };
         if (joined.includes('rev-parse origin/main')) return { stdout: '2222222222222222222222222222222222222222\n', stderr: '' };
         if (joined.includes('rev-list')) return { stdout: '0\t3\n', stderr: '' };
@@ -545,6 +546,7 @@ test('release channels: config, 4-segment preview tags, and switching between st
         if (joined.includes('rev-parse origin/dev')) return { stdout: '2222222222222222222222222222222222222222\n', stderr: '' };
         if (joined.includes('rev-parse --abbrev-ref HEAD')) return { stdout: 'main\n', stderr: '' };
         if (joined.includes('rev-list')) return { stdout: '0\t2\n', stderr: '' };
+        if (joined.includes('merge-base --is-ancestor')) throw new Error('not ancestor');
         if (joined.includes('ls-remote --tags')) {
           return {
             stdout: [
@@ -851,6 +853,44 @@ test('AodSelfUpdateService rejects unsafe restart unit names in defaultScheduleR
     const snap = service.snapshot();
     assert.equal(snap.phase, 'failed');
     assert.match(snap.error ?? '', /Invalid service unit name for restart/i);
+    service.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('AodSelfUpdateService suppresses hasNewReleaseTag when tag commit is current or already an ancestor', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'aod-self-update-ancestor-'));
+  try {
+    const baseConfig = loadConfig({ HOME: dir });
+    let tagCommit = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    const service = new AodSelfUpdateService({
+      config: { ...baseConfig.selfUpdate, enabled: true, repoDir: dir, channel: 'preview' },
+      currentVersion: '1.0.8',
+      currentRevision: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+      verifyRepoDir: () => true,
+      runCommand: async ({ args }) => {
+        const joined = args.join(' ');
+        if (joined.includes('ls-remote --tags')) return { stdout: `${tagCommit}\trefs/tags/v1.0.9.001\n`, stderr: '' };
+        if (joined.includes('merge-base --is-ancestor')) {
+          if (tagCommit.startsWith('aaaa')) return { stdout: '', stderr: '' };
+          throw new Error('not ancestor');
+        }
+        return { stdout: '', stderr: '' };
+      },
+    });
+
+    const ancestorSnap = await service.checkReleaseTags();
+    assert.equal(ancestorSnap.latestTag, 'v1.0.9.001');
+    assert.equal(ancestorSnap.hasNewReleaseTag, false);
+
+    tagCommit = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+    const sameSnap = await service.checkReleaseTags();
+    assert.equal(sameSnap.hasNewReleaseTag, false);
+
+    tagCommit = 'cccccccccccccccccccccccccccccccccccccccc';
+    const newerSnap = await service.checkReleaseTags();
+    assert.equal(newerSnap.hasNewReleaseTag, true);
     service.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });
