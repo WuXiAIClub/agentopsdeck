@@ -1342,6 +1342,7 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
     let lastEtag: string | undefined;
     let hasContent = false;
     let lastWriterCheck = 0;
+    let streamUnsupported = false;
     const clear = () => {
       position.current = undefined;
       lastEtag = undefined;
@@ -1351,18 +1352,19 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
       setSnapshot(undefined);
       setWriter(undefined);
     };
+    const maybeCheckWriter = (client: Client) => {
+      if (lastWriterCheck !== 0 && Date.now() - lastWriterCheck < 15_000) return Promise.resolve(undefined);
+      return client.writer(id, signal).then(access => {
+        lastWriterCheck = Date.now();
+        return { ok: true as const, access };
+      }).catch(() => ({ ok: false as const, access: undefined }));
+    };
     async function read() {
       if (document.hidden || signal.aborted) return;
       try {
         const client = await openMountedSessions(true);
         if (recoveryEpoch() !== epoch) throw new DOMException('Account changed', 'AbortError');
-        const checkWriter = lastWriterCheck === 0 || Date.now() - lastWriterCheck >= 15_000;
-        const writerPromise = checkWriter
-          ? client.writer(id, signal).then(access => {
-              lastWriterCheck = Date.now();
-              return { ok: true as const, access };
-            }).catch(() => ({ ok: false as const, access: undefined }))
-          : Promise.resolve(undefined);
+        const writerPromise = maybeCheckWriter(client);
         if (!legacyOnly.current) {
           try {
             const [snap, writerResult] = await Promise.all([
@@ -1388,6 +1390,93 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
             }
             retries = 0;
             fail(false);
+            loading(false);
+
+            // Upgrade to real-time SSE push streaming whenever the peer supports it and we have an ETag.
+            if (!streamUnsupported && lastEtag) {
+              let needsResync = false;
+              const streamController = new AbortController();
+              const abortStream = () => streamController.abort(signal.reason);
+              signal.addEventListener('abort', abortStream, { once: true });
+              const writerTimer = window.setInterval(() => {
+                if (signal.aborted || document.hidden) return;
+                void openMountedSessions(true)
+                  .then(c2 => c2.writer(id, signal))
+                  .then(access => {
+                    if (!signal.aborted && recoveryEpoch() === epoch) {
+                      lastWriterCheck = Date.now();
+                      setWriter(access);
+                    }
+                  })
+                  .catch(() => undefined);
+              }, 15_000);
+              try {
+                let outcome: 'ended' | 'reset' | 'revoked' | 'unsupported' = 'ended';
+                try {
+                  outcome = await client.stream(id, lastEtag, streamController.signal, event => {
+                    if (signal.aborted || document.hidden || recoveryEpoch() !== epoch) return;
+                    if (event.type === 'status') {
+                      lastEtag = event.etag;
+                      setSnapshot(prev => prev ? {
+                        ...prev,
+                        revision: event.revision,
+                        running: event.running,
+                        ...(event.activeRunId ? { activeRunId: event.activeRunId } : {}),
+                        capabilities: event.capabilities,
+                      } : prev);
+                    } else if (event.type === 'delta') {
+                      if (event.baseEtag !== lastEtag) {
+                        needsResync = true;
+                        streamController.abort();
+                        return;
+                      }
+                      lastEtag = event.etag;
+                      setSnapshot(prev => {
+                        if (!prev) return prev;
+                        const mergedMessages = event.upsert.length > 0
+                          ? [...prev.messages.slice(0, event.unchangedCount), ...event.upsert]
+                          : prev.messages.slice(0, event.total);
+                        return {
+                          revision: event.revision,
+                          etag: event.etag,
+                          session: event.session ?? prev.session,
+                          messages: mergedMessages,
+                          running: event.running,
+                          ...(event.activeRunId ? { activeRunId: event.activeRunId } : {}),
+                          capabilities: event.capabilities,
+                        };
+                      });
+                    } else if (event.type === 'revoked') {
+                      clear();
+                      fail(true);
+                    }
+                  });
+                } catch (streamErr) {
+                  if (needsResync && !signal.aborted) {
+                    outcome = 'reset';
+                  } else {
+                    throw streamErr;
+                  }
+                }
+                if (signal.aborted || document.hidden || recoveryEpoch() !== epoch) return;
+                if (outcome === 'revoked') {
+                  clear();
+                  fail(true);
+                  return;
+                }
+                if (outcome === 'unsupported') {
+                  streamUnsupported = true;
+                } else {
+                  // Clean reset/end/resync: refresh snapshot immediately (uses ETag if unchanged).
+                  timer = window.setTimeout(read, needsResync || outcome === 'reset' ? 0 : 250);
+                  return;
+                }
+              } finally {
+                signal.removeEventListener('abort', abortStream);
+                window.clearInterval(writerTimer);
+              }
+            }
+
             timer = window.setTimeout(read, snap.running ? 1200 : 2500);
             return;
           } catch (err) {

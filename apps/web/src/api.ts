@@ -286,7 +286,13 @@ export async function openMountedSessions(enabled = false) {
   }), recoveryEpoch, enabled && !!scope && epoch === recoveryEpoch(), (path, signal, body, method = 'POST') =>
     json<unknown>(path, { method, signal, cache: 'no-store', timeoutMs: 15000,
       ...(body ? { body: JSON.stringify(body) } : {}),
-      headers: { 'x-agentopsdeck-recovery-scope': scope! } }));
+      headers: { 'x-agentopsdeck-recovery-scope': scope! } }),
+  (path, signal) => fetch(apiUrl(path), {
+    signal,
+    credentials: 'include',
+    cache: 'no-store',
+    headers: { accept: 'text/event-stream', 'x-agentopsdeck-recovery-scope': scope! },
+  }));
 }
 
 export class AuthRequiredError extends Error {

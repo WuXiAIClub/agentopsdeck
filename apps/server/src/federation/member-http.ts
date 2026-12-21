@@ -636,6 +636,29 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     const resType = reply.headers.get('content-type') || 'application/octet-stream';
     return new Response(resBytes, { status: reply.status, headers: { 'content-type': resType, 'cache-control': 'private, no-store' } });
   });
+  const rewriteSnapshotMessages = (mount: string, messages: Array<Record<string, unknown>>) =>
+    messages.map(msg => {
+      const msgId = typeof msg.id === 'string' ? msg.id : '';
+      const mediaList = Array.isArray(msg.media) ? msg.media : undefined;
+      const nextMedia = mediaList && msgId
+        ? mediaList.map(item => {
+            if (!item || typeof item !== 'object') return item;
+            const rec = item as Record<string, unknown>;
+            if (typeof rec.url === 'string' && rec.url.startsWith('/api/')) {
+              return {
+                ...rec,
+                url: `/api/hub/v1/federation/mounts/${mount}/media/${encodeURIComponent(msgId)}/${mediaResourceId(rec.url)}`,
+              };
+            }
+            return item;
+          })
+        : mediaList;
+      return {
+        ...msg,
+        sessionKey: `federated:${mount}`,
+        ...(nextMedia !== undefined ? { media: nextMedia } : {}),
+      };
+    });
   app.get('/mounts/:mount/snapshot', async c => {
     const actor = actors.get(c.req.raw)!;
     const mount = c.req.param('mount');
@@ -675,28 +698,7 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
             capabilities: data.capabilities ?? { attachments: false, compact: false, interrupt: true },
           });
         }
-        const rewritten = (data.messages ?? []).map(msg => {
-          const msgId = typeof msg.id === 'string' ? msg.id : '';
-          const mediaList = Array.isArray(msg.media) ? msg.media : undefined;
-          const nextMedia = mediaList && msgId
-            ? mediaList.map(item => {
-                if (!item || typeof item !== 'object') return item;
-                const rec = item as Record<string, unknown>;
-                if (typeof rec.url === 'string' && rec.url.startsWith('/api/')) {
-                  return {
-                    ...rec,
-                    url: `/api/hub/v1/federation/mounts/${mount}/media/${encodeURIComponent(msgId)}/${mediaResourceId(rec.url)}`,
-                  };
-                }
-                return item;
-              })
-            : mediaList;
-          return {
-            ...msg,
-            sessionKey: `federated:${mount}`,
-            ...(nextMedia !== undefined ? { media: nextMedia } : {}),
-          };
-        });
+        const rewritten = rewriteSnapshotMessages(mount, data.messages ?? []);
         return c.json({
           revision: data.revision ?? 0,
           ...(typeof data.etag === 'string' ? { etag: data.etag } : {}),
@@ -705,6 +707,118 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
           running: data.running === true,
           ...(typeof data.activeRunId === 'string' ? { activeRunId: data.activeRunId } : {}),
           capabilities: data.capabilities ?? { attachments: false, compact: false, interrupt: true },
+        });
+      } catch { hadTransient = true; }
+    }
+    return hadTransient ? c.body(null, 503) : c.notFound();
+  });
+  app.get('/mounts/:mount/stream', async c => {
+    const actor = actors.get(c.req.raw)!;
+    const check = checks.get(c.req);
+    const mount = c.req.param('mount');
+    if (!/^[a-f0-9-]{36}$/.test(mount)) return c.body(null, 400);
+    const rawSince = c.req.query('since');
+    const sinceQuery = rawSince && /^[a-f0-9]{16,64}$/.test(rawSince) ? `?since=${rawSince}` : '';
+    let hadTransient = false;
+    for (const target of mounts.sources(actor, mount)) {
+      const peer = peers.find(p => bindingKey(p.recipient.binding) === bindingKey(target.binding)
+        && principalKey(p.recipient.actor) === principalKey(actor));
+      if (!peer) continue;
+      try {
+        const reply = await peer.dispatch(peer.recipient, `/sessions/${target.grantId}/stream${sinceQuery}`, c.req.raw.signal);
+        if (reply.status !== 200 || !reply.body) {
+          if (reply.status >= 500 || reply.status === 408 || reply.status === 429) hadTransient = true;
+          await reply.body?.cancel();
+          continue;
+        }
+        const ct = reply.headers.get('content-type') ?? '';
+        if (!ct.toLowerCase().startsWith('text/event-stream')) {
+          await reply.body.cancel();
+          continue;
+        }
+        const upstream = reply.body.getReader();
+        const decoder = new TextDecoder();
+        const encoder = new TextEncoder();
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            let buffer = '';
+            let stopped = false;
+            const finish = () => {
+              if (!stopped) {
+                stopped = true;
+                upstream.cancel().catch(() => undefined);
+                try { controller.close(); } catch { /* already closed */ }
+              }
+            };
+            const send = (frame: string) => {
+              if (stopped) return false;
+              try { controller.enqueue(encoder.encode(frame)); return true; } catch { finish(); return false; }
+            };
+            void (async () => {
+              try {
+                while (!stopped && !c.req.raw.signal.aborted) {
+                  const { done, value } = await upstream.read();
+                  if (done) break;
+                  buffer += decoder.decode(value, { stream: true });
+                  let idx: number;
+                  while ((idx = buffer.indexOf('\n\n')) !== -1) {
+                    const block = buffer.slice(0, idx);
+                    buffer = buffer.slice(idx + 2);
+                    if (!block) continue;
+                    try { await check?.(); } catch {
+                      send('event: revoked\ndata: {}\n\n');
+                      finish();
+                      return;
+                    }
+                    if (block.startsWith(':')) {
+                      if (!send(block + '\n\n')) return;
+                      continue;
+                    }
+                    let eventName = 'message';
+                    const dataLines: string[] = [];
+                    for (const line of block.split('\n')) {
+                      if (line.startsWith('event:')) eventName = line.slice(6).trim();
+                      else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart());
+                    }
+                    if (eventName === 'delta' && dataLines.length > 0) {
+                      try {
+                        const parsed = JSON.parse(dataLines.join('\n')) as Record<string, unknown>;
+                        if (Array.isArray(parsed.upsert)) {
+                          parsed.upsert = rewriteSnapshotMessages(mount, parsed.upsert as Array<Record<string, unknown>>);
+                        }
+                        if (!send(`event: delta\ndata: ${JSON.stringify(parsed)}\n\n`)) return;
+                        continue;
+                      } catch {
+                        if (!send('event: reset\ndata: {}\n\n')) return;
+                        finish();
+                        return;
+                      }
+                    }
+                    if (!send(block + '\n\n')) return;
+                    if (eventName === 'revoked' || eventName === 'reset') {
+                      finish();
+                      return;
+                    }
+                  }
+                }
+              } catch {
+                /* Upstream closed or aborted; client reconnects. */
+              } finally {
+                finish();
+              }
+            })();
+          },
+          cancel() {
+            upstream.cancel().catch(() => undefined);
+          },
+        });
+        return new Response(stream, {
+          status: 200,
+          headers: {
+            'content-type': 'text/event-stream; charset=utf-8',
+            'cache-control': 'private, no-store, no-transform',
+            'x-accel-buffering': 'no',
+          },
         });
       } catch { hadTransient = true; }
     }

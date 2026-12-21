@@ -42,6 +42,7 @@ export type SessionRichHandlers = {
     activeRunId?: string;
     capabilities: { attachments: boolean; compact: boolean; interrupt: boolean };
   } | undefined>;
+  stream?(peer: Recipient, target: import('./read-authority.js').ReadTarget, signal: AbortSignal, since: string | undefined, allowed: () => boolean): Promise<Response | undefined> | Response | undefined;
   media?(peer: Recipient, target: import('./read-authority.js').ReadTarget, messageId: string, resourceId: string, signal: AbortSignal): Promise<{
     contentType: string;
     bytes: Uint8Array;
@@ -223,6 +224,15 @@ export function publicationServer(identity: PeerIdentity, peers: readonly PeerRo
       return extras.richHandlers.snapshot(peer, target, req.signal, since).then(snap => {
         if (!allowed() || !snap) return new Response(null, { status: 404 });
         return Response.json(snap);
+      });
+    }
+    if (parts[3] === 'stream' && req.method === 'GET' && target) {
+      if (!extras?.richHandlers?.stream) return new Response(null, { status: 404 });
+      const rawSince = new URL(req.url).searchParams.get('since') ?? undefined;
+      const since = rawSince && /^[a-f0-9]{16,64}$/.test(rawSince) ? rawSince : undefined;
+      return Promise.resolve(extras.richHandlers.stream(peer, target, req.signal, since, () => !!allowed())).then(res => {
+        if (!allowed() || !res) return new Response(null, { status: 404 });
+        return res;
       });
     }
     if (parts[3] === 'detail' && parts[4] && target) {

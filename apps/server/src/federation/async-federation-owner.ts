@@ -26,6 +26,9 @@ type WorkerMessage =
   | { kind: 'startupError'; message: string }
   | { kind: 'closed' }
   | { kind: 'httpResult'; reqId: number; status: number; headers: [string, string][]; body: Uint8Array }
+  | { kind: 'httpStreamStart'; reqId: number; status: number; headers: [string, string][] }
+  | { kind: 'httpStreamChunk'; reqId: number; chunk: Uint8Array }
+  | { kind: 'httpStreamEnd'; reqId: number }
   | { kind: 'rpcAbort'; id: number }
   | { kind: 'rpc'; id: number; method: 'authCheck'; reqId: number }
   | { kind: 'rpc'; id: number; method: 'deckSnapshot'; key: string }
@@ -108,7 +111,18 @@ export async function startAsyncFederation(
   const stop = new AbortController();
   const pendingHttp = new Map<
     number,
-    { resolve(res: { status: number; headers: [string, string][]; body: Uint8Array }): void; reject(err: Error): void }
+    {
+      resolve(res: { status: number; headers: [string, string][]; body?: Uint8Array; stream?: ReadableStream<Uint8Array> }): void;
+      reject(err: Error): void;
+    }
+  >();
+  const activeStreams = new Map<
+    number,
+    {
+      enqueue(chunk: Uint8Array): void;
+      close(): void;
+      error(err: Error): void;
+    }
   >();
   const activeChecks = new Map<number, () => Promise<unknown>>();
   const activeRpcAborts = new Map<number, AbortController>();
@@ -121,6 +135,8 @@ export async function startAsyncFederation(
       resolveClosed();
       for (const [, waiter] of pendingHttp) waiter.reject(new Error('Federation owner exited'));
       pendingHttp.clear();
+      for (const [, s] of activeStreams) s.close();
+      activeStreams.clear();
       activeChecks.clear();
       for (const [, ac] of activeRpcAborts) ac.abort();
       activeRpcAborts.clear();
@@ -228,6 +244,55 @@ export async function startAsyncFederation(
         pendingHttp.delete(msg.reqId);
         waiter.resolve({ status: msg.status, headers: msg.headers, body: msg.body });
       }
+      return;
+    }
+    if (msg.kind === 'httpStreamStart') {
+      const waiter = pendingHttp.get(msg.reqId);
+      if (!waiter) {
+        if (!closed) try { worker.postMessage({ kind: 'httpAbort', reqId: msg.reqId }); } catch { /* ignore */ }
+        return;
+      }
+      pendingHttp.delete(msg.reqId);
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          let finished = false;
+          const done = () => {
+            if (finished) return;
+            finished = true;
+            activeStreams.delete(msg.reqId);
+            activeChecks.delete(msg.reqId);
+            try { controller.close(); } catch { /* already closed */ }
+          };
+          activeStreams.set(msg.reqId, {
+            enqueue(chunk) {
+              if (finished) return;
+              try { controller.enqueue(chunk); } catch { done(); }
+            },
+            close: done,
+            error(err) {
+              if (finished) return;
+              finished = true;
+              activeStreams.delete(msg.reqId);
+              activeChecks.delete(msg.reqId);
+              try { controller.error(err); } catch { /* already errored */ }
+            },
+          });
+        },
+        cancel() {
+          activeStreams.delete(msg.reqId);
+          activeChecks.delete(msg.reqId);
+          if (!closed) try { worker.postMessage({ kind: 'httpAbort', reqId: msg.reqId }); } catch { /* ignore */ }
+        },
+      });
+      waiter.resolve({ status: msg.status, headers: msg.headers, stream });
+      return;
+    }
+    if (msg.kind === 'httpStreamChunk') {
+      activeStreams.get(msg.reqId)?.enqueue(msg.chunk);
+      return;
+    }
+    if (msg.kind === 'httpStreamEnd') {
+      activeStreams.get(msg.reqId)?.close();
       return;
     }
     if (msg.kind === 'rpcAbort') {
@@ -346,7 +411,7 @@ export async function startAsyncFederation(
         };
         request.signal.addEventListener('abort', onAbort, { once: true });
 
-        let result: { status: number; headers: [string, string][]; body: Uint8Array };
+        let result: { status: number; headers: [string, string][]; body?: Uint8Array; stream?: ReadableStream<Uint8Array> };
         try {
           result = await new Promise((resolve, reject) => {
             pendingHttp.set(reqId, { resolve, reject });
@@ -366,15 +431,26 @@ export async function startAsyncFederation(
             worker.postMessage(payload, transfer);
           });
         } finally {
-          request.signal.removeEventListener('abort', onAbort);
-          activeChecks.delete(reqId);
           pendingHttp.delete(reqId);
+          if (!activeStreams.has(reqId)) {
+            request.signal.removeEventListener('abort', onAbort);
+            activeChecks.delete(reqId);
+          }
+        }
+
+        if (result.stream) {
+          const resHeaders = new Headers(result.headers);
+          if (!resHeaders.has('cache-control')) resHeaders.set('cache-control', 'private, no-store, no-transform');
+          return new Response(result.stream, { status: result.status, headers: resHeaders });
         }
 
         await authority.check();
+        request.signal.removeEventListener('abort', onAbort);
+        activeChecks.delete(reqId);
         const resHeaders = new Headers(result.headers);
         if (!resHeaders.has('cache-control')) resHeaders.set('cache-control', 'private, no-store');
-        return new Response(result.body.byteLength > 0 ? Buffer.from(result.body) : null, {
+        const outBody = result.body ?? new Uint8Array(0);
+        return new Response(outBody.byteLength > 0 ? Buffer.from(outBody) : null, {
           status: result.status,
           headers: resHeaders,
         });

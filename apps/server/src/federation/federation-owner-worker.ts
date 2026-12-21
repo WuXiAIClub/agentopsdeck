@@ -271,8 +271,33 @@ port.on('message', (raw: MainToWorkerMessage) => {
           recoveryScope: raw.recoveryScope,
         });
         const res = await app.fetch(req);
-        const buf = new Uint8Array(await res.arrayBuffer());
         const resHeaders = [...res.headers.entries()];
+        const ct = res.headers.get('content-type') ?? '';
+        if (res.status === 200 && res.body && ct.toLowerCase().startsWith('text/event-stream')) {
+          if (!closing) {
+            port.postMessage({ kind: 'httpStreamStart', reqId: raw.reqId, status: res.status, headers: resHeaders });
+          }
+          const reader = res.body.getReader();
+          const onAbort = () => { reader.cancel().catch(() => undefined); };
+          ac.signal.addEventListener('abort', onAbort, { once: true });
+          try {
+            while (!closing && !ac.signal.aborted) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (value && value.byteLength > 0 && !closing) {
+                const copy = value.slice();
+                const transfer = copy.buffer instanceof ArrayBuffer ? [copy.buffer] : [];
+                port.postMessage({ kind: 'httpStreamChunk', reqId: raw.reqId, chunk: copy }, transfer);
+              }
+            }
+          } finally {
+            ac.signal.removeEventListener('abort', onAbort);
+            reader.cancel().catch(() => undefined);
+            if (!closing) port.postMessage({ kind: 'httpStreamEnd', reqId: raw.reqId });
+          }
+          return;
+        }
+        const buf = new Uint8Array(await res.arrayBuffer());
         if (!closing) {
           const transfer = buf.byteLength > 0 && buf.buffer instanceof ArrayBuffer ? [buf.buffer] : [];
           port.postMessage(

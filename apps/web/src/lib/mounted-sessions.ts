@@ -68,10 +68,36 @@ function mountId(id: unknown): asserts id is string {
   if (typeof id !== 'string' || !uuid.test(id)) throw new Error('Invalid mount');
 }
 
+export type MountedStreamEvent =
+  | {
+      type: 'status';
+      revision: number;
+      etag: string;
+      running: boolean;
+      activeRunId?: string;
+      capabilities: { attachments: boolean; compact: boolean; interrupt: boolean };
+    }
+  | {
+      type: 'delta';
+      revision: number;
+      baseEtag: string;
+      etag: string;
+      unchangedCount: number;
+      upsert: ChatMessage[];
+      total: number;
+      session: Record<string, unknown> | null;
+      running: boolean;
+      activeRunId?: string;
+      capabilities: { attachments: boolean; compact: boolean; interrupt: boolean };
+    }
+  | { type: 'reset'; etag?: string }
+  | { type: 'revoked' };
+
 // Create per signed-in view. No requests on construction and no persistent transcript cache.
 export function mountedSessions(read: (path: string, signal: AbortSignal) => Promise<unknown>,
   epoch: () => number, enabled = false,
-  write?: (path: string, signal: AbortSignal, body?: object, method?: 'POST' | 'PATCH' | 'DELETE') => Promise<unknown>) {
+  write?: (path: string, signal: AbortSignal, body?: object, method?: 'POST' | 'PATCH' | 'DELETE') => Promise<unknown>,
+  streamFetch?: (path: string, signal: AbortSignal) => Promise<Response>) {
   const original = epoch();
   function check(signal: AbortSignal) {
     signal.throwIfAborted();
@@ -532,6 +558,117 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
         ...(typeof data.activeRunId === 'string' && data.activeRunId ? { activeRunId: data.activeRunId } : {}),
         capabilities,
       };
+    },
+    async stream(
+      id: string,
+      since: string | undefined,
+      signal: AbortSignal,
+      onEvent: (event: MountedStreamEvent) => void,
+    ): Promise<'ended' | 'reset' | 'revoked' | 'unsupported'> {
+      if (!enabled || !streamFetch) return 'unsupported';
+      check(signal);
+      mountId(id);
+      const q = since && /^[a-f0-9]{16,64}$/.test(since) ? `?since=${since}` : '';
+      const response = await streamFetch(root + '/' + id + '/stream' + q, signal);
+      check(signal);
+      if (response.status === 404) {
+        await response.body?.cancel().catch(() => undefined);
+        return 'unsupported';
+      }
+      if (response.status === 401 || response.status === 403) {
+        await response.body?.cancel().catch(() => undefined);
+        return 'revoked';
+      }
+      if (!response.ok || !response.body) {
+        await response.body?.cancel().catch(() => undefined);
+        throw new Error(`Stream unavailable (${response.status})`);
+      }
+      const ct = response.headers.get('content-type') ?? '';
+      if (!ct.toLowerCase().startsWith('text/event-stream')) {
+        await response.body.cancel().catch(() => undefined);
+        return 'unsupported';
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      try {
+        while (!signal.aborted) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          check(signal);
+          buffer += decoder.decode(value, { stream: true });
+          let idx: number;
+          while ((idx = buffer.indexOf('\n\n')) !== -1) {
+            const block = buffer.slice(0, idx);
+            buffer = buffer.slice(idx + 2);
+            if (!block || block.startsWith(':')) continue;
+            let eventName = 'message';
+            const dataLines: string[] = [];
+            for (const line of block.split('\n')) {
+              if (line.startsWith('event:')) eventName = line.slice(6).trim();
+              else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart());
+            }
+            if (eventName === 'revoked') {
+              onEvent({ type: 'revoked' });
+              return 'revoked';
+            }
+            if (eventName === 'reset') {
+              let etag: string | undefined;
+              if (dataLines.length) {
+                try {
+                  const parsed = JSON.parse(dataLines.join('\n')) as { etag?: unknown };
+                  if (typeof parsed.etag === 'string') etag = parsed.etag;
+                } catch { /* ignore */ }
+              }
+              onEvent(etag ? { type: 'reset', etag } : { type: 'reset' });
+              return 'reset';
+            }
+            if (!dataLines.length) continue;
+            const parsed = JSON.parse(dataLines.join('\n')) as Record<string, unknown>;
+            const caps = parsed.capabilities && typeof parsed.capabilities === 'object'
+              ? parsed.capabilities as Record<string, unknown>
+              : {};
+            const capabilities = {
+              attachments: caps.attachments === true,
+              compact: caps.compact === true,
+              interrupt: caps.interrupt !== false,
+            };
+            if (eventName === 'status' && typeof parsed.etag === 'string') {
+              onEvent({
+                type: 'status',
+                revision: typeof parsed.revision === 'number' ? parsed.revision : 0,
+                etag: parsed.etag,
+                running: parsed.running === true,
+                ...(typeof parsed.activeRunId === 'string' && parsed.activeRunId ? { activeRunId: parsed.activeRunId } : {}),
+                capabilities,
+              });
+            } else if (
+              eventName === 'delta'
+              && typeof parsed.baseEtag === 'string'
+              && typeof parsed.etag === 'string'
+              && typeof parsed.unchangedCount === 'number'
+              && Array.isArray(parsed.upsert)
+            ) {
+              onEvent({
+                type: 'delta',
+                revision: typeof parsed.revision === 'number' ? parsed.revision : 0,
+                baseEtag: parsed.baseEtag,
+                etag: parsed.etag,
+                unchangedCount: parsed.unchangedCount,
+                upsert: parsed.upsert as ChatMessage[],
+                total: typeof parsed.total === 'number' ? parsed.total : parsed.unchangedCount + parsed.upsert.length,
+                session: parsed.session && typeof parsed.session === 'object' ? parsed.session as Record<string, unknown> : null,
+                running: parsed.running === true,
+                ...(typeof parsed.activeRunId === 'string' && parsed.activeRunId ? { activeRunId: parsed.activeRunId } : {}),
+                capabilities,
+              });
+            }
+          }
+        }
+        return 'ended';
+      } finally {
+        reader.cancel().catch(() => undefined);
+      }
     },
     async models(id: string, signal: AbortSignal): Promise<{
       supported: boolean;

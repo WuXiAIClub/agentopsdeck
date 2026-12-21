@@ -2,8 +2,53 @@ import { X509Certificate } from 'node:crypto';
 import { Agent, createServer, request } from 'node:https';
 import { checkServerIdentity } from 'node:tls';
 import type { TLSSocket } from 'node:tls';
+import { brotliCompress, brotliDecompress, constants, gunzip, gzip } from 'node:zlib';
+import { promisify } from 'node:util';
 import { bindingKey, principalKey } from './foundation.js';
 import type { Recipient } from './invitations.js';
+
+const brotliCompressAsync = promisify(brotliCompress);
+const brotliDecompressAsync = promisify(brotliDecompress);
+const gzipAsync = promisify(gzip);
+const gunzipAsync = promisify(gunzip);
+const COMPRESS_MIN_BYTES = 1024;
+const JSON_CONTENT_TYPE_RE = /^application\/json(?:;|$)/i;
+
+function selectPeerEncoding(acceptEncoding: string | undefined): 'br' | 'gzip' | undefined {
+  if (!acceptEncoding) return undefined;
+  let brQ = 0;
+  let gzipQ = 0;
+  for (const part of acceptEncoding.split(',')) {
+    const [rawName, ...params] = part.trim().toLowerCase().split(';');
+    const name = rawName?.trim();
+    if (name !== 'br' && name !== 'gzip') continue;
+    let q = 1;
+    for (const p of params) {
+      const m = /^q\s*=\s*(\d(?:\.\d{0,3})?)$/.exec(p.trim());
+      if (m) q = Number(m[1]);
+    }
+    if (name === 'br') brQ = Math.max(brQ, q);
+    else gzipQ = Math.max(gzipQ, q);
+  }
+  if (brQ > 0 && brQ >= gzipQ) return 'br';
+  if (gzipQ > 0) return 'gzip';
+  return undefined;
+}
+
+async function compressPeerBody(body: Buffer, encoding: 'br' | 'gzip'): Promise<Buffer> {
+  if (encoding === 'br') {
+    return brotliCompressAsync(body, { params: { [constants.BROTLI_PARAM_QUALITY]: 4 } });
+  }
+  return gzipAsync(body, { level: 6 });
+}
+
+async function decompressPeerBody(body: Buffer, encoding: string | undefined, limit: number): Promise<Buffer> {
+  const norm = encoding?.trim().toLowerCase();
+  if (!norm || norm === 'identity') return body;
+  if (norm === 'br') return brotliDecompressAsync(body, { maxOutputLength: limit });
+  if (norm === 'gzip') return gunzipAsync(body, { maxOutputLength: limit });
+  throw new Error('Unsupported peer content-encoding');
+}
 
 export type PeerIdentity = { cert: Buffer; key: Buffer; ca: Buffer };
 export type PeerRoute = { recipient: Recipient; certificate: Buffer };
@@ -22,6 +67,7 @@ function method(path: string) {
   if (/^\/sessions\/[a-f0-9-]{36}\/resource\/(?:token-usage|files|skills|goal|guidance|interactions|automation)(?:\?[a-zA-Z0-9_=&.%-]{0,512})?$/.test(path)) return 'GET';
   if (/^\/sessions\/[a-f0-9-]{36}\/resource-write$/.test(path)) return 'POST';
   if (/^\/sessions\/[a-f0-9-]{36}\/snapshot(?:\?since=[a-f0-9]{16,64})?$/.test(path)) return 'GET';
+  if (/^\/sessions\/[a-f0-9-]{36}\/stream(?:\?since=[a-f0-9]{16,64})?$/.test(path)) return 'GET';
   if (/^\/sessions\/[a-f0-9-]{36}\/detail\/[^/?#]{1,512}$/.test(path)) return 'GET';
   if (/^\/sessions\/[a-f0-9-]{36}\/media\/[^/?#]{1,512}\/[a-f0-9]{64}$/.test(path)) return 'GET';
   if (path === '/layouts') return 'GET';
@@ -116,17 +162,71 @@ export function peerServer(identity: PeerIdentity, routes: readonly PeerRoute[] 
           }
           payload = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
         }
+        const isStream = /^\/sessions\/[a-f0-9-]{36}\/stream(?:\?|$)/.test(path);
         const disconnected = new AbortController();
         res.once('close', () => disconnected.abort());
+        const requestSignal = isStream
+          ? disconnected.signal
+          : AbortSignal.any([disconnected.signal, AbortSignal.timeout(path === '/hub-proxy' ? 20000 : isCommand ? 15000 : 5000)]);
         const response = await handle(structuredClone(peer), new Request('https://peer.invalid' + path,
-          { method: req.method!, ...(payload !== undefined ? { body: payload } : {}),
-            signal: AbortSignal.any([disconnected.signal, AbortSignal.timeout(path === '/hub-proxy' ? 20000 : isCommand ? 15000 : 5000)]) }));
-        const body = Buffer.from(await response.arrayBuffer());
-        if (body.length > maxBytes) throw new Error();
+          { method: req.method!, ...(payload !== undefined ? { body: payload } : {}), signal: requestSignal }));
         const contentType = response.headers.get('content-type') || 'application/json';
+        if (isStream && response.status === 200 && contentType.toLowerCase().startsWith('text/event-stream') && response.body) {
+          res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+          res.setHeader('Cache-Control', 'private, no-store, no-transform');
+          res.setHeader('X-Accel-Buffering', 'no');
+          res.setHeader('Connection', 'keep-alive');
+          res.writeHead(200);
+          res.flushHeaders();
+          const reader = response.body.getReader();
+          try {
+            while (!disconnected.signal.aborted && !res.destroyed) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (value && value.byteLength > 0 && !res.destroyed) {
+                const ok = res.write(value);
+                if (!ok) {
+                  await new Promise<void>(resolve => {
+                    const doneWait = () => {
+                      res.off('drain', doneWait);
+                      res.off('close', doneWait);
+                      resolve();
+                    };
+                    res.once('drain', doneWait);
+                    res.once('close', doneWait);
+                  });
+                }
+              }
+            }
+          } finally {
+            reader.cancel().catch(() => undefined);
+            if (!res.writableEnded && !res.destroyed) res.end();
+          }
+          return;
+        }
+        const rawBody = Buffer.from(await response.arrayBuffer());
+        if (rawBody.length > maxBytes) throw new Error();
+        let outBody: Buffer = rawBody;
         res.setHeader('Content-Type', contentType);
-        res.writeHead(response.status).end(body);
-      } catch { res.writeHead(503).end(); }
+        if (req.method === 'GET' && response.status === 200 && JSON_CONTENT_TYPE_RE.test(contentType)) {
+          res.setHeader('Vary', 'Accept-Encoding');
+          if (rawBody.length >= COMPRESS_MIN_BYTES) {
+            const accept = typeof req.headers['accept-encoding'] === 'string' ? req.headers['accept-encoding'] : undefined;
+            const encoding = selectPeerEncoding(accept);
+            if (encoding) {
+              const compressed = await compressPeerBody(rawBody, encoding);
+              if (compressed.length < rawBody.length) {
+                outBody = compressed;
+                res.setHeader('Content-Encoding', encoding);
+              }
+            }
+          }
+        }
+        res.writeHead(response.status).end(outBody);
+      } catch {
+        if (!res.headersSent) res.writeHead(503).end();
+        else if (!res.writableEnded && !res.destroyed) res.end();
+      }
     });
   const unsubscribe = registry.subscribe(() => {
     server.setSecureContext({
@@ -162,18 +262,73 @@ export function peerDispatch(origin: string, identity: PeerIdentity, route: Peer
     if (bindingKey(target.binding) !== binding || principalKey(target.actor) !== actor)
       throw new Error('Wrong peer scope');
     const verb = method(path);
+    const isStream = /^\/sessions\/[a-f0-9-]{36}\/stream(?:\?|$)/.test(path);
+    const isMedia = path.includes('/media/');
     const expectsBody = path.endsWith('/submit') || path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write') || path === '/hub-proxy';
     if (expectsBody !== !!submission) throw new Error('Invalid peer payload');
     const timeoutMs = path === '/hub-proxy' ? 20000
       : (path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write')) ? 15000
       : path.includes('/snapshot') ? 12000
       : 8000;
+    const reqHeaders: Record<string, string> = {};
+    if (isStream) {
+      reqHeaders.accept = 'text/event-stream';
+    } else if (verb === 'GET' && !isMedia) {
+      reqHeaders['accept-encoding'] = 'br, gzip';
+    }
     const sendOnce = (allowReuse: boolean): Promise<Response> => new Promise<Response>((resolve, reject) => {
-      const req = request(endpoint, { ...identity, ca: trustedCas, path, method: verb, agent: allowReuse ? agent : false, rejectUnauthorized: true,
-        signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
+      let responded = false;
+      const req = request(endpoint, {
+        ...identity,
+        ca: trustedCas,
+        path,
+        method: verb,
+        headers: reqHeaders,
+        agent: (!isStream && allowReuse) ? agent : false,
+        rejectUnauthorized: true,
+        signal: isStream ? signal : AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
         checkServerIdentity: (host, cert) => checkServerIdentity(host, cert)
           ?? (cert.fingerprint256 === pin ? undefined : new Error('Wrong peer certificate')),
       }, incoming => {
+        responded = true;
+        const status = incoming.statusCode ?? 502;
+        if (status >= 300 && status < 400) {
+          incoming.destroy();
+          return reject(new Error('Unexpected redirect'));
+        }
+        const contentType = incoming.headers['content-type'];
+        if (isStream && status === 200 && typeof contentType === 'string' && contentType.toLowerCase().startsWith('text/event-stream')) {
+          const stream = new ReadableStream<Uint8Array>({
+            start(controller) {
+              let closed = false;
+              const finish = () => {
+                if (!closed) {
+                  closed = true;
+                  try { controller.close(); } catch { /* already closed */ }
+                }
+              };
+              incoming.on('data', (chunk: Buffer) => {
+                if (closed) return;
+                try { controller.enqueue(new Uint8Array(chunk)); } catch { closed = true; incoming.destroy(); req.destroy(); }
+              });
+              incoming.once('end', finish);
+              incoming.once('close', finish);
+              incoming.once('error', err => {
+                if (!closed) {
+                  closed = true;
+                  try { controller.error(err); } catch { /* already errored */ }
+                }
+              });
+            },
+            cancel() {
+              incoming.destroy();
+              req.destroy();
+            },
+          });
+          resolve(new Response(stream, { status: 200, headers: { 'content-type': contentType } }));
+          return;
+        }
+        const contentEncoding = typeof incoming.headers['content-encoding'] === 'string' ? incoming.headers['content-encoding'] : undefined;
         const chunks: Buffer[] = [];
         let size = 0;
         incoming.on('error', reject);
@@ -183,15 +338,20 @@ export function peerDispatch(origin: string, identity: PeerIdentity, route: Peer
           else chunks.push(chunk);
         });
         incoming.on('end', () => {
-          const status = incoming.statusCode ?? 502;
-          if (status >= 300 && status < 400) return reject(new Error('Unexpected redirect'));
-          const contentType = incoming.headers['content-type'];
-          const headers = typeof contentType === 'string' && contentType ? { 'content-type': contentType } : undefined;
-          resolve(new Response(status === 204 ? null : new Uint8Array(Buffer.concat(chunks)), { status, ...(headers ? { headers } : {}) }));
+          void (async () => {
+            try {
+              const raw = status === 204 ? Buffer.alloc(0) : Buffer.concat(chunks);
+              const decoded = status === 204 ? raw : await decompressPeerBody(raw, contentEncoding, maxBytes);
+              const headers = typeof contentType === 'string' && contentType ? { 'content-type': contentType } : undefined;
+              resolve(new Response(status === 204 ? null : new Uint8Array(decoded), { status, ...(headers ? { headers } : {}) }));
+            } catch (err) {
+              reject(err);
+            }
+          })();
         });
       });
       req.on('error', err => {
-        if (allowReuse && req.reusedSocket && verb === 'GET' && !signal.aborted) {
+        if (!responded && !isStream && allowReuse && req.reusedSocket && verb === 'GET' && !signal.aborted) {
           sendOnce(false).then(resolve, reject);
           return;
         }

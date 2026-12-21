@@ -248,3 +248,47 @@ test('inbox, mount metadata, dynamic session share, preview, and pairing endpoin
   assert.ok(calls.some(c => c.method === 'DELETE' && c.path.endsWith('/pairing/recipients/alice')));
   assert.ok(calls.some(c => c.method === 'DELETE' && c.path.endsWith('/pairing/imports/from-a')));
 });
+
+test('mountedSessions stream parses status/delta/reset/revoked and falls back on 404', async () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  const signal = new AbortController().signal;
+  const makeStream = (chunks: string[]) => new Response(new ReadableStream<Uint8Array>({
+    start(controller) {
+      const enc = new TextEncoder();
+      for (const c of chunks) controller.enqueue(enc.encode(c));
+      controller.close();
+    },
+  }), { status: 200, headers: { 'content-type': 'text/event-stream; charset=utf-8' } });
+
+  const events: Array<{ type: string; etag?: string; unchangedCount?: number }> = [];
+  const client = mountedSessions(
+    async () => ({}),
+    () => 1,
+    true,
+    undefined,
+    async path => {
+      assert.equal(path, `/api/hub/v1/federation/mounts/${id}/stream?since=${'a'.repeat(24)}`);
+      return makeStream([
+        ': ping\n\n',
+        `event: status\ndata: {"revision":5,"etag":"${'a'.repeat(24)}","running":true,"capabilities":{"attachments":true,"compact":false,"interrupt":true}}\n\n`,
+        `event: delta\ndata: {"revision":6,"baseEtag":"${'a'.repeat(24)}","etag":"${'b'.repeat(24)}","unchangedCount":2,"upsert":[{"id":"m3","role":"user","text":"hi","sessionKey":"federated:${id}","createdAt":3}],"total":3,"session":null,"running":true,"capabilities":{"attachments":true,"compact":false,"interrupt":true}}\n\n`,
+        `event: reset\ndata: {"etag":"${'c'.repeat(24)}"}\n\n`,
+      ]);
+    },
+  );
+  const outcome = await client.stream(id, 'a'.repeat(24), signal, ev => {
+    events.push({ type: ev.type, ...(ev.type !== 'revoked' && ev.etag ? { etag: ev.etag } : {}), ...(ev.type === 'delta' ? { unchangedCount: ev.unchangedCount } : {}) });
+  });
+  assert.equal(outcome, 'reset');
+  assert.deepEqual(events, [
+    { type: 'status', etag: 'a'.repeat(24) },
+    { type: 'delta', etag: 'b'.repeat(24), unchangedCount: 2 },
+    { type: 'reset', etag: 'c'.repeat(24) },
+  ]);
+
+  const fallbackClient = mountedSessions(async () => ({}), () => 1, true, undefined, async () => new Response(null, { status: 404 }));
+  assert.equal(await fallbackClient.stream(id, undefined, signal, () => undefined), 'unsupported');
+
+  const revokedClient = mountedSessions(async () => ({}), () => 1, true, undefined, async () => new Response(null, { status: 403 }));
+  assert.equal(await revokedClient.stream(id, undefined, signal, () => undefined), 'revoked');
+});

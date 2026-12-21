@@ -255,3 +255,157 @@ test('mutual TLS binds an invitation and conversation to one receiving principal
   owner.revoke(binding, id);
   assert.equal((await view.request(history)).status, 404);
 });
+
+test('federation mTLS negotiates brotli compression and streams delta SSE events through memberHttp', async t => {
+  const { request: httpsRequest } = await import('node:https');
+  const { brotliDecompressSync } = await import('node:zlib');
+  const dir = mkdtempSync(join(tmpdir(), 'aod-sse-br-'));
+  const host = '127.0.0.1';
+  const probe = createServer();
+  await new Promise<void>(resolve => probe.listen(0, host, resolve));
+  const addr = probe.address();
+  assert.ok(addr && typeof addr !== 'string');
+  const port = addr.port;
+  await new Promise<void>(resolve => probe.close(() => resolve()));
+
+  function makeCert(name: string) {
+    const key = join(dir, name + '.key'), cert = join(dir, name + '.crt');
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256',
+      '-nodes', '-days', '1', '-subj', '/CN=' + name, '-addext', 'subjectAltName=IP:127.0.0.1',
+      '-keyout', key, '-out', cert], { stdio: 'ignore' });
+    return { key, cert };
+  }
+  const pubCert = makeCert('pub');
+  const subCert = makeCert('sub');
+  const nodeId = 'node_00000000-0000-4000-8000-0000000000aa';
+  const hubB = 'hub-b';
+  const inviteId = randomUUID();
+  const expires = Date.now() + 120_000;
+  const sessionKey = 'codex:stream-demo';
+  const deck = new DeckStore();
+  deck.upsertSession({ sessionKey, agentId: 'codex', title: 'Stream Demo', status: 'idle' });
+  const padding = 'Federated transcript compression payload. '.repeat(60);
+  deck.addMessage({ sessionKey, role: 'user', text: 'first ' + padding, id: 'm1', createdAt: 1 });
+  deck.addMessage({ sessionKey, role: 'assistant', text: 'reply ' + padding, id: 'm2', createdAt: 2 });
+
+  const pubFile = join(dir, 'pub.json');
+  writeFileSync(pubFile, JSON.stringify({
+    publication: {
+      ...pubCert, ca: subCert.cert, host, port,
+      recipients: [{ hubId: hubB, bindingId: 'pair', subject: 'alice', certificate: subCert.cert, sessions: { chat: sessionKey } }],
+      offers: [{ id: inviteId, binding: 'pair', alias: 'chat', expires }],
+    },
+  }));
+  const subFile = join(dir, 'sub.json');
+  writeFileSync(subFile, JSON.stringify({
+    imports: [{
+      ...subCert, ca: pubCert.cert, certificate: pubCert.cert,
+      origin: `https://${host}:${port}`, nodeId, subject: 'alice', bindingId: 'pair',
+    }],
+  }));
+
+  const pubService = await startFederation({ file: pubFile, database: join(dir, 'pub.sqlite'), exportEnabled: true, importEnabled: false }, nodeId,
+    { standalone: true, deck, nodeId, connectionId: nodeId, ready: () => true });
+  const subService = await startFederation({ file: subFile, database: ':memory:', exportEnabled: false, importEnabled: true }, hubB);
+  const scope = 'b'.repeat(64);
+  const requests = new AsyncHubMemberRequests({
+    command: async () => ({ principal: { userId: 'alice', admin: false }, recoveryScope: scope }),
+  } as Pick<AsyncHubMemberOwner, 'command'>);
+  t.after(async () => {
+    requests.close();
+    await subService.close();
+    await pubService.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const { recipient, dispatch } = subService.peers[0]!;
+  const app = memberHttp(hubB, requests, subService.mounts, subService.dispatch, subService.peers);
+  const acceptRes = await app.request(`/publishers/pair/invitations/${inviteId}/accept`, {
+    method: 'POST', headers: { 'x-agentopsdeck-recovery-scope': scope },
+  });
+  assert.equal(acceptRes.status, 200);
+  const { mountId } = await acceptRes.json() as { mountId: string };
+
+  // Raw wire check: publisher serves Brotli for large snapshot JSON.
+  const rawWire = await new Promise<{ encoding: string | undefined; bytes: Buffer; decoded: { etag: string; messages: unknown[] } }>((resolve, reject) => {
+    const req = httpsRequest(`https://${host}:${port}/sessions/${inviteId}/snapshot`, {
+      cert: readFileSync(subCert.cert), key: readFileSync(subCert.key), ca: readFileSync(pubCert.cert),
+      headers: { 'accept-encoding': 'br, gzip' },
+    }, res => {
+      const chunks: Buffer[] = [];
+      res.on('data', (c: Buffer) => chunks.push(c));
+      res.on('end', () => {
+        const bytes = Buffer.concat(chunks);
+        const enc = typeof res.headers['content-encoding'] === 'string' ? res.headers['content-encoding'] : undefined;
+        const plain = enc === 'br' ? brotliDecompressSync(bytes) : bytes;
+        resolve({ encoding: enc, bytes, decoded: JSON.parse(plain.toString('utf8')) });
+      });
+    });
+    req.on('error', reject);
+    req.end();
+  });
+  assert.equal(rawWire.encoding, 'br');
+  assert.ok(rawWire.bytes.length < 1000);
+  assert.equal(rawWire.decoded.messages.length, 2);
+
+  // peerDispatch transparently decodes Brotli.
+  const snapRes = await app.request(`/mounts/${mountId}/snapshot`);
+  assert.equal(snapRes.status, 200);
+  const snap = await snapRes.json() as { etag: string; messages: Array<{ id: string; sessionKey: string }> };
+  assert.equal(snap.etag, rawWire.decoded.etag);
+  assert.equal(snap.messages.length, 2);
+
+  // Mismatched since triggers reset event and closes.
+  const resetRes = await app.request(`/mounts/${mountId}/stream?since=${'0'.repeat(24)}`);
+  assert.equal(resetRes.status, 200);
+  assert.match(await resetRes.text(), /event: reset/);
+
+  // Matching since receives status, then delta with ONLY the new message (sessionKey rewritten).
+  const streamAc = new AbortController();
+  const streamRes = await app.request(`/mounts/${mountId}/stream?since=${snap.etag}`, { signal: streamAc.signal });
+  assert.equal(streamRes.status, 200);
+  assert.match(streamRes.headers.get('content-type') ?? '', /^text\/event-stream/i);
+  const reader = streamRes.body!.getReader();
+  const decoder = new TextDecoder();
+  const readEvents = async (target: number) => {
+    let buf = '';
+    const events: Array<{ event: string; data: Record<string, unknown> }> = [];
+    while (events.length < target) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let idx: number;
+      while ((idx = buf.indexOf('\n\n')) !== -1) {
+        const block = buf.slice(0, idx);
+        buf = buf.slice(idx + 2);
+        if (!block || block.startsWith(':')) continue;
+        let event = 'message';
+        let data = '';
+        for (const line of block.split('\n')) {
+          if (line.startsWith('event:')) event = line.slice(6).trim();
+          else if (line.startsWith('data:')) data += line.slice(5).trimStart();
+        }
+        events.push({ event, data: JSON.parse(data || '{}') as Record<string, unknown> });
+      }
+    }
+    return events;
+  };
+  const first = await readEvents(1);
+  assert.equal(first[0]?.event, 'status');
+  assert.equal(first[0]?.data.etag, snap.etag);
+
+  deck.addMessage({ sessionKey, role: 'user', text: 'third live delta', id: 'm3', createdAt: 3 });
+  const next = await readEvents(1);
+  assert.equal(next[0]?.event, 'delta');
+  assert.equal(next[0]?.data.baseEtag, snap.etag);
+  assert.equal(next[0]?.data.unchangedCount, 2);
+  const upsert = next[0]?.data.upsert as Array<{ id: string; text: string; sessionKey: string }>;
+  assert.equal(upsert.length, 1);
+  assert.equal(upsert[0]?.id, 'm3');
+  assert.equal(upsert[0]?.sessionKey, `federated:${mountId}`);
+  assert.equal(upsert[0]?.text, 'third live delta');
+  assert.ok(dispatch);
+  assert.ok(recipient);
+  streamAc.abort();
+  await reader.cancel().catch(() => undefined);
+});

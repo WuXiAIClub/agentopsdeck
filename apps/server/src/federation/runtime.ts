@@ -736,78 +736,264 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
           return session.status === 'running' || session.hasActiveRun === true
             || ['running', 'starting', 'waiting'].includes(runtime?.phase ?? '');
         };
+        const buildSnapshotState = async (key: string, signal: AbortSignal) => {
+          const snap = source.remoteDeck
+            ? await source.remoteDeck.snapshot(key, signal)
+            : await (async () => {
+                if (!source.ready(key) && source.hydrate) {
+                  try { await source.hydrate(key, signal); } catch { /* ignore */ }
+                }
+                const session = source.deck.getSession(key);
+                return {
+                  ready: source.ready(key),
+                  session,
+                  messages: session ? source.deck.getMessages(key) : [],
+                  revision: source.deck.changes.revision,
+                };
+              })();
+          if (!snap.ready || !snap.session) return undefined;
+          const rawSession = snap.session as unknown as Record<string, unknown>;
+          const runtimeId = key.split(':')[0] || '';
+          const rtObj = rawSession.runtime as { turnId?: string; phase?: string } | undefined;
+          const activeRunId = typeof rtObj?.turnId === 'string' && rtObj.turnId
+            ? rtObj.turnId
+            : typeof rawSession.activeRunId === 'string' && rawSession.activeRunId
+              ? rawSession.activeRunId
+              : undefined;
+          const running = isRunning(rawSession);
+          const capabilities = {
+            attachments: runtimeId !== 'hermes',
+            compact: runtimeId === 'claude-code' || runtimeId === 'ghcp' || runtimeId === 'antigravity',
+            interrupt: true,
+          };
+          const tail = snap.messages.slice(-160);
+          const origins = audit.originsForSession(key);
+          const enriched = attachFederationOrigins(tail, origins);
+          const entrySigs = enriched.map(item => {
+            const m = item as unknown as Record<string, unknown>;
+            const text = typeof m.text === 'string' ? m.text : '';
+            const orig = m.federationOrigin ? JSON.stringify(m.federationOrigin) : '';
+            return {
+              id: typeof m.id === 'string' ? m.id : '',
+              sig: JSON.stringify([
+                m.id ?? '',
+                text.length,
+                text.slice(-32),
+                m.updatedAt ?? 0,
+                m.status ?? '',
+                Array.isArray(m.media) ? m.media.length : 0,
+                m.toolPhase ?? '',
+                m.toolDetailAvailable ? 1 : 0,
+                orig,
+              ]),
+            };
+          });
+          const last = enriched[enriched.length - 1] as unknown as Record<string, unknown> | undefined;
+          const prev = enriched[enriched.length - 2] as unknown as Record<string, unknown> | undefined;
+          const etag = createHash('sha256').update(JSON.stringify([
+            rawSession.title ?? '',
+            rawSession.status ?? '',
+            rawSession.model ?? '',
+            rawSession.modelOverride ?? '',
+            rawSession.thinkingOverride ?? '',
+            rawSession.totalTokens ?? 0,
+            rawSession.updatedAt ?? 0,
+            running,
+            activeRunId ?? '',
+            rtObj?.phase ?? '',
+            enriched.length,
+            origins.length,
+            prev ? entrySigs[enriched.length - 2]?.sig : null,
+            last ? entrySigs[enriched.length - 1]?.sig : null,
+          ])).digest('hex').slice(0, 24);
+          return {
+            revision: snap.revision,
+            etag,
+            session: snap.session,
+            messages: enriched,
+            entrySigs,
+            running,
+            ...(activeRunId ? { activeRunId } : {}),
+            capabilities,
+          };
+        };
         return {
           async snapshot(peer, target, signal, since) {
             const key = resolveTargetKey(peer, target);
             if (!key) return undefined;
-            const snap = source.remoteDeck
-              ? await source.remoteDeck.snapshot(key, signal)
-              : await (async () => {
-                  if (!source.ready(key) && source.hydrate) {
-                    try { await source.hydrate(key, signal); } catch { /* ignore */ }
-                  }
-                  const session = source.deck.getSession(key);
-                  return {
-                    ready: source.ready(key),
-                    session,
-                    messages: session ? source.deck.getMessages(key) : [],
-                    revision: source.deck.changes.revision,
-                  };
-                })();
-            if (!snap.ready || !snap.session) return undefined;
-            const rawSession = snap.session as unknown as Record<string, unknown>;
-            const runtimeId = key.split(':')[0] || '';
-            const rtObj = rawSession.runtime as { turnId?: string; phase?: string } | undefined;
-            const activeRunId = typeof rtObj?.turnId === 'string' && rtObj.turnId
-              ? rtObj.turnId
-              : typeof rawSession.activeRunId === 'string' && rawSession.activeRunId
-                ? rawSession.activeRunId
-                : undefined;
-            const running = isRunning(rawSession);
-            const capabilities = {
-              attachments: runtimeId !== 'hermes',
-              compact: runtimeId === 'claude-code' || runtimeId === 'ghcp' || runtimeId === 'antigravity',
-              interrupt: true,
-            };
-            const tail = snap.messages.slice(-160);
-            const origins = audit.originsForSession(key);
-            const last = tail[tail.length - 1] as unknown as Record<string, unknown> | undefined;
-            const prev = tail[tail.length - 2] as unknown as Record<string, unknown> | undefined;
-            const etag = createHash('sha256').update(JSON.stringify([
-              rawSession.title ?? '',
-              rawSession.status ?? '',
-              rawSession.model ?? '',
-              rawSession.modelOverride ?? '',
-              rawSession.thinkingOverride ?? '',
-              rawSession.totalTokens ?? 0,
-              rawSession.updatedAt ?? 0,
-              running,
-              activeRunId ?? '',
-              rtObj?.phase ?? '',
-              tail.length,
-              origins.length,
-              prev ? [prev.id, typeof prev.text === 'string' ? prev.text.length : 0, prev.updatedAt ?? 0, prev.status ?? ''] : null,
-              last ? [last.id, typeof last.text === 'string' ? last.text.length : 0, last.updatedAt ?? 0, last.status ?? '', Array.isArray(last.media) ? last.media.length : 0] : null,
-            ])).digest('hex').slice(0, 24);
-            if (since && since === etag) {
+            const state = await buildSnapshotState(key, signal);
+            if (!state) return undefined;
+            if (since && since === state.etag) {
               return {
-                revision: snap.revision,
-                etag,
+                revision: state.revision,
+                etag: state.etag,
                 unchanged: true,
-                running,
-                ...(activeRunId ? { activeRunId } : {}),
-                capabilities,
+                running: state.running,
+                ...(state.activeRunId ? { activeRunId: state.activeRunId } : {}),
+                capabilities: state.capabilities,
               };
             }
             return {
-              revision: snap.revision,
-              etag,
-              session: snap.session,
-              messages: attachFederationOrigins(tail, origins),
-              running,
-              ...(activeRunId ? { activeRunId } : {}),
-              capabilities,
+              revision: state.revision,
+              etag: state.etag,
+              session: state.session,
+              messages: state.messages,
+              running: state.running,
+              ...(state.activeRunId ? { activeRunId: state.activeRunId } : {}),
+              capabilities: state.capabilities,
             };
+          },
+          stream(peer, target, signal, since, allowed) {
+            const key = resolveTargetKey(peer, target);
+            if (!key) return undefined;
+            const encoder = new TextEncoder();
+            const KEEPALIVE_MS = 15_000;
+            const COALESCE_MS = 150;
+            const MAX_LIFETIME_MS = 5 * 60_000;
+            const MAX_DELTA_ITEMS = 20;
+            let closed = false;
+            const loopAbort = new AbortController();
+            const onAbort = () => loopAbort.abort();
+            signal.addEventListener('abort', onAbort, { once: true });
+            const streamSignal = loopAbort.signal;
+
+            const body = new ReadableStream<Uint8Array>({
+              start(controller) {
+                const send = (chunk: string) => {
+                  if (closed || streamSignal.aborted) return false;
+                  try {
+                    controller.enqueue(encoder.encode(chunk));
+                    return true;
+                  } catch {
+                    closed = true;
+                    loopAbort.abort();
+                    return false;
+                  }
+                };
+                const finish = () => {
+                  if (closed) return;
+                  closed = true;
+                  signal.removeEventListener('abort', onAbort);
+                  try { controller.close(); } catch { /* already closed */ }
+                };
+                const sleep = (ms: number) => new Promise<void>(resolve => {
+                  if (streamSignal.aborted || ms <= 0) { resolve(); return; }
+                  const t = setTimeout(() => {
+                    streamSignal.removeEventListener('abort', done);
+                    resolve();
+                  }, ms);
+                  const done = () => { clearTimeout(t); resolve(); };
+                  streamSignal.addEventListener('abort', done, { once: true });
+                });
+
+                void (async () => {
+                  const deadline = Date.now() + MAX_LIFETIME_MS;
+                  let lastEtag: string | undefined;
+                  let lastEntries: Array<{ id: string; sig: string }> | undefined;
+                  let lastRevision = 0;
+                  let lastPingAt = Date.now();
+                  let lastCheckAt = 0;
+
+                  try {
+                    while (!closed && !streamSignal.aborted && Date.now() < deadline) {
+                      if (!allowed()) {
+                        send('event: revoked\ndata: {}\n\n');
+                        break;
+                      }
+                      const state = await buildSnapshotState(key, streamSignal);
+                      lastCheckAt = Date.now();
+                      if (!allowed() || !state) {
+                        send('event: revoked\ndata: {}\n\n');
+                        break;
+                      }
+                      lastRevision = state.revision;
+
+                      if (!lastEntries) {
+                        if (since && since === state.etag) {
+                          lastEtag = state.etag;
+                          lastEntries = state.entrySigs;
+                          const payload = {
+                            revision: state.revision,
+                            etag: state.etag,
+                            running: state.running,
+                            ...(state.activeRunId ? { activeRunId: state.activeRunId } : {}),
+                            capabilities: state.capabilities,
+                          };
+                          if (!send(`event: status\ndata: ${JSON.stringify(payload)}\n\n`)) break;
+                          lastPingAt = Date.now();
+                        } else {
+                          send(`event: reset\ndata: ${JSON.stringify({ etag: state.etag })}\n\n`);
+                          break;
+                        }
+                      } else if (state.etag !== lastEtag) {
+                        let firstDiff = 0;
+                        const minLen = Math.min(lastEntries.length, state.entrySigs.length);
+                        while (firstDiff < minLen
+                          && lastEntries[firstDiff]?.id === state.entrySigs[firstDiff]?.id
+                          && lastEntries[firstDiff]?.sig === state.entrySigs[firstDiff]?.sig) {
+                          firstDiff++;
+                        }
+                        const changedCount = state.entrySigs.length - firstDiff;
+                        if (state.entrySigs.length >= lastEntries.length - 1 && changedCount >= 0 && changedCount <= MAX_DELTA_ITEMS) {
+                          const payload = {
+                            revision: state.revision,
+                            baseEtag: lastEtag,
+                            etag: state.etag,
+                            unchangedCount: firstDiff,
+                            upsert: changedCount > 0 ? state.messages.slice(firstDiff) : [],
+                            total: state.messages.length,
+                            session: state.session,
+                            running: state.running,
+                            ...(state.activeRunId ? { activeRunId: state.activeRunId } : {}),
+                            capabilities: state.capabilities,
+                          };
+                          lastEtag = state.etag;
+                          lastEntries = state.entrySigs;
+                          if (!send(`event: delta\ndata: ${JSON.stringify(payload)}\n\n`)) break;
+                          lastPingAt = Date.now();
+                        } else {
+                          send(`event: reset\ndata: ${JSON.stringify({ etag: state.etag })}\n\n`);
+                          break;
+                        }
+                      } else if (Date.now() - lastPingAt >= KEEPALIVE_MS) {
+                        if (!send(': ping\n\n')) break;
+                        lastPingAt = Date.now();
+                      }
+
+                      const remainingLife = deadline - Date.now();
+                      if (remainingLife <= 0) break;
+                      const waitMs = Math.min(KEEPALIVE_MS, remainingLife);
+                      if (source.remoteDeck) {
+                        await source.remoteDeck.waitChange(lastRevision, streamSignal, waitMs);
+                      } else {
+                        await source.deck.changes.wait(lastRevision, streamSignal, waitMs);
+                      }
+                      const elapsedSinceCheck = Date.now() - lastCheckAt;
+                      if (elapsedSinceCheck < COALESCE_MS && !streamSignal.aborted) {
+                        await sleep(COALESCE_MS - elapsedSinceCheck);
+                      }
+                    }
+                  } catch {
+                    /* Stream aborted or source temporarily unavailable; client reconnects. */
+                  } finally {
+                    finish();
+                  }
+                })();
+              },
+              cancel() {
+                closed = true;
+                signal.removeEventListener('abort', onAbort);
+                loopAbort.abort();
+              },
+            });
+            return new Response(body, {
+              status: 200,
+              headers: {
+                'content-type': 'text/event-stream; charset=utf-8',
+                'cache-control': 'private, no-store, no-transform',
+                'x-accel-buffering': 'no',
+              },
+            });
           },
           async media(peer, target, messageId, resourceId, signal) {
             const key = resolveTargetKey(peer, target);
