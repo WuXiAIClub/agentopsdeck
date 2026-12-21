@@ -6799,8 +6799,10 @@ export class CodexAppServer {
       this.assistantRetainedBytes -= retained.bytes;
       this.assistantRetainedItems -= retained.items.size;
       this.assistantRetention.delete(sessionKey);
+      this.outputBudgetExceeded.delete(sessionKey);
       retained = undefined;
     }
+    if (this.outputBudgetExceeded.has(sessionKey)) return false;
     const previousBytes = retained?.items.get(itemId);
     const addedBytes = Math.max(0, bytes - (previousBytes ?? 0));
     const addedItems = previousBytes === undefined ? 1 : 0;
@@ -6842,6 +6844,7 @@ export class CodexAppServer {
   private clearTransientBuffers(sessionKey?: string) {
     if (!sessionKey) {
       this.assistantRetention.clear();
+      this.outputBudgetExceeded.clear();
       this.assistantRetainedBytes = 0;
       this.assistantRetainedItems = 0;
       this.subagentTracker.clearAll();
@@ -6852,6 +6855,7 @@ export class CodexAppServer {
       this.toolOutput.clear();
       return;
     }
+    this.outputBudgetExceeded.delete(sessionKey);
     const retained = this.assistantRetention.get(sessionKey);
     if (retained) {
       this.assistantRetainedBytes -= retained.bytes;

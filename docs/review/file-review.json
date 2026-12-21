@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3907,
+    "totalFiles": 3909,
     "byKind": {
       "config": 64,
       "docs": 71,
       "asset": 8,
-      "test": 1872,
-      "runtime": 1878,
+      "test": 1873,
+      "runtime": 1879,
       "generated": 14
     },
     "byModule": {
@@ -53,17 +53,17 @@
       "final-docs": 3,
       "integration": 1,
       "shared": 17,
-      "scripts": 31,
+      "scripts": 33,
       "web-css-fixture": 1,
       "external": 2
     },
     "byDepth": {
-      "semantic": 3853,
+      "semantic": 3855,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3872,
+      "no-finding": 3874,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -149,8 +149,8 @@
     },
     {
       "path": ".github/dependabot.yml",
-      "size": 437,
-      "sha256": "082d1cc4d01d3fd1a4e78a7f4aa01daff979e9e54cdf2d0efe7d1ede6071ca54",
+      "size": 812,
+      "sha256": "d0b7514aea3cffe9eac97a5068edd0ef31d00cb97dad408785d8754ca21c3f58",
       "module": "governance",
       "kind": "config",
       "depth": "semantic",
@@ -7851,8 +7851,8 @@
     },
     {
       "path": "apps/server/src/codex/app-server-completion-security.test.ts",
-      "sha256": "2bc07a3109518e40925d874c881c92254d37c676efd04e05cc19c52ea4bdedeb",
-      "size": 25548,
+      "sha256": "68f16c4243a813c8e3fc062b4dea06a1150579f57270b3aeac5fc10018e519e2",
+      "size": 26121,
       "module": "codex",
       "kind": "test",
       "depth": "semantic",
@@ -7932,8 +7932,8 @@
     },
     {
       "path": "apps/server/src/codex/app-server.ts",
-      "sha256": "ac2be5b085c5848cf72cb4aaadc5d836081da89325e8adc2e22ada64dda06a05",
-      "size": 453909,
+      "sha256": "d5727d9a2067008451c437ff74f51731feb466765958993dcc013729b9c3875c",
+      "size": 454117,
       "module": "codex",
       "kind": "runtime",
       "depth": "semantic",
@@ -28785,8 +28785,8 @@
     },
     {
       "path": "apps/server/src/hub/event-stream.ts",
-      "size": 12970,
-      "sha256": "22a862a4a5ede7e8cecba7d138702fa57e038c3122eafbe766052215f6d9a7b3",
+      "size": 13081,
+      "sha256": "1351375a66951a04f0bea4457b15bab6cbcc009a371edff9540b9f8196091add",
       "module": "hub",
       "kind": "runtime",
       "depth": "semantic",
@@ -37248,8 +37248,8 @@
     },
     {
       "path": "apps/server/src/lifecycle/process-entrypoint.test.ts",
-      "size": 7598,
-      "sha256": "0bb628ca2f9edae00503b4445168b9c1bcf7c75dd4307645de79e7ec4cfad673",
+      "size": 7646,
+      "sha256": "f37b0eeab28845e4016df29666e3a24fe93a3a3b4586446ed1cff906acd290e0",
       "module": "execution",
       "kind": "test",
       "depth": "semantic",
@@ -39452,8 +39452,8 @@
     },
     {
       "path": "apps/server/src/projection/deck-store.test.ts",
-      "size": 55055,
-      "sha256": "52d39c966397649436e69a0b93be72c2ae7b1180aa13a92cbea23b90c919f815",
+      "size": 55167,
+      "sha256": "b9af407293613f4c4c56d06d163dc097e91690b6574065b44a4f7bd58068c91b",
       "module": "storage",
       "kind": "test",
       "depth": "semantic",
@@ -67354,6 +67354,34 @@
       "findings": []
     },
     {
+      "path": "scripts/ci-dev-server-tests.mjs",
+      "size": 3253,
+      "sha256": "63f5fb826d1864bc6fa0df00a48db197fba8266d2993d73b7359369b69616a08",
+      "module": "scripts",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "scripts/ci-dev-server-tests.test.mjs",
+      "size": 1712,
+      "sha256": "4d19fcead3fd2fa367991633a28b72aad626bb009fd8e1a9adacd6e9b01f9cac",
+      "module": "scripts",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "scripts/ci-install-guard.mjs",
       "size": 1646,
       "sha256": "ea313f1886684f1aead74f3edb7cbb5477feb6e7e2416f1d3166eda8465d8d36",
@@ -70307,8 +70335,8 @@
     },
     {
       "path": "scripts/run-script-tests.test.mjs",
-      "size": 2518,
-      "sha256": "941f7e2eb6fa9fcd068cdb6d0deff37ee6dd3598e983ae12af9f6e1ffc455f49",
+      "size": 2509,
+      "sha256": "dff6e96ad14bfcf8005c9535554953fcaf9613fe0a37182c6842c894b6fbf8da",
       "module": "governance",
       "kind": "test",
       "depth": "semantic",
@@ -70342,8 +70370,8 @@
     },
     {
       "path": "scripts/run-source-tests.test.mjs",
-      "size": 10000,
-      "sha256": "1ffe965358cac45e95374b7f0ec0006efcd901fb947a67265061cd151450af44",
+      "size": 10027,
+      "sha256": "e54a81f44ab15d11387849c636b637d6df435260809e63f4c98565bc999959a5",
       "module": "governance",
       "kind": "test",
       "depth": "semantic",
@@ -70769,8 +70797,8 @@
     },
     {
       "path": "scripts/test-modules.mjs",
-      "size": 12715,
-      "sha256": "bcf8de0abe39a92c455d5a02cff8b1882a8b7ddba1482c237bd6b3aa1f50d545",
+      "size": 12904,
+      "sha256": "2d84d17a73df66290b5f0b3f9938a3468c1344912452ba476545848fe0f1e139",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",

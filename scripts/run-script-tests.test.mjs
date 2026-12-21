@@ -17,7 +17,7 @@ test('script discovery includes every nested mjs test and ignores source/build n
   await mkdir(join(root, 'lib'));
   for (const file of ['z.test.mjs', 'a.test.mjs', 'lib/nested.test.mjs', 'ordinary.mjs', 'stale.test.js'])
     await writeFile(join(root, file), '');
-  assert.deepEqual(await discoverScriptTests(root), ['a.test.mjs', join('lib', 'nested.test.mjs'), 'z.test.mjs']);
+  assert.deepEqual(await discoverScriptTests(root), ['a.test.mjs', 'lib/nested.test.mjs', 'z.test.mjs']);
 });
 
 test('empty and linked script trees cannot be counted as full coverage', async t => {

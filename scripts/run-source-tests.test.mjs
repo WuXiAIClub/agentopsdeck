@@ -96,11 +96,11 @@ test('compiled discovery and coverage reject missing, stale and ambiguous genera
 
 test('test child environment contains only an explicit tool path and disposable homes, never ambient runtime settings', () => {
   const environment = isolatedEnvironment('/synthetic-test-only', { PATH: '/synthetic-tools',
-    AOD_TEST_SYNTHETIC_SECRET: 'must-not-reach-child', NODE_OPTIONS: '--synthetic-unsafe-option', HOME: '/not-the-test-home' });
+    AOD_TEST_SYNTHETIC_SECRET: 'must-not-reach-child', NODE_OPTIONS: '--synthetic-unsafe-option', HOME: '/not-the-test-home' }, 'linux');
   assert.equal(environment.AOD_TEST_SYNTHETIC_SECRET, undefined);
   assert.equal(environment.NODE_OPTIONS, undefined);
-  assert.equal(environment.HOME, '/synthetic-test-only/home');
-  assert.equal(environment.TMPDIR, '/synthetic-test-only/tmp');
+  assert.equal(environment.HOME, join('/synthetic-test-only', 'home'));
+  assert.equal(environment.TMPDIR, join('/synthetic-test-only', 'tmp'));
   assert.equal(environment.PATH, '/synthetic-tools');
   assert.deepEqual(Object.keys(environment).sort(), ['HOME', 'LANG', 'PATH', 'TEMP', 'TMP', 'TMPDIR'].sort());
 });

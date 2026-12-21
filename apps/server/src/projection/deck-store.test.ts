@@ -306,7 +306,8 @@ test('getSessionsState preserves connector context limit when local message esti
   const session = store.getSessionsState().groups[0]?.sessions[0];
   assert.equal(session?.contextTokens, 900_000);
   assert.equal(session?.messageCount, 1);
-  assert.equal(typeof session?.totalTokens, 'number');
+  // AGT-09: local message estimates stay in estimatedTokens and are never backfilled into authoritative totalTokens.
+  assert.equal(session?.totalTokens, undefined);
   assert.equal(typeof session?.estimatedTokens, 'number');
 });
 
