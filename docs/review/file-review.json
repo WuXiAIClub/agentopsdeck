@@ -2554,7 +2554,7 @@
     {
       "path": "apps/server/package.json",
       "size": 1276,
-      "sha256": "88e9a0579a8d491836f23f2b9967524740d760f0693fbe57f3983a25dab95a7c",
+      "sha256": "f8fe8c0ea11d78b09c779db24d67635b462cea791581e303436bc2cc62fc849e",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -5832,8 +5832,8 @@
     },
     {
       "path": "apps/server/src/auth/passkeys.ts",
-      "size": 24788,
-      "sha256": "924941b23a05e4c96e8db9a90f4ddf4934f4edae1cf2be3103cd9aaf83128190",
+      "size": 25380,
+      "sha256": "19ca7f907b4887af085b579479109d3a7a26b95f4f061e164f96ae4092337f3c",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -6362,8 +6362,8 @@
     },
     {
       "path": "apps/server/src/auth/sqlite-passkeys.ts",
-      "size": 21871,
-      "sha256": "9fb6b01e5e76f44b125516a9c3d0121b660d6bb548d52d0ba7a2ca6a2bc8a33b",
+      "size": 21931,
+      "sha256": "b340fc85991e975d4e385ee94f043caac2b661bdfc8f6ea654bd683a06dc902c",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -46814,7 +46814,7 @@
     {
       "path": "apps/web/package.json",
       "size": 1515,
-      "sha256": "384095c2855eaae212c57af2e09c76ea691830c5c4a00b9c1836c5484107c3fb",
+      "sha256": "d3b67c71bbad67ae92e73fd6a8d714060bf6ab5923fa7faf9417a23f2886b5ce",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -66662,8 +66662,8 @@
     },
     {
       "path": "pnpm-lock.yaml",
-      "size": 125918,
-      "sha256": "aa8f99a18d6cd772ed02aab795d69f9517304538e1d7b6429fc951f570937018",
+      "size": 126824,
+      "sha256": "4191635e418ac1eee39bbf0ffc9474e6d4e70f9c344c4354508eece816f0a08b",
       "module": "governance",
       "kind": "config",
       "depth": "semantic",
