@@ -47442,8 +47442,8 @@
     },
     {
       "path": "apps/web/src/components/CommandRecoveryNotice.tsx",
-      "size": 22556,
-      "sha256": "188493bc9a03d51ac9b82eef7232e9421638301bf290e510596041babd13f8da",
+      "size": 22615,
+      "sha256": "47ed4b644c845803ca4efb58f704b99bf593e9d456f85e8e7cc1ed4be380bd73",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
