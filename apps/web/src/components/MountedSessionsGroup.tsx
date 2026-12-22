@@ -1539,8 +1539,11 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
                 if (outcome === 'unsupported') {
                   streamUnsupported = true;
                 } else {
-                  // Clean reset/end/resync: refresh snapshot immediately (uses ETag if unchanged).
-                  timer = window.setTimeout(read, needsResync || outcome === 'reset' ? 0 : 250);
+                  // Jittered reconnect prevents a thundering herd when a tunnel restarts.
+                  const jitterMs = needsResync || outcome === 'reset'
+                    ? 50 + Math.floor(Math.random() * 200)
+                    : 200 + Math.floor(Math.random() * 500);
+                  timer = window.setTimeout(read, jitterMs);
                   return;
                 }
               } finally {
@@ -1598,7 +1601,8 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
         // and keep retrying with capped backoff instead of wiping the screen.
         lastWriterCheck = 0;
         if (!hasContent) fail(true);
-        const delay = Math.min(10_000, 1000 * 2 ** Math.min(retries, 4));
+        const baseDelay = Math.min(10_000, 1000 * 2 ** Math.min(retries, 4));
+        const delay = Math.round(baseDelay * (0.75 + Math.random() * 0.5));
         retries++;
         timer = window.setTimeout(read, delay);
       } finally { if (!signal.aborted) loading(false); }

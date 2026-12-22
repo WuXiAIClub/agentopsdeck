@@ -1,4 +1,4 @@
-import { X509Certificate, createHash, createPrivateKey, randomBytes, sign as cryptoSign, timingSafeEqual, verify as cryptoVerify } from 'node:crypto';
+import { X509Certificate, createHash, createPrivateKey, randomBytes, sign as cryptoSign, timingSafeEqual, verify as cryptoVerify, type KeyObject } from 'node:crypto';
 import { Agent, createServer, request } from 'node:https';
 import { checkServerIdentity } from 'node:tls';
 import type { TLSSocket } from 'node:tls';
@@ -30,23 +30,93 @@ function canonicalPeerString(methodName: string, pathAndQuery: string, ts: strin
   return Buffer.from(`AOD-FED-V1\n${methodName.toUpperCase()}\n${pathAndQuery}\n${ts}\n${nonce}\n${bodyHashHex.toLowerCase()}`, 'utf8');
 }
 
-export function signPeerRequest(
-  identity: Pick<PeerIdentity, 'cert' | 'key'>,
+const PEER_SIG_MAX_SKEW_MS = 120_000;
+const PEER_NONCE_RE = /^[a-f0-9]{16,64}$/;
+const PEER_TS_RE = /^\d{10,16}$/;
+const PEER_HASH_RE = /^[a-f0-9]{64}$/;
+const PEER_SUBMIT_MAX_BYTES = 400_000;
+const PEER_SSE_IDLE_TIMEOUT_MS = 45_000;
+
+export function hasValidPeerSignatureEnvelope(headers: Headers, now = Date.now(), maxSkewMs = PEER_SIG_MAX_SKEW_MS): boolean {
+  if (headers.get('x-aod-fed-version') !== '1') return false;
+  const fpHex = normalizeFpHex(headers.get('x-aod-fed-fp') ?? '');
+  const tsRaw = headers.get('x-aod-fed-ts') ?? '';
+  const nonce = (headers.get('x-aod-fed-nonce') ?? '').toLowerCase();
+  const claimedHash = (headers.get('x-aod-fed-body-sha256') ?? '').toLowerCase();
+  const sigRaw = headers.get('x-aod-fed-sig') ?? '';
+  if (!fpHex || !PEER_TS_RE.test(tsRaw) || !PEER_NONCE_RE.test(nonce) || !PEER_HASH_RE.test(claimedHash) || !sigRaw || sigRaw.length > 1024) {
+    return false;
+  }
+  const ts = Number(tsRaw);
+  return Number.isSafeInteger(ts) && Math.abs(now - ts) <= maxSkewMs;
+}
+
+export async function readBoundedPeerBody(
+  req: Request,
+  limit: number,
+  timeoutMs: number,
+): Promise<{ ok: true; body: Buffer } | { ok: false; status: 400 | 408 | 413 }> {
+  const rawLen = req.headers.get('content-length');
+  if (rawLen !== null) {
+    const parsedLen = Number(rawLen);
+    if (!Number.isFinite(parsedLen) || parsedLen < 0) return { ok: false, status: 400 };
+    if (parsedLen > limit) return { ok: false, status: 413 };
+  }
+  if (!req.body) return { ok: true, body: Buffer.alloc(0) };
+  const reader = req.body.getReader();
+  const chunks: Buffer[] = [];
+  let total = 0;
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    reader.cancel().catch(() => undefined);
+  }, timeoutMs);
+  timer.unref?.();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value && value.byteLength > 0) {
+        total += value.byteLength;
+        if (total > limit) {
+          reader.cancel().catch(() => undefined);
+          return { ok: false, status: 413 };
+        }
+        chunks.push(Buffer.from(value.buffer, value.byteOffset, value.byteLength));
+      }
+    }
+    return { ok: true, body: total === 0 ? Buffer.alloc(0) : Buffer.concat(chunks, total) };
+  } catch {
+    return { ok: false, status: timedOut ? 408 : 400 };
+  } finally {
+    clearTimeout(timer);
+    reader.releaseLock();
+  }
+}
+
+type PreparedPeerSigner = { fpHex: string; key: KeyObject; algo: 'sha256' | null };
+
+function preparePeerSigner(identity: Pick<PeerIdentity, 'cert' | 'key'>): PreparedPeerSigner {
+  const fpHex = normalizeFpHex(new X509Certificate(identity.cert).fingerprint256)!;
+  const key = createPrivateKey(identity.key);
+  const algo = key.asymmetricKeyType === 'ed25519' || key.asymmetricKeyType === 'ed448' ? null : 'sha256';
+  return { fpHex, key, algo };
+}
+
+function signPreparedPeerRequest(
+  signer: PreparedPeerSigner,
   methodName: string,
   pathAndQuery: string,
   body: Buffer,
   now = Date.now(),
 ): Record<string, string> {
-  const fpHex = normalizeFpHex(new X509Certificate(identity.cert).fingerprint256)!;
   const ts = String(now);
   const nonce = randomBytes(16).toString('hex');
   const bodyHash = createHash('sha256').update(body).digest('hex');
-  const key = createPrivateKey(identity.key);
-  const algo = key.asymmetricKeyType === 'ed25519' || key.asymmetricKeyType === 'ed448' ? null : 'sha256';
-  const sig = cryptoSign(algo, canonicalPeerString(methodName, pathAndQuery, ts, nonce, bodyHash), key).toString('base64url');
+  const sig = cryptoSign(signer.algo, canonicalPeerString(methodName, pathAndQuery, ts, nonce, bodyHash), signer.key).toString('base64url');
   return {
     'x-aod-fed-version': '1',
-    'x-aod-fed-fp': fpHex,
+    'x-aod-fed-fp': signer.fpHex,
     'x-aod-fed-ts': ts,
     'x-aod-fed-nonce': nonce,
     'x-aod-fed-body-sha256': bodyHash,
@@ -54,44 +124,79 @@ export function signPeerRequest(
   };
 }
 
+export function signPeerRequest(
+  identity: Pick<PeerIdentity, 'cert' | 'key'>,
+  methodName: string,
+  pathAndQuery: string,
+  body: Buffer,
+  now = Date.now(),
+): Record<string, string> {
+  return signPreparedPeerRequest(preparePeerSigner(identity), methodName, pathAndQuery, body, now);
+}
+
+export type PeerSignatureVerifyResult =
+  | { ok: true; recipient: Recipient }
+  | { ok: false; status: 400 | 401 | 403 | 429 };
+
+export type PeerSignatureVerifier = ((input: {
+  method: string;
+  path: string;
+  headers: Headers;
+  body: Buffer;
+}) => PeerSignatureVerifyResult) & {
+  precheck(headers: Headers): { ok: true } | { ok: false; status: 401 | 403 };
+};
+
 export function createPeerSignatureVerifier(
   registry: PeerRouteRegistry,
-  options: { maxSkewMs?: number; now?: () => number; maxNonces?: number } = {},
-) {
-  const maxSkewMs = options.maxSkewMs ?? 120_000;
+  options: { maxSkewMs?: number; now?: () => number; maxNonces?: number; maxNoncesPerPeer?: number } = {},
+): PeerSignatureVerifier {
+  const maxSkewMs = options.maxSkewMs ?? PEER_SIG_MAX_SKEW_MS;
   const maxNonces = options.maxNonces ?? 50_000;
+  const maxNoncesPerPeer = options.maxNoncesPerPeer ?? 5_000;
   const nowFn = options.now ?? Date.now;
-  const seenNonces = new Map<string, number>();
+  // Partition replay state per peer fingerprint so one noisy peer cannot evict
+  // another peer's unexpired nonces.
+  const seenByPeer = new Map<string, Map<string, number>>();
+  let totalNonces = 0;
 
-  const prune = (now: number) => {
-    for (const [k, exp] of seenNonces) {
-      if (exp <= now) seenNonces.delete(k);
+  const prunePeer = (fp: string, bucket: Map<string, number>, now: number) => {
+    for (const [k, exp] of bucket) {
+      if (exp <= now) {
+        bucket.delete(k);
+        totalNonces = Math.max(0, totalNonces - 1);
+      }
     }
-    while (seenNonces.size > maxNonces) {
-      const oldest = seenNonces.keys().next().value;
-      if (oldest === undefined) break;
-      seenNonces.delete(oldest);
+    if (bucket.size === 0) seenByPeer.delete(fp);
+  };
+
+  const pruneAll = (now: number) => {
+    for (const [fp, bucket] of seenByPeer) {
+      prunePeer(fp, bucket, now);
     }
   };
 
-  return (input: {
+  const precheck = (headers: Headers): { ok: true } | { ok: false; status: 401 | 403 } => {
+    if (!hasValidPeerSignatureEnvelope(headers, nowFn(), maxSkewMs)) return { ok: false, status: 401 };
+    const fpHex = normalizeFpHex(headers.get('x-aod-fed-fp') ?? '')!;
+    const colonFp = formatFpColon(fpHex);
+    if (!registry.get(colonFp) || !registry.certificate(colonFp)) return { ok: false, status: 403 };
+    return { ok: true };
+  };
+
+  const verify = (input: {
     method: string;
     path: string;
     headers: Headers;
     body: Buffer;
-  }): { ok: true; recipient: Recipient } | { ok: false; status: 400 | 401 | 403 } => {
-    if (input.headers.get('x-aod-fed-version') !== '1') return { ok: false, status: 401 };
-    const fpHex = normalizeFpHex(input.headers.get('x-aod-fed-fp') ?? '');
+  }): PeerSignatureVerifyResult => {
+    if (!hasValidPeerSignatureEnvelope(input.headers, nowFn(), maxSkewMs)) return { ok: false, status: 401 };
+    const fpHex = normalizeFpHex(input.headers.get('x-aod-fed-fp') ?? '')!;
     const tsRaw = input.headers.get('x-aod-fed-ts') ?? '';
     const nonce = (input.headers.get('x-aod-fed-nonce') ?? '').toLowerCase();
     const claimedHash = (input.headers.get('x-aod-fed-body-sha256') ?? '').toLowerCase();
     const sigRaw = input.headers.get('x-aod-fed-sig') ?? '';
-    if (!fpHex || !/^\d{10,16}$/.test(tsRaw) || !/^[a-f0-9]{16,64}$/.test(nonce) || !/^[a-f0-9]{64}$/.test(claimedHash) || !sigRaw) {
-      return { ok: false, status: 401 };
-    }
     const now = nowFn();
-    const ts = Number(tsRaw);
-    if (!Number.isSafeInteger(ts) || Math.abs(now - ts) > maxSkewMs) return { ok: false, status: 401 };
     const colonFp = formatFpColon(fpHex);
     const peer = registry.get(colonFp);
     const cert = registry.certificate(colonFp);
@@ -102,7 +207,7 @@ export function createPeerSignatureVerifier(
     if (aBuf.length !== bBuf.length || !timingSafeEqual(aBuf, bBuf)) return { ok: false, status: 401 };
     let verified = false;
     try {
-      const pubKey = new X509Certificate(cert).publicKey;
+      const pubKey = registry.publicKey?.(colonFp) ?? new X509Certificate(cert).publicKey;
       const algo = pubKey.asymmetricKeyType === 'ed25519' || pubKey.asymmetricKeyType === 'ed448' ? null : 'sha256';
       const sigBuf = Buffer.from(sigRaw, 'base64url');
       verified = cryptoVerify(algo, canonicalPeerString(input.method, input.path, tsRaw, nonce, actualHash), pubKey, sigBuf);
@@ -110,12 +215,27 @@ export function createPeerSignatureVerifier(
       verified = false;
     }
     if (!verified) return { ok: false, status: 403 };
-    prune(now);
-    const replayKey = `${colonFp}:${nonce}`;
-    if (seenNonces.has(replayKey)) return { ok: false, status: 401 };
-    seenNonces.set(replayKey, now + maxSkewMs + 30_000);
+    let bucket = seenByPeer.get(colonFp);
+    if (bucket) {
+      prunePeer(colonFp, bucket, now);
+      if (bucket.has(nonce)) return { ok: false, status: 401 };
+    }
+    if (totalNonces >= maxNonces) pruneAll(now);
+    bucket = seenByPeer.get(colonFp);
+    if ((bucket?.size ?? 0) >= maxNoncesPerPeer || totalNonces >= maxNonces) {
+      // Fail closed with 429 rather than evicting unexpired replay nonces.
+      return { ok: false, status: 429 };
+    }
+    if (!bucket) {
+      bucket = new Map();
+      seenByPeer.set(colonFp, bucket);
+    }
+    bucket.set(nonce, now + maxSkewMs + 30_000);
+    totalNonces++;
     return { ok: true, recipient: structuredClone(peer) };
   };
+
+  return Object.assign(verify, { precheck });
 }
 
 const brotliCompressAsync = promisify(brotliCompress);
@@ -194,6 +314,7 @@ export function validatePeerMethod(path: string): 'GET' | 'POST' {
 export type PeerRouteRegistry = {
   get(fingerprint: string): Recipient | undefined;
   certificate(fingerprint: string): Buffer | undefined;
+  publicKey?(fingerprint: string): KeyObject | undefined;
   add(route: PeerRoute): void;
   removeByBinding(bindingId: string): void;
   list(): Recipient[];
@@ -202,7 +323,7 @@ export type PeerRouteRegistry = {
 };
 
 export function createPeerRouteRegistry(initial: readonly PeerRoute[]): PeerRouteRegistry {
-  const byFingerprint = new Map<string, { recipient: Recipient; certificate: Buffer }>();
+  const byFingerprint = new Map<string, { recipient: Recipient; certificate: Buffer; publicKey: KeyObject }>();
   const listeners = new Set<() => void>();
   const notify = () => {
     for (const listener of listeners) {
@@ -210,7 +331,8 @@ export function createPeerRouteRegistry(initial: readonly PeerRoute[]): PeerRout
     }
   };
   const insert = (route: PeerRoute) => {
-    const fingerprint = new X509Certificate(route.certificate).fingerprint256;
+    const parsed = new X509Certificate(route.certificate);
+    const fingerprint = parsed.fingerprint256;
     const existing = byFingerprint.get(fingerprint)?.recipient;
     if (existing && (bindingKey(existing.binding) !== bindingKey(route.recipient.binding)
       || principalKey(existing.actor) !== principalKey(route.recipient.actor))) {
@@ -219,12 +341,14 @@ export function createPeerRouteRegistry(initial: readonly PeerRoute[]): PeerRout
     byFingerprint.set(fingerprint, {
       recipient: structuredClone(route.recipient),
       certificate: Buffer.from(route.certificate),
+      publicKey: parsed.publicKey,
     });
   };
   for (const route of initial) insert(route);
   return {
     get: fingerprint => byFingerprint.get(fingerprint)?.recipient,
     certificate: fingerprint => byFingerprint.get(fingerprint)?.certificate,
+    publicKey: fingerprint => byFingerprint.get(fingerprint)?.publicKey,
     add(route: PeerRoute) {
       insert(route);
       notify();
@@ -331,7 +455,10 @@ export function peerServer(identity: PeerIdentity, routes: readonly PeerRoute[] 
           return;
         }
         res.setHeader('Content-Type', contentType);
-        if (req.method === 'GET' && response.status === 200 && JSON_CONTENT_TYPE_RE.test(contentType)) {
+        const compressible = (req.method === 'GET' || path === '/hub-proxy')
+          && response.status === 200
+          && JSON_CONTENT_TYPE_RE.test(contentType);
+        if (compressible) {
           res.setHeader('Vary', 'Accept-Encoding');
           if (rawBody.length >= COMPRESS_MIN_BYTES) {
             const accept = typeof req.headers['accept-encoding'] === 'string' ? req.headers['accept-encoding'] : undefined;
@@ -365,7 +492,7 @@ export function peerServer(identity: PeerIdentity, routes: readonly PeerRoute[] 
 
 export async function handleSignedPeerHttp(
   req: Request,
-  verify: ReturnType<typeof createPeerSignatureVerifier>,
+  verify: PeerSignatureVerifier,
   handle: (recipient: Recipient, request: Request) => Promise<Response> | Response,
 ): Promise<Response> {
   const url = new URL(req.url);
@@ -380,15 +507,21 @@ export async function handleSignedPeerHttp(
   } catch {
     return new Response(null, { status: 404, headers: { 'cache-control': 'private, no-store' } });
   }
+  // Reject unsigned, expired, or unknown-peer requests before reading any body bytes.
+  const pre = verify.precheck(req.headers);
+  if (!pre.ok) {
+    return new Response(null, { status: pre.status, headers: { 'cache-control': 'private, no-store' } });
+  }
   const isCommand = path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write') || path === '/hub-proxy';
   const hasBody = path.endsWith('/submit') || isCommand;
   const isStream = /^\/sessions\/[a-f0-9-]{36}\/stream(?:\?|$)/.test(path);
   let rawBody: Buffer = Buffer.alloc(0);
   if (hasBody) {
-    const limit = isCommand ? maxBytes : 400000;
-    const buf = Buffer.from(await req.arrayBuffer());
-    if (buf.length > limit) return new Response(null, { status: 413, headers: { 'cache-control': 'private, no-store' } });
-    rawBody = buf;
+    const limit = isCommand ? maxBytes : PEER_SUBMIT_MAX_BYTES;
+    const readTimeoutMs = path === '/hub-proxy' ? 20_000 : isCommand ? 15_000 : 5_000;
+    const read = await readBoundedPeerBody(req, limit, readTimeoutMs);
+    if (!read.ok) return new Response(null, { status: read.status, headers: { 'cache-control': 'private, no-store' } });
+    rawBody = read.body;
   }
   const verified = verify({ method: verb, path, headers: req.headers, body: rawBody });
   if (!verified.ok) {
@@ -430,7 +563,10 @@ export async function handleSignedPeerHttp(
     if (body.length > maxBytes) return new Response(null, { status: 503, headers: { 'cache-control': 'private, no-store' } });
     let outBody: Buffer = body;
     headers.set('content-type', contentType);
-    if (verb === 'GET' && response.status === 200 && JSON_CONTENT_TYPE_RE.test(contentType)) {
+    const compressible = (verb === 'GET' || path === '/hub-proxy')
+      && response.status === 200
+      && JSON_CONTENT_TYPE_RE.test(contentType);
+    if (compressible) {
       headers.set('vary', 'Accept-Encoding');
       if (body.length >= COMPRESS_MIN_BYTES) {
         const encoding = selectPeerEncoding(req.headers.get('accept-encoding') ?? undefined);
@@ -449,25 +585,95 @@ export async function handleSignedPeerHttp(
   }
 }
 
+export type PeerDispatcher = ((
+  target: Recipient,
+  path: string,
+  signal: AbortSignal,
+  submission?: Record<string, unknown>,
+) => Promise<Response>) & { destroy?: () => void };
+
+function createSseStreamResponse(
+  incoming: import('node:http').IncomingMessage,
+  req: import('node:http').ClientRequest,
+  contentType: string,
+  idleTimeoutMs = PEER_SSE_IDLE_TIMEOUT_MS,
+): Response {
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      let closed = false;
+      let idleTimer: ReturnType<typeof setTimeout> | undefined;
+      const clearIdle = () => {
+        if (idleTimer !== undefined) {
+          clearTimeout(idleTimer);
+          idleTimer = undefined;
+        }
+      };
+      const finish = () => {
+        if (!closed) {
+          closed = true;
+          clearIdle();
+          try { controller.close(); } catch { /* already closed */ }
+        }
+      };
+      const failIdle = () => {
+        if (closed) return;
+        closed = true;
+        clearIdle();
+        const err = new Error('Peer SSE idle timeout');
+        incoming.destroy(err);
+        req.destroy(err);
+        try { controller.error(err); } catch { /* already errored */ }
+      };
+      const armIdle = () => {
+        clearIdle();
+        idleTimer = setTimeout(failIdle, idleTimeoutMs);
+        idleTimer.unref?.();
+      };
+      armIdle();
+      incoming.on('data', (chunk: Buffer) => {
+        if (closed) return;
+        armIdle();
+        try { controller.enqueue(new Uint8Array(chunk)); } catch { closed = true; clearIdle(); incoming.destroy(); req.destroy(); }
+      });
+      incoming.once('end', finish);
+      incoming.once('close', finish);
+      incoming.once('error', err => {
+        if (!closed) {
+          closed = true;
+          clearIdle();
+          try { controller.error(err); } catch { /* already errored */ }
+        }
+      });
+    },
+    cancel() {
+      incoming.destroy();
+      req.destroy();
+    },
+  });
+  return new Response(stream, { status: 200, headers: { 'content-type': contentType } });
+}
+
 export function httpsSignedDispatch(
   origin: string,
   identity: Pick<PeerIdentity, 'cert' | 'key'>,
   recipient: Recipient,
-  options: { extraCa?: Buffer } = {},
-) {
+  options: { extraCa?: Buffer; sseIdleTimeoutMs?: number } = {},
+): PeerDispatcher {
   const endpoint = new URL(origin);
   if (endpoint.protocol !== 'https:' || endpoint.origin !== origin) throw new Error('Expected HTTPS origin');
   const binding = bindingKey(recipient.binding), actor = principalKey(recipient.actor);
+  const signer = preparePeerSigner(identity);
   const tlsOptions = options.extraCa ? { ca: options.extraCa } : {};
   const agent = new Agent({
     ...tlsOptions,
     keepAlive: true,
     keepAliveMsecs: 30_000,
+    timeout: 60_000,
     maxSockets: 16,
     maxFreeSockets: 4,
     rejectUnauthorized: true,
   });
-  return async (target: Recipient, path: string, signal: AbortSignal,
+  const dispatch = async (target: Recipient, path: string, signal: AbortSignal,
     submission?: Record<string, unknown>) => {
     if (bindingKey(target.binding) !== binding || principalKey(target.actor) !== actor)
       throw new Error('Wrong peer scope');
@@ -486,11 +692,11 @@ export function httpsSignedDispatch(
       let responded = false;
       const reqHeaders: Record<string, string> = {
         'user-agent': 'AgentOpsDeck-Federation/1.0',
-        ...signPeerRequest(identity, verb, path, bodyBuf),
+        ...signPreparedPeerRequest(signer, verb, path, bodyBuf),
       };
       if (isStream) {
         reqHeaders.accept = 'text/event-stream';
-      } else if (verb === 'GET' && !isMedia) {
+      } else if ((verb === 'GET' || path === '/hub-proxy') && !isMedia) {
         reqHeaders['accept-encoding'] = 'br, gzip';
       }
       if (submission) {
@@ -521,34 +727,7 @@ export function httpsSignedDispatch(
           return;
         }
         if (isStream && status === 200 && typeof contentType === 'string' && contentType.toLowerCase().startsWith('text/event-stream')) {
-          const stream = new ReadableStream<Uint8Array>({
-            start(controller) {
-              let closed = false;
-              const finish = () => {
-                if (!closed) {
-                  closed = true;
-                  try { controller.close(); } catch { /* already closed */ }
-                }
-              };
-              incoming.on('data', (chunk: Buffer) => {
-                if (closed) return;
-                try { controller.enqueue(new Uint8Array(chunk)); } catch { closed = true; incoming.destroy(); req.destroy(); }
-              });
-              incoming.once('end', finish);
-              incoming.once('close', finish);
-              incoming.once('error', err => {
-                if (!closed) {
-                  closed = true;
-                  try { controller.error(err); } catch { /* already errored */ }
-                }
-              });
-            },
-            cancel() {
-              incoming.destroy();
-              req.destroy();
-            },
-          });
-          resolve(new Response(stream, { status: 200, headers: { 'content-type': contentType } }));
+          resolve(createSseStreamResponse(incoming, req, contentType, options.sseIdleTimeoutMs));
           return;
         }
         const contentEncoding = typeof incoming.headers['content-encoding'] === 'string' ? incoming.headers['content-encoding'] : undefined;
@@ -586,9 +765,10 @@ export function httpsSignedDispatch(
     });
     return sendOnce(true);
   };
+  return Object.assign(dispatch, { destroy: () => agent.destroy() });
 }
 
-export function peerDispatch(origin: string, identity: PeerIdentity, route: PeerRoute) {
+export function peerDispatch(origin: string, identity: PeerIdentity, route: PeerRoute): PeerDispatcher {
   const endpoint = new URL(origin);
   if (endpoint.protocol !== 'https:' || endpoint.origin !== origin) throw new Error('Expected HTTPS origin');
   const pin = new X509Certificate(route.certificate).fingerprint256;
@@ -599,13 +779,14 @@ export function peerDispatch(origin: string, identity: PeerIdentity, route: Peer
     ca: trustedCas,
     keepAlive: true,
     keepAliveMsecs: 30_000,
+    timeout: 60_000,
     maxSockets: 16,
     maxFreeSockets: 4,
     rejectUnauthorized: true,
     checkServerIdentity: (host, cert) => checkServerIdentity(host, cert)
       ?? (cert.fingerprint256 === pin ? undefined : new Error('Wrong peer certificate')),
   });
-  return async (target: Recipient, path: string, signal: AbortSignal,
+  const dispatch = async (target: Recipient, path: string, signal: AbortSignal,
     submission?: Record<string, unknown>) => {
     if (bindingKey(target.binding) !== binding || principalKey(target.actor) !== actor)
       throw new Error('Wrong peer scope');
@@ -621,7 +802,7 @@ export function peerDispatch(origin: string, identity: PeerIdentity, route: Peer
     const reqHeaders: Record<string, string> = {};
     if (isStream) {
       reqHeaders.accept = 'text/event-stream';
-    } else if (verb === 'GET' && !isMedia) {
+    } else if ((verb === 'GET' || path === '/hub-proxy') && !isMedia) {
       reqHeaders['accept-encoding'] = 'br, gzip';
     }
     const sendOnce = (allowReuse: boolean): Promise<Response> => new Promise<Response>((resolve, reject) => {
@@ -653,34 +834,7 @@ export function peerDispatch(origin: string, identity: PeerIdentity, route: Peer
           return;
         }
         if (isStream && status === 200 && typeof contentType === 'string' && contentType.toLowerCase().startsWith('text/event-stream')) {
-          const stream = new ReadableStream<Uint8Array>({
-            start(controller) {
-              let closed = false;
-              const finish = () => {
-                if (!closed) {
-                  closed = true;
-                  try { controller.close(); } catch { /* already closed */ }
-                }
-              };
-              incoming.on('data', (chunk: Buffer) => {
-                if (closed) return;
-                try { controller.enqueue(new Uint8Array(chunk)); } catch { closed = true; incoming.destroy(); req.destroy(); }
-              });
-              incoming.once('end', finish);
-              incoming.once('close', finish);
-              incoming.once('error', err => {
-                if (!closed) {
-                  closed = true;
-                  try { controller.error(err); } catch { /* already errored */ }
-                }
-              });
-            },
-            cancel() {
-              incoming.destroy();
-              req.destroy();
-            },
-          });
-          resolve(new Response(stream, { status: 200, headers: { 'content-type': contentType } }));
+          resolve(createSseStreamResponse(incoming, req, contentType));
           return;
         }
         const contentEncoding = typeof incoming.headers['content-encoding'] === 'string' ? incoming.headers['content-encoding'] : undefined;
@@ -718,4 +872,5 @@ export function peerDispatch(origin: string, identity: PeerIdentity, route: Peer
     });
     return sendOnce(true);
   };
+  return Object.assign(dispatch, { destroy: () => agent.destroy() });
 }

@@ -665,3 +665,106 @@ test('HTTPS application-layer signed peer transport works through TLS-terminatin
   const expired = await pubService.handleSignedPeer!(new Request(`https://peer.local${PEER_RELAY_PREFIX}/invitations/pending`, { headers: expiredHeaders }));
   assert.equal(expired.status, 401);
 });
+
+test('tunnel hardening: per-peer nonce isolation, pre-auth body skip, hub-proxy compression, bounded body, and SSE idle watchdog', async t => {
+  const { createServer: createHttpsServer } = await import('node:https');
+  const {
+    createPeerRouteRegistry,
+    createPeerSignatureVerifier,
+    handleSignedPeerHttp,
+    httpsSignedDispatch,
+    PEER_RELAY_PREFIX,
+    readBoundedPeerBody,
+    signPeerRequest,
+  } = await import('./peer-transport.js');
+  const dir = mkdtempSync(join(tmpdir(), 'aod-tunnel-hardening-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  function makeCert(name: string) {
+    const key = join(dir, name + '.key'), cert = join(dir, name + '.crt');
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256',
+      '-nodes', '-days', '1', '-subj', '/CN=' + name, '-addext', 'subjectAltName=IP:127.0.0.1',
+      '-keyout', key, '-out', cert], { stdio: 'ignore' });
+    return { key: readFileSync(key), cert: readFileSync(cert) };
+  }
+  const peerA = makeCert('peer-a');
+  const peerB = makeCert('peer-b');
+  const edge = makeCert('edge-idle');
+  const nodeId = 'node_00000000-0000-4000-8000-0000000000dd';
+  const recA = { binding: { nodeId, hubId: 'hub-a', bindingId: 'pair-a' }, actor: { issuer: 'hub-a', subject: 'alice' } };
+  const recB = { binding: { nodeId, hubId: 'hub-b', bindingId: 'pair-b' }, actor: { issuer: 'hub-b', subject: 'bob' } };
+  const registry = createPeerRouteRegistry([
+    { recipient: recA, certificate: peerA.cert },
+    { recipient: recB, certificate: peerB.cert },
+  ]);
+  const verifier = createPeerSignatureVerifier(registry, { maxNoncesPerPeer: 2, maxNonces: 10 });
+
+  // 1. Per-peer nonce isolation & 429 saturation
+  const h1 = signPeerRequest(peerA, 'GET', '/invitations/pending', Buffer.alloc(0));
+  const h2 = signPeerRequest(peerA, 'GET', '/invitations/pending', Buffer.alloc(0));
+  const h3 = signPeerRequest(peerA, 'GET', '/invitations/pending', Buffer.alloc(0));
+  const hb = signPeerRequest(peerB, 'GET', '/invitations/pending', Buffer.alloc(0));
+  assert.equal(verifier({ method: 'GET', path: '/invitations/pending', headers: new Headers(h1), body: Buffer.alloc(0) }).ok, true);
+  assert.equal(verifier({ method: 'GET', path: '/invitations/pending', headers: new Headers(h2), body: Buffer.alloc(0) }).ok, true);
+  const sat = verifier({ method: 'GET', path: '/invitations/pending', headers: new Headers(h3), body: Buffer.alloc(0) });
+  assert.equal(sat.ok, false);
+  assert.equal(sat.status, 429);
+  assert.equal(verifier({ method: 'GET', path: '/invitations/pending', headers: new Headers(hb), body: Buffer.alloc(0) }).ok, true);
+  const replayA = verifier({ method: 'GET', path: '/invitations/pending', headers: new Headers(h1), body: Buffer.alloc(0) });
+  assert.equal(replayA.ok, false);
+  assert.equal(replayA.status, 401);
+
+  // 2. Unauthenticated POST is rejected BEFORE consuming body stream
+  const unauthReq = new Request(`https://peer.local${PEER_RELAY_PREFIX}/hub-proxy`, {
+    method: 'POST',
+    body: JSON.stringify({ method: 'GET', path: '/api/hub/v1/sessions/state' }),
+    headers: { 'content-type': 'application/json' },
+  });
+  let readerRequested = false;
+  const origArrayBuffer = unauthReq.arrayBuffer.bind(unauthReq);
+  unauthReq.arrayBuffer = async () => { readerRequested = true; return origArrayBuffer(); };
+  const unauthRes = await handleSignedPeerHttp(unauthReq, verifier, () => Response.json({ ok: true }));
+  assert.equal(unauthRes.status, 401);
+  assert.equal(unauthReq.bodyUsed, false);
+  assert.equal(readerRequested, false);
+
+  // 3. Bounded body rejects oversized streaming payload with 413
+  const bigReq = new Request('https://peer.local/test', {
+    method: 'POST',
+    body: Buffer.alloc(2048, 0x61),
+  });
+  const bigRes = await readBoundedPeerBody(bigReq, 1024, 2000);
+  assert.deepEqual(bigRes, { ok: false, status: 413 });
+
+  // 4. POST /hub-proxy compresses large JSON responses with Brotli
+  const proxyPayload = Buffer.from(JSON.stringify({ method: 'GET', path: '/api/hub/v1/sessions/state' }));
+  const proxyHeaders = {
+    'content-type': 'application/json',
+    'accept-encoding': 'br, gzip',
+    ...signPeerRequest(peerB, 'POST', '/hub-proxy', proxyPayload),
+  };
+  const largeJson = { items: Array.from({ length: 120 }, (_, i) => ({ id: i, text: 'hello tunnel compression '.repeat(3) })) };
+  const proxyRes = await handleSignedPeerHttp(
+    new Request(`https://peer.local${PEER_RELAY_PREFIX}/hub-proxy`, { method: 'POST', headers: proxyHeaders, body: proxyPayload }),
+    verifier,
+    () => Response.json(largeJson),
+  );
+  assert.equal(proxyRes.status, 200);
+  assert.equal(proxyRes.headers.get('content-encoding'), 'br');
+  assert.ok(Number(proxyRes.headers.get('vary')?.toLowerCase().includes('accept-encoding')));
+
+  // 5. SSE idle watchdog aborts silently stalled streams instead of hanging forever
+  const silentServer = createHttpsServer({ key: edge.key, cert: edge.cert }, (_req, res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' });
+    res.flushHeaders();
+    // Intentionally send nothing else (simulates blackholed CF/NAT TCP connection).
+  });
+  await new Promise<void>(resolve => silentServer.listen(0, '127.0.0.1', resolve));
+  const silentPort = (silentServer.address() as { port: number }).port;
+  t.after(() => new Promise<void>(resolve => { silentServer.closeAllConnections(); silentServer.close(() => resolve()); }));
+  const dispatch = httpsSignedDispatch(`https://127.0.0.1:${silentPort}`, peerB, recB, { extraCa: edge.cert, sseIdleTimeoutMs: 120 });
+  t.after(() => dispatch.destroy?.());
+  const sseRes = await dispatch(recB, `/sessions/${randomUUID()}/stream`, new AbortController().signal);
+  assert.equal(sseRes.status, 200);
+  const reader = sseRes.body!.getReader();
+  await assert.rejects(reader.read(), /SSE idle timeout/);
+});

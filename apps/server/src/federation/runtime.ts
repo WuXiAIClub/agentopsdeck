@@ -865,7 +865,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
             const encoder = new TextEncoder();
             const KEEPALIVE_MS = 15_000;
             const COALESCE_MS = 150;
-            const MAX_LIFETIME_MS = 5 * 60_000;
+            const MAX_LIFETIME_MS = Math.round(5 * 60_000 * (0.85 + Math.random() * 0.3));
             const MAX_DELTA_ITEMS = 20;
             let closed = false;
             const loopAbort = new AbortController();
@@ -1279,6 +1279,7 @@ export async function startFederation(options: NonNullable<ServerConfig['federat
   const config = JSON.parse(file(options.file).toString('utf8')) as Settings;
   const db = new DatabaseSync(options.database);
   let publisher: ReturnType<typeof preparePublisher> | undefined;
+  const peers: ImportPeer[] = [];
   const stop = new AbortController();
   async function close() {
     if (stop.signal.aborted) return;
@@ -1289,6 +1290,9 @@ export async function startFederation(options: NonNullable<ServerConfig['federat
       server.closeAllConnections();
     });
     await publisher?.execution?.close();
+    for (const entry of peers) {
+      (entry.dispatch as { destroy?: () => void }).destroy?.();
+    }
     db.close();
   }
   try {
@@ -1306,7 +1310,6 @@ export async function startFederation(options: NonNullable<ServerConfig['federat
     const defaultClientIdentity = defaultClientIdentityConfig ? identity(defaultClientIdentityConfig) : undefined;
     const defaultClientCertPem = defaultClientIdentityConfig ? file(defaultClientIdentityConfig.cert).toString('utf8') : undefined;
 
-    const peers: ImportPeer[] = [];
     const byId = new Map<string, ImportPeer>();
     for (const row of staticImports) {
       const peer = recipient(row, row.nodeId, hubId);
@@ -1393,9 +1396,11 @@ export async function startFederation(options: NonNullable<ServerConfig['federat
         const idx = peers.findIndex(p => p.recipient.binding.bindingId === bindingId
           && p.recipient.actor.subject === subject && p.dynamic === true);
         if (idx === -1) return false;
+        const removed = peers[idx];
         pairingStore.removeImport(bindingId);
         peers.splice(idx, 1);
         byId.delete(bindingId);
+        (removed?.dispatch as { destroy?: () => void } | undefined)?.destroy?.();
         return true;
       },
     } : undefined;

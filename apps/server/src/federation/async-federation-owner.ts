@@ -8,6 +8,7 @@ import type {
   FederationWorkerPublicationMeta,
 } from './federation-owner-worker.js';
 import type { NativeCreationRuntime, NativeRichCommandInput } from './native-bridge.js';
+import { hasValidPeerSignatureEnvelope, PEER_RELAY_PREFIX, readBoundedPeerBody, validatePeerMethod } from './peer-transport.js';
 import type { LocalPublication, HubProxyHandler } from './runtime.js';
 
 const MAX_FORWARDED_BODY_BYTES = 8 * 1024 * 1024;
@@ -483,21 +484,36 @@ export async function startAsyncFederation(
       try {
         const url = new URL(c.req.url);
         const forwardPath = url.pathname + url.search;
+        if (!url.pathname.startsWith(PEER_RELAY_PREFIX + '/')) {
+          return new Response(null, { status: 404, headers: { 'cache-control': 'private, no-store' } });
+        }
+        const peerPath = url.pathname.slice(PEER_RELAY_PREFIX.length) + url.search;
+        let expectedMethod: 'GET' | 'POST';
+        try {
+          expectedMethod = validatePeerMethod(peerPath);
+          if (expectedMethod !== request.method) throw new Error();
+        } catch {
+          return new Response(null, { status: 404, headers: { 'cache-control': 'private, no-store' } });
+        }
+        // Reject unsigned, malformed, or expired requests on the edge thread
+        // before buffering any body bytes or allocating worker IPC transfers.
+        if (!hasValidPeerSignatureEnvelope(request.headers)) {
+          return new Response(null, { status: 401, headers: { 'cache-control': 'private, no-store' } });
+        }
         const headers: [string, string][] = [];
         request.headers.forEach((value, key) => {
           if (!SKIP_FORWARD_HEADERS.has(key.toLowerCase())) headers.push([key, value]);
         });
         let body: Uint8Array | undefined;
-        if (request.method !== 'GET' && request.method !== 'HEAD') {
-          const contentLen = Number(request.headers.get('content-length') ?? '0');
-          if (Number.isFinite(contentLen) && contentLen > MAX_FORWARDED_BODY_BYTES) {
-            return new Response(null, { status: 413, headers: { 'cache-control': 'private, no-store' } });
+        if (expectedMethod !== 'GET') {
+          const isCommand = peerPath.endsWith('/command') || peerPath.endsWith('/settings') || peerPath.endsWith('/resource-write') || peerPath === '/hub-proxy';
+          const limit = isCommand ? MAX_FORWARDED_BODY_BYTES : 400_000;
+          const timeoutMs = peerPath === '/hub-proxy' ? 20_000 : isCommand ? 15_000 : 5_000;
+          const read = await readBoundedPeerBody(request, limit, timeoutMs);
+          if (!read.ok) {
+            return new Response(null, { status: read.status, headers: { 'cache-control': 'private, no-store' } });
           }
-          const buf = new Uint8Array(await request.arrayBuffer());
-          if (buf.byteLength > MAX_FORWARDED_BODY_BYTES) {
-            return new Response(null, { status: 413, headers: { 'cache-control': 'private, no-store' } });
-          }
-          body = buf;
+          body = new Uint8Array(read.body.buffer, read.body.byteOffset, read.body.byteLength);
         }
         const reqId = ++reqSeq;
         const onAbort = () => {

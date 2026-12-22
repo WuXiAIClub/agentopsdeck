@@ -236,14 +236,32 @@ export class ConnectorClient {
     scope.signal?.throwIfAborted();
     const dispatch: Dispatch = this.dispatch ?? (request => {
       // In-process handlers and arbitrary/streaming bodies are never retried.
-      // The only retryable fact is refusal of the TCP connection, before any
-      // HTTP request could arrive. Rebuild the body; never reuse a used stream.
+      // Refused TCP connects retry via connectWithRetry; idempotent GET/HEAD
+      // reads additionally allow one retry on stale keep-alive socket resets
+      // common behind L7 HTTP tunnels (e.g. Cloudflare Tunnel).
       const retryablePost = method === 'POST' && /^\/sessions\/[^/]+\/messages$/.test(path)
         && (requestInit.body == null || typeof requestInit.body === 'string');
       const retryableRead = (method === 'GET' || method === 'HEAD') && requestInit.body == null;
       if (!retryablePost && !retryableRead) return fetch(request);
       const delays = retryablePost ? undefined : [100, 200, 400];
-      return connectWithRetry(() => fetch(new Request(url, { ...requestInit, headers, signal: request.signal, redirect: 'error' })),
+      const runFetch = () => fetch(new Request(url, { ...requestInit, headers, signal: request.signal, redirect: 'error' }));
+      return connectWithRetry(async () => {
+        try {
+          return await runFetch();
+        } catch (error) {
+          const cause = error instanceof TypeError ? error.cause as { code?: unknown } | undefined : undefined;
+          const staleSocket = cause?.code === 'ECONNRESET' || cause?.code === 'UND_ERR_SOCKET' || cause?.code === 'EPIPE';
+          if (!retryableRead || !staleSocket || request.signal.aborted) throw error;
+          await new Promise(resolve => setTimeout(resolve, 50 + Math.floor(Math.random() * 100)));
+          request.signal.throwIfAborted();
+          await connectorAuthorization(async () => {
+            await this.access.request?.(path, method);
+            request.signal.throwIfAborted();
+            await this.access.authorize?.();
+          }, request.signal);
+          return runFetch();
+        }
+      },
         request.signal, async () => {
           await this.access.request?.(path, method);
           request.signal.throwIfAborted();
