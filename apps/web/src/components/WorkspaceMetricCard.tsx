@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { RefreshCw, Pencil, Plus, Save, Undo2 } from 'lucide-react';
 import { ResourceAction, ResourceTitle, ResourceToolbar } from './ResourceToolbar';
 import { CARD_TONES, validCardWrite, type CardContent, type CardDocument, type CardSummary, type CardWrite } from '@agentopsdeck/shared';
-import { api, ApiResponseError, recoveryScope } from '../api';
+import { useScopedApi, ApiResponseError, recoveryScope } from '../api';
 import { useI18n } from '../lib/i18n';
 import { usePageRefreshGuard } from '../lib/use-page-refresh-guard';
 import { useWorkspaceBoardRevision } from '../lib/use-workspace-board-revision';
@@ -11,6 +11,7 @@ import { cardContentEqual, cardDraftKey, parseCardDraft, readCachedWorkspaceCard
 const savedEvent = 'agentopsdeck:metric-card-saved';
 const blank: CardContent = { title: '', value: '', detail: '', tone: 'blue', progress: null };
 export default function WorkspaceMetricCard({ scope, resourceId, onOpen }: { scope: string; resourceId: string; onOpen: (kind: 'metric-card', id: string) => void }) {
+  const api = useScopedApi();
   const { t } = useI18n(), catalog = resourceId === 'catalog', draftKey = cardDraftKey(scope, resourceId);
   const [initialSeed] = useState(() => {
     if (scope !== recoveryScope()) return undefined;

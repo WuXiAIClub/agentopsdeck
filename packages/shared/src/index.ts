@@ -296,6 +296,15 @@ export type ChatMessage = {
   queueObservation?: 'dispatching' | 'absent' | 'unknown' | 'blocked' | undefined;
   /** Local ACK ownership only; never infer ownership from visible history. */
   localAdmission?: boolean;
+  /** Provenance recorded when a message originated from a federated peer Hub. */
+  federationOrigin?: {
+    bindingId: string;
+    hubId: string;
+    hubLabel?: string;
+    subject: string;
+    senderLabel?: string;
+    receivedAt: number;
+  };
   createdAt: number;
   updatedAt?: number;
   failureReason?: string;

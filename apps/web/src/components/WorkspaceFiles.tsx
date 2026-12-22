@@ -4,7 +4,7 @@ import { editText } from './ui/edit-text';
 import { ResourceAction, ResourceToolbar } from './ResourceToolbar';
 import { FileTextEditor } from './FileTextEditor';
 import type { FileBrowserListResponse, FileBrowserPreviewResponse, MediaLibraryListResponse } from '@agentopsdeck/shared';
-import { api, recoveryEpoch, subscribeRecoveryScope, triggerNativeDownload, type HubConnection } from '../api';
+import { useScopedApi, recoveryEpoch, subscribeRecoveryScope, triggerNativeDownload, type HubConnection } from '../api';
 import { registerFileEditorGuard } from '../lib/file-editor-guard';
 import { useI18n } from '../lib/i18n';
 import { usePageRefreshGuard } from '../lib/use-page-refresh-guard';
@@ -37,6 +37,7 @@ function useDirectory<T extends { entries: unknown[] }>(loader: (path: string, s
 
 /** One-shot authorized reads only. No filesystem polling or hidden viewer loads. */
 export function FilePicker({ onSelect, selection, sessionKey, directory, mode: suppliedMode, localToolbar = true }: { onSelect: (file: FileSelection) => void; selection?: FileSelection | undefined; sessionKey?: string | undefined; directory?: SessionDirectory | undefined; mode?: DirectoryMode; localToolbar?: boolean }) {
+  const api = useScopedApi();
   const { t } = useI18n(), [connections, setConnections] = useState<HubConnection[]>([]), [connection, setConnection] = useState('');
   const [roots, setRoots] = useState<{ agentId: string; label: string }[]>([]), [agent, setAgent] = useState('');
   const [allRootsMap, setAllRootsMap] = useState<Record<string, { agentId: string; label: string }[]>>({});
@@ -491,6 +492,7 @@ export function FilePicker({ onSelect, selection, sessionKey, directory, mode: s
 }
 
 function LibraryPicker({ onSelect, selection, mode }: { onSelect: (file: FileSelection) => void; selection?: FileSelection | undefined; mode: DirectoryMode }) {
+  const api = useScopedApi();
   const { t } = useI18n(), [root, setRoot] = useState<string>(), [path, setPath] = useState('');
   const [reload, setReload] = useState(0), [roots, setRoots] = useState<MediaLibraryListResponse['roots']>([]);
   useEffect(() => { if (selection?.type === 'library') { setRoot(selection.root); setPath(parentDirectory(selection.path)); } }, [selection]);
@@ -509,6 +511,7 @@ function LibraryPicker({ onSelect, selection, mode }: { onSelect: (file: FileSel
 }
 
 export default function WorkspaceFiles({ id, kind }: { id: string; kind: 'file-browser' | 'file-editor' | 'image-viewer' }) {
+  const api = useScopedApi();
   const { t } = useI18n(), linked = useLinkedFile(id);
   const [selected, setSelected] = useState<Extract<FileSelection, { type: 'file' }>>(), [preview, setPreview] = useState<FileBrowserPreviewResponse>();
   const [draft, setDraft] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false), [saving, setSaving] = useState(false), [saved, setSaved] = useState(false);

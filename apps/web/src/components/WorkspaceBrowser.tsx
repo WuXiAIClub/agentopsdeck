@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Globe, RefreshCw, X } from 'lucide-react';
 import { ResourceToolbar } from './ResourceToolbar';
-import { api, ApiResponseError, recoveryScope } from '../api';
+import { useScopedApi, ApiResponseError, recoveryScope } from '../api';
 import { useI18n } from '../lib/i18n';
 import { browserAddress, browserPoint, type BrowserInput, type BrowserState } from '../lib/workspace-browser';
 import './workspace-browser.css';
 import { useFileCardSettings } from '../lib/workspace-file-card-context';
 
 export function WorkspaceBrowser({ scope, active }: { scope: string; active: boolean }) {
+  const api = useScopedApi();
   const { t } = useI18n();
   const [config, setConfig] = useState<{ enabled: boolean; hosts: string[] }>();
   const [configLoading, setConfigLoading] = useState(true);

@@ -12,7 +12,7 @@ const harness = String.raw`
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const { EventEmitter } = require('node:events');
 const ts = require(process.argv[1]), entry = process.argv[2], mode = process.argv[3];
-const realProcess = process, fakeProcess = new EventEmitter();
+const realProcess = process, fakeProcess = Object.assign(new EventEmitter(), { env: {} });
 const state = { unhandled: 0, thrown: 0, appClose: 0, listenerClose: 0, watchdogStop: 0,
   startupClose: 0, factoryCalls: 0, exits: [], rawError: false };
 realProcess.on('unhandledRejection', () => { state.unhandled++; });
@@ -52,7 +52,7 @@ function serve() {
 }
 const mocks = {
   '@hono/node-server': { serve },
-  './config.js': { loadConfig: () => ({ port: 0 }) },
+  './config.js': { loadConfig: () => ({ port: 0, allowedOrigins: [] }) },
   './application-process.js': { createProcessApplication: () => ({ app: { fetch() {} }, close: appClose,
     websiteGateway: mode === 'partial-startup' ? { config: { port: 0 }, fetch() {} } : undefined }) },
   './hub/website-socket-gateway.js': { attachWebsiteSocketUpgrade: () => ({ close() {} }) },

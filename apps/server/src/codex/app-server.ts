@@ -16,7 +16,7 @@ import { isDeepStrictEqual, types } from 'node:util';
 import { requiredSynchronousEffectAuthority as synchronousEffectAuthority } from '../auth/synchronous-effect-authority.js';
 import { nanoid } from 'nanoid';
 import { readModelCatalog, type ModelChoice } from './model-catalog.js';
-import { configuredModelProvider, ProviderModelCatalog } from './provider-model-catalog.js';
+import { mergeNativeAndProviderModels, ProviderModelCatalog, resolveModelCatalogSource } from './provider-model-catalog.js';
 import { resolveCodexReasoningParams } from './reasoning-compat.js';
 import { createToolImageCompatibilityRelay, toolImageCompatibilityArguments, type ToolImageCompatibilityOptions } from './tool-image-compat.js';
 import { connectCodexDaemon, ensureCodexDaemon, parseCodexDaemonEndpoint, type CodexDaemonClientHandle } from './daemon-bridge.js';
@@ -486,7 +486,10 @@ export class CodexAppServer {
         || restartedRecovery)
         ? CODEX_BACKGROUND_WORK_RECOVERY_INTERVAL_MS
         : CODEX_RUNNING_RECOVERY_INTERVAL_MS;
-      if (!queuedContinuation && pending?.sync === 'current' && pending.nativeHistory?.state === 'blocked'
+      const continuationAllowedWhileBlocked = pending?.nativeHistory?.reason === 'goal-blocked'
+        || (pending?.nativeHistory?.reason === 'background-work' && this.loadedThreadIds.has(this.threadId(sessionKey)));
+      if ((!queuedContinuation || !continuationAllowedWhileBlocked)
+        && pending?.sync === 'current' && pending.nativeHistory?.state === 'blocked'
         && pending.nativeHistory.connectionId === this.connectionId && readable?.available
         && readable.recoveryAt !== undefined
         && Date.now() - readable.recoveryAt < recoveryIntervalMs) {
@@ -1154,12 +1157,16 @@ export class CodexAppServer {
       const config = await this.request('config/read', { includeLayers: false, cwd: null });
       const check = () => { if (this.closed || connection !== this.connectionId) throw new Error('Codex model catalog changed'); };
       check();
-      const provider = configuredModelProvider(config, this.options.modelProvider, this.effectiveModelProviderEnvironment());
-      const key = provider?.fingerprint ?? 'native';
+      const { hasNativeCatalog, provider } = resolveModelCatalogSource(
+        config,
+        this.options.modelProvider,
+        this.effectiveModelProviderEnvironment(),
+      );
+      const key = hasNativeCatalog ? `merged:${provider?.fingerprint ?? 'native'}` : (provider?.fingerprint ?? 'native');
       if (this.lastKnownModelCatalog && this.lastKnownModelCatalog.key !== key) {
         this.lastKnownModelCatalog = undefined;
       }
-      if (provider) {
+      if (!hasNativeCatalog && provider) {
         const models = await this.providerModelCatalog.read(provider);
         check();
         this.lastKnownModelCatalog = { at: Date.now(), key, source: 'provider-http', models: structuredClone(models) };
@@ -1168,11 +1175,27 @@ export class CodexAppServer {
       if (this.modelCatalogCache && this.modelCatalogCache.key === key && Date.now() - this.modelCatalogCache.at < 60_000) {
         return structuredClone(this.modelCatalogCache.models);
       }
-      const models = await readModelCatalog(params => this.request('model/list', params));
+      const nativeModels = await readModelCatalog(params => this.request('model/list', params));
       check();
+      let models = nativeModels;
+      let source: 'native-list' | 'provider-http' = 'native-list';
+      if (hasNativeCatalog && provider) {
+        try {
+          const discovered = await this.providerModelCatalog.read(provider);
+          check();
+          models = mergeNativeAndProviderModels(nativeModels, discovered);
+          source = 'provider-http';
+        } catch (error) {
+          check();
+          if (this.closed || connection !== this.connectionId) throw error;
+          // Keep the explicit native catalog available if provider /models temporarily fails.
+        }
+      }
       const fetchedAt = Date.now();
-      this.modelCatalogCache = { at: fetchedAt, key, models: structuredClone(models) };
-      this.lastKnownModelCatalog = { at: fetchedAt, key, source: 'native-list', models: structuredClone(models) };
+      if (!hasNativeCatalog || !provider || source === 'provider-http') {
+        this.modelCatalogCache = { at: fetchedAt, key, models: structuredClone(models) };
+      }
+      this.lastKnownModelCatalog = { at: fetchedAt, key, source, models: structuredClone(models) };
       return models;
     })().finally(() => { this.modelCatalogInflight = undefined; });
     return this.modelCatalogInflight;
@@ -6796,8 +6819,10 @@ export class CodexAppServer {
       this.assistantRetainedBytes -= retained.bytes;
       this.assistantRetainedItems -= retained.items.size;
       this.assistantRetention.delete(sessionKey);
+      this.outputBudgetExceeded.delete(sessionKey);
       retained = undefined;
     }
+    if (this.outputBudgetExceeded.has(sessionKey)) return false;
     const previousBytes = retained?.items.get(itemId);
     const addedBytes = Math.max(0, bytes - (previousBytes ?? 0));
     const addedItems = previousBytes === undefined ? 1 : 0;
@@ -6839,6 +6864,7 @@ export class CodexAppServer {
   private clearTransientBuffers(sessionKey?: string) {
     if (!sessionKey) {
       this.assistantRetention.clear();
+      this.outputBudgetExceeded.clear();
       this.assistantRetainedBytes = 0;
       this.assistantRetainedItems = 0;
       this.subagentTracker.clearAll();
@@ -6849,6 +6875,7 @@ export class CodexAppServer {
       this.toolOutput.clear();
       return;
     }
+    this.outputBudgetExceeded.delete(sessionKey);
     const retained = this.assistantRetention.get(sessionKey);
     if (retained) {
       this.assistantRetainedBytes -= retained.bytes;

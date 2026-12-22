@@ -13,18 +13,28 @@ import {
 } from './card-version-history.js';
 import { runCacheCleaners } from './cache-cleaners.js';
 
-// Polyfill in-memory localStorage for Node test environment
+// Polyfill in-memory localStorage for Node test environment (also replaces Node 25+ WebStorage Proxy)
 const memStore = new Map<string, string>();
-if (typeof globalThis.localStorage === 'undefined') {
-  Object.defineProperty(globalThis, 'localStorage', {
-    value: {
-      getItem: (k: string) => memStore.get(k) ?? null,
-      setItem: (k: string, v: string) => memStore.set(k, v),
-      removeItem: (k: string) => memStore.delete(k),
-    },
-    configurable: true,
-  });
-}
+let storageUnavailable = false;
+const stubLocalStorage = {
+  getItem: (k: string) => {
+    if (storageUnavailable) throw new Error('storage unavailable');
+    return memStore.get(k) ?? null;
+  },
+  setItem: (k: string, v: string) => {
+    if (storageUnavailable) throw new Error('storage unavailable');
+    memStore.set(k, v);
+  },
+  removeItem: (k: string) => {
+    if (storageUnavailable) throw new Error('storage unavailable');
+    memStore.delete(k);
+  },
+};
+Object.defineProperty(globalThis, 'localStorage', {
+  value: stubLocalStorage,
+  configurable: true,
+  writable: true,
+});
 
 test('recordCardVersionSnapshot deduplicates identical content and bounds history to MAX_CARD_VERSION_SNAPSHOTS', () => {
   clearCardVersionSnapshots('scope-a', 'notebook', 'nb-1');
@@ -131,15 +141,14 @@ test('card-version-history bounds memory cache with LRU eviction and clears on c
   }
   // Clear backing storage so reads reflect only the in-memory cache (LRU cap = 64).
   memStore.clear();
-  const prevGetItem = globalThis.localStorage.getItem;
+  storageUnavailable = true;
   try {
-    globalThis.localStorage.getItem = () => { throw new Error('storage unavailable'); };
     assert.equal(listCardVersionSnapshots('scope-lru', 'notebook', 'nb-0').length, 0);
     assert.equal(listCardVersionSnapshots('scope-lru', 'notebook', 'nb-79').length, 1);
 
     runCacheCleaners();
     assert.equal(listCardVersionSnapshots('scope-lru', 'notebook', 'nb-79').length, 0);
   } finally {
-    globalThis.localStorage.getItem = prevGetItem;
+    storageUnavailable = false;
   }
 });

@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile, symlink } from 'node:fs/promises';
+import { mkdtemp, realpath, rm, writeFile, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { archiveDatabaseEvidence, fileEvidence, nativeHistoryFile } from './archive-bootstrap-evidence.mjs';
 const session = 'codex:01a0adde-49f0-7382-8068-c87f9b68d3fa';
 async function fixture(t) {
-  const root = await mkdtemp('/tmp/agentopsdeck-archive-evidence-'), file = join(root, 'fixture.sqlite');
+  const root = await realpath(await mkdtemp('/tmp/agentopsdeck-archive-evidence-')), file = join(root, 'fixture.sqlite');
   t.after(() => rm(root, { recursive: true, force: true }));
   const db = new DatabaseSync(file);
   db.exec(`CREATE TABLE connector_codex_executions(session_key TEXT, fact TEXT);

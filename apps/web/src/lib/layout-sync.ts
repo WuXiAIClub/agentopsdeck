@@ -11,6 +11,7 @@ type Dependencies = {
   debounceMs?: number | undefined;
   equivalent?: ((a: string, b: string) => boolean) | undefined;
   merge?: ((input: { local: string; remote: string; base: string | null | undefined; initialBoot: boolean }) => string | null) | undefined;
+  shouldAutoApplyRemote?: (() => boolean) | undefined;
 };
 /** One bounded request/timer per collection. A failed write is reconciled by
  * GET before any retry; concurrent edits require an explicit user choice. */
@@ -152,9 +153,15 @@ export class LayoutSync {
         return;
       }
       if (remote.revision !== this.base.revision) {
-        if (!this.edited && remote.content !== null && this.deps.apply(remote.content)) {
-          this.value = remote.content; this.base = remote; this.restoredPending = false; this.notify('saved');
-          return;
+        if (!this.edited && remote.content !== null) {
+          if (this.deps.shouldAutoApplyRemote && !this.deps.shouldAutoApplyRemote()) {
+            this.notify('conflict');
+            return;
+          }
+          if (this.deps.apply(remote.content)) {
+            this.value = remote.content; this.base = remote; this.restoredPending = false; this.notify('saved');
+            return;
+          }
         }
         if (this.edited && remote.content !== null && this.deps.merge) {
           const merged = this.deps.merge({

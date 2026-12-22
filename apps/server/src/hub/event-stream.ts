@@ -99,6 +99,7 @@ export function hubEventResponse(c: Context, deps: {
       const resourceSnapshots = new Map<string, string>();
       let lastDurableRevision = -1;
       let lastDurableCheckAt = 0;
+      let durableMore = false;
       let cachedDomains = new Map<string, string>();
       while (!controller.signal.aborted && !events.isClosed) {
         if (!await authorized()) break;
@@ -128,10 +129,11 @@ export function hubEventResponse(c: Context, deps: {
         const revision = events.revision;
         const currentDurableRevision = events.durableRevision ?? revision;
         const now = Date.now();
-        const shouldCheckDurable = lastDurableRevision !== currentDurableRevision || now - lastDurableCheckAt >= 2_000;
+        const shouldCheckDurable = durableMore || lastDurableRevision !== currentDurableRevision || now - lastDurableCheckAt >= 2_000;
         let advanced = false;
         let domains = cachedDomains;
         if (shouldCheckDurable) {
+          durableMore = false;
           lastDurableRevision = currentDurableRevision;
           lastDurableCheckAt = now;
           const [observedDenied, nextDomains] = await Promise.all([
@@ -166,6 +168,7 @@ export function hubEventResponse(c: Context, deps: {
             await deliver(event);
           }
           advanced = page.cursor !== cursor;
+          durableMore = advanced;
           cursor = page.cursor;
         }
         let deliveredEphemeral = false;

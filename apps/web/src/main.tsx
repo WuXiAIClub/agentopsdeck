@@ -13,7 +13,7 @@ export function sessionDeletionConfirmation(title: string, delegated: boolean) {
 const LazySessionRecoveryButton = lazy(() => import('./components/SessionRecoveryButton').then(module => ({ default: module.SessionRecoveryButton })));
 const SessionRecoveryButton = (props: React.ComponentProps<typeof LazySessionRecoveryButton>) => <Suspense fallback={null}><LazySessionRecoveryButton {...props} /></Suspense>;
 import { workspaceResourceEvents } from './lib/workspace-resource-events';
-import React, { lazy, memo, Suspense, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import React, { lazy, memo, Suspense, useCallback, useContext, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { AGENTOPSDECK_BUILD, FAST_MESSAGE_EVENT_TYPE, FAST_SESSION_EVENT_TYPE, MAX_MESSAGE_CHARS, LEGACY_MAX_MESSAGE_CHARS, resolveMessageLimits } from '@agentopsdeck/shared';
 import { applyFastMessagePatch, applyFastSessionPatchToSelected, applyFastSessionPatchToState } from './lib/sse-fast-path';
 const LazyLongTextReference = lazy(() => import('./components/LongTextReference').then(module => ({ default: module.LongTextReference })));
@@ -46,7 +46,7 @@ const LazyGatewayStatus = lazy(() => import('./components/GatewayStatus').then(m
 const GatewayStatus = (props: React.ComponentProps<typeof LazyGatewayStatus>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyGatewayStatus {...props} /></Suspense>;
 import { createPortal } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
-import { Archive, ArchiveRestore, ArrowLeft, BookOpen, Bot, Check, ChevronDown, Clock3, Eye, EyeOff, Film, LayoutDashboard, LogOut, MessageSquareText, Mic, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, Pin, PinOff, Plus, Radio, RefreshCcw, RotateCcw, Search, Send, Server, Settings, SlidersHorizontal, Sparkles, Square, Sun, Trash2, Users, Wifi, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowLeft, BookOpen, Bot, Check, ChevronDown, Clock3, Eye, EyeOff, Film, LayoutDashboard, LogOut, MessageSquareText, Mic, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, Pin, PinOff, Plus, Radio, RefreshCcw, RotateCcw, Search, Send, Server, Settings, Share2, SlidersHorizontal, Sparkles, Square, Sun, Trash2, Users, Wifi, X } from 'lucide-react';
 import { COLOR_MODE_CHANGE_EVENT, readWorkspaceColorMode, toggleWorkspaceColorMode, type WorkspaceColorMode } from './lib/desktop-os-mode';
 import { handleContextMenuKeyDown, useContextMenuPosition } from './lib/context-menu-position';
 import type { AgentSummary, ChatMessage, GatewayHealth, SessionHistoryStatus, SendDeliveryMode, SendMessageUpload, SessionSummary } from '@agentopsdeck/shared';
@@ -56,6 +56,8 @@ import type { StartupAuthStatus } from './lib/startup-auth';
 const StartupAuth = lazy(() => import('./components/StartupAuth'));
 const LazyUnlockScreen = lazy(() => import('./components/auth').then(module => ({ default: module.UnlockScreen })));
 const UnlockScreen = (props: React.ComponentProps<typeof LazyUnlockScreen>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyUnlockScreen {...props} /></Suspense>;
+import { DesktopComposerDock } from './components/DesktopComposerDock';
+import { QuickShareSessionDialog, isFederationShareEnabled } from './components/QuickShareSessionDialog';
 import { confirmAction } from './components/ui/confirm';
 import { editText } from './components/ui/edit-text';
 import { WorkspacePreferencesProvider, useWorkspacePreferences, useSessionTone } from './components/WorkspacePreferences';
@@ -189,6 +191,7 @@ import { navigationRailWidth } from './lib/session-rail';
 import { useHoverReveal } from './lib/use-hover-reveal';
 const LazyQuickSessionMessage = lazy(() => import('./components/QuickSessionMessage').then(module => ({ default: module.QuickSessionMessage })));
 const QuickSessionMessage = (props: React.ComponentProps<typeof LazyQuickSessionMessage>) => <Suspense fallback={null}><LazyQuickSessionMessage {...props} /></Suspense>;
+import { SessionHubAutoScrollContext } from './components/AutoScrollControl';
 const LazyAutoScrollControl = lazy(() => import('./components/AutoScrollControl').then(module => ({ default: module.AutoScrollControl })));
 const AutoScrollControl = (props: React.ComponentProps<typeof LazyAutoScrollControl>) => <Suspense fallback={null}><LazyAutoScrollControl {...props} /></Suspense>;
 import { SessionIdentityRow } from './components/ConnectorMark';
@@ -1333,6 +1336,8 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
   const closeModelSession = useCallback(() => setModelSessionKey(undefined), []);
   const [quickMessageSession, setQuickMessageSession] = useState<SessionSummary>();
   const closeQuickMessage = useCallback(() => setQuickMessageSession(undefined), []);
+  const [quickShareSession, setQuickShareSession] = useState<SessionSummary>();
+  const closeQuickShare = useCallback(() => setQuickShareSession(undefined), []);
   const [sessionActionSavingKey, setSessionActionSavingKey] = useState<string>();
   const [selectedAgentId, setSelectedAgentId] = useState('');
   const sessionRail = useSessionRail(viewportWidth);
@@ -1895,6 +1900,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
       <div className="min-h-0 flex-1 overflow-auto p-2 xl:p-4">
         {tab === 'dashboard' ? <DashboardSummary sessions={sessionsState} agents={agents} gateway={gateway} compact /> : null}
         {tab === 'sessions' ? <div className="grid gap-2">
+          {document.querySelector('meta[name="aod-federation-import"][content="enabled"]') && <MountedSessionsGroup desktop search={deferredSessionSearch} />}
           {sessionsState.updatedAt === 0 ? <LoadingCard text="Loading sessions…" /> : null}
           {sessionsState.updatedAt !== 0 && allSessions.length === 0 ? <Card className="p-5 text-sm text-slate-500">{tr("No sessions yet. Create a new web session to begin.")}</Card> : null}
           {allSessions.length > 0 && filteredSessions.length === 0 ? <Card className="p-5 text-sm text-slate-500">{deferredSessionSearch.trim() ? tr(envFilter !== 'all' ? 'No sessions match “{query}” in this environment.' : 'No sessions match “{query}”.', { query: deferredSessionSearch.trim() }) : tr('No sessions in this environment.')}</Card> : null}
@@ -1961,12 +1967,14 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
       onArchiveChange={(archived) => void setSessionArchivedFromList(sessionListContextMenu.session, archived)}
       onDelete={() => void deleteSessionFromList(sessionListContextMenu.session)}
       onQuickMessage={() => { setQuickMessageSession(sessionListContextMenu.session); setSessionListContextMenu(undefined); }}
+      onShare={() => { setQuickShareSession(sessionListContextMenu.session); setSessionListContextMenu(undefined); }}
       onModel={() => { setModelSessionKey(sessionListContextMenu.session.sessionKey); setSessionListContextMenu(undefined); }}
       onRename={() => { const session = sessionListContextMenu.session; setSessionListContextMenu(undefined); renameSessionDialog(session, applyRenamedSession); }}
       onClose={() => setSessionListContextMenu(undefined)}
     /> : null}
 
     {quickMessageSession ? <QuickSessionMessage key={`${recoveryScope()}:${quickMessageSession.sessionKey}`} session={quickMessageSession} onClose={closeQuickMessage} onAccepted={() => { void refresh().catch(() => {}); }} /> : null}
+    {quickShareSession ? <QuickShareSessionDialog key={`${recoveryScope()}:${quickShareSession.sessionKey}`} session={quickShareSession} onClose={closeQuickShare} /> : null}
     {allSessions.filter(session => session.sessionKey === modelSessionKey).map(session => <SessionModelDialog key={`${recoveryScope()}:${session.sessionKey}`} session={session} onClose={closeModelSession} onUpdated={applyRenamedSession} />)}
 
     <main style={{ gridColumn: 3, gridRow: 1 }} className={`relative z-10 flex min-h-0 min-w-0 flex-col overflow-hidden ${tab === 'sessions' ? 'desktop-session-main' : 'desktop-tab-main p-2 md:p-3 xl:p-5'}`}>
@@ -2037,7 +2045,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
           setCreateDialogOpen(false);
         }}
       /> : null}
-      {tab !== 'sessions' ? <div className="h-full overflow-auto rounded-[2rem] border border-white/70 bg-white/62 p-5">
+      {tab !== 'sessions' ? <div className="aod-non-session-stage h-full overflow-auto rounded-[2rem] border border-white/70 bg-white/62 p-5">
         {tab === 'dashboard' ? <AnalyticsDashboardPage sessions={sessionsState} agents={agents} gateway={gateway} onOpenManagement={() => setTab('gateway')} /> : null}
         {tab === 'notebooks' ? <NotebooksPage sessions={allSessions} onOpenSession={selectSession} /> : null}
         {tab === 'agents' ? <AgentsPage agents={agents} sessions={sessionsState} selectedAgentId={selectedAgentId} onSelectAgent={setSelectedAgentId} onOpenSession={selectSession} /> : null}
@@ -2049,8 +2057,8 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
             hubConnections={sessionsState.connections ?? []}
             environmentHealth={(sessionsState.connections?.length ?? 0) > 0 ? <EnvironmentHealthSummary connections={sessionsState.connections ?? []} /> : null}
             recoveryScope={recoveryScope() ?? ''}
-            usersPanel={<UsersAccessPage connections={sessionsState.connections ?? []} />}
-            settingsPanel={<SettingsPage onSignOut={() => void confirmSignOut()} />}
+            usersPanel={<UsersAccessPage embedded connections={sessionsState.connections ?? []} />}
+            settingsPanel={<SettingsPage embedded onSignOut={() => void confirmSignOut()} />}
           />
         ) : null}
         {tab === 'settings' ? <SettingsPage onSignOut={() => void confirmSignOut()} /> : null}
@@ -2778,8 +2786,20 @@ function messageScrollKey(messages: ChatMessage[]) {
   return `${messages.length}:${last.id}:${readableText(last.text).length}:${last.status ?? ''}:${last.media?.length ?? 0}`;
 }
 
+function QuickSharePaneButton({ session }: { session: SessionSummary }) {
+  const { t: tr } = useI18n();
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  return <>
+    <CaptionIconButton priority={38} label={tr('Share to Hub…')} title={tr('Share to Hub…')} onClick={() => setOpen(true)}>
+      <Share2 size={14} />
+    </CaptionIconButton>
+    {open ? <QuickShareSessionDialog key={`${recoveryScope()}:${session.sessionKey}`} session={session} onClose={close} /> : null}
+  </>;
+}
+
 /** @deprecated Used only by the deprecated left desktop session selector panel. */
-function SessionListContextMenu({ state, saving, onPinChange, onHideChange, onArchiveChange, onDelete, onRename, onQuickMessage, onModel, onClose }: { state: SessionListContextMenuState; saving: boolean; onPinChange: (pinned: boolean) => void; onHideChange: (hidden: boolean) => void; onArchiveChange: (archived: boolean) => void; onDelete: () => void; onRename: () => void; onQuickMessage: () => void; onModel: () => void; onClose: () => void }) {
+function SessionListContextMenu({ state, saving, onPinChange, onHideChange, onArchiveChange, onDelete, onRename, onQuickMessage, onShare, onModel, onClose }: { state: SessionListContextMenuState; saving: boolean; onPinChange: (pinned: boolean) => void; onHideChange: (hidden: boolean) => void; onArchiveChange: (archived: boolean) => void; onDelete: () => void; onRename: () => void; onQuickMessage: () => void; onShare?: () => void; onModel: () => void; onClose: () => void }) {
   const { t: tr } = useI18n();
   const menuRef = useRef<HTMLDivElement>(null);
   const isHidden = Boolean(state.session.hidden);
@@ -2808,6 +2828,11 @@ function SessionListContextMenu({ state, saving, onPinChange, onHideChange, onAr
     <button type="button" role="menuitem" disabled={saving || isArchived} onClick={onQuickMessage} className="session-list-context-item is-primary">
       <span className="session-list-context-item-main"><Send size={14} aria-hidden="true" /><span>{tr('Quick message')}</span></span>
     </button>
+    {onShare && isFederationShareEnabled() && (
+      <button type="button" role="menuitem" disabled={saving} onClick={onShare} className="session-list-context-item">
+        <span className="session-list-context-item-main"><Share2 size={14} aria-hidden="true" /><span>{tr('Share to Hub…')}</span></span>
+      </button>
+    )}
     <button type="button" role="menuitem" disabled={saving} onClick={onModel} className="session-list-context-item">
       <span className="session-list-context-item-main"><Bot size={14} aria-hidden="true" /><span>{tr('Session model')}</span></span>
     </button>
@@ -2979,8 +3004,10 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
   const [activeSearchIndex, setActiveSearchIndex] = useState(0);
   const [optimisticMessages, setOptimisticMessages] = useOptimisticSessionMessages(session.sessionKey, messages);
   useMessageRetryUpdates(session.sessionKey, setOptimisticMessages, onSent);
+  const hubAutoScroll = useContext(SessionHubAutoScrollContext);
   const [hasMessagesBelow, setHasMessagesBelow] = useState(false);
-  const [autoScrollEnabled, setAutoScrollEnabled] = useState(true);
+  const [localAutoScrollEnabled, setLocalAutoScrollEnabled] = useState(true);
+  const autoScrollEnabled = hubAutoScroll ? hubAutoScroll.enabled : localAutoScrollEnabled;
   const [deliveryMode, setDeliveryModeState] = useState<SendDeliveryMode>(() => defaultDeliveryMode(session));
   const [voiceState, setVoiceState] = useState<VoiceState>(() => getVoiceUnavailableReason() ? 'unsupported' : 'idle');
   usePageRefreshGuard(() => !sending && !uploads.isPreparing() && !pendingMedia.length && voiceState !== 'listening');
@@ -3044,7 +3071,8 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
   };
   const toggleAutoScroll = () => {
     const nextEnabled = !autoScrollEnabled;
-    setAutoScrollEnabled(nextEnabled);
+    if (hubAutoScroll) hubAutoScroll.toggle();
+    else setLocalAutoScrollEnabled(nextEnabled);
     if (nextEnabled) {
       stickToBottomRef.current = true;
       scrollToBottom('smooth', true);
@@ -3106,10 +3134,10 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
     setCompactNotice(undefined);
     setInputMapJumpId(undefined);
     setDeliveryModeState(readDeliveryMode(session));
-    setAutoScrollEnabled(true);
-    stickToBottomRef.current = true;
+    if (!hubAutoScroll) setLocalAutoScrollEnabled(true);
+    stickToBottomRef.current = hubAutoScroll ? hubAutoScroll.enabled : true;
     setHasMessagesBelow(false);
-    scrollToBottom('auto');
+    if (!hubAutoScroll || hubAutoScroll.enabled) scrollToBottom('auto');
   }, [session.sessionKey]);
 
   useEffect(() => {
@@ -3530,6 +3558,7 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
       <SessionNotebook caption key={`notebook:${recoveryScope()}:${session.sessionKey}`} sessionKey={session.sessionKey} title={session.title || session.sessionKey} />
       {session.source === 'codex' ? <SessionSkills caption key={`skills:${recoveryScope()}:${session.sessionKey}`} sessionKey={session.sessionKey} /> : null}
       {session.source === 'codex' ? <SessionSharing key={`${recoveryScope()}:${session.sessionKey}`} sessionKey={session.sessionKey} placement="toolbar" /> : null}
+      {isFederationShareEnabled() ? <QuickSharePaneButton session={session} /> : null}
       <AutoScrollControl enabled={autoScrollEnabled} onChange={toggleAutoScroll} />
       <SessionHandoffButton caption key={`handoff:${recoveryScope()}:${session.sessionKey}`} session={session} messages={conversationMessages} deliveryMode={deliveryMode} maxMessageChars={COMPOSER_MAX_MESSAGE_CHARS} onError={setSendError} />
       <button type="button" data-caption-priority={30} className="pane-compact-control" disabled={compacting || isSessionBusy(session) || !sessionRuntimeUi(session).compact}
@@ -3580,75 +3609,58 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
       onAutoResume={() => { void submitMessage({ text: 'Continue from where you stopped.', key: `quota-auto:${Date.now()}` }); }}
     />
     {maxMessageChars !== undefined && COMPOSER_MAX_MESSAGE_CHARS < MAX_MESSAGE_CHARS ? <p className="shrink-0 px-4 py-1 text-xs text-slate-500" role="status">{tr('This Connector currently allows {limit} characters. Upgrade it to support longer messages.', { limit: formatNumber(COMPOSER_MAX_MESSAGE_CHARS) })}</p> : null}
-    <div className="desktop-composer-dock" data-busy={sending || uploads.preparing || voiceState === 'listening' || !!sendError || !!voiceError}>
-    <button type="button" className="composer-reveal" onClick={() => {
-      const pane = inputRef.current?.closest<HTMLElement>('[data-workspace-pane],[data-os-window]');
-      if (pane) { delete pane.dataset.composerReading; delete pane.dataset.composerCollapsed; pane.dataset.hoverComposer = 'true'; }
-      inputRef.current?.focus({ preventScroll: true });
-    }}><Pencil size={13} /><span>{tr(text || pendingMedia.length ? 'Continue draft' : 'Write a message')}</span></button>
-    <form className="desktop-message-form shrink-0 flex flex-col gap-2 border-t border-white/60 bg-white/82 px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] xl:gap-2.5 xl:px-4 xl:py-3" onSubmit={async (event) => {
-      event.preventDefault();
-      await submitMessage();
-    }}>
-      {queueDraft && !renderedMessages.some(message => message.id === queueDraft.id && hasQueuedMessageControls(message, queueActive)) ? <QueuedMessageActions maxMessageChars={COMPOSER_MAX_MESSAGE_CHARS} messages={[]} sessionKey={session.sessionKey} onSent={onSent} draft={queueDraft} setDraft={setQueueDraft} /> : null}
-      <input name="main-input-3" ref={fileInputRef} className="hidden" type="file" accept={sessionRuntimeUi(session).sdk ? sdkAttachmentAccept : session.agentId === 'codex' ? 'image/*' : COMPOSER_ACCEPTED_ATTACHMENTS} multiple onChange={(event) => {
-        const files = [...(event.currentTarget.files ?? [])];
-        event.currentTarget.value = '';
-        void uploads.add(files);
-      }} />
-      <div
-        className="relative min-w-0 rounded-[1.25rem] border border-slate-200/90 bg-white/92 p-1.5 transition focus-within:border-slate-300"
-        onDragOver={(event) => {
-          if (event.dataTransfer?.types?.includes('Files')) {
-            event.preventDefault();
-            event.dataTransfer.dropEffect = 'copy';
-          }
-        }}
-        onDrop={(event) => {
-          const files = Array.from(event.dataTransfer?.files ?? []);
-          if (!files.length) return;
-          event.preventDefault();
-          void uploads.add(files);
-        }}
-      >
+    <DesktopComposerDock
+      busy={sending || uploads.preparing || voiceState === 'listening' || !!sendError || !!voiceError}
+      revealLabel={tr(text || pendingMedia.length ? 'Continue draft' : 'Write a message')}
+      inputRef={inputRef}
+      fileInputRef={fileInputRef}
+      fileInputName="main-input-3"
+      fileAccept={sessionRuntimeUi(session).sdk ? sdkAttachmentAccept : session.agentId === 'codex' ? 'image/*' : COMPOSER_ACCEPTED_ATTACHMENTS}
+      onFilesSelected={files => { void uploads.add(files); }}
+      onDropFiles={files => { void uploads.add(files); }}
+      topSlot={queueDraft && !renderedMessages.some(message => message.id === queueDraft.id && hasQueuedMessageControls(message, queueActive)) ? <QueuedMessageActions maxMessageChars={COMPOSER_MAX_MESSAGE_CHARS} messages={[]} sessionKey={session.sessionKey} onSent={onSent} draft={queueDraft} setDraft={setQueueDraft} /> : null}
+      bannerSlot={<>
         <CommandRecoveryNotice sessionKey={session.sessionKey} onRecovered={onSent} />
         {sendError ? <div className="mb-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">{sendError}</div> : null}
         {historyDelayed ? <AdmissionHistoryNotice /> : null}
         {uploads.preparing ? <div className="px-3 py-1 text-xs text-slate-600" role="status">{tr('Preparing attachments…')}</div> : null}
         {voiceError ? <div className="mb-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700">{translate(voiceError)}</div> : null}
         {pendingMedia.length ? <div className="mb-2 flex flex-wrap gap-2 px-1" aria-label={tr("Pending attachments")}>{pendingMedia.map((item, index) => <PendingAttachmentPreview item={item} size="desktop" onRemove={() => setPendingMedia((items) => items.filter((_, itemIndex) => itemIndex !== index))} key={`${item.name}:${index}`} />)}</div> : null}
-        <LongTextReference text={text} editable>
-        <textarea name="main-textarea-4" className="desktop-composer-textarea block max-h-[160px] min-h-[76px] w-full resize-none overflow-y-hidden border-0 bg-white/95 px-3 py-2.5 !text-[12px] font-medium !leading-[1.25] text-slate-950 caret-blue-600 outline-none placeholder:font-medium placeholder:text-slate-500 transition-colors hover:bg-white focus:bg-white focus:text-slate-950 focus:caret-blue-600 focus:ring-0 disabled:bg-slate-50 disabled:text-slate-500 xl:max-h-[220px] xl:min-h-[104px] xl:py-3" ref={inputRef} value={text} rows={3} onPaste={uploads.paste} onChange={(event) => {
-          if (recognitionRef.current) discardVoiceInput();
-          setText(event.target.value);
-          if (sendError) setSendError(undefined);
-        }} onKeyDown={(event) => {
-          if (isPlainEnter(event)) {
-            event.preventDefault();
-            void submitMessage();
-          }
-        }} placeholder={tr(queueActive ? 'Previous run is active; your message will be queued…' : 'Message this agent…')} />
-        </LongTextReference>
-        <div className="desktop-composer-toolbar flex items-center gap-2 border-t border-slate-100 px-2 pt-1.5 pb-0.5" aria-label={tr("Composer tools")}>
-          <div className="min-w-0 flex-1 text-[0.66rem] font-semibold text-slate-400">
-            <span className="block truncate">{pendingMedia.length ? tr('{count}/{max} attachments · {size}', { count: pendingMedia.length, max: COMPOSER_MAX_MEDIA_ITEMS, size: formatBytes(pendingMedia.reduce((sum, item) => sum + (item.size ?? estimateDataUrlBytes(item.dataUrl)), 0)) }) : tr('Enter to send · Shift+Enter newline')}</span>
-            <span className={cn('tabular-nums', messageTooLong && 'text-red-600')}>{formatNumber(text.length)}/{formatNumber(COMPOSER_MAX_MESSAGE_CHARS)}</span>
-          </div>
-          <Button variant="ghost" size="icon" className="composer-action" data-listening={voiceState === 'listening'} type="button" disabled={sending} onClick={toggleVoiceInput} aria-pressed={voiceState === 'listening'} aria-label={tr(voiceState === 'listening' ? 'Stop voice input' : 'Start voice input')} title={translate(voiceState === 'unsupported' ? (getVoiceUnavailableReason() ?? 'Voice input unavailable') : 'Dictate editable text')}><Mic size={18} /></Button>
-          <Button variant="ghost" size="icon" className="composer-action" type="button" disabled={sending || !sessionRuntimeUi(session).attachments} onClick={() => fileInputRef.current?.click()} aria-label={tr("Attach file")} title={tr(!sessionRuntimeUi(session).attachments ? 'This Agent accepts text only' : sessionRuntimeUi(session).sdk ? sdkAttachmentHint : 'Attach file (max 12MB)')}><Paperclip size={18} /></Button>
-          <Button variant="ghost" size="icon" className="composer-action composer-collapse-btn" type="button" onClick={() => {
-            const pane = inputRef.current?.closest<HTMLElement>('[data-workspace-pane],[data-os-window]');
-            if (pane) {
-              pane.dataset.composerCollapsed = 'true';
-              delete pane.dataset.hoverComposer;
-            }
-            inputRef.current?.blur();
-          }} aria-label={tr("Collapse message box")} title={tr("Collapse message box")}><ChevronDown size={17} /></Button>
-          <Button className="composer-send" disabled={sendDisabled} aria-label={tr("Send message")}>{sending ? '...' : <><Send size={17} /> {tr(queueActive ? 'Queue' : 'Send')}</>}</Button>
-        </div>
-      </div>
-    </form>
-    </div>
+      </>}
+      text={text}
+      onPaste={uploads.paste}
+      onChange={event => {
+        if (recognitionRef.current) discardVoiceInput();
+        setText(event.target.value);
+        if (sendError) setSendError(undefined);
+      }}
+      onKeyDown={event => {
+        if (isPlainEnter(event)) {
+          event.preventDefault();
+          void submitMessage();
+        }
+      }}
+      wrapTextarea={textarea => <LongTextReference text={text} editable>{textarea}</LongTextReference>}
+      placeholder={tr(queueActive ? 'Previous run is active; your message will be queued…' : 'Message this agent…')}
+      toolbarAriaLabel={tr("Composer tools")}
+      statusText={pendingMedia.length ? tr('{count}/{max} attachments · {size}', { count: pendingMedia.length, max: COMPOSER_MAX_MEDIA_ITEMS, size: formatBytes(pendingMedia.reduce((sum, item) => sum + (item.size ?? estimateDataUrlBytes(item.dataUrl)), 0)) }) : tr('Enter to send · Shift+Enter newline')}
+      charCount={`${formatNumber(text.length)}/${formatNumber(COMPOSER_MAX_MESSAGE_CHARS)}`}
+      charCountError={messageTooLong}
+      toolbarActions={
+        <Button variant="ghost" size="icon" className="composer-action" data-listening={voiceState === 'listening'} type="button" disabled={sending} onClick={toggleVoiceInput} aria-pressed={voiceState === 'listening'} aria-label={tr(voiceState === 'listening' ? 'Stop voice input' : 'Start voice input')} title={translate(voiceState === 'unsupported' ? (getVoiceUnavailableReason() ?? 'Voice input unavailable') : 'Dictate editable text')}><Mic size={18} /></Button>
+      }
+      attachDisabled={sending || !sessionRuntimeUi(session).attachments}
+      attachLabel={tr("Attach file")}
+      attachTitle={tr(!sessionRuntimeUi(session).attachments ? 'This Agent accepts text only' : sessionRuntimeUi(session).sdk ? sdkAttachmentHint : 'Attach file (max 12MB)')}
+      collapseLabel={tr("Collapse message box")}
+      sendDisabled={sendDisabled}
+      sendLabel={tr("Send message")}
+      sendContent={sending ? '...' : <><Send size={17} /> {tr(queueActive ? 'Queue' : 'Send')}</>}
+      onSubmit={async (event) => {
+        event.preventDefault();
+        await submitMessage();
+      }}
+    />
   </section>;
 }
 
@@ -4149,8 +4161,8 @@ function MobileApp() {
               hubConnections={sessionsState.connections ?? []}
               environmentHealth={(sessionsState.connections?.length ?? 0) > 0 ? <EnvironmentHealthSummary connections={sessionsState.connections ?? []} /> : null}
               recoveryScope={recoveryScope() ?? ''}
-              usersPanel={<UsersAccessPage connections={sessionsState.connections ?? []} />}
-              settingsPanel={<SettingsPage onSignOut={() => void confirmSignOut()} />}
+            usersPanel={<UsersAccessPage embedded connections={sessionsState.connections ?? []} />}
+            settingsPanel={<SettingsPage embedded onSignOut={() => void confirmSignOut()} />}
             />
           ) : null}
           {tab === 'settings' ? <SettingsPage onSignOut={() => void confirmSignOut()} /> : null}
@@ -4170,6 +4182,8 @@ function MobileApp() {
   );
 }
 
+const LazyMountedSessionsGroup = lazy(() => import('./components/MountedSessionsGroup').then(module => ({ default: module.MountedSessionsGroup })));
+const MountedSessionsGroup = (props: React.ComponentProps<typeof LazyMountedSessionsGroup>) => <Suspense fallback={null}><LazyMountedSessionsGroup {...props} /></Suspense>;
 function SessionsPage({ state, agents, gateway, creating, newGroupId, onOpen, onCreate, onRenamed }: { state: HubSessionsState; agents: AgentSummary[]; gateway?: GatewayHealth; creating: boolean; newGroupId: string; onOpen: (session: SessionSummary) => void; onCreate: (target: NewSessionTarget, title: string) => Promise<void>; onRenamed: (session: SessionEdit) => Promise<void> | void }) {
   const { t: tr } = useI18n();
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
@@ -4214,6 +4228,7 @@ function SessionsPage({ state, agents, gateway, creating, newGroupId, onOpen, on
       </div>}
 
       <section className="mobile-session-list" aria-label={tr("All chats")}>
+        {document.querySelector('meta[name="aod-federation-import"][content="enabled"]') && <MountedSessionsGroup search={deferredSessionSearch} />}
         {allSessions.length === 0 ? <div className="mobile-session-empty"><p>{tr("No chats yet.")}</p><Button size="sm" disabled={creating} onClick={() => setCreateDialogOpen(true)}><Plus size={16} /> {creating ? tr("Creating…") : tr("New chat")}</Button></div> : null}
         {allSessions.length > 0 && filteredSessions.length === 0 ? <div className="mobile-session-empty">{tr('No chats match “{query}”.', { query: deferredSessionSearch.trim() })}</div> : null}
         <OrganizedSessions sessions={filteredSessions}>{session => <SessionCard key={session.sessionKey} session={session} now={now} onClick={() => onOpen(session)} onRenamed={onRenamed} />}</OrganizedSessions>
@@ -4861,6 +4876,7 @@ function SessionDetail({ syncError, olderHistoryError, maxMessageChars, session,
         {session.source === 'codex' ? <SessionSkills key={`skills:${recoveryScope()}:${session.sessionKey}`} sessionKey={session.sessionKey} /> : null}
         <SessionNotebook key={`notebook:${recoveryScope()}:${session.sessionKey}`} sessionKey={session.sessionKey} title={session.title || session.sessionKey} />
         {session.source === 'codex' ? <SessionSharing key={`${recoveryScope()}:${session.sessionKey}`} sessionKey={session.sessionKey} placement="toolbar" /> : null}
+      {isFederationShareEnabled() ? <QuickSharePaneButton session={session} /> : null}
         <Button type="button" variant="secondary" size="sm" className="h-7 shrink-0 rounded-xl px-2 text-[0.64rem] font-black" onClick={() => renameSessionDialog(session, onRenamed)} aria-label={tr("Rename chat")}><Pencil size={12} /></Button>
         </div>
         <Button type="button" variant="secondary" size="icon" className={cn("mobile-tools-drawer-toggle h-8 w-8 shrink-0 rounded-xl", mobileToolsExpanded && "bg-slate-900 text-white hover:bg-slate-800")} aria-pressed={mobileToolsExpanded} aria-label={tr(mobileToolsExpanded ? "Collapse session tools" : "Expand session tools")} title={tr(mobileToolsExpanded ? "Collapse session tools" : "Expand session tools")} onClick={() => setMobileToolsExpanded((value) => !value)}><MoreHorizontal size={15} /></Button>
@@ -6094,10 +6110,10 @@ function EnvironmentHealthSummary({ connections }: { connections: HubConnection[
   return (
     <div
       className={cn(
-        'rounded-2xl border px-4 py-3',
+        'aod-env-health-banner rounded-2xl border px-4 py-3',
         hasDegraded
-          ? 'border-red-200 bg-red-50'
-          : 'border-emerald-200 bg-emerald-50',
+          ? 'is-degraded border-red-200 bg-red-50'
+          : 'is-healthy border-emerald-200 bg-emerald-50',
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -6125,7 +6141,7 @@ function EnvironmentHealthSummary({ connections }: { connections: HubConnection[
   );
 }
 
-function UsersAccessPage({ connections }: { connections: HubConnection[] }) {
+function UsersAccessPage({ connections, embedded = false }: { connections: HubConnection[]; embedded?: boolean }) {
   const { t: tr } = useI18n();
   const [principal, setPrincipal] = useState<import('./api').HubPrincipal>();
   const [principalError, setPrincipalError] = useState(false);
@@ -6192,21 +6208,30 @@ function UsersAccessPage({ connections }: { connections: HubConnection[] }) {
   }
 
   return <div className="w-full min-w-0 space-y-4" aria-label={tr("Users and access workspace")}>
-    <Card className="overflow-hidden border-white/80 bg-white/82 p-4 shadow-sm sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-[0.68rem] font-black uppercase tracking-[0.18em] text-blue-600">{tr("Access control")}</p>
-          <h2 className="mt-1 text-2xl font-black tracking-[-0.045em] text-slate-950">{tr("Users & access")}</h2>
-          <p className="mt-1 text-xs font-medium text-slate-500">{tr("Manage Hub people, member login keys, environment grants, and Connector accounts.")}</p>
+    {!embedded ? (
+      <Card className="aod-access-panel overflow-hidden border-white/80 bg-white/82 p-4 shadow-sm sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-[0.68rem] font-black uppercase tracking-[0.18em] text-blue-600">{tr("Access control")}</p>
+            <h2 className="mt-1 text-2xl font-black tracking-[-0.045em] text-slate-950">{tr("Users & access")}</h2>
+            <p className="mt-1 text-xs font-medium text-slate-500">{tr("Manage Hub people, member login keys, environment grants, and Connector accounts.")}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {principal ? <Badge variant={principal.admin ? 'running' : 'muted'} className="px-2.5 py-1 text-[0.68rem] font-bold">
+              {principal.userId} · {tr(principal.admin ? 'Administrator' : 'Member')}
+            </Badge> : null}
+            <Button variant="secondary" size="sm" disabled={hubUsersLoading || connectorUsersLoading || directoryWrites > 0} onClick={() => void refreshHubUsers()}>{tr("Refresh directories")}</Button>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {principal ? <Badge variant={principal.admin ? 'running' : 'muted'} className="px-2.5 py-1 text-[0.68rem] font-bold">
-            {principal.userId} · {tr(principal.admin ? 'Administrator' : 'Member')}
-          </Badge> : null}
-          <Button variant="secondary" size="sm" disabled={hubUsersLoading || connectorUsersLoading || directoryWrites > 0} onClick={() => void refreshHubUsers()}>{tr("Refresh directories")}</Button>
-        </div>
+      </Card>
+    ) : (
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {principal ? <Badge variant={principal.admin ? 'running' : 'muted'} className="px-2.5 py-1 text-[0.68rem] font-bold">
+          {principal.userId} · {tr(principal.admin ? 'Administrator' : 'Member')}
+        </Badge> : null}
+        <Button variant="secondary" size="sm" disabled={hubUsersLoading || connectorUsersLoading || directoryWrites > 0} onClick={() => void refreshHubUsers()}>{tr("Refresh directories")}</Button>
       </div>
-    </Card>
+    )}
     {principalError ? <p role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">{tr("Current permissions unavailable. Administration is disabled; refresh to retry.")}</p> : null}
     {hubUsersError ? <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{tr("Hub directory unavailable; any previous records may be stale:")}{hubUsersError}</p> : null}
     {connectorUsersError ? <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{tr("Connector directory unavailable; any previous records may be stale:")}{connectorUsersError}</p> : null}

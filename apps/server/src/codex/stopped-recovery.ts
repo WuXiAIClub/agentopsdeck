@@ -76,6 +76,32 @@ export function hasStoppedCodexRecovery(db: DatabaseSync, current: StoppedCodexR
     && receipt.proof.nodeId === node?.node_id && sameRun(receipt.run, current) && current.revision >= receipt.run.revision;
 }
 
+/** Historical stopped-service proof for a superseded interrupted turn on this
+ * node. Once a verified empty-cgroup stopped recovery proved `runId` dead on
+ * `nodeId` and a subsequent unfenced execution was admitted after `verifiedAt`,
+ * cold-loading the thread later must not re-block on that historical turn.
+ */
+export function hasHistoricalStoppedCodexRecovery(db: DatabaseSync, sessionKey: string, current: {
+  sessionKey: string; commandId: string; runId?: string; startedAt: number;
+  preparation?: unknown; fenced?: boolean;
+} | undefined, runId: string): boolean {
+  if (!identity(sessionKey, 4096) || !identity(runId, 512)) return false;
+  if (current && (current.fenced || current.preparation || current.runId === runId || current.sessionKey !== sessionKey)) return false;
+  const row = db.prepare('SELECT record FROM connector_codex_stopped_recovery WHERE session_key = ?')
+    .get(sessionKey) as { record: string } | undefined;
+  if (!row) return false;
+  let receipt: any;
+  try { receipt = JSON.parse(row.record); } catch { return false; }
+  const node = db.prepare('SELECT node_id FROM connector_identity WHERE singleton = 1').get() as { node_id: string } | undefined;
+  if (!(receipt?.version === 1 && validStoppedCodexRun(receipt.run) && validProof(receipt.proof)
+    && receipt.proof.nodeId === node?.node_id
+    && receipt.run.sessionKey === sessionKey
+    && receipt.run.runId === runId)) return false;
+  if (!current) return true;
+  return current.commandId !== receipt.run.commandId
+    && count(current.startedAt) && current.startedAt >= receipt.proof.verifiedAt;
+}
+
 /** ONLY the independent node supervisor may call this, AFTER it has verified
  * the configured service cgroup empty and verified a stopped-state backup.
  * This is not an HTTP recovery endpoint or an alternative to process evidence.

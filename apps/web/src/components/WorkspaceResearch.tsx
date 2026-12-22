@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, ExternalLink, Search, X } from 'lucide-react';
 import { RESEARCH_QUERY_LIMIT, researchCitation, researchQuery, validResearchResult, validResearchSynthesis, type ResearchResult, type ResearchSource, type ResearchSynthesis } from '@agentopsdeck/shared';
-import { api, ApiResponseError } from '../api';
+import { useScopedApi, ApiResponseError } from '../api';
 import { useI18n } from '../lib/i18n';
 import type { TranslationKey } from '../lib/translations';
 import WorkspaceArticle from './WorkspaceArticle';
@@ -12,6 +12,7 @@ import ResearchSynthesisActions from './ResearchSynthesisActions';
 
 /** Intentionally no shared query cache, storage or background refresh. */
 export default function WorkspaceResearch({ scope }: { scope: string }) {
+  const api = useScopedApi();
   const { t } = useI18n();
   const [config, setConfig] = useState<'loading' | 'enabled' | 'disabled' | 'error'>('loading');
   const [reload, setReload] = useState(0), [query, setQuery] = useState('');

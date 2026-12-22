@@ -27,6 +27,7 @@ export const TEST_TAXONOMY = [
     description: 'Hub、Connector 异步表面、事件投影刷新与 Application 顶层编排',
     subcategories: [
       { id: 'core:hub', title: 'Hub 核心状态、看板与协作', description: 'apps/server/src/hub/**' },
+      { id: 'core:federation', title: '跨 Hub 资源联邦与配对', description: 'apps/server/src/federation/**' },
       { id: 'core:connector', title: 'Connector 异步读取、控制与终端', description: 'apps/server/src/connector/**' },
       { id: 'core:projection', title: '状态投影与刷新调度', description: 'apps/server/src/{projection,refresh}/**' },
       { id: 'core:application', title: 'Application 组装与角色入口', description: 'apps/server/src/*.test.ts' },
@@ -79,6 +80,7 @@ export function classifyServerTest(relativePath) {
   if (normalized.startsWith('openclaw/') || normalized.startsWith('gateway/') || normalized.startsWith('hermes/') || normalized.startsWith('execution/') || normalized.startsWith('runtime/')) return 'agent:gateway';
 
   if (normalized.startsWith('hub/')) return 'core:hub';
+  if (normalized.startsWith('federation/')) return 'core:federation';
   if (normalized.startsWith('connector/')) return 'core:connector';
   if (normalized.startsWith('projection/') || normalized.startsWith('refresh/')) return 'core:projection';
   if (!normalized.includes('/')) return 'core:application';

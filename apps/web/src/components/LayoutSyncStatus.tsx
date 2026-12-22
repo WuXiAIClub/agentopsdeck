@@ -11,6 +11,7 @@ export type UseLayoutSyncOptions = {
   debounceMs?: number | undefined;
   equivalent?: ((a: string, b: string) => boolean) | undefined;
   merge?: ((input: { local: string; remote: string; base: string | null | undefined; initialBoot: boolean }) => string | null) | undefined;
+  shouldAutoApplyRemote?: (() => boolean) | undefined;
 };
 
 export function useLayoutSync(
@@ -26,6 +27,7 @@ export function useLayoutSync(
   const enabledRef = useRef(enabled); enabledRef.current = enabled;
   const equivalentRef = useRef(options?.equivalent); equivalentRef.current = options?.equivalent;
   const mergeRef = useRef(options?.merge); mergeRef.current = options?.merge;
+  const shouldAutoApplyRef = useRef(options?.shouldAutoApplyRemote); shouldAutoApplyRef.current = options?.shouldAutoApplyRemote;
   const pendingKey = scope ? `agentopsdeck:layout-sync-pending:${scope}:${kind}` : undefined;
   const sync = useMemo(() => new LayoutSync(value, {
     load: signal => api.workspaceLayouts(kind, signal),
@@ -36,6 +38,7 @@ export function useLayoutSync(
     debounceMs: options?.debounceMs,
     equivalent: (a, b) => Boolean(equivalentRef.current?.(a, b)),
     merge: input => mergeRef.current ? mergeRef.current(input) : null,
+    ...(options?.shouldAutoApplyRemote ? { shouldAutoApplyRemote: () => shouldAutoApplyRef.current ? shouldAutoApplyRef.current() : true } : {}),
     pending: () => {
       try {
         const raw = pendingKey && localStorage.getItem(pendingKey);

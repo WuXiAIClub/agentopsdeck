@@ -5,6 +5,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { CodexRolloutReader } from './rollout-reader.js';
+import { InterruptedDispatchUnconfirmed } from './interrupted-dispatch.js';
 import { RolloutProjection } from './rollout-projection.js';
 import { PerformanceDiagnostics } from '../diagnostics/performance.js';
 
@@ -158,4 +159,22 @@ test('routine read traffic cannot hide late settlement; bounded diagnostics reta
   for(let i=0;i<150;i++){const trace=diagnostics.start('rollout-snapshot-wait');trace.add('step',2);trace.add('unknown',1);trace.finish(true);}
   const snapshot=diagnostics.snapshot();assert.equal(snapshot.events.length,128);
   assert.ok(snapshot.events.some(row=>row.operation==='rollout-snapshot-wait'&&row.delivery==='rate-limited'));
+});
+
+test('semantic InterruptedDispatchUnconfirmed proof rejection is not logged as an unknown rollout IO failure',async()=>{
+  const logs:any[]=[],reader=new CodexRolloutReader({diagnostics:new PerformanceDiagnostics(line=>logs.push(JSON.parse(line)))});
+  let closes=0;
+  try{
+    const projection=new RolloutProjection([{bytes:0,memoryBytes:0,refs:0,lines:async function*(){},close:async()=>{closes++;}}]);
+    await assert.rejects(
+      reader.observeLeasedProjectionWithin('cleanup-path',1000,()=>projection,async()=>{throw new InterruptedDispatchUnconfirmed();}),
+      InterruptedDispatchUnconfirmed,
+    );
+    assert.equal(closes,1);
+    const events=logs.filter(row=>row.operation==='rollout-snapshot-wait');
+    assert.equal(events.length,1);
+    assert.equal(events[0].settled,1);
+    assert.equal(events[0].unknown,undefined);
+    assert.notEqual(events[0].category,'failed');
+  }finally{await reader.close();}
 });

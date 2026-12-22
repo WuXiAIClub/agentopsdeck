@@ -6,6 +6,69 @@
 
 ## [Unreleased]
 
+## [1.0.8] - 2026-12-21
+
+### 升级说明
+
+- 向下兼容 `1.0.0`–`1.0.7`，直接替换发布包并重启 Hub / Connector 服务即可，保留旧版本目录以便随时回滚。
+- 跨 Hub 资源联邦默认保持关闭（`AOD_FEDERATION_ENABLED=true` 按需开启），使用独立 SQLite 数据库，既有单 Hub 部署无需修改配置。
+- 后端 `@simplewebauthn/server`（`14.2.1`）与前端 `@simplewebauthn/browser`（`14.2.0`）已同步升至 v14，兼容既有 Passkey 凭据并新增 WebAuthn L3 标准 transport 白名单校验。
+
+### 核心亮点
+
+- **跨 Hub 资源联邦与免重启热配对**：提供完整的跨 Hub mTLS 会话共享与协作能力——支持全运行时本机会话动态分享（Codex / Claude Code / Antigravity / Hermes / OpenClaw）、联邦 SQLite 独立 Worker 线程隔离（`federation-owner-worker.ts`）、基于配对卡片的免重启热配对（发布端通过 `server.setSecureContext` 动态刷新受信叶证书上下文，接收端按对端叶证书做严格指纹钉扎，无需预合并 CA）、收件箱自动拉取待接受邀请、挂载目录富元数据展示、来源配对在线/离线状态与移除管理、可视化跨 Hub 联邦拓扑布局、带控制命令防护与 UTC 每日配额的原生协作、受限原生/隔离创建、多源故障自动回退、独立 Connector 冷会话按需水合，以及混合桌面共享布局（`a73b535`、`5830547`、`cc69ec1`、`8a02d04`、`215ff9a`、`af00fd6`、`540c917`）。
+- **Hub / Connector / 联邦设置 UI/UX 与深色模式统一**：对齐 Tailwind v4 `@custom-variant dark` 与 `html[data-color-mode="dark"]`，全面优化设置页、Hub/Connector 管理页与执行环境向导的深色视觉与信息层级，新增独立的 **Cross-Hub Federation** 联邦拓扑页签，并修正 `AOD_FEDERATION_FILE` 环境变量与双端同 `bindingId` 热配对引导（`a7a6670`、`af00fd6`）。
+- **Codex 恢复与队列解锁加固**：节流 `cleanup-unconfirmed` 队列重试并消除误报 `rollout-snapshot-wait` 循环；冷加载保留历史停止恢复证明，并在 `abandonUnboundUnknown` 中清理无绑定执行记录与过期排队，彻底解决会话假死卡队列问题（`3aef0f3`、`8563601`、`cf63efc`）。
+- **Hub SSE 多页追赶卡顿修复与 CI/CD 体系治理**：修复 Hub SSE 持久事件多页补发（每页 16 条）在页间强制休眠 2 秒的线上缺陷；一次性修复 4 个长期红灯的 `server-source` 测试分片（3/5/6/11，GitHub Actions 12/12 全部转绿）、修复 Windows 跨平台 smoke 断言、补齐 `core:federation` 测试分类、优化 `.github/dependabot.yml`（指向 `dev`、分组管理 `@tiptap/*` 与 `@simplewebauthn/*`、屏蔽 TS 7 / Node 26 破坏性大版本）并新增变更文件定向服务端测试脚本 `scripts/ci-dev-server-tests.mjs`（`3999248`）。
+- **前端包体积守卫与核心依赖现代化**：将 `MountedSessionsGroup` 改为懒加载，确保 `markdown-renderer` 不进入首屏 JS 预算；整组同步升级全部 8 个 `@tiptap/*` 包至 `3.35.3`、双端升级 `@simplewebauthn/*` 至 v14，并合入 `lucide-react`（`1.91.0`）、`@tailwindcss/vite`（`4.3.5`）与 `actions/setup-node`（`7.2.0`）更新（`8a02d04`、`b0cb261`、#301、#305、#306）。
+
+### 新增功能
+
+- **federation**：新增可选跨 Hub 会话共享、共享工作区布局、隔离参与/创建原语及架构 RFC 文档（`a73b535`、`5830547`）
+- **federation**：支持全运行时本机会话动态分享、分享前范围预览、原生协作与创建桥接、配对卡片热配对与收件箱 UI（`cc69ec1`）
+- **federation**：支持零预共享 CA 自签 Hub 动态刷新 mTLS 受信叶证书、`GET /mounts` 富元数据目录、已配对来源列表与离线提示、多源故障回退及独立 Connector 冷会话 `hydrate`（`8a02d04`）
+- **federation**：支持默认「长期有效（直到取消）」（`hours: 0`，兼容 `30 天`/`7 天`/`24 小时`/`1 小时`），新增原子打包接口 `POST /sharing/:binding/share-deck`、命名共享布局（`federation_layouts.name`）、授权复用与自动开启协作，并在 `GET /layouts` 中返回 `pendingInvitations`
+- **web**：在桌面布局菜单中新增 **一键分享当前卡片组**（勾选卡片、可选一起对话、长期默认、一键同步更新）与接收端 **一键接收并打开**，并在 `MountedSessionsGroup.tsx` 同步显示长期共享标识
+- **web**：全面优化 Hub / Connector / Federation / Settings 页面 UI/UX 与深色模式（对齐 `@custom-variant dark`），新增独立的 **Cross-Hub Federation** 联邦拓扑布局页签并修正 `AOD_FEDERATION_FILE` 及双端同 `bindingId` 配对引导（`a7a6670`、`af00fd6`）
+- **federation**：新增右键快捷分享会话、多会话切换器（`SessionHub`）内直接展示挂载会话、与原生统一的 `DesktopComposerDock` 以及全功能远端会话控制（模型切换、思考强度、重命名、用量、文件、技能、搜索）（`75852ba`、`57cd80e`、`4cd6f90`）
+- **federation**：新增基于 HTTPS 应用层签名的联邦对端传输协议（`/api/federation/peer/v1/*`），支持直接经由 Cloudflare Tunnel 等 TLS 终结型 HTTP 隧道跨公网互联，无需四层直连透传（`91f58ae`）
+- **codex**：支持实时拉取提供商 `/models` 接口并与显式 `model_catalog_json` 合并，会话模型下拉菜单可自动发现新模型（`0034fa3`）
+- **security**：新增内存有界的内置 `TrafficGuard` 滑窗限流（每 IP / IPv6 `/64` `600 req/60s`、满载 `__overflow__` 桶防爆内存）与递增临时封禁（`60s` 内连续失败 20 次触发 `60s → 300s → 900s`），覆盖常规 Auth/Hub（`/api/*`、`/api/auth/*`）、Hub ↔ Hub 联邦（`/api/federation/peer/v1/*`）与 Hub ↔ Connector（`/api/connector/v1/*`）（`8fbce38`）
+- **ci**：新增按变更文件挑选服务端单测的守卫脚本 `scripts/ci-dev-server-tests.mjs`，并在 `scripts/test-modules.mjs` 中新增 `core:federation` 子类（`3999248`）
+
+### 问题修复
+
+- **federation**：将联邦运行时 SQLite 独立至专用 Worker 线程（`federation-owner-worker.ts` / `async-federation-owner.ts`），满足生产数据库根审计约束并避免阻塞主事件循环（`215ff9a`）
+- **federation**：修复 `createSurfaceNativeBridge.createSession()` 未解析 Connector 返回的 `{ key }` 字段导致 M4 原生创建误报 `outcome_unknown` 的问题，并补齐 `availableRuntimes()` 对启动前已配置 Hermes/SDK 运行时的识别（`540c917`）
+- **antigravity**：移除 `apps/server/src/routes/connector.ts` 中过期的 `409 Antigravity attachments are not supported` 拦截，并在 `routes/connector.ts` 与 `async-connector-surface.ts` 将 `antigravity.features.attachments` 修正为 `true`（对齐 `agy acp` 的 `promptCapabilities.image: true`），恢复图片与文本附件发送
+- **web**：修复 `.session-workspace-controls button`（`1.65rem` 方框）导致书签菜单中 `SharedLayouts` 全部文字按钮被挤压成竖排重叠的问题，并在打开共享卡片组副本后自动收起快捷布局菜单、优化表单排版与主按钮对比度（`418ca6c`、`d252a7d`）
+- **federation**：跨 Hub 共享会话（`MountedSessionsGroup` `Transcript`）改用 AOD 原生消息气泡（`data-message-bubble`）、`MarkdownText`（标题、列表、表格、引用、行内代码、带复制按钮的代码块、编排消息卡片及远端链接安全处理）、`MessageReadingActions`（复制/专注阅读）以及自动滚动与「跳到最新消息」，替代原先缺少 `@tailwindcss/typography` 的裸 `prose` 文本渲染（`ea9cc55`）
+- **federation**：新增联邦 mTLS `/snapshot`、`/media`、`/detail`、`/command` 路由与 Worker RPC，前端复用原生 `DesktopMessageWithTools`（工具时间线与点击加载完整输出、时间戳、媒体附件代理、运行状态与模型徽章、支持附件上传/粘贴/拖拽、`/stop`、`/compact` 的输入框以及上翻即显示的「跳到最新消息」），对旧版对端保留 `/messages` 自动回退（`701f757`）
+- **federation**：多 Hub 共享布局与实时运行扩展至**全部 26 类卡片**（笔记本、笔记本组、任务看板、状态/自定义指标卡、白板、draw.io、网站、报告、文件浏览器/编辑器/图片查看、Git 目录树/仓库状态、Issue、研究、媒体库、Antigravity 额度、终端、浏览器、Docker、主持人控制台、编排舞台、子智能体、多会话切换器、卡片堆叠、总览），新增 `Slot.card` v2 元数据、`Pane.federation`、带严格路径拦截的 mTLS `/hub-proxy`（屏蔽 auth/federation/access/tokens/users/passkeys/pairing/connector 及路径穿越）、`scopedApi()` / `useScopedApi()` 与 `FederatedSessionsHost`（`b7f80e9`）
+- **federation**：远端会话输入区统一为原生 `FederatedNativeComposer`（`Enter` 发送、`Shift+Enter` 换行、IME 安全 `isPlainEnter`、字数与附件统计、拖拽/粘贴、停止/压缩/队列/收起），覆盖 `MountedSessionsGroup` 与 `FederatedSessionsHost` 全部远端卡片；同时新增持久化来源审计（`federation_message_audit` 表、结构化 `federation-audit` 日志、管理员接口 `GET /api/hub/v1/federation/audit` 以及消息气泡上的 `ChatMessage.federationOrigin` 来源徽章）
+- **federation**：全面加固 HTTP 隧道场景下的多 Hub 与 Connector 传输与性能——keep-alive mTLS、ETag 快照增量与媒体 `304`、Brotli/gzip 压缩（含 `POST /hub-proxy`）、增量 SSE、区分 `503`/`404`、关停立即中止 SSE、worker IPC 前预检签名信封与流式体限长超时、按 peer 分桶的 nonce 防重放、`45s` SSE 空闲看门狗、POST 请求体独立 `ArrayBuffer` 拷贝、`knownRevision` 未变化跳过 IPC/轮询拷贝与有界快照缓存、后台标签页暂停轮询、重连与 SSE 生命周期随机抖动，以及 Connector 幂等 GET/HEAD 断连单次重试（`93f894b`、`f69640c`、`0d941f9`、`409fe72`、`4d723fb`、`d9a85b0`、`4e289a4`、`745ae15`、`3e13440`）
+- **self-update**：忽略已包含在 `currentRevision` 中的发布标签，避免误报更新提示（`60a03c7`）
+- **web**：平滑发送延迟与排队提示、稳定焦点/滚动与 `SessionHub` 自动跟随、关闭窗格保留空位不自动挤占、终端支持复制粘贴与独立右键菜单、Antigravity 额度失败保留上次缓存、左侧导航栏精简为纯图标悬浮提示、`prefers-reduced-motion` 提示收拢至工具栏红点气泡并新增小尺寸四环同心圆额度仪表、停靠/浮动窗格均支持四角拖拽缩放、右侧 `#` 输入导航限定在可见高度内滚动并优先展示最新输入（`fc91ef0`、`3e13440`）
+- **web**：修复粘贴超长文本（>4,000 字符）后输入框无法打字的问题——`LongTextReference` 可编辑模式改为仅在手动点击「折叠」时隐藏，跨阈值不丢焦点与 IME 状态；并在 `use-pane-hover-focus.ts` 中于 `paste` 与非组合态 `input` 时清理残留 `composing` 状态（`8fbce38`）
+- **antigravity**：修复 `AntigravityOwnedRuntime` 漏传 `sdk_attachments` 与 `context` 的问题，恢复 Hub → 远端 Antigravity Connector 图片附件经 ACP `session/prompt` 转发（`d8c72b0`）
+- **source-preview,federation**：`parseSourceReference` 支持解析本地 `file:///` 与 `file://localhost/` URI（继续拒绝远端主机）；跨 Hub 挂载会话支持经发布端联邦代理只读预览 `/api/hub/v1/federation/mounts/<uuid>/media/<messageId>/<sha256>`（禁用临时授权按钮、不读消费端本地磁盘），并将 `remote` 完整透传至 `DesktopMessageWithTools` / `DesktopMessageBubble`（`7f7c572`、`bf35188`）
+- **security**：完成 `1.0.8` 发布前安全加固——`/proxy/:binding/*` 校验 Hub 管理员权限、`hub-proxy-path.ts` 规范化并拦截双重编码/百分号编码/大小写绕过、`hubProxy` 响应流式限长 8 MiB 且 `/proxy` 请求上限设为 5.5 MiB 并严格校验 `bodyBase64`、对端代理响应统一加 `X-Content-Type-Options: nosniff` 并对非白名单 MIME 强制 `attachment` + `sandbox`、修复压缩 IPv6 `/64` 前缀展开、`TrafficGuard` 共享溢出桶不触发封禁、已认证成员 `403` 不计入鉴权失败封禁、`isSensitiveSourcePath` 规范化 macOS `/private/etc` 与 `/private/var`
+- **ci,i18n**：补齐 `MountedSessionControls`、`MountedSessionsGroup`、`SharedLayouts` 全部遗漏文案，更新 `application-local-hub-async.test.ts` 对 `pendingInvitations` 的断言，抽离零数据库依赖的 `hub-proxy-path.ts` 修复 `audit-production-database-roots.test.mjs`，并修复 `long-text-reference.test.ts` 在 `run-source-tests.mjs` 临时目录中的路径解析（`4c54d26`）
+- **web**：为 `useLayoutSync('current')` 增加 `shouldAutoApplyRemote` 保护，避免其他标签页或设备同步过来时静默替换当前已打开的非空布局（改为弹出冲突提示由用户决定）
+- **sse**：修复 `apps/server/src/hub/event-stream.ts` 持久事件多页补发在页间休眠 2 秒的问题，游标推进后立即连续读取下一页（`3999248`）
+- **codex**：修复 `cleanup-unconfirmed` 高频空转重试、`rollout-snapshot-wait` 误报、冷加载丢失历史停止证明以及 `abandonUnboundUnknown` 未清理无绑定执行记录导致队列阻塞的问题（`3aef0f3`、`8563601`、`cf63efc`）
+- **codex**：在 `retainAssistantOutput` 中落实单会话 `outputBudgetExceeded` 拦截并在回合/缓冲区重置时清理（`3999248`）
+- **web**：将 `MountedSessionsGroup` 改为 `React.lazy` 懒加载，恢复首屏 JS gzip 包体积预算通过（`8a02d04`）
+- **ci,tests**：修复 `scripts/run-script-tests.test.mjs` 与 `scripts/run-source-tests.test.mjs` 的 Windows 路径/平台断言，并同步修复 `codex/app-server-completion-security.test.ts`、`projection/deck-store.test.ts` 与 `lifecycle/process-entrypoint.test.ts`（`3999248`）
+
+### 依赖与 CI 更新
+
+- **web**：8 个 `@tiptap/*` 包同步升至 `3.35.3`，合入 `lucide-react`（`1.21.0 → 1.91.0`，#305）、`@tailwindcss/vite`（`4.3.1 → 4.3.5`，#306）与 `tailwindcss`（`4.3.1 → 4.3.5`，已替代 #309）（`b0cb261`、`43b8d5c`、`6366453`、`8fbce38`）
+- **server,web**：同步升级 `@simplewebauthn/server`（`13.3.2 → 14.2.1`）与 `@simplewebauthn/browser`（`13.3.0 → 14.2.0`），并补齐 WebAuthn L3 `AuthenticatorTransport` 白名单清洗（`b0cb261`）
+- **ci**：升级 `actions/setup-node`（`7.1.0 → 7.2.0`，#301），重构 `.github/dependabot.yml` 指向 `dev` 并为 `@tiptap/*` 与 `@simplewebauthn/*` 建组（`3d7ba23`、`3999248`）
+
+**完整提交对比**：[v1.0.7...v1.0.8](https://github.com/WuXiAIClub/agentopsdeck/compare/v1.0.7...v1.0.8)
+
 ## [1.0.7] - 2026-12-17
 
 ### 升级说明

@@ -33,6 +33,7 @@ import { registerSystemRoutes } from '../routes/system.js';
 import { registerSessionRoutes } from '../routes/sessions.js';
 import { createOpenClawSessionSource } from './openclaw-session-source.js';
 import { createConnectorSessionDiscovery } from './session-discovery.js';
+import { createDefaultTrafficGuard, trafficGuardResponse, trafficGuardSubject } from '../auth/traffic-guard.js';
 import { OpenClawTurnQueue } from '../openclaw/turn-queue.js';
 import { createOpenClawDispatch } from '../openclaw/dispatch.js';
 import { createOpenClawHistory } from '../openclaw/history-projection.js';
@@ -241,10 +242,23 @@ function createOwnedRuntime(config: ServerConfig, isAuthorizedRequest: (request:
   });
   startup.drains.push(() => openclawQueue.close());
   const app = new Hono();
+  const connectorGuard = createDefaultTrafficGuard('connector-runtime');
   app.use('/api/connector/v1/*', async (context, next) => {
     context.header(CONNECTOR_PROTOCOL_HEADER, '1');
     context.header(NODE_ID_HEADER, connectorUsers.nodeId);
+    const path = context.req.path;
+    if (context.req.method === 'OPTIONS' || path === '/api/connector/v1/health' || path === '/api/connector/v1/info') {
+      return next();
+    }
+    const subject = trafficGuardSubject(context.req.raw);
+    const gate = connectorGuard.check(subject);
+    if (!gate.allowed) return trafficGuardResponse(gate);
     await next();
+    if (context.res.status === 401 || context.res.status === 403) {
+      connectorGuard.recordFailure(subject, `connector_http_${context.res.status}`);
+    } else if (context.res.status >= 200 && context.res.status < 400) {
+      connectorGuard.recordSuccess(subject);
+    }
   });
   let maintenanceProbes = 0;
   const drainRequests = registerRequestDrain(app, { writesOnRead: true, isControl: request => {

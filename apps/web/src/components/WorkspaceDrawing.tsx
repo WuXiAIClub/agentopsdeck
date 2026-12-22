@@ -3,7 +3,7 @@ import { recordCardVersionSnapshot } from '../lib/card-version-history';
 const CardVersionHistoryModal = lazy(() => import('./CardVersionHistoryModal'));
 import { Plus, Minus, Save, RefreshCw, Trash2, Undo2, Download, Upload, FolderOpen, GitBranch, Network, Clock3 } from 'lucide-react';
 import { DRAWING_CANVAS, DRAWING_MAX_BODY_BYTES, DRAWING_MAX_DOCUMENTS, DRAWING_MAX_NODES, DRAWING_MAX_STROKES, drawingContent, validDrawingContent, type DrawingContent, type DrawingWrite, type DrawingDocument, type DrawingSummary, type DrawingPoint } from '@agentopsdeck/shared';
-import { api, ApiResponseError, recoveryScope } from '../api';
+import { useScopedApi, ApiResponseError, recoveryScope } from '../api';
 import { useI18n } from '../lib/i18n';
 import { usePageRefreshGuard } from '../lib/use-page-refresh-guard';
 import { drawingDraftKey, drawingEqual, parseDrawingDraft, reconcileDrawing, importDrawing, removeDrawingNode, drawingTextColor } from '../lib/workspace-drawing';
@@ -15,6 +15,7 @@ import { ResourceTitle, ResourceToolbar } from './ResourceToolbar';
 
 /** Pure SVG/text: no foreignObject, remote embeds, render loop or chat polling. */
 export default function WorkspaceDrawing({ scope, resourceId, onOpen }: { scope: string; resourceId: string; onOpen: (kind: 'drawing', id: string) => void }) {
+  const api = useScopedApi();
   const { t } = useI18n();
   const [document, setDocument] = useState<DrawingDocument>();
   const [draft, setDraft] = useState<DrawingWrite>();

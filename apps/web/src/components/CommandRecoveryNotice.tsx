@@ -30,6 +30,7 @@ function RecoveryForSession({ sessionKey, onRecovered, onCreated }: RecoveryProp
   // The journal still owns fences, available actions, and automatic recovery.
   const [observedOutcomes, setObservedOutcomes] = useState<Record<string, 'accepted' | 'rejected'>>({});
   const [busy, setBusy] = useState(false);
+  const [showPlainRecovery, setShowPlainRecovery] = useState(false);
   const [page, setPage] = useState(0);
   const [createdPage, setCreatedPage] = useState(0);
   const [expanded, setExpanded] = useState(false);
@@ -205,6 +206,25 @@ function RecoveryForSession({ sessionKey, onRecovered, onCreated }: RecoveryProp
     catch { setError({ key: 'Could not update local recovery records' }); }
   }
 
+  const isPlainMessageRowCheck = (row: PendingCommand) => Boolean(row.sessionKey && !row.creation && !row.queue && !row.deletion && !row.settings && !row.compact && !row.maintenance && !row.lifecycle);
+  const hasUrgentRows = rows.some(row => row.state === 'rejected' || Boolean(row.queue || row.deletion || row.settings || row.compact || row.creation));
+  const hasBlockingRowFailure = rows.some(row => {
+    const failureKey = failures[commandIdentity(row)];
+    if (!failureKey) return false;
+    if (!isPlainMessageRowCheck(row)) return true;
+    return failureKey === 'Receipt access denied. Check session permissions; nothing was resent.'
+      || failureKey === 'Sign in to the same account to check this receipt; nothing was resent.';
+  });
+  const plainPendingCount = rows.filter(isPlainMessageRowCheck).length;
+  useEffect(() => {
+    if (!plainPendingCount || hasUrgentRows || hasBlockingRowFailure) {
+      setShowPlainRecovery(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setShowPlainRecovery(true), 3500);
+    return () => window.clearTimeout(timer);
+  }, [plainPendingCount, hasUrgentRows, hasBlockingRowFailure]);
+
   if (!rows.length && !error) return null;
   const creations = rows.filter(row => row.creation && row.state === 'accepted');
   const recovery = rows.filter(row => !row.creation || row.state !== 'accepted');
@@ -228,17 +248,11 @@ function RecoveryForSession({ sessionKey, onRecovered, onCreated }: RecoveryProp
     </section> : null}
     {error ? <div className="mb-2 text-xs text-slate-600"><p role="status">{t(error.key)}</p>{error.raw ? <details><summary>{t('Technical details')}</summary>{error.raw}</details> : null}</div> : null}
     {recovery.length ? (() => {
-      const isPlainMessageRow = (row: PendingCommand) => Boolean(row.sessionKey && !row.creation && !row.queue && !row.deletion && !row.settings && !row.compact && !row.maintenance && !row.lifecycle);
-      const hasUrgent = recovery.some(row => row.state === 'rejected' || Boolean(row.queue || row.deletion || row.settings || row.compact || row.creation));
-      const hasBlockingFailure = recovery.some(row => {
-        const failureKey = failures[commandIdentity(row)];
-        if (!failureKey) return false;
-        if (!isPlainMessageRow(row)) return true;
-        return failureKey === 'Receipt access denied. Check session permissions; nothing was resent.'
-          || failureKey === 'Sign in to the same account to check this receipt; nothing was resent.';
-      });
+      const hasUrgent = hasUrgentRows;
+      const hasBlockingFailure = hasBlockingRowFailure;
       const showDetails = expanded || hasUrgent || hasBlockingFailure;
-      const allPlainMessages = recovery.every(isPlainMessageRow);
+      const allPlainMessages = recovery.every(isPlainMessageRowCheck);
+      if (allPlainMessages && !showDetails && !showPlainRecovery) return null;
       return <section className="mb-1.5 min-w-0 rounded-lg border border-slate-200/60 bg-slate-50/50 px-2.5 py-1 text-[11px] text-slate-500 dark:border-slate-700/50 dark:bg-slate-800/40 dark:text-slate-400" aria-label={t('Command delivery recovery')}>
         <div className="flex min-w-0 items-center justify-between gap-2">
           <p role="status" className="flex min-w-0 items-center gap-1.5 truncate">

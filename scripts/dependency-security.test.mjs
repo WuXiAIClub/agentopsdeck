@@ -4,7 +4,7 @@ import test from 'node:test';
 
 const minimums = {
   '@hono/node-server': ['2.1.3'],
-  '@simplewebauthn/server': ['13.3.2'],
+  '@simplewebauthn/server': ['14.2.1'],
   hono: ['4.13.16'],
   nanoid: ['3.3.18', '5.1.16'],
   postcss: ['8.5.23'],

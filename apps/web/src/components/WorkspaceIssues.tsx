@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
-import { api, recoveryEpoch, recoveryScope, subscribeRecoveryScope, type HubConnection } from '../api';
+import { useScopedApi, recoveryEpoch, recoveryScope, subscribeRecoveryScope, type HubConnection } from '../api';
 import { useI18n } from '../lib/i18n';
 import { validIssueSources, validIssuePage, type IssueSourceView, type IssuePageView } from '../lib/issue-card';
 import { ResourceAction, ResourceToolbar } from './ResourceToolbar';
@@ -11,6 +11,7 @@ import { readSourceSelection, saveSourceSelection } from '../lib/source-selectio
 import './workspace-source-card.css';
 
 export default function WorkspaceIssues({ scope,cardId='default' }: { scope: string;cardId?:string }) {
+  const api = useScopedApi();
   const { t } = useI18n();
   const [epoch, setEpoch] = useState(recoveryEpoch), [connections, setConnections] = useState<HubConnection[]>([]);
   const [connection, setConnection] = useState(''), [sources, setSources] = useState<IssueSourceView[]>([]), [sourceId, setSourceId] = useState('');

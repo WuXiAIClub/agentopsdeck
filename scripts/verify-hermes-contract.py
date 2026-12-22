@@ -87,7 +87,7 @@ def read_pinned_sources(source_root_arg, expected_digests):
         fd = os.open(resolved, flags)
         try:
             st = os.fstat(fd)
-            if not os.path.samestat(st, candidate.stat(follow_symlinks=False)):
+            if not os.path.samestat(st, candidate.lstat()):
                 raise ValueError(f"File identity changed during open: {rel_path}")
             if st.st_size > MAX_SOURCE_BYTES:
                 raise ValueError(f"Source file exceeds size cap: {rel_path}")

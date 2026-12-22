@@ -3,7 +3,7 @@ import { Download, FolderOpen, Play, RefreshCw, Save, Upload, X } from 'lucide-r
 import { ResourceAction, ResourceTitle, ResourceToolbar } from './ResourceToolbar';
 import { NATIVE_DRAWIO_MAX_XML_BYTES, nativeDrawioContent, validNativeDrawioWrite,
   type NativeDrawioDocument, type NativeDrawioWrite, type NativeDrawioSummary } from '@agentopsdeck/shared';
-import { api, ApiResponseError, recoveryEpoch, recoveryScope, subscribeRecoveryScope } from '../api';
+import { useScopedApi, ApiResponseError, recoveryEpoch, recoveryScope, subscribeRecoveryScope } from '../api';
 import { useI18n } from '../lib/i18n';
 import { usePageRefreshGuard } from '../lib/use-page-refresh-guard';
 import { useWorkspaceBoardRevision } from '../lib/use-workspace-board-revision';
@@ -12,6 +12,7 @@ import { isolatedDrawioUrl, nativeDrawioDraftKey, nativeDrawioEqual, parseNative
 
 /** The trusted editor receives ONLY XML, never Hub credentials, resource IDs, or APIs. */
 export default function WorkspaceNativeDrawio({ scope, resourceId, onOpen }: { scope: string; resourceId: string; onOpen: (kind: 'native-drawio', id: string) => void }) {
+  const api = useScopedApi();
   const { t } = useI18n();
   const [remote, setRemote] = useState<NativeDrawioDocument>(), [draft, setDraft] = useState<NativeDrawioWrite>();
   const draftRef = useRef(draft); draftRef.current = draft;

@@ -35,7 +35,6 @@ const exceptions = [
   ['components/WorkspaceOsDesktop.tsx', 'text', 'docker-compose.yml', 'Literal filename'],
   ['components/WorkspaceOsDesktop.tsx', 'text', 'Dockerfile', 'Literal filename'],
   ['components/WorkspaceTerminal.tsx', 'text', 'SSH', 'Standard protocol abbreviation'],
-  ['components/hub-connections.tsx', 'text', 'Connector', 'Architecture term'],
   ['components/hub-connections.tsx', 'text', 'Hub', 'Architecture term'],
   ['components/hub-connections.tsx', 'placeholder', 'https://my-connector.example.com', 'Example URL'],
   ['components/hub-connections.tsx', 'placeholder', 'prod', 'Example environment ID'],

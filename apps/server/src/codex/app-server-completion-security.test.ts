@@ -258,15 +258,16 @@ test('cumulative UTF-8 deltas stop before retention overflow and preserve exact 
   await setup.runtime.nativeObservations.drain();
   assert.equal(setup.runtime.assistantRetainedBytes, 1024 * 1024);
   assert.equal(setup.runtime.assistantText.size, 1);
-  assert.equal(setup.runtime.executionUnavailable, true);
+  // Output budget overflow is isolated per session (RES-02) rather than latching the entire Codex runtime.
+  assert.equal(setup.runtime.outputBudgetExceeded.has(setup.sessionKey), true);
+  assert.equal(setup.runtime.executionUnavailable, false);
   const display = setup.store.getMessages(setup.sessionKey).find(message => message.role === 'system');
   assert.equal(display?.status, 'failed');
   assert.equal(display?.turnId, 'original-run');
   assert.match(display?.text ?? '', /display incomplete; execution outcome unconfirmed/);
-  assert.throws(() => setup.store.getSession(setup.sessionKey), /Codex execution facts unavailable/);
-  await assert.rejects(setup.runtime.nativeObservations.beforeEffect(), /observations unavailable/);
-  setup.runtime.handleNotification('turn/completed', { threadId: setup.threadId, turn: { id: 'original-run', status: 'completed' } });
   setup.delta('replacement', 'ignored');
+  assert.equal(setup.runtime.assistantRetainedBytes, 1024 * 1024);
+  assert.equal(setup.runtime.assistantText.size, 1);
   assert.deepEqual(setup.owner.codexExecutions.get(setup.sessionKey), execution);
   assert.deepEqual(setup.owner.turns.list('codex', setup.sessionKey), queued);
   assert.equal(setup.owner.codexExecutions.canStart(setup.sessionKey), false);
@@ -282,7 +283,8 @@ test('completed assistant items still consume the cumulative per-turn byte budge
   assert.equal(setup.runtime.assistantRetainedBytes, 8 * 1024 * 1024);
   assert.equal(setup.store.getMessages(setup.sessionKey).length, 8);
   setup.completed('overflow', 'x');
-  assert.equal(setup.runtime.executionUnavailable, true);
+  assert.equal(setup.runtime.outputBudgetExceeded.has(setup.sessionKey), true);
+  assert.equal(setup.runtime.executionUnavailable, false);
   assert.equal(setup.store.getMessages(setup.sessionKey).filter(message => message.role === 'assistant').length, 8);
   assert.equal(setup.owner.codexExecutions.get(setup.sessionKey)?.phase, 'running');
 });
@@ -291,7 +293,8 @@ test('item cardinality is bounded even when completed assistant text is tiny', a
   const setup = fixture(context);
   for (let index = 0; index < 128; index++) { setup.completed(`reply-${index}`, 'x'); await tick(); }
   setup.completed('overflow', 'x');
-  assert.equal(setup.runtime.executionUnavailable, true);
+  assert.equal(setup.runtime.outputBudgetExceeded.has(setup.sessionKey), true);
+  assert.equal(setup.runtime.executionUnavailable, false);
   assert.equal(setup.runtime.assistantRetainedItems, 128);
   assert.equal(setup.runtime.completedAssistantItems.size, 128);
   assert.equal(setup.store.getMessages(setup.sessionKey).filter(message => message.role === 'assistant').length, 128);
@@ -323,8 +326,10 @@ test('live retention is bounded across sessions and release resets accounting on
     for (let item = 0; item < 8; item++) setup.delta(`reply-${item}`, text, threadId);
   }
   assert.equal(setup.runtime.assistantRetainedBytes, 32 * 1024 * 1024);
-  setup.delta('overflow', 'x', setup.addSession('overflow-thread').threadId);
-  assert.equal(setup.runtime.executionUnavailable, true);
+  const overflowSession = setup.addSession('overflow-thread');
+  setup.delta('overflow', 'x', overflowSession.threadId);
+  assert.equal(setup.runtime.outputBudgetExceeded.has(overflowSession.sessionKey), true);
+  assert.equal(setup.runtime.executionUnavailable, false);
   assert.equal(setup.runtime.assistantRetainedBytes, 32 * 1024 * 1024);
   setup.runtime.clearTransientBuffers(setup.sessionKey);
   assert.equal(setup.runtime.assistantRetainedBytes, 24 * 1024 * 1024);
@@ -333,7 +338,7 @@ test('live retention is bounded across sessions and release resets accounting on
   assert.equal(setup.runtime.assistantRetainedBytes, 0);
   assert.equal(setup.runtime.assistantRetainedItems, 0);
   assert.equal(setup.runtime.assistantRetention.size, 0);
-  assert.equal(setup.runtime.executionUnavailable, true);
+  assert.equal(setup.runtime.outputBudgetExceeded.size, 0);
 });
 
 test('aggregate item cardinality is bounded across sessions independently of bytes', context => {
@@ -344,8 +349,10 @@ test('aggregate item cardinality is bounded across sessions independently of byt
   }
   assert.equal(setup.runtime.assistantRetainedItems, 1024);
   assert.equal(setup.runtime.assistantRetainedBytes, 1024);
-  setup.delta('overflow', 'x', setup.addSession('overflow-thread').threadId);
-  assert.equal(setup.runtime.executionUnavailable, true);
+  const overflowSession = setup.addSession('overflow-thread');
+  setup.delta('overflow', 'x', overflowSession.threadId);
+  assert.equal(setup.runtime.outputBudgetExceeded.has(overflowSession.sessionKey), true);
+  assert.equal(setup.runtime.executionUnavailable, false);
   assert.equal(setup.runtime.assistantRetainedItems, 1024);
 });
 
@@ -369,12 +376,14 @@ test('stale execution deltas and duplicate completed items do not create retaine
 test('oversized completed and enriched text is never stored as a full completion', async context => {
   const direct = fixture(context);
   direct.completed('oversized', 'x'.repeat(1024 * 1024 + 1));
-  assert.equal(direct.runtime.executionUnavailable, true);
+  assert.equal(direct.runtime.outputBudgetExceeded.has(direct.sessionKey), true);
+  assert.equal(direct.runtime.executionUnavailable, false);
   assert.equal(direct.store.getMessages(direct.sessionKey).filter(message => message.role === 'assistant').length, 0);
   const enriched = fixture(context, { projectAssistant: async () => ({ text: 'x'.repeat(1024 * 1024 + 1), media: [] }) });
   enriched.completed('oversized', 'small');
   await tick();
-  assert.equal(enriched.runtime.executionUnavailable, true);
+  assert.equal(enriched.runtime.outputBudgetExceeded.has(enriched.sessionKey), true);
+  assert.equal(enriched.runtime.executionUnavailable, false);
   assert.equal(enriched.store.getMessages(enriched.sessionKey).filter(message => message.role === 'assistant').length, 0);
 });
 

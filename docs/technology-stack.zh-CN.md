@@ -2,7 +2,7 @@
 
 **简体中文 · [English](technology-stack.md)**
 
-快照：2026 年 11 月 22 日，AgentOpsDeck 1.0.0。下列版本是当前冻结锁文件的
+快照：2026 年 12 月 21 日，AgentOpsDeck 1.0.8。下列版本是当前冻结锁文件的
 实际解析结果，**不是宣称所有上游均使用最新版本**。结合[模块导航](modules.zh-CN.md)
 和[审查规范](open-source-review-standard.zh-CN.md)阅读。
 
@@ -17,9 +17,9 @@
   启动警告不会使 API 稳定。
 - 认证包括访问/会话密钥、精确授权/签发者版本、SimpleWebAuthn 通行密钥。
   Hub 管工作区/会话/权限，Connector 管配置的资源，all 角色一体运行。
-- 前端 React/ReactDOM 19.2.7、Vite 6.4.6、Tailwind 4.3.1、TipTap 3.31.3/
-  ProseMirror、xterm 6.0.0、Markdown、Lucide、二维码；响应式中英 PWA。
-  生产由应用提供编译资源，不用 Vite 开发服务对外提供生产页面。
+- 前端 React/ReactDOM 19.2.7、Vite 6.4.6、Tailwind 4.3.1（`@tailwindcss/vite`
+  4.3.5）、TipTap 3.35.3/ProseMirror、xterm 6.0.0、Markdown、Lucide（1.91.0）、
+  二维码；响应式中英 PWA。生产由应用提供编译资源，不用 Vite 开发服务对外提供生产页面。
 - shared 是协议/版本/构建信息/资源与上限约定，不是独立部署的额外服务。
 - 可选 agent/provider 单独配置且默认关闭；node-pty 1.1.0 要原生工具链，
   playwright-core 1.63.0 不等于附带已验收浏览器。
@@ -33,7 +33,7 @@
 开发依赖的 registry 审计，各严重度均为 0。只能检测已知告警，不能证明代码零漏洞、
 供应链未失陷、许可无问题或环境信息未泄露。
 
-4 个 manifest 的产品版本都是 1.0.0，Apache-2.0 元数据一致；工作区为本地链接。
+4 个 manifest 的产品版本都是 1.0.8，Apache-2.0 元数据一致；工作区为本地链接。
 上一轮已通过冻结安装/构建/类型检查。Node adapter 跨大版本有真实临时 HTTP
 路径/权限/Cookie/流式回归；6 条限定父依赖且兼容语义版本的覆盖防止传递依赖
 回落，没有引入审计豁免。
@@ -59,7 +59,7 @@ Placement 按实际代码分类，不代表建议。^ 范围允许同大版本�
 | `agentopsdeck` | `typescript` | `^5.7.2` | `5.9.3` | `devDependencies` |
 | `@agentopsdeck/server` | `@agentopsdeck/shared` | `workspace:*` | `link:../../packages/shared` | `dependencies` |
 | `@agentopsdeck/server` | `@hono/node-server` | `^2.1.3` | `2.1.11` | `dependencies` |
-| `@agentopsdeck/server` | `@simplewebauthn/server` | `^13.3.2` | `13.3.3` | `dependencies` |
+| `@agentopsdeck/server` | `@simplewebauthn/server` | `^14.2.1` | `14.2.1` | `dependencies` |
 | `@agentopsdeck/server` | `hono` | `^4.13.16` | `4.13.20` | `dependencies` |
 | `@agentopsdeck/server` | `nanoid` | `^5.1.16` | `5.1.16` | `dependencies` |
 | `@agentopsdeck/server` | `node-pty` | `1.1.0` | `1.1.0` | `dependencies` |
@@ -69,22 +69,22 @@ Placement 按实际代码分类，不代表建议。^ 范围允许同大版本�
 | `@agentopsdeck/server` | `tsx` | `^4.19.2` | `4.22.4` | `devDependencies` |
 | `@agentopsdeck/server` | `typescript` | `^5.7.2` | `5.9.3` | `devDependencies` |
 | `@agentopsdeck/web` | `@agentopsdeck/shared` | `workspace:*` | `link:../../packages/shared` | `dependencies` |
-| `@agentopsdeck/web` | `@simplewebauthn/browser` | `^13.3.0` | `13.3.0` | `dependencies` |
-| `@agentopsdeck/web` | `@tailwindcss/vite` | `^4.3.1` | `4.3.1` | `dependencies` |
-| `@agentopsdeck/web` | `@tiptap/extension-image` | `^3.31.3` | `3.31.3` | `dependencies` |
-| `@agentopsdeck/web` | `@tiptap/extension-table` | `^3.31.3` | `3.31.3` | `dependencies` |
-| `@agentopsdeck/web` | `@tiptap/extension-task-item` | `^3.31.3` | `3.31.3` | `dependencies` |
-| `@agentopsdeck/web` | `@tiptap/extension-task-list` | `^3.31.3` | `3.31.3` | `dependencies` |
-| `@agentopsdeck/web` | `@tiptap/markdown` | `^3.31.3` | `3.31.3` | `dependencies` |
-| `@agentopsdeck/web` | `@tiptap/pm` | `^3.31.3` | `3.31.3` | `dependencies` |
-| `@agentopsdeck/web` | `@tiptap/react` | `^3.31.3` | `3.31.3` | `dependencies` |
-| `@agentopsdeck/web` | `@tiptap/starter-kit` | `^3.31.3` | `3.31.3` | `dependencies` |
+| `@agentopsdeck/web` | `@simplewebauthn/browser` | `^14.2.0` | `14.2.0` | `dependencies` |
+| `@agentopsdeck/web` | `@tailwindcss/vite` | `^4.3.5` | `4.3.5` | `dependencies` |
+| `@agentopsdeck/web` | `@tiptap/extension-image` | `^3.35.3` | `3.35.3` | `dependencies` |
+| `@agentopsdeck/web` | `@tiptap/extension-table` | `^3.35.3` | `3.35.3` | `dependencies` |
+| `@agentopsdeck/web` | `@tiptap/extension-task-item` | `^3.35.3` | `3.35.3` | `dependencies` |
+| `@agentopsdeck/web` | `@tiptap/extension-task-list` | `^3.35.3` | `3.35.3` | `dependencies` |
+| `@agentopsdeck/web` | `@tiptap/markdown` | `^3.35.3` | `3.35.3` | `dependencies` |
+| `@agentopsdeck/web` | `@tiptap/pm` | `^3.35.3` | `3.35.3` | `dependencies` |
+| `@agentopsdeck/web` | `@tiptap/react` | `^3.35.3` | `3.35.3` | `dependencies` |
+| `@agentopsdeck/web` | `@tiptap/starter-kit` | `^3.35.3` | `3.35.3` | `dependencies` |
 | `@agentopsdeck/web` | `@vitejs/plugin-react` | `^4.3.4` | `4.7.0` | `dependencies` |
 | `@agentopsdeck/web` | `@xterm/addon-fit` | `0.11.0` | `0.11.0` | `dependencies` |
 | `@agentopsdeck/web` | `@xterm/xterm` | `6.0.0` | `6.0.0` | `dependencies` |
 | `@agentopsdeck/web` | `class-variance-authority` | `^0.7.1` | `0.7.1` | `dependencies` |
 | `@agentopsdeck/web` | `clsx` | `^2.1.1` | `2.1.1` | `dependencies` |
-| `@agentopsdeck/web` | `lucide-react` | `^1.21.0` | `1.21.0` | `dependencies` |
+| `@agentopsdeck/web` | `lucide-react` | `^1.91.0` | `1.91.0` | `dependencies` |
 | `@agentopsdeck/web` | `marked` | `17.0.6` | `17.0.6` | `dependencies` |
 | `@agentopsdeck/web` | `qrcode.react` | `4.2.0` | `4.2.0` | `dependencies` |
 | `@agentopsdeck/web` | `react` | `^19.0.0` | `19.2.7` | `dependencies` |

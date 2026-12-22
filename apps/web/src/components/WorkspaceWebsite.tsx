@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Globe, RefreshCw, BookOpen, Camera, SlidersHorizontal } from 'lucide-react';
 import { ResourceAction, ResourceTitle, ResourceToolbar } from './ResourceToolbar';
 import { validWebsiteCatalog, validWebsiteSnapshot, type ConnectorWebsite, type WebsiteSnapshot } from '@agentopsdeck/shared';
-import { api, ApiResponseError, recoveryScope, type HubConnection } from '../api';
+import { useScopedApi, ApiResponseError, recoveryScope, type HubConnection } from '../api';
 import { useI18n } from '../lib/i18n';
 import { websitePaneTarget, websiteSnapshotDocument } from '../lib/workspace-website';
 import WorkspaceWebsiteBrowser from './WorkspaceWebsiteBrowser';
@@ -21,6 +21,7 @@ function errorKey(error: unknown) {
 }
 
 export default function WorkspaceWebsite({ scope, resourceId, onOpen }: { scope: string; resourceId: string; onOpen: (kind: 'website', id: string) => void }) {
+  const api = useScopedApi();
   const { t } = useI18n();
   const [appliedTarget, setAppliedTarget] = useState<string>();
   const target = useMemo(() => websitePaneTarget(appliedTarget ?? resourceId), [resourceId, appliedTarget]);

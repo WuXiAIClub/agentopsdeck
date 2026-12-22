@@ -19,7 +19,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { GitRepoAccountOption, GitRepoStatus, GitRepoWorkflowRun } from '@agentopsdeck/shared';
-import { ApiResponseError, api, recoveryScope } from '../api';
+import { ApiResponseError, useScopedApi, recoveryScope } from '../api';
 import { useI18n } from '../lib/i18n';
 import {
   normalizeClientGitRepo,
@@ -53,6 +53,7 @@ function runTone(run: GitRepoWorkflowRun): 'success' | 'failure' | 'running' | '
 }
 
 export default function GitRepoStatusPanel({ scope, cardId = 'default' }: { scope: string; cardId?: string }) {
+  const api = useScopedApi();
   const { t, locale } = useI18n();
   const datalistId = useId();
   const [accounts, setAccounts] = useState<GitRepoAccountOption[]>([]);

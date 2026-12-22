@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type DragEvent as ReactDragEvent, type ReactNode } from 'react';
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type DragEvent as ReactDragEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { SessionSummary } from '@agentopsdeck/shared';
 import {
@@ -24,8 +24,15 @@ import {
   Plus,
   Search,
   Send,
+  Share2,
   Trash2,
 } from 'lucide-react';
+import { openMountedSessions, recoveryEpoch, recoveryScope } from '../api';
+import type { MountedSession } from '../lib/mounted-sessions';
+import { FederatedBindingContext } from '../lib/federated-scope';
+import { QuickShareSessionDialog, isFederationShareEnabled } from './QuickShareSessionDialog';
+import { SessionHubAutoScrollContext } from './AutoScrollControl';
+import { Transcript } from './MountedSessionsGroup';
 import { useI18n } from '../lib/i18n';
 import { displayTitle, effectiveSessionStatus, formatAgo, sessionStatusLabel } from '../lib/session-utils';
 import { hasQueueBlockingRun } from '../lib/live-session';
@@ -69,6 +76,7 @@ export type SessionHubActions = {
 
 type HubContextMenuState =
   | { kind: 'session'; sessionKey: string; x: number; y: number }
+  | { kind: 'mounted'; mountId: string; label?: string | undefined; x: number; y: number }
   | { kind: 'group'; groupId: string; groupKind: 'pinned' | 'custom' | 'ungrouped'; x: number; y: number }
   | { kind: 'blank'; x: number; y: number };
 
@@ -118,6 +126,10 @@ function HubContextMenu({
   onMoveGroup,
   onRemoveGroup,
   onOpenStandalone,
+  onShareSession,
+  onMountedOpenDesktop,
+  onMountedHide,
+  onMountedLeave,
   sessionActions,
   onClose,
 }: {
@@ -132,6 +144,10 @@ function HubContextMenu({
   onMoveGroup: (groupId: string, direction: -1 | 1) => void;
   onRemoveGroup: (groupId: string) => void;
   onOpenStandalone?: ((session: SessionSummary) => void) | undefined;
+  onShareSession?: ((session: SessionSummary) => void) | undefined;
+  onMountedOpenDesktop?: ((mountId: string, label?: string) => void) | undefined;
+  onMountedHide?: ((mountId: string) => void) | undefined;
+  onMountedLeave?: ((mountId: string) => void) | undefined;
   sessionActions?: SessionHubActions | undefined;
   onClose: () => void;
 }) {
@@ -209,6 +225,17 @@ function HubContextMenu({
             onClick={() => { onOpenStandalone(session); onClose(); }}
           >
             <span className="session-list-context-item-main"><ExternalLink size={14} aria-hidden="true" /><span>{t('Pop out to standalone card')}</span></span>
+          </button>
+        )}
+        {onShareSession && isFederationShareEnabled() && (
+          <button
+            type="button"
+            role="menuitem"
+            disabled={saving}
+            className="session-list-context-item"
+            onClick={() => { onShareSession(session); onClose(); }}
+          >
+            <span className="session-list-context-item-main"><Share2 size={14} aria-hidden="true" /><span>{t('Share to Hub…')}</span></span>
           </button>
         )}
         {sessionActions?.onModel && (
@@ -289,6 +316,66 @@ function HubContextMenu({
               onClick={() => { sessionActions.onDelete?.(session); onClose(); }}
             >
               <span className="session-list-context-item-main"><Trash2 size={14} aria-hidden="true" /><span>{t('Delete session…')}</span></span>
+            </button>
+          </>
+        )}
+      </div>,
+      document.body,
+    );
+  }
+
+  if (menu.kind === 'mounted') {
+    return createPortal(
+      <div
+        ref={menuRef}
+        data-font-area="sessions"
+        data-hub-context-menu="mounted"
+        className="cp-context-menu session-list-context-menu workspace-session-hub-menu"
+        style={{ left: menu.x, top: menu.y }}
+        role="menu"
+        aria-label={t('Shared sessions')}
+        onPointerDown={event => event.stopPropagation()}
+        onClick={event => event.stopPropagation()}
+        onContextMenu={event => event.preventDefault()}
+        onKeyDown={event => handleContextMenuKeyDown(event, onClose)}
+      >
+        <div className="session-list-context-head">
+          <span className="session-list-context-head-icon" aria-hidden="true"><Share2 size={14} /></span>
+          <div className="session-list-context-head-text">
+            <strong>{menu.label ?? menu.mountId.slice(0, 8)}</strong>
+            <small>{t('Shared sessions')}</small>
+          </div>
+        </div>
+        {onMountedOpenDesktop && (
+          <button
+            type="button"
+            role="menuitem"
+            className="session-list-context-item is-primary"
+            onClick={() => { onMountedOpenDesktop(menu.mountId, menu.label); onClose(); }}
+          >
+            <span className="session-list-context-item-main"><ExternalLink size={14} aria-hidden="true" /><span>{t('Open on my desktop')}</span></span>
+          </button>
+        )}
+        {onMountedHide && (
+          <button
+            type="button"
+            role="menuitem"
+            className="session-list-context-item"
+            onClick={() => { onMountedHide(menu.mountId); onClose(); }}
+          >
+            <span className="session-list-context-item-main"><EyeOff size={14} aria-hidden="true" /><span>{t('Hide from my list')}</span></span>
+          </button>
+        )}
+        {onMountedLeave && (
+          <>
+            <div className="session-list-context-divider" role="separator" />
+            <button
+              type="button"
+              role="menuitem"
+              className="session-list-context-item is-danger"
+              onClick={() => { onMountedLeave(menu.mountId); onClose(); }}
+            >
+              <span className="session-list-context-item-main"><Trash2 size={14} aria-hidden="true" /><span>{t('Leave shared chat')}</span></span>
             </button>
           </>
         )}
@@ -537,16 +624,132 @@ export default function WorkspaceSessionHub({
   const selectedKeyStorage = storageKeyFor(scope, cardId, 'selected');
   const collapsedStorage = storageKeyFor(scope, cardId, 'sidebar-collapsed');
   const flatStorage = storageKeyFor(scope, cardId, 'flat-view');
+  const autoScrollStorage = storageKeyFor(scope, cardId, 'auto-scroll');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<HubFilterTab>('all');
   const [connectorFilter, setConnectorFilter] = useState('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readStoredString(collapsedStorage) === 'true');
   const [flat, setFlat] = useState(() => readStoredString(flatStorage) === 'true');
+  const [hubAutoScroll, setHubAutoScroll] = useState(() => readStoredString(autoScrollStorage) !== 'false');
+  const toggleHubAutoScroll = useCallback(() => {
+    setHubAutoScroll(current => {
+      const next = !current;
+      writeStoredString(autoScrollStorage, String(next));
+      return next;
+    });
+  }, [autoScrollStorage]);
+  const hubAutoScrollContext = useMemo(
+    () => ({ enabled: hubAutoScroll, toggle: toggleHubAutoScroll }),
+    [hubAutoScroll, toggleHubAutoScroll],
+  );
   const [selectedKey, setSelectedKey] = useState<string | undefined>(
     () => readStoredString(selectedKeyStorage) ?? initialSessionKey,
   );
   const [contextMenu, setContextMenu] = useState<HubContextMenuState>();
   const [dragOverGroup, setDragOverGroup] = useState<string>();
+  const [shareSession, setShareSession] = useState<SessionSummary>();
+  const federatedBinding = useContext(FederatedBindingContext);
+  const canShowLocalMounted = !federatedBinding && isFederationShareEnabled();
+  const [mountedSessions, setMountedSessions] = useState<MountedSession[]>([]);
+  const [mountedCollapsed, setMountedCollapsed] = useState(false);
+  const [selectedMountedId, setSelectedMountedId] = useState<string>();
+  const [mountedTick, setMountedTick] = useState(0);
+
+  useEffect(() => {
+    if (!canShowLocalMounted) {
+      setMountedSessions([]);
+      setSelectedMountedId(undefined);
+      return;
+    }
+    const controller = new AbortController();
+    const { signal } = controller;
+    void openMountedSessions(true).then(async client => {
+      const items: MountedSession[] = [];
+      let cursor: string | undefined;
+      for (let i = 0; i < 5; i++) {
+        const res = await client.directory(signal, cursor, '', false);
+        items.push(...res.sessions);
+        if (!res.cursor) break;
+        cursor = res.cursor;
+      }
+      return items;
+    }).then(items => {
+      if (!signal.aborted) setMountedSessions(items);
+    }).catch(() => {
+      if (!signal.aborted) setMountedSessions([]);
+    });
+    return () => controller.abort();
+  }, [canShowLocalMounted, mountedTick]);
+
+  useEffect(() => {
+    if (!canShowLocalMounted) return;
+    const onChanged = () => setMountedTick(n => n + 1);
+    const onLeft = (event: Event) => {
+      const id = (event as CustomEvent).detail?.id;
+      if (typeof id === 'string') {
+        setMountedSessions(prev => prev.filter(item => item.mountId !== id));
+        setSelectedMountedId(prev => prev === id ? undefined : prev);
+      }
+      setMountedTick(n => n + 1);
+    };
+    const onMeta = (event: Event) => {
+      const detail = (event as CustomEvent).detail;
+      if (typeof detail?.id === 'string' && typeof detail?.title === 'string' && detail.title) {
+        setMountedSessions(prev => prev.map(item =>
+          item.mountId === detail.id && item.title !== detail.title ? { ...item, title: detail.title } : item,
+        ));
+      }
+    };
+    window.addEventListener('aod:mount-changed', onChanged);
+    window.addEventListener('aod:mount-left', onLeft);
+    window.addEventListener('aod:mounted-meta', onMeta);
+    return () => {
+      window.removeEventListener('aod:mount-changed', onChanged);
+      window.removeEventListener('aod:mount-left', onLeft);
+      window.removeEventListener('aod:mounted-meta', onMeta);
+    };
+  }, [canShowLocalMounted]);
+
+  const filteredMounted = useMemo(() => {
+    if (!canShowLocalMounted || filter !== 'all') return [];
+    const q = search.trim().toLowerCase();
+    if (!q) return mountedSessions;
+    return mountedSessions.filter(m =>
+      [m.title, m.label, m.publisherLabel, m.runtime].some(v => (v ?? '').toLowerCase().includes(q)),
+    );
+  }, [canShowLocalMounted, filter, search, mountedSessions]);
+
+  const activeMounted = useMemo(
+    () => selectedMountedId ? mountedSessions.find(item => item.mountId === selectedMountedId) : undefined,
+    [selectedMountedId, mountedSessions],
+  );
+
+  const openMountedOnDesktop = useCallback((mountId: string, label?: string) => {
+    window.dispatchEvent(new CustomEvent('aod:open-mounted', { detail: { scope: recoveryScope(), id: mountId, label } }));
+  }, []);
+
+  const hideMountedSession = useCallback((mountId: string) => {
+    const controller = new AbortController();
+    void openMountedSessions(true)
+      .then(client => client.visibility(mountId, true, controller.signal))
+      .then(() => {
+        setMountedSessions(prev => prev.filter(item => item.mountId !== mountId));
+        setSelectedMountedId(prev => prev === mountId ? undefined : prev);
+        window.dispatchEvent(new CustomEvent('aod:mount-changed', { detail: { epoch: recoveryEpoch() } }));
+      })
+      .catch(() => undefined);
+  }, []);
+
+  const leaveMountedSession = useCallback((mountId: string) => {
+    if (!window.confirm(t('Leave this shared chat? You will need a new invitation to rejoin.'))) return;
+    const controller = new AbortController();
+    void openMountedSessions(true)
+      .then(client => client.leave(mountId, controller.signal))
+      .then(() => {
+        window.dispatchEvent(new CustomEvent('aod:mount-left', { detail: { epoch: recoveryEpoch(), id: mountId } }));
+      })
+      .catch(() => undefined);
+  }, [t]);
 
   const connectorOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -594,6 +797,7 @@ export default function WorkspaceSessionHub({
   }, [selectedKey, sessions, visibleSessions, allActiveSessions]);
 
   const selectSession = useCallback((key: string) => {
+    setSelectedMountedId(undefined);
     setSelectedKey(key);
     writeStoredString(selectedKeyStorage, key);
   }, [selectedKeyStorage]);
@@ -712,6 +916,13 @@ export default function WorkspaceSessionHub({
     }
     event.preventDefault();
     event.stopPropagation();
+    const mountedEl = target instanceof Element ? target.closest('[data-hub-mounted-id]') : null;
+    const mountId = mountedEl?.getAttribute('data-hub-mounted-id');
+    if (mountId) {
+      const mLabel = mountedEl?.getAttribute('data-hub-mounted-label') || undefined;
+      setContextMenu({ kind: 'mounted', mountId, label: mLabel, x: event.clientX, y: event.clientY });
+      return;
+    }
     const resolved = resolveHubContextTarget(target instanceof Element ? target : null);
     if (resolved.kind === 'session') {
       setContextMenu({ kind: 'session', sessionKey: resolved.sessionKey, x: event.clientX, y: event.clientY });
@@ -744,9 +955,11 @@ export default function WorkspaceSessionHub({
     [allActiveSessions],
   );
 
-  const cardTitle = activeSession
-    ? `${t('Multi-session switcher')} · ${displayTitle(activeSession)}`
-    : t('Multi-session switcher');
+  const cardTitle = activeMounted
+    ? `${t('Multi-session switcher')} · ${activeMounted.title ?? activeMounted.label ?? activeMounted.mountId.slice(0, 8)}`
+    : activeSession
+      ? `${t('Multi-session switcher')} · ${displayTitle(activeSession)}`
+      : t('Multi-session switcher');
 
   const renderSessionItem = (session: SessionSummary, groupId?: string) => {
     const status = effectiveSessionStatus(session);
@@ -754,7 +967,7 @@ export default function WorkspaceSessionHub({
     const isWaiting = status === 'waiting';
     const isFailed = status === 'failed';
     const isUnread = Boolean(completedSessionKeys?.has(session.sessionKey));
-    const isActive = activeSession?.sessionKey === session.sessionKey;
+    const isActive = !activeMounted && activeSession?.sessionKey === session.sessionKey;
     const runtimeLabel = session.sessionRef?.runtimeId || session.agentId || session.source || t('Session');
     const customColor = preferences.sessions[session.sessionKey]?.color;
     return (
@@ -870,7 +1083,7 @@ export default function WorkspaceSessionHub({
             <div className="workspace-session-hub-filters" role="group" aria-label={t('Filter sessions')}>
               <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>
                 <span>{t('All')}</span>
-                <span className="workspace-session-hub-count">{allActiveSessions.length}</span>
+                <span className="workspace-session-hub-count">{allActiveSessions.length + (canShowLocalMounted ? mountedSessions.length : 0)}</span>
               </button>
               <button type="button" aria-pressed={filter === 'running'} onClick={() => setFilter('running')}>
                 <span>{t('Running')}</span>
@@ -895,7 +1108,7 @@ export default function WorkspaceSessionHub({
             )}
 
             <div className="workspace-session-hub-items" role="listbox" aria-label={t('Sessions')}>
-              {visibleSessions.length === 0 && groupedSections.length === 0 ? (
+              {visibleSessions.length === 0 && groupedSections.length === 0 && filteredMounted.length === 0 ? (
                 <p className="workspace-session-hub-empty-list">{t('No matching sessions')}</p>
               ) : groupedSections.length > 0 ? (
                 groupedSections.map(section => {
@@ -951,12 +1164,94 @@ export default function WorkspaceSessionHub({
               ) : (
                 visibleSessions.map(session => renderSessionItem(session))
               )}
+              {filteredMounted.length > 0 && (
+                <div className="workspace-session-hub-group" data-hub-mounted-group>
+                  <button
+                    type="button"
+                    className="workspace-session-hub-group-head"
+                    aria-expanded={!mountedCollapsed}
+                    onClick={() => setMountedCollapsed(v => !v)}
+                  >
+                    <span className="workspace-session-hub-group-chevron" aria-hidden="true">
+                      {mountedCollapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+                    </span>
+                    <span className="workspace-session-hub-group-name">{t('Shared sessions')}</span>
+                    <span className="workspace-session-hub-count">{filteredMounted.length}</span>
+                  </button>
+                  {!mountedCollapsed && (
+                    <div className="workspace-session-hub-group-items">
+                      {filteredMounted.map(item => {
+                        const title = item.title ?? item.label ?? t('Shared chat {id}', { id: item.mountId.slice(0, 8) });
+                        const isActive = activeMounted?.mountId === item.mountId;
+                        return (
+                          <button
+                            key={item.mountId}
+                            type="button"
+                            role="option"
+                            aria-selected={isActive}
+                            data-hub-mounted-id={item.mountId}
+                            data-hub-mounted-label={title}
+                            className={`workspace-session-hub-item${isActive ? ' is-active' : ''}`}
+                            onClick={() => setSelectedMountedId(item.mountId)}
+                          >
+                            <span className="workspace-session-hub-avatar" aria-hidden="true">
+                              <Share2 size={13} />
+                            </span>
+                            <span className="workspace-session-hub-item-body">
+                              <span className="workspace-session-hub-item-top">
+                                <strong className="workspace-session-hub-item-title">
+                                  <span>{title}</span>
+                                </strong>
+                              </span>
+                              <span className="workspace-session-hub-item-sub">
+                                {item.runtime && <span className="workspace-session-hub-runtime">{item.runtime}</span>}
+                                {item.publisherLabel && <span className="truncate">{t('From {source}', { source: item.publisherLabel })}</span>}
+                                {item.collaborationEnabled && (
+                                  <span className="workspace-session-hub-status" data-status="idle">{t('Collaborating')}</span>
+                                )}
+                              </span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </aside>
         )}
 
-        <div className="workspace-session-hub-stage" data-session-key={activeSession?.sessionKey}>
-          {activeSession ? (
+        <SessionHubAutoScrollContext.Provider value={hubAutoScrollContext}>
+        <div className="workspace-session-hub-stage" data-session-key={activeMounted ? undefined : activeSession?.sessionKey}>
+          {activeMounted ? (
+            <>
+              <div className="workspace-session-hub-stage-bar">
+                <div className="workspace-session-hub-stage-title">
+                  <Share2 size={13} aria-hidden="true" />
+                  <h2 className="truncate text-sm font-bold leading-snug">
+                    {activeMounted.title ?? activeMounted.label ?? t('Shared chat {id}', { id: activeMounted.mountId.slice(0, 8) })}
+                  </h2>
+                  {activeMounted.publisherLabel && (
+                    <span className="workspace-session-hub-stage-runtime">
+                      {t('From {source}', { source: activeMounted.publisherLabel })}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-200/80 bg-white/80 px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                  onClick={() => openMountedOnDesktop(activeMounted.mountId, activeMounted.title ?? activeMounted.label)}
+                >
+                  <ExternalLink size={12} aria-hidden="true" />
+                  <span>{t('Open on my desktop')}</span>
+                </button>
+              </div>
+              <div className="workspace-session-hub-stage-body">
+                <Transcript key={activeMounted.mountId} id={activeMounted.mountId} desktop />
+              </div>
+            </>
+          ) : activeSession ? (
             <PaneToolbarScope key={activeSession.sessionKey}>
               {(slot, statusSlot, titleSlot) => (
                 <>
@@ -987,6 +1282,7 @@ export default function WorkspaceSessionHub({
             </div>
           )}
         </div>
+        </SessionHubAutoScrollContext.Provider>
       </div>
 
       {contextMenu && (
@@ -1002,8 +1298,19 @@ export default function WorkspaceSessionHub({
           onMoveGroup={moveGroupByDelta}
           onRemoveGroup={removeGroupWithConfirm}
           onOpenStandalone={onOpenStandalone}
+          onShareSession={session => setShareSession(session)}
+          onMountedOpenDesktop={openMountedOnDesktop}
+          onMountedHide={hideMountedSession}
+          onMountedLeave={leaveMountedSession}
           sessionActions={sessionActions}
           onClose={() => setContextMenu(undefined)}
+        />
+      )}
+      {shareSession && (
+        <QuickShareSessionDialog
+          key={`${recoveryScope()}:${shareSession.sessionKey}`}
+          session={shareSession}
+          onClose={() => setShareSession(undefined)}
         />
       )}
     </section>

@@ -8,8 +8,20 @@ import { createHash } from 'node:crypto';
 export function normalizeRateLimitSubject(ip: string): string {
   const trimmed = ip.trim().toLowerCase();
   if (!trimmed.includes(':')) return trimmed;
-  const groups = trimmed.split(':').filter(Boolean);
-  return groups.slice(0, 4).join(':') + '::/64';
+  const zoneFree = trimmed.split('%', 1)[0]!;
+  const [leftRaw = '', rightRaw] = zoneFree.split('::');
+  const left = leftRaw ? leftRaw.split(':').filter(Boolean) : [];
+  let groups: string[];
+  if (rightRaw !== undefined) {
+    const right = rightRaw ? rightRaw.split(':').filter(Boolean) : [];
+    const fill = Math.max(0, 8 - left.length - right.length);
+    groups = [...left, ...Array<string>(fill).fill('0'), ...right];
+  } else {
+    groups = left;
+  }
+  const normalized = groups.slice(0, 4).map(g => g.padStart(4, '0'));
+  while (normalized.length < 4) normalized.push('0000');
+  return `${normalized.join(':')}::/64`;
 }
 
 /** Hash session tokens before disk persistence so raw tokens are never stored (AUTH-08). */

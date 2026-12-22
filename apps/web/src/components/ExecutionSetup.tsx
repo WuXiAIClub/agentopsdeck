@@ -57,7 +57,7 @@ export function ExecutionSetup({ connectionId, nodeVersion, busy, run }: {
     finally { pending.current = false; if (currentIdentity.current === identity && epoch === recoveryEpoch()) setConfirming(false); }
   }
   const disabled = busy || confirming;
-  return <section aria-label={t('Shared execution setup')} className="space-y-2 rounded-xl border bg-white p-3">
+  return <section aria-label={t('Shared execution setup')} className="aod-exec-setup space-y-2 rounded-xl border border-slate-200/80 bg-white p-3">
     <h5 className="font-bold">{t('Environment write access setup')}</h5>
     <p>{t("Enable member execution here, then assign roles in People & access. This does not grant access to everyone. Codex tools share this environment's files and credentials.")}</p>
     <p>{t('Enabling, replacing or disabling an issuer changes node authority. Existing grants require review and reauthorization; already-admitted work is not stopped.')}</p>

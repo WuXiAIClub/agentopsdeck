@@ -2,7 +2,7 @@ import { lazy, Suspense, useContext, useEffect, useRef, useState } from 'react';
 import { Plus, Save, RefreshCw, Trash2, ArrowUp, ArrowDown, ChartNoAxesCombined, Link2, GripVertical, Eye, EyeOff, Shield, Clock3 } from 'lucide-react';
 import { recordCardVersionSnapshot } from '../lib/card-version-history';
 import { BOARD_MAX_TASKS, BOARD_STATUSES, validBoardContent, type BoardDocument, type BoardWrite, type BoardStatus } from '@agentopsdeck/shared';
-import { api, ApiResponseError, recoveryScope } from '../api';
+import { useScopedApi, ApiResponseError, recoveryScope } from '../api';
 import { useI18n } from '../lib/i18n';
 import { usePageRefreshGuard } from '../lib/use-page-refresh-guard';
 import { boardContentEqual, boardDraftKey, parseBoardDraft, reconcileBoardDraft, publishBoardSaved, moveBoardTask, readCachedBoardDocument, writeCachedBoardDocument } from '../lib/workspace-board';
@@ -25,6 +25,7 @@ const WorkspaceFileBoardBinding = lazy(() => import('./WorkspaceFileBoardBinding
 const CardVersionHistoryModal = lazy(() => import('./CardVersionHistoryModal'));
 /** Reads on open, explicit refresh, or a newer owner resource revision. */
 export default function WorkspaceTaskboard({ scope, resourceId = 'default', onOpen }: { scope: string; resourceId?: string; onOpen: OpenBoardResource }) {
+  const api = useScopedApi();
   const { t } = useI18n();
   const sourceHost=useRef<HTMLElement>(null);
   const sourceImportRevision=useRef<string|undefined>(undefined);

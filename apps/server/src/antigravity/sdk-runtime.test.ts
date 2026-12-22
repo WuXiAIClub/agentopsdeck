@@ -773,6 +773,41 @@ test('Async Antigravity owned runtime runs manual compaction with dynamic model 
   }
 });
 
+test('AntigravityOwnedRuntime forwards image attachments over ACP session/prompt', async () => {
+  const f = await createConnectorFixture();
+  try {
+    const created = await f.request('/agents/antigravity/sessions', 'POST', { title: 'Image Forward Test' }, { 'idempotency-key': 'agy-img-create-1' });
+    assert.equal(created.status, 201);
+    const { key } = await created.json() as { key: string };
+    // Valid 1x1 PNG header/bytes matching sdk-attachment-input signature checks.
+    const pngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const sent = await f.request(`/sessions/${encodeURIComponent(key)}/messages`, 'POST', {
+      message: '',
+      idempotencyKey: 'agy-img-1',
+      media: [{
+        type: 'image',
+        name: 'pixel.png',
+        mimeType: 'image/png',
+        dataUrl: `data:image/png;base64,${pngBase64}`,
+      }],
+    });
+    assert.equal(sent.status, 200);
+    const rpcLog = await waitFor(async () => {
+      try {
+        const content = readFileSync(join(f.workspace, 'requests.ndjson'), 'utf8');
+        return content.includes('"method":"session/prompt"') ? content : undefined;
+      } catch {
+        return undefined;
+      }
+    });
+    assert.ok(rpcLog.includes('"type":"image"'), `Expected image block in ACP prompt, got: ${rpcLog}`);
+    assert.ok(rpcLog.includes('"mimeType":"image/png"'));
+    assert.ok(rpcLog.includes(pngBase64));
+  } finally {
+    await f.close();
+  }
+});
+
 test('AntigravitySdkTurn persists interleaved assistant commentary chronologically around tool calls', async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'aod-ag-segments-')));
   const homeDirectory = join(root, 'home');

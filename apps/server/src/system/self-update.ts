@@ -865,7 +865,18 @@ export class AodSelfUpdateService {
     const currentTag = selectLatestReleaseTagForChannel(parseLocalTags(localTagsOut.stdout), channel)?.tag;
     const latestRemote = selectLatestReleaseTagForChannel(parseLsRemoteTags(remoteTagsOut.stdout), channel);
     const baseline = currentTag ?? this.currentVersion;
-    const hasNewReleaseTag = Boolean(latestRemote && isNewerReleaseTag(latestRemote.tag, baseline));
+    let hasNewReleaseTag = Boolean(latestRemote && isNewerReleaseTag(latestRemote.tag, baseline));
+    if (hasNewReleaseTag && latestRemote?.commit) {
+      if (this.currentRevision && this.currentRevision !== 'unknown' && commitMatchesRevision(latestRemote.commit, this.currentRevision)) {
+        hasNewReleaseTag = false;
+      } else {
+        const ref = this.currentRevision && /^[a-f0-9]{7,40}$/i.test(this.currentRevision) ? this.currentRevision : 'HEAD';
+        const isAncestor = await this.git(repoDir, ['merge-base', '--is-ancestor', latestRemote.commit, ref], DEFAULT_GIT_TIMEOUT_MS, signal)
+          .then(() => true)
+          .catch(() => false);
+        if (isAncestor) hasNewReleaseTag = false;
+      }
+    }
     return {
       ...(currentTag ? { currentTag } : {}),
       ...(latestRemote ? { latestTag: latestRemote.tag, ...(latestRemote.commit ? { latestTagCommit: latestRemote.commit } : {}) } : {}),

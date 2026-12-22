@@ -72,6 +72,7 @@ import { ownerSessionPath, queueMutationPath, sessionAddress, sessionMessagePayl
 import { validateSessionFileRebuild, type SessionFileRebuild } from '@agentopsdeck/shared';
 import { browserDiagnostics } from './lib/browser-diagnostics.js';
 import { classifyRequestPriority, requestGovernor } from './lib/request-governor.js';
+import { getActiveFederatedBinding, rewriteFederatedApiPath, useFederatedBinding, withFederatedBinding } from './lib/federated-scope.js';
 
 // ---------------------------------------------------------------------------
 // Hub Connection types (frontend-only; server uses the full HubConnection from
@@ -277,6 +278,23 @@ export function setRecoveryScope(scope: string | undefined) {
 export function recoveryScope() { return activeRecoveryScope; }
 export function recoveryEpoch() { return recoveryGeneration; }
 
+export async function openMountedSessions(enabled = false) {
+  const scope = recoveryScope(), epoch = recoveryEpoch();
+  const { mountedSessions } = await import('./lib/mounted-sessions.js');
+  return mountedSessions((path, signal) => readJson<unknown>(path, {
+    signal, timeoutMs: 12000, cache: 'no-store', headers: { 'x-agentopsdeck-recovery-scope': scope! },
+  }), recoveryEpoch, enabled && !!scope && epoch === recoveryEpoch(), (path, signal, body, method = 'POST') =>
+    json<unknown>(path, { method, signal, cache: 'no-store', timeoutMs: 15000,
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      headers: { 'x-agentopsdeck-recovery-scope': scope! } }),
+  (path, signal) => fetch(apiUrl(path), {
+    signal,
+    credentials: 'include',
+    cache: 'no-store',
+    headers: { accept: 'text/event-stream', 'x-agentopsdeck-recovery-scope': scope! },
+  }));
+}
+
 export class AuthRequiredError extends Error {
   constructor(message = 'AgentOpsDeck access key required') {
     super(message);
@@ -400,9 +418,10 @@ export async function json<T>(path: string, init?: RequestInit & { timeoutMs?: n
     };
     // Only owned latest chat windows participate. Shared grant routes, history
     // pagination and hover previews retain their existing authorization/lifecycle.
-    const match = conditionalHistory && scope && workspaceSyncPreference().enabled && !workspaceSyncPreference().unavailable
+    const federated = Boolean(getActiveFederatedBinding());
+    const match = !federated && conditionalHistory && scope && workspaceSyncPreference().enabled && !workspaceSyncPreference().unavailable
       ? /^\/api\/hub\/v1\/sessions\/([^/]+)\/messages\?limit=(\d+)$/.exec(path) : null;
-    const check = calibration && scope && previousHistory && !calibrationUnavailable
+    const check = !federated && calibration && scope && previousHistory && !calibrationUnavailable
       ? /^\/api\/hub\/v1\/sessions\/([^/]+)\/messages\?limit=(\d+)$/.exec(path) : null;
     if (check && Number(check[2]) > 8 && Number(check[2]) <= 500) {
       response = await historyCalibrationTransport.read({ sessionKey: decodeURIComponent(check[1]!), limit: Number(check[2]), etag: previousHistory!.etag, ...(normalizedPriority !== undefined ? { priority: normalizedPriority } : {}) },
@@ -498,7 +517,8 @@ function requestKey(path: string, init?: RequestInit & { timeoutMs?: number }) {
   return `${method} ${apiUrl(path)} ${activeRecoveryScope ?? ''} ${recoveryGeneration}`;
 }
 
-export function apiUrl(path: string) {
+export function apiUrl(rawPath: string) {
+  const path = rewriteFederatedApiPath(rawPath);
   const base = apiBaseUrl();
   if (/^(?:https?:\/\/|\/\/)/i.test(path)) return routeResourceUrl(path, base || window.location.origin, [window.location.origin, ...configuredResourceOrigins]);
   if (/^[a-z][a-z0-9+.-]*:/i.test(path)) return path;
@@ -705,7 +725,7 @@ async function readSourcePreviewResponse(url: string, signal: AbortSignal) {
 }
 
 export async function sourcePreviewApproval(url: string, approve: boolean) {
-  if (!isSourceMediaUrl(url) || url.includes('/shared/')) throw new Error('Source approval requires the Connector owner.');
+  if (!isSourceMediaUrl(url) || url.includes('/shared/') || url.includes('/federation/')) throw new Error('Source approval requires the Connector owner.');
   const result = await json<{ ok: boolean }>(`${url}/approval`, { method: approve ? 'POST' : 'DELETE' });
   if (result?.ok !== true) throw new Error('Source approval was not confirmed.');
   // Exact-file approval/revocation can affect multiple references. Never leave
@@ -1706,4 +1726,25 @@ function fetchRuntimeModelsCached(
       },
     );
   });
+}
+
+const scopedApiCache = new Map<string, typeof api>();
+
+export function scopedApi(binding: string | undefined): typeof api {
+  if (!binding) return api;
+  const cached = scopedApiCache.get(binding);
+  if (cached) return cached;
+  const proxy = new Proxy(api, {
+    get(target, prop, receiver) {
+      const value = Reflect.get(target, prop, receiver);
+      if (typeof value !== 'function') return value;
+      return (...args: unknown[]) => withFederatedBinding(binding, () => (value as (...a: unknown[]) => unknown).apply(target, args));
+    },
+  });
+  scopedApiCache.set(binding, proxy);
+  return proxy;
+}
+
+export function useScopedApi(): typeof api {
+  return scopedApi(useFederatedBinding());
 }

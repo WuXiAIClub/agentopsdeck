@@ -54,10 +54,12 @@ export function SettingsPage({
   onSignOut,
   onClose,
   variant = 'page',
+  embedded = false,
 }: {
   onSignOut?: () => Promise<void> | void;
   onClose?: () => void;
   variant?: 'page' | 'modal';
+  embedded?: boolean;
 }) {
   const { t, locale, setLocale } = useI18n();
   const completionEffect = useCompletionEffect();
@@ -291,6 +293,7 @@ export function SettingsPage({
       )}
       aria-label={t('Settings')}
     >
+      {!embedded ? (
       <Card className="settings-page-header shrink-0 overflow-hidden border-white/80 bg-white/84 p-4 shadow-sm sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
@@ -343,6 +346,37 @@ export function SettingsPage({
           </div>
         ) : null}
       </Card>
+      ) : (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => void handleRefreshWorkspace()}
+          >
+            <RefreshCcw size={14} />
+            {t('Refresh and release resources')}
+          </Button>
+          {onSignOut ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950/40"
+              onClick={() => void onSignOut()}
+            >
+              <LogOut size={14} />
+              {t('Sign out')}
+            </Button>
+          ) : null}
+          {refreshBlocked ? (
+            <div className="w-full flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2 text-xs font-medium text-amber-800 dark:border-amber-700/50 dark:bg-amber-950/40 dark:text-amber-200" role="status">
+              <span>{t('Finish saving, sending, recording or attaching files, and close active terminals before refreshing. Nothing has been cleared.')}</span>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setRefreshBlocked(false)}>{t('Close')}</Button>
+            </div>
+          ) : null}
+        </div>
+      )}
 
       <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
         <Card className="settings-page-nav flex shrink-0 flex-col gap-1.5 border-white/80 bg-white/84 p-3 shadow-sm lg:min-h-0 lg:overflow-y-auto">
@@ -612,7 +646,7 @@ export function SettingsPage({
               </section>
 
               {onSignOut ? (
-                <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-red-200/80 bg-red-50/60 p-4">
+                <section className="settings-page-danger-card flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-red-200/80 bg-red-50/60 p-4">
                   <div>
                     <h4 className="text-sm font-bold text-red-700">{t('Sign out')}</h4>
                     <p className="mt-0.5 text-xs text-red-600/85">{t('End your authenticated session on this browser. Active agent tasks continue running on the Hub.')}</p>

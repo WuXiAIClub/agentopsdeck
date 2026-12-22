@@ -7,11 +7,12 @@ import type { CodexBatch } from './queued-batch.js';
 import type { ChatMessage } from '@agentopsdeck/shared';
 import { normalizeTurnContext, validTurnContextProof, type TurnContextProof } from './turn-context.js';
 import { registerNativeHistoryWriter, requireNativeHistoryWriter, type NativeHistoryCheckpoint } from './native-history.js';
-import { initializeStoppedCodexRecovery, hasStoppedCodexRecovery, validStoppedCodexRuns, type StoppedCodexRun } from './stopped-recovery.js';
+import { initializeStoppedCodexRecovery, hasStoppedCodexRecovery, hasHistoricalStoppedCodexRecovery, validStoppedCodexRuns, type StoppedCodexRun } from './stopped-recovery.js';
 import { performanceDiagnostics, type PerformanceDiagnostics } from '../diagnostics/performance.js';
 import { markConnectionCleanupFault, requireConnectionReady, retireConnectionForAsyncWork } from '../storage/connection-recovery.js';
 import { addSqlFailure } from '../storage/sql-failure-diagnostics.js';
 import { withSynchronousParticipants } from '../storage/synchronous-participant.js';
+import { observedTransaction } from '../storage/observed-transaction.js';
 import { CodexNativeResumes, nativeResumeEligible } from './native-resume.js';
 import { CodexOwnedThreadLoads } from './owned-thread-load.js';
 
@@ -228,7 +229,8 @@ export class CodexExecutions {
 
   cleanupRecovered(sessionKey: string, runId: string): boolean {
     const fact = this.read(sessionKey);
-    return !!fact?.runId && hasStoppedCodexRecovery(this.db, { ...fact, runId: fact.runId }, runId);
+    if (fact?.runId === runId) return hasStoppedCodexRecovery(this.db, { ...fact, runId: fact.runId }, runId);
+    return hasHistoricalStoppedCodexRecovery(this.db, sessionKey, fact, runId);
   }
 
   maintenanceRecoveryRuns(): StoppedCodexRun[] | undefined {
@@ -452,19 +454,37 @@ export class CodexExecutions {
     });
   }
 
-  abandonUnboundUnknown(sessionKey: string): boolean {
+  abandonUnboundUnknown(sessionKey: string,
+    commit?: (db: DatabaseSync, fact: CodexExecution) => boolean | void): boolean {
     if (!validId(sessionKey, 4096)) return false;
-    const changed = this.change(sessionKey, fact => {
-      if (!fact || fact.phase !== 'unknown' || fact.runId) return;
-      if (fact.reason !== 'send_unknown' && fact.reason !== 'restarted') return;
-      const now = this.now();
-      fact.phase = 'interrupted';
-      fact.sync = 'current';
-      fact.completedAt = now;
-      delete fact.reason;
-      return fact;
-    });
-    return changed !== undefined;
+    requireConnectionReady(this.db);
+    let removed = false;
+    observedTransaction(this.db, 'codex-stopped-unknown-disposition', () => {
+      const fact = this.read(sessionKey);
+      if (!fact || fact.runId || fact.fenced) return;
+      const eligibleUnknown = fact.phase === 'unknown' && (fact.reason === 'send_unknown' || fact.reason === 'restarted');
+      const eligibleLegacyAbandoned = fact.phase === 'interrupted' && !fact.reason;
+      if (!eligibleUnknown && !eligibleLegacyAbandoned) return;
+      const resumeRow = this.db.prepare('SELECT record FROM connector_codex_native_resume WHERE session_key = ?')
+        .get(sessionKey) as { record: string } | undefined;
+      if (resumeRow) {
+        let parsed: any;
+        try { parsed = JSON.parse(resumeRow.record); } catch { return; }
+        if (parsed?.kind !== 'owned-thread-load' || parsed.commandId !== fact.commandId) return;
+        this.db.prepare('DELETE FROM connector_codex_native_resume WHERE session_key = ? AND record = ?')
+          .run(sessionKey, resumeRow.record);
+      }
+      const deleted = this.db.prepare('DELETE FROM connector_codex_executions WHERE session_key = ?').run(sessionKey);
+      if (Number(deleted.changes) !== 1) return;
+      commit?.(this.db, fact);
+      this.journal?.appendInTransaction(this.db, {
+        id: '', type: 'run.updated', ts: this.now(), sessionKey,
+        payload: { invalidation: true, executionRevision: fact.revision + 1 },
+      });
+      removed = true;
+    }, this.diagnostics);
+    if (removed) this.journal?.changes.notify();
+    return removed;
   }
 
   uncertain(sessionKey: string, commandId: string) {

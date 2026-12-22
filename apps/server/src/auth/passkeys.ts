@@ -6,7 +6,7 @@ import {
   verifyAuthenticationResponse,
   verifyRegistrationResponse,
   type AuthenticationResponseJSON,
-  type AuthenticatorTransportFuture,
+  type AuthenticatorTransport,
   type PublicKeyCredentialCreationOptionsJSON,
   type PublicKeyCredentialRequestOptionsJSON,
   type RegistrationResponseJSON,
@@ -107,6 +107,22 @@ function loadSessionTokens(file: string) {
   } catch { throw new AuthPersistenceError(); }
 }
 
+const KNOWN_AUTHENTICATOR_TRANSPORTS = new Set<AuthenticatorTransport>([
+  'ble', 'hybrid', 'internal', 'nfc', 'usb',
+]);
+
+export function sanitizeAuthenticatorTransports(values: readonly string[] | undefined): AuthenticatorTransport[] {
+  if (!Array.isArray(values)) return [];
+  const result: AuthenticatorTransport[] = [];
+  for (const value of values) {
+    if (KNOWN_AUTHENTICATOR_TRANSPORTS.has(value as AuthenticatorTransport)
+      && !result.includes(value as AuthenticatorTransport)) {
+      result.push(value as AuthenticatorTransport);
+    }
+  }
+  return result;
+}
+
 export type PasskeyStatus = {
   available: boolean;
   count: number;
@@ -115,7 +131,7 @@ export type PasskeyStatus = {
 export type SafePasskey = {
   id: string;
   label: string;
-  transports: AuthenticatorTransportFuture[];
+  transports: AuthenticatorTransport[];
   createdAt: number;
   lastUsedAt?: number;
 };
@@ -124,7 +140,7 @@ export type StoredPasskey = {
   id: string;
   publicKey: string;
   counter: number;
-  transports?: AuthenticatorTransportFuture[];
+  transports?: AuthenticatorTransport[];
   rpId: string;
   keyIdentityHash?: string;
   label: string;
@@ -295,12 +311,12 @@ export class PasskeyManager {
     // Credential IDs are immutable identities, including revoked tombstones.
     // A concurrent registration must not replace a key or revive a revoked one.
     if (this.credentials.some(item => item.id === credential.id)) return { verified: false as const };
-    const transports = response.response.transports;
+    const transports = sanitizeAuthenticatorTransports(response.response.transports);
     const stored: StoredPasskey = {
       id: credential.id,
       publicKey: uint8ToBase64Url(credential.publicKey),
       counter: credential.counter,
-      ...(transports?.length ? { transports } : {}),
+      ...(transports.length ? { transports } : {}),
       rpId: verification.registrationInfo.rpID ?? matched.rpId,
       ...(metadata.keyIdentityHash ? { keyIdentityHash: metadata.keyIdentityHash } : {}),
       label: sanitizeLabel(metadata.label) ?? `Passkey ${new Date().toLocaleString()}`,

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { arrangeDock, equalizeDock, projectDock, resizeDock, fitFloating, presetWorkspace, dockPaneIds, floatWorkspacePane, dockWorkspacePane, closeWorkspacePane, restoreWorkspace, findDockDrop, placeWorkspacePane, insertWorkspacePane, previewSessionCardDrop, type WorkspacePreset } from './workspace-layout.js';
+import { arrangeDock, equalizeDock, projectDock, resizeDock, fitFloating, presetWorkspace, dockPaneIds, floatWorkspacePane, dockWorkspacePane, closeWorkspacePane, removeDockVacancy, restoreWorkspace, findDockDrop, placeWorkspacePane, insertWorkspacePane, previewSessionCardDrop, type WorkspacePreset } from './workspace-layout.js';
 import { emptyWorkspace, openResourcePane, withinWorkspaceBudget, canPlaceWorkspacePane, type SessionWorkspace } from './workspace-layout.js';
 import { dockSubagentCompanionPane } from './workspace-layout.js';
 import { validWorkspace, parseSavedLayouts } from './saved-layouts.js';
@@ -401,6 +401,22 @@ test('last pane may float, return to empty dock, and close without a phantom sel
   const floating = floatWorkspacePane(layout, 'a'); assert.equal(floating.dock, null);
   const docked = dockWorkspacePane(floating, 'a', null, 'right'); assert.deepEqual(docked, layout);
   assert.deepEqual(closeWorkspacePane(docked, 'a'), { version: 1, panes: [], dock: null, floating: [], active: null });
+});
+test('closeWorkspacePane preserveSlot keeps sibling geometry intact and removeDockVacancy collapses manually', () => {
+  const layout = presetWorkspace(panes.slice(0, 2), 'columns');
+  const before = projectDock(layout.dock, 1000, 600).panes.get('b');
+  const vacated = closeWorkspacePane(layout, 'a', { preserveSlot: true });
+  assert.deepEqual(dockPaneIds(vacated.dock), ['b']);
+  const after = projectDock(vacated.dock, 1000, 600);
+  assert.deepEqual(after.panes.get('b'), before);
+  assert.equal(after.empty.size, 1);
+  const [vacancyId] = [...after.empty.keys()];
+  const collapsed = removeDockVacancy(vacated, vacancyId!);
+  assert.equal(projectDock(collapsed.dock, 1000, 600).empty.size, 0);
+  assert.equal(projectDock(collapsed.dock, 1000, 600).panes.get('b')?.width, 1000);
+  // Closing the final docked pane still clears the dock completely.
+  const only = presetWorkspace(panes.slice(0, 1), 'single');
+  assert.equal(closeWorkspacePane(only, 'a', { preserveSlot: true }).dock, null);
 });
 test('restore rejects duplicate bindings, revoked sessions, malformed trees and orphaned panes', () => {
   const layout = presetWorkspace(panes, 'grid');

@@ -1151,14 +1151,17 @@ export class AntigravityOwnedRuntime extends SdkOwnedRuntime<'antigravity', Anti
               timeoutMs: config.compactTimeoutMs ?? 600_000,
             });
           },
-          start: (execution, text, turnProjection) => {
+          start: (execution, text, turnProjection, context) => {
             hooks.assertOwnership();
             quotaRetries.cancel(execution.key);
             if (start) return start(execution, text, turnProjection, hooks.assertOwnership);
+            const attachments = options.store.sdkAttachments.forExecution(execution);
             return new AntigravitySdkTurn({
               config: structuredClone(config),
               execution,
               text,
+              ...(context ? { context } : {}),
+              ...(attachments.length ? { attachments } : {}),
               projection: turnProjection,
               assertOwnership: hooks.assertOwnership,
               onQuotaWait: (wait, resumePrompt) => {

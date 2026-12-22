@@ -58,6 +58,52 @@ test('runtime model discovery follows effective provider, not a stale native cat
   assert.equal(methods.filter(method => method === 'model/list').length, 1, 'custom provider failure cannot fall back to unrelated native choices');
 });
 
+test('explicit model_catalog_json merges live custom provider chat models and falls back gracefully on error', async context => {
+  const { codex, runtime } = fixture(context);
+  let status = 200;
+  const server = createServer((_request, response) => {
+    response.writeHead(status, { 'content-type': 'application/json' });
+    response.end(JSON.stringify({ data: [
+      { id: 'gpt-6.1-sol' },
+      { id: 'gpt-6.2-sol' },
+      { id: 'gpt-image-2.5-sunburst' },
+      { id: 'auto' },
+    ] }));
+  });
+  await new Promise<void>(ok => server.listen(0, '127.0.0.1', ok));
+  context.after(() => new Promise<void>(ok => { server.closeAllConnections(); server.close(() => ok()); }));
+  const port = (server.address() as { port: number }).port;
+  const effective = { config: {
+    model_provider: 'litellm',
+    model_catalog_json: '/synthetic/codex-home/models.json',
+    model_providers: { litellm: {
+      base_url: `http://127.0.0.1:${port}/v1`,
+      http_headers: { authorization: 'Bearer synthetic-litellm-key' },
+    } },
+  } };
+  runtime.write = (message: { id: number; method: string }) => {
+    runtime.receive(JSON.stringify({
+      id: message.id,
+      result: message.method === 'config/read'
+        ? effective
+        : { data: [{ id: 'gpt-6.1-sol', model: 'gpt-6.1-sol', displayName: 'GPT-6.1-Sol' }], nextCursor: null },
+    }));
+  };
+  const merged = await codex.listModels();
+  assert.deepEqual(merged, [
+    { id: 'gpt-6.1-sol', label: 'GPT-6.1-Sol' },
+    { id: 'gpt-6.2-sol', label: 'gpt-6.2-sol' },
+    { id: 'auto', label: 'auto' },
+  ]);
+
+  // Clear caches and verify graceful fallback when provider /models fails temporarily.
+  runtime.modelCatalogCache = undefined;
+  runtime.providerModelCatalog.cached = undefined;
+  status = 503;
+  const fallback = await codex.listModels();
+  assert.deepEqual(fallback, [{ id: 'gpt-6.1-sol', label: 'GPT-6.1-Sol' }]);
+});
+
 for (const method of ['thread/list', 'model/list', 'config/read', 'thread/loaded/list', 'thread/read',
   'thread/backgroundTerminals/list', 'thread/goal/get', 'skills/list']) {
   test(`${method} cannot invalidate a native history observation`, async context => {

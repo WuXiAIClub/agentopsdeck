@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse,
   type AuthenticationResponseJSON, type RegistrationResponseJSON } from '@simplewebauthn/server';
-import { createDeckSession, relyingParty, storedToWebAuthnCredential, sanitizeLabel, isStoredPasskey,
+import { createDeckSession, relyingParty, storedToWebAuthnCredential, sanitizeAuthenticatorTransports, sanitizeLabel, isStoredPasskey,
   PasskeyChallengeCapacityError, PasskeyVerificationCapacityError, PasskeyVerificationRateError, PasskeyUnavailableError, PasskeyVerificationRejectedError,
   type StoredPasskey, type RegistrationMetadata, type PasskeySessionBinding } from './passkeys.js';
 import { credentialHashForAudit } from './security.js';
@@ -198,7 +198,7 @@ export class SqlitePasskeys {
         if (!this.current(meta) || !synchronousAuthorization(metadata.isAuthorized, checkParticipant) || this.all().some(v => v.value.id === c.id)) return { verified: false as const };
         this.limit('shared_auth_credentials', 1024);
         const value: StoredPasskey = { id: c.id, publicKey: Buffer.from(c.publicKey).toString('base64url'), counter: c.counter,
-          rpId: meta.rpId, transports: response.response.transports ?? [], createdAt: this.time(), label: sanitizeLabel(metadata.label) ?? 'Passkey',
+          rpId: meta.rpId, transports: sanitizeAuthenticatorTransports(response.response.transports), createdAt: this.time(), label: sanitizeLabel(metadata.label) ?? 'Passkey',
           ...(meta.keyIdentityHash ? { keyIdentityHash: meta.keyIdentityHash } : {}) };
         if (!isStoredPasskey(value)) throw new AuthPersistenceError();
         this.db.prepare('INSERT INTO shared_auth_credentials VALUES(?,?,0)').run(value.id, JSON.stringify(value));

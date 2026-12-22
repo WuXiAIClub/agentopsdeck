@@ -36,7 +36,18 @@ import type { createAsyncConnectorSurface } from './connector/async-connector-su
 
 type ConnectorSurface = Awaited<ReturnType<typeof createAsyncConnectorSurface>>;
 type LocalHubLink = ReturnType<ConnectorSurface['localHubLink']>;
+type MemberRouter = typeof import('./federation/member-http.js').memberHttp;
+export type FederationImport = (hubId: string) => {
+  mounts: Parameters<MemberRouter>[2];
+  dispatch: Parameters<MemberRouter>[3];
+  peers?: Parameters<MemberRouter>[4];
+  management?: Parameters<MemberRouter>[5];
+  importManagement?: Parameters<MemberRouter>[7];
+  close(): Promise<void>;
+} | undefined;
 type LocalHubOptions = {
+  publication?: import('./federation/runtime.js').LocalPublication;
+  federationImport?: FederationImport | undefined;
   deferActivation?: boolean;
   signedStream?: (request: Request) => boolean;
   applicationTransactions?: ApplicationTransactionAuthEndpoint;
@@ -49,11 +60,11 @@ type LocalHubOptions = {
 /** Real Hub-only process root. Auth and Hub retain their original files and
  * one co-located worker owner. Never open a synchronous peer or recover a
  * failed worker startup by entering the legacy application constructor. */
-export async function createAsyncHubApplication(config: ServerConfig) {
+export async function createAsyncHubApplication(config: ServerConfig, federationImport?: FederationImport) {
   if (!shouldRegisterHubRoutes(config) || shouldRegisterConnectorRoutes(config)) {
     throw Error('Async Hub application requires the Hub-only server role');
   }
-  const { app, websiteGateway, close } = await assembleAsyncHub(config);
+  const { app, websiteGateway, close } = await assembleAsyncHub(config, undefined, { federationImport });
   return { app, websiteGateway, close };
 }
 
@@ -199,6 +210,91 @@ async function assembleAsyncHub(config: ServerConfig, link?: LocalHubLink, optio
       revokeMemberSession: (token, request) => administrative.authSessions.revokeMemberSession(token, request),
     });
     drains.push(() => authRoutes.close());
+    let importReady = false;
+    if (options.federationImport || config.federation) {
+      try {
+        if (options.federationImport) {
+          const { memberHttp } = await import('./federation/member-http.js');
+          const service = options.federationImport(hubId);
+          if (service) {
+            drains.push(() => service.close());
+            app.route('/api/hub/v1/federation', memberHttp(hubId, administrative.members,
+              service.mounts, service.dispatch, service.peers, service.management, options.publication?.nodeId, service.importManagement));
+            importReady = true;
+          }
+        } else {
+          const { startAsyncFederation } = await import('./federation/async-federation-owner.js');
+          const { normalizeAllowedHubProxyPath } = await import('./federation/hub-proxy-path.js');
+          const hubProxy = config.accessKey
+            ? async (input: { method: string; path: string; contentType?: string; body?: Uint8Array; signal: AbortSignal }) => {
+                const safePath = normalizeAllowedHubProxyPath(input.path);
+                if (!safePath) {
+                  return { status: 403, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Path not allowed"}')) };
+                }
+                const authHeader = `Bearer ${config.accessKey}`;
+                const headers: Record<string, string> = { authorization: authHeader };
+                if (input.contentType) headers['content-type'] = input.contentType;
+                const scopeReq = new Request('http://local.hub/api/auth/status', { headers: { authorization: authHeader } });
+                const actor = await administrative.authIdentity.requestPrincipal(scopeReq);
+                if (actor) {
+                  const recScope = await administrative.authIdentity.recoveryScope(scopeReq, actor);
+                  if (recScope) headers['x-agentopsdeck-recovery-scope'] = recScope;
+                }
+                const hasBody = input.body && input.body.byteLength > 0 && input.method !== 'GET' && input.method !== 'HEAD';
+                const res = await app.fetch(new Request('http://local.hub' + safePath, {
+                  method: input.method,
+                  headers,
+                  signal: input.signal,
+                  ...(hasBody ? { body: Buffer.from(input.body!) } : {}),
+                }));
+                const maxResponseBytes = 8 * 1024 * 1024;
+                const rawLen = Number(res.headers.get('content-length'));
+                if (Number.isFinite(rawLen) && rawLen > maxResponseBytes) {
+                  await res.body?.cancel();
+                  return { status: 413, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Response too large"}')) };
+                }
+                let buf: Uint8Array;
+                if (!res.body) {
+                  buf = new Uint8Array(0);
+                } else {
+                  const reader = res.body.getReader();
+                  const chunks: Buffer[] = [];
+                  let total = 0;
+                  try {
+                    for (;;) {
+                      const { done, value } = await reader.read();
+                      if (done) break;
+                      if (value && value.byteLength > 0) {
+                        total += value.byteLength;
+                        if (total > maxResponseBytes) {
+                          await reader.cancel().catch(() => undefined);
+                          return { status: 413, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Response too large"}')) };
+                        }
+                        chunks.push(Buffer.from(value.buffer, value.byteOffset, value.byteLength));
+                      }
+                    }
+                    buf = total === 0 ? new Uint8Array(0) : new Uint8Array(Buffer.concat(chunks, total));
+                  } finally {
+                    reader.releaseLock();
+                  }
+                }
+                return { status: res.status, contentType: res.headers.get('content-type') || 'application/octet-stream', body: buf };
+              }
+            : undefined;
+          const service = await startAsyncFederation(config.federation!, hubId, options.publication, {
+            withMemberHttp: true,
+            ...(config.publicBaseUrl ? { relayOrigin: config.publicBaseUrl } : {}),
+            ...(hubProxy ? { hubProxy } : {}),
+          });
+          drains.push(() => service.close());
+          app.route('/api/hub/v1/federation', service.createMemberRouter(administrative.members));
+          app.route('/api/federation/peer/v1', service.createPeerRouter());
+          importReady = true;
+        }
+      } catch {
+        console.warn('Shared session import unavailable; continuing with personal sessions');
+      }
+    }
     const hub = await registerAsyncHubRoutes(app, { config, hubId, administrative, reads,
       eventFeed: userId => createHubEventFeedPort(owner, userId, link?.local),
       normalizeError: () => 'Connector request failed',
@@ -232,7 +328,7 @@ async function assembleAsyncHub(config: ServerConfig, link?: LocalHubLink, optio
         return c.json({ ok: !health.fatal, role: config.serverRole, connector: false, ...health, ts: Date.now() }, health.fatal ? 503 : 200, { 'Cache-Control': 'no-store' });
       });
       const webDistAbs = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'web', 'dist');
-      if (registerWebBundle(app, webDistAbs, { publicBaseUrl: config.publicBaseUrl })) console.log(`Serving web bundle from ${webDistAbs}`);
+      if (registerWebBundle(app, webDistAbs, { publicBaseUrl: config.publicBaseUrl, importReady })) console.log(`Serving web bundle from ${webDistAbs}`);
     }
     // No reconciliation timer or external route is published before ready and
     // complete assembly. Record every acquired owner before starting its peer.
@@ -257,7 +353,7 @@ async function assembleAsyncHub(config: ServerConfig, link?: LocalHubLink, optio
       });
     };
     if (!options.deferActivation) await activateWork();
-    return { app, websiteGateway, close, activate, observeActor, commands, get ready() { return active && !frozen; } };
+    return { app, websiteGateway, close, activate, observeActor, commands, importReady, get ready() { return active && !frozen; } };
   } catch (error) {
     // Retain exact owners before awaiting. A pending ACK fences construction;
     // cleanup failure never certifies idle or permits replacement/replay.

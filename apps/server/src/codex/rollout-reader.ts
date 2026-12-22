@@ -11,6 +11,7 @@ import { rolloutCachePolicy, type RolloutCachePolicy } from './rollout-cache-pol
 import { HistoryYield } from './history-yield.js';
 import { RolloutLineBuffer } from './rollout-line-buffer.js';
 import { performanceDiagnostics, type PerformanceDiagnostics } from '../diagnostics/performance.js';
+import { InterruptedDispatchUnconfirmed } from './interrupted-dispatch.js';
 
 const chunkBytes = 1024 * 1024;
 const maxFileBytes = maxRolloutFileBytes;
@@ -452,7 +453,9 @@ export class CodexRolloutReader {
       let result: T;
       try { result = await read(() => wait.expired); }
       catch (error) {
-        if (wait.expired) this.observeSnapshotWait(retiringLease ? 4 : 2, 'unknown');
+        if (wait.expired) {
+          this.observeSnapshotWait(retiringLease ? 4 : 2, error instanceof InterruptedDispatchUnconfirmed ? 'settled' : 'unknown');
+        }
         throw error;
       }
       if (!wait.expired) return result;
@@ -473,7 +476,17 @@ export class CodexRolloutReader {
           timer = setTimeout(() => { wait.expired = true; trace.add('timedOut', 1); reject(new RolloutObservationPendingError()); }, timeoutMs);
         })]);
         trace.add('settled', 1); failed = false; return result;
-      } catch (error) { if (!wait.expired) trace.add('unknown', 1); throw error; }
+      } catch (error) {
+        if (!wait.expired) {
+          if (error instanceof InterruptedDispatchUnconfirmed) {
+            trace.add('settled', 1);
+            failed = false;
+          } else {
+            trace.add('unknown', 1);
+          }
+        }
+        throw error;
+      }
       finally { clearTimeout(timer); trace.finish(failed); }
     });
   }
