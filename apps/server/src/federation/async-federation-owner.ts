@@ -10,6 +10,7 @@ import type {
 import type { NativeCreationRuntime, NativeRichCommandInput } from './native-bridge.js';
 import { hasValidPeerSignatureEnvelope, PEER_RELAY_PREFIX, readBoundedPeerBody, validatePeerMethod } from './peer-transport.js';
 import type { LocalPublication, HubProxyHandler } from './runtime.js';
+import { createDefaultTrafficGuard, trafficGuardResponse, trafficGuardSubject } from '../auth/traffic-guard.js';
 
 const MAX_FORWARDED_BODY_BYTES = 8 * 1024 * 1024;
 const SKIP_FORWARD_HEADERS = new Set([
@@ -481,6 +482,8 @@ export async function startAsyncFederation(
     return app;
   }
 
+  const peerGuard = createDefaultTrafficGuard('federation-peer');
+
   function createPeerRouter(): Hono {
     const app = new Hono();
     app.all('*', async c => {
@@ -488,6 +491,9 @@ export async function startAsyncFederation(
       if (closed || stop.signal.aborted) {
         return new Response(null, { status: 503, headers: { 'cache-control': 'private, no-store' } });
       }
+      const subject = trafficGuardSubject(request);
+      const gate = peerGuard.check(subject);
+      if (!gate.allowed) return trafficGuardResponse(gate);
       try {
         const url = new URL(c.req.url);
         const forwardPath = url.pathname + url.search;
@@ -505,6 +511,7 @@ export async function startAsyncFederation(
         // Reject unsigned, malformed, or expired requests on the edge thread
         // before buffering any body bytes or allocating worker IPC transfers.
         if (!hasValidPeerSignatureEnvelope(request.headers)) {
+          peerGuard.recordFailure(subject, 'invalid_envelope');
           return new Response(null, { status: 401, headers: { 'cache-control': 'private, no-store' } });
         }
         const headers: [string, string][] = [];
@@ -551,6 +558,11 @@ export async function startAsyncFederation(
           if (!activeStreams.has(reqId)) {
             request.signal.removeEventListener('abort', onAbort);
           }
+        }
+        if (result.status === 401 || result.status === 403) {
+          peerGuard.recordFailure(subject, `peer_http_${result.status}`);
+        } else if (result.status === 200 || result.status === 204 || result.status === 304) {
+          peerGuard.recordSuccess(subject);
         }
         const resHeaders = new Headers(result.headers);
         if (!resHeaders.has('cache-control')) resHeaders.set('cache-control', 'private, no-store');

@@ -10,6 +10,7 @@ import { AuthRoutePersistence, type AuthRouteAuditStore, type Awaitable } from '
 import { AuthReadCancelledError, AuthRouteReadWait } from './route-read-wait.js';
 import type { RequestAuthorization } from './awaited-request-authorization.js';
 import { HubMemberRequestError } from '../hub/async-member-request.js';
+import { createDefaultTrafficGuard, trafficGuardResponse, trafficGuardSubject, type TrafficGuard } from './traffic-guard.js';
 
 /** Production HTTP observations, never permission callbacks for an SQL
  * transaction. Its original domain must STILL check current authority inside
@@ -26,9 +27,11 @@ export function registerApplicationAuthorization(app: Hono, deps: {
   allowedBrowserOrigin: (origin: string, request: Request) => boolean;
   diagnostics?: PerformanceDiagnostics;
   readWaitMs?: number;
+  trafficGuard?: TrafficGuard;
 }) {
   const persistence = new AuthRoutePersistence(deps.diagnostics);
   const reads = new AuthRouteReadWait(persistence, deps.diagnostics, deps.readWaitMs);
+  const trafficGuard = deps.trafficGuard ?? createDefaultTrafficGuard('auth-hub');
   const principal = async (request: Request) => {
     const { value } = await reads.run(request, 6, () => deps.principal(request));
     if (value === undefined) return undefined;
@@ -37,35 +40,61 @@ export function registerApplicationAuthorization(app: Hono, deps: {
     return proof;
   };
   app.use('/api/*', async (c, next) => {
+    const path = c.req.path;
+    const isPeer = deps.hasHub && isFederatedPeerRequest(c.req.raw);
+    const isConnector = path.startsWith('/api/connector/v1/');
+    const isHealth = path === '/api/health' || path === '/api/health/ready';
+    const trackTraffic = c.req.method !== 'OPTIONS' && !isHealth && !isConnector && !isPeer;
+    const subject = trackTraffic ? trafficGuardSubject(c.req.raw) : '';
+    if (trackTraffic) {
+      const gate = trafficGuard.check(subject);
+      if (!gate.allowed) return trafficGuardResponse(gate);
+    }
     if (!['GET', 'HEAD', 'OPTIONS'].includes(c.req.method)) {
       const origin = c.req.header('origin');
       if ((origin && !deps.allowedBrowserOrigin(origin, c.req.raw))
-        || (!origin && c.req.header('sec-fetch-site') === 'cross-site')) return c.json({ error: 'untrusted request origin' }, 403);
+        || (!origin && c.req.header('sec-fetch-site') === 'cross-site')) {
+        if (trackTraffic) trafficGuard.recordFailure(subject, 'untrusted_origin');
+        return c.json({ error: 'untrusted request origin' }, 403);
+      }
       if (!origin && c.req.header('cookie')) {
         const referer = c.req.header('referer');
         if (referer) {
           let refererOrigin: string | undefined;
           try { refererOrigin = new URL(referer).origin; } catch { refererOrigin = undefined; }
           if (!refererOrigin || !deps.allowedBrowserOrigin(refererOrigin, c.req.raw)) {
+            if (trackTraffic) trafficGuard.recordFailure(subject, 'untrusted_referer');
             return c.json({ error: 'untrusted request origin' }, 403);
           }
         }
       }
     }
+    const runTrackedNext = async () => {
+      await next();
+      if (!trackTraffic) return;
+      if (c.res.status === 401 || c.res.status === 403) {
+        trafficGuard.recordFailure(subject, `http_${c.res.status}`);
+      } else if (c.res.status >= 200 && c.res.status < 400) {
+        trafficGuard.recordSuccess(subject);
+      }
+    };
     // Capability and signed peer endpoints retain origin/drain protection and
     // their own cryptographic authority. Never reinterpret them as Hub membership.
-    if (deps.hasHub && (isWorkspaceAgentRequest(c.req.raw) || isFederatedPeerRequest(c.req.raw))) return next();
-    if (hasBoardCapabilityCredential(c.req.raw)) return c.json({ error: 'unauthorized' }, 401);
+    if (deps.hasHub && isWorkspaceAgentRequest(c.req.raw)) return runTrackedNext();
+    if (isPeer) return next();
+    if (hasBoardCapabilityCredential(c.req.raw)) {
+      if (trackTraffic) trafficGuard.recordFailure(subject, 'invalid_capability');
+      return c.json({ error: 'unauthorized' }, 401);
+    }
     try {
       const actor = await principal(c.req.raw);
-      const path = c.req.path;
       if (actor && !actor.admin) {
         const hubSession = ['PATCH', 'DELETE'].includes(c.req.method)
           && /^\/api\/sessions\/[^/]+(?:\/(?:visibility|archive|pin))?$/.test(path);
         const publicAuth = ['/api/auth/status', '/api/auth/login', '/api/auth/logout'].includes(path);
-        if (!path.startsWith('/api/hub/v1/') && !hubSession && !publicAuth && path !== '/api/health' && path !== '/api/health/ready') return c.json({ error: 'forbidden' }, 403);
+        if (!path.startsWith('/api/hub/v1/') && !hubSession && !publicAuth && !isHealth) return c.json({ error: 'forbidden' }, 403);
       }
-      if (actor && c.req.method !== 'OPTIONS' && path !== '/api/health' && path !== '/api/health/ready' && !path.startsWith('/api/connector/v1/')) {
+      if (actor && c.req.method !== 'OPTIONS' && !isHealth && !isConnector) {
         // A write ACK is never subject to an HTTP read deadline. Abort cannot
         // release its budget, replay it or let the request reach the handler.
         const activity = await persistence.run(30, async () => {
@@ -81,15 +110,19 @@ export function registerApplicationAuthorization(app: Hono, deps: {
         });
         if (activity.value.cancelled) throw new AuthReadCancelledError();
         const current = await principal(c.req.raw);
-        if (!current || current.userId !== actor.userId || current.admin !== actor.admin) return c.json({ error: 'unauthorized' }, 401);
+        if (!current || current.userId !== actor.userId || current.admin !== actor.admin) {
+          if (trackTraffic) trafficGuard.recordFailure(subject, 'stale_principal');
+          return c.json({ error: 'unauthorized' }, 401);
+        }
       }
-      if (c.req.method === 'OPTIONS' || (path === '/api/health' || path === '/api/health/ready') || path.startsWith('/api/auth/') || path.startsWith('/api/connector/v1/')) return next();
+      if (c.req.method === 'OPTIONS' || isHealth || path.startsWith('/api/auth/') || isConnector) return runTrackedNext();
       // Hub's original principal already embodies its administrator/member
       // decision. Do not run a second, differently scoped grant or treat an
       // unresolved Promise as true. Standalone authority remains independent.
       const allowed = deps.hasHub ? actor !== undefined
         : (await reads.run(c.req.raw, 6, () => deps.authorize(c.req.raw))).value === true;
-      if (allowed || deps.signedStream(c.req.raw) === true) return next();
+      if (allowed || deps.signedStream(c.req.raw) === true) return runTrackedNext();
+      if (trackTraffic) trafficGuard.recordFailure(subject, 'missing_or_invalid_access_key');
       await persistence.run(14, () => deps.audit.append({
         event: 'api_authz', outcome: 'failure', ...fingerprintRequest(c.req.raw), reason: 'missing_or_invalid_access_key',
       }));

@@ -45,6 +45,7 @@ import type { ApplicationMediaPorts } from '../application-media-http.js';
 import { readJsonBody } from '../utils/http-body.js';
 import { AodSelfUpdateError, AodSelfUpdateService } from '../system/self-update.js';
 import { collectConnectorHostInfo } from './host-info.js';
+import { createDefaultTrafficGuard, trafficGuardResponse, trafficGuardSubject } from '../auth/traffic-guard.js';
 
 type Assembly = Awaited<ReturnType<typeof createAsyncRuntimeAssembly>>;
 export type ConnectorSurfaceBinding = {
@@ -397,6 +398,22 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
         ];
       },
       resumeStartupDelayMs: 6_000,
+    });
+    const connectorGuard = createDefaultTrafficGuard('connector');
+    app.use('/api/connector/v1/*', async (c, next) => {
+      const path = c.req.path;
+      if (c.req.method === 'OPTIONS' || path === '/api/connector/v1/health' || path === '/api/connector/v1/info') {
+        return next();
+      }
+      const subject = trafficGuardSubject(c.req.raw);
+      const gate = connectorGuard.check(subject);
+      if (!gate.allowed) return trafficGuardResponse(gate);
+      await next();
+      if (c.res.status === 401 || c.res.status === 403) {
+        connectorGuard.recordFailure(subject, `connector_http_${c.res.status}`);
+      } else if (c.res.status >= 200 && c.res.status < 400) {
+        connectorGuard.recordSuccess(subject);
+      }
     });
     http = registerAsyncRuntimeHttp(app, nodeId, { ...assembly.http, sessionReads: { reads }, control, available: ready,
       beforeRoutes: () => {

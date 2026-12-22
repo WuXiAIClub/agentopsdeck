@@ -125,6 +125,12 @@ export function usePaneHoverFocus(notebook = false) {
         // Recover immediately if an IME dropped its compositionend event.
         composing.current = false;
         composingTarget.current = null;
+      } else if (event instanceof globalThis.InputEvent && composing.current && event.isComposing === false) {
+        composing.current = false;
+        composingTarget.current = null;
+      } else if (event.type === 'paste' && composing.current) {
+        composing.current = false;
+        composingTarget.current = null;
       }
       if (!notebook && event instanceof globalThis.KeyboardEvent && !event.defaultPrevented && !event.altKey
         && ((!event.ctrlKey && !event.metaKey && (event.key.length === 1 || event.key === 'Process' || event.keyCode === 229))
@@ -150,6 +156,7 @@ export function usePaneHoverFocus(notebook = false) {
     document.addEventListener('pointerdown', onPointerDown, true);
     document.addEventListener('keydown', activity, true);
     document.addEventListener('input', activity, true);
+    document.addEventListener('paste', activity, true);
     document.addEventListener('selectionchange', activity);
     document.addEventListener('visibilitychange', visibility);
     window.addEventListener('blur', blur);
@@ -161,6 +168,7 @@ export function usePaneHoverFocus(notebook = false) {
       document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('keydown', activity, true);
       document.removeEventListener('input', activity, true);
+      document.removeEventListener('paste', activity, true);
       document.removeEventListener('selectionchange', activity);
       document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('blur', blur);
