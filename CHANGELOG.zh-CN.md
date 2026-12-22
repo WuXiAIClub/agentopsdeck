@@ -30,6 +30,10 @@
 - **federation**：支持默认「长期有效（直到取消）」（`hours: 0`，兼容 `30 天`/`7 天`/`24 小时`/`1 小时`），新增原子打包接口 `POST /sharing/:binding/share-deck`、命名共享布局（`federation_layouts.name`）、授权复用与自动开启协作，并在 `GET /layouts` 中返回 `pendingInvitations`
 - **web**：在桌面布局菜单中新增 **一键分享当前卡片组**（勾选卡片、可选一起对话、长期默认、一键同步更新）与接收端 **一键接收并打开**，并在 `MountedSessionsGroup.tsx` 同步显示长期共享标识
 - **web**：全面优化 Hub / Connector / Federation / Settings 页面 UI/UX 与深色模式（对齐 `@custom-variant dark`），新增独立的 **Cross-Hub Federation** 联邦拓扑布局页签并修正 `AOD_FEDERATION_FILE` 及双端同 `bindingId` 配对引导（`a7a6670`、`af00fd6`）
+- **federation**：新增右键快捷分享会话、多会话切换器（`SessionHub`）内直接展示挂载会话、与原生统一的 `DesktopComposerDock` 以及全功能远端会话控制（模型切换、思考强度、重命名、用量、文件、技能、搜索）（`75852ba`、`57cd80e`、`4cd6f90`）
+- **federation**：新增基于 HTTPS 应用层签名的联邦对端传输协议（`/api/federation/peer/v1/*`），支持直接经由 Cloudflare Tunnel 等 TLS 终结型 HTTP 隧道跨公网互联，无需四层直连透传（`91f58ae`）
+- **codex**：支持实时拉取提供商 `/models` 接口并与显式 `model_catalog_json` 合并，会话模型下拉菜单可自动发现新模型（`0034fa3`）
+- **security**：新增内存有界的内置 `TrafficGuard` 滑窗限流（每 IP / IPv6 `/64` `600 req/60s`、满载 `__overflow__` 桶防爆内存）与递增临时封禁（`60s` 内连续失败 20 次触发 `60s → 300s → 900s`），覆盖常规 Auth/Hub（`/api/*`、`/api/auth/*`）、Hub ↔ Hub 联邦（`/api/federation/peer/v1/*`）与 Hub ↔ Connector（`/api/connector/v1/*`）（`8fbce38`）
 - **ci**：新增按变更文件挑选服务端单测的守卫脚本 `scripts/ci-dev-server-tests.mjs`，并在 `scripts/test-modules.mjs` 中新增 `core:federation` 子类（`3999248`）
 
 ### 问题修复
@@ -42,6 +46,10 @@
 - **federation**：新增联邦 mTLS `/snapshot`、`/media`、`/detail`、`/command` 路由与 Worker RPC，前端复用原生 `DesktopMessageWithTools`（工具时间线与点击加载完整输出、时间戳、媒体附件代理、运行状态与模型徽章、支持附件上传/粘贴/拖拽、`/stop`、`/compact` 的输入框以及上翻即显示的「跳到最新消息」），对旧版对端保留 `/messages` 自动回退（`701f757`）
 - **federation**：多 Hub 共享布局与实时运行扩展至**全部 26 类卡片**（笔记本、笔记本组、任务看板、状态/自定义指标卡、白板、draw.io、网站、报告、文件浏览器/编辑器/图片查看、Git 目录树/仓库状态、Issue、研究、媒体库、Antigravity 额度、终端、浏览器、Docker、主持人控制台、编排舞台、子智能体、多会话切换器、卡片堆叠、总览），新增 `Slot.card` v2 元数据、`Pane.federation`、带严格路径拦截的 mTLS `/hub-proxy`（屏蔽 auth/federation/access/tokens/users/passkeys/pairing/connector 及路径穿越）、`scopedApi()` / `useScopedApi()` 与 `FederatedSessionsHost`（`b7f80e9`）
 - **federation**：远端会话输入区统一为原生 `FederatedNativeComposer`（`Enter` 发送、`Shift+Enter` 换行、IME 安全 `isPlainEnter`、字数与附件统计、拖拽/粘贴、停止/压缩/队列/收起），覆盖 `MountedSessionsGroup` 与 `FederatedSessionsHost` 全部远端卡片；同时新增持久化来源审计（`federation_message_audit` 表、结构化 `federation-audit` 日志、管理员接口 `GET /api/hub/v1/federation/audit` 以及消息气泡上的 `ChatMessage.federationOrigin` 来源徽章）
+- **federation**：全面加固 HTTP 隧道场景下的多 Hub 与 Connector 传输与性能——keep-alive mTLS、ETag 快照增量与媒体 `304`、Brotli/gzip 压缩（含 `POST /hub-proxy`）、增量 SSE、区分 `503`/`404`、关停立即中止 SSE、worker IPC 前预检签名信封与流式体限长超时、按 peer 分桶的 nonce 防重放、`45s` SSE 空闲看门狗、POST 请求体独立 `ArrayBuffer` 拷贝、`knownRevision` 未变化跳过 IPC/轮询拷贝与有界快照缓存、后台标签页暂停轮询、重连与 SSE 生命周期随机抖动，以及 Connector 幂等 GET/HEAD 断连单次重试（`93f894b`、`f69640c`、`0d941f9`、`409fe72`、`4d723fb`、`d9a85b0`、`4e289a4`、`745ae15`、`3e13440`）
+- **self-update**：忽略已包含在 `currentRevision` 中的发布标签，避免误报更新提示（`60a03c7`）
+- **web**：平滑发送延迟与排队提示、稳定焦点/滚动与 `SessionHub` 自动跟随、关闭窗格保留空位不自动挤占、终端支持复制粘贴与独立右键菜单、Antigravity 额度失败保留上次缓存、左侧导航栏精简为纯图标悬浮提示、`prefers-reduced-motion` 提示收拢至工具栏红点气泡并新增小尺寸四环同心圆额度仪表、停靠/浮动窗格均支持四角拖拽缩放、右侧 `#` 输入导航限定在可见高度内滚动并优先展示最新输入（`fc91ef0`、`3e13440`）
+- **web**：修复粘贴超长文本（>4,000 字符）后输入框无法打字的问题——`LongTextReference` 可编辑模式改为仅在手动点击「折叠」时隐藏，跨阈值不丢焦点与 IME 状态；并在 `use-pane-hover-focus.ts` 中于 `paste` 与非组合态 `input` 时清理残留 `composing` 状态（`8fbce38`）
 - **web**：为 `useLayoutSync('current')` 增加 `shouldAutoApplyRemote` 保护，避免其他标签页或设备同步过来时静默替换当前已打开的非空布局（改为弹出冲突提示由用户决定）
 - **sse**：修复 `apps/server/src/hub/event-stream.ts` 持久事件多页补发在页间休眠 2 秒的问题，游标推进后立即连续读取下一页（`3999248`）
 - **codex**：修复 `cleanup-unconfirmed` 高频空转重试、`rollout-snapshot-wait` 误报、冷加载丢失历史停止证明以及 `abandonUnboundUnknown` 未清理无绑定执行记录导致队列阻塞的问题（`3aef0f3`、`8563601`、`cf63efc`）
@@ -51,7 +59,7 @@
 
 ### 依赖与 CI 更新
 
-- **web**：8 个 `@tiptap/*` 包同步升至 `3.35.3`，合入 `lucide-react`（`1.21.0 → 1.91.0`，#305）与 `@tailwindcss/vite`（`4.3.1 → 4.3.5`，#306）（`b0cb261`、`43b8d5c`、`6366453`）
+- **web**：8 个 `@tiptap/*` 包同步升至 `3.35.3`，合入 `lucide-react`（`1.21.0 → 1.91.0`，#305）、`@tailwindcss/vite`（`4.3.1 → 4.3.5`，#306）与 `tailwindcss`（`4.3.1 → 4.3.5`，已替代 #309）（`b0cb261`、`43b8d5c`、`6366453`、`8fbce38`）
 - **server,web**：同步升级 `@simplewebauthn/server`（`13.3.2 → 14.2.1`）与 `@simplewebauthn/browser`（`13.3.0 → 14.2.0`），并补齐 WebAuthn L3 `AuthenticatorTransport` 白名单清洗（`b0cb261`）
 - **ci**：升级 `actions/setup-node`（`7.1.0 → 7.2.0`，#301），重构 `.github/dependabot.yml` 指向 `dev` 并为 `@tiptap/*` 与 `@simplewebauthn/*` 建组（`3d7ba23`、`3999248`）
 
