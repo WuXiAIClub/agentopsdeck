@@ -767,4 +767,46 @@ test('tunnel hardening: per-peer nonce isolation, pre-auth body skip, hub-proxy 
   assert.equal(sseRes.status, 200);
   const reader = sseRes.body!.getReader();
   await assert.rejects(reader.read(), /SSE idle timeout/);
+
+  // 6. End-to-end createPeerRouter() POST /hub-proxy through worker IPC returns 200 + br
+  const { Hono } = await import('hono');
+  const { startAsyncFederation } = await import('./async-federation-owner.js');
+  const { DeckStore } = await import('../projection/deck-store.js');
+  const pubCfg = join(dir, 'pub-ipc.json');
+  const probe = createServer();
+  await new Promise<void>(resolve => probe.listen(0, '127.0.0.1', resolve));
+  const mTlsPort = (probe.address() as { port: number }).port;
+  await new Promise<void>(resolve => probe.close(() => resolve()));
+  const peerBFile = join(dir, 'peer-b.crt');
+  const edgeCertFile = join(dir, 'edge-idle.crt');
+  const edgeKeyFile = join(dir, 'edge-idle.key');
+  writeFileSync(pubCfg, JSON.stringify({
+    publication: {
+      cert: edgeCertFile, key: edgeKeyFile, ca: peerBFile, host: '127.0.0.1', port: mTlsPort,
+      recipients: [{ hubId: 'hub-b', bindingId: 'pair-b', subject: 'bob', certificate: peerBFile, sessions: {} }],
+      offers: [],
+    },
+  }));
+  const deck = new DeckStore();
+  const asyncPub = await startAsyncFederation(
+    { file: pubCfg, database: join(dir, 'pub-ipc.sqlite'), exportEnabled: true, importEnabled: false },
+    nodeId,
+    { standalone: true, deck, nodeId, connectionId: nodeId, ready: () => true },
+    { withMemberHttp: false, hubProxy: async () => ({ status: 200, contentType: 'application/json', body: Buffer.from(JSON.stringify(largeJson)) }) },
+  );
+  t.after(() => asyncPub.close());
+  const hostApp = new Hono();
+  hostApp.route(PEER_RELAY_PREFIX, asyncPub.createPeerRouter());
+  const ipcProxyPayload = Buffer.from(JSON.stringify({ method: 'GET', path: '/api/hub/v1/sessions/state' }));
+  const ipcRes = await hostApp.request(`https://peer.local${PEER_RELAY_PREFIX}/hub-proxy`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'accept-encoding': 'br, gzip',
+      ...signPeerRequest(peerB, 'POST', '/hub-proxy', ipcProxyPayload),
+    },
+    body: ipcProxyPayload,
+  });
+  assert.equal(ipcRes.status, 200);
+  assert.equal(ipcRes.headers.get('content-encoding'), 'br');
 });

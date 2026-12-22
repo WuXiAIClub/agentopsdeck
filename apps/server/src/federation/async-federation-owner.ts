@@ -513,7 +513,9 @@ export async function startAsyncFederation(
           if (!read.ok) {
             return new Response(null, { status: read.status, headers: { 'cache-control': 'private, no-store' } });
           }
-          body = new Uint8Array(read.body.buffer, read.body.byteOffset, read.body.byteLength);
+          // Copy into a standalone tight ArrayBuffer so worker transfer never
+          // touches Node's shared Buffer slab pool.
+          body = new Uint8Array(read.body);
         }
         const reqId = ++reqSeq;
         const onAbort = () => {
