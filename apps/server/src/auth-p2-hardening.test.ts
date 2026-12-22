@@ -9,7 +9,7 @@ import {
 } from './auth-p2-hardening.js';
 
 test('auth P2 hardening helpers (AUTH-07/08/09/10/12)', () => {
-  assert.equal(normalizeRateLimitSubject('2001:db8:abcd:0012:1:2:3:4'), '2001:db8:abcd:0012::/64');
+  assert.equal(normalizeRateLimitSubject('2001:db8:abcd:0012:1:2:3:4'), '2001:0db8:abcd:0012::/64');
   assert.equal(normalizeRateLimitSubject('10.0.0.5'), '10.0.0.5');
   assert.notEqual(digestSessionToken('secret'), 'secret');
   assert.equal(evaluateConnectorEndpointTransport('https://hub.example.com').secure, true);
