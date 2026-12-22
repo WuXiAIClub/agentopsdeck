@@ -745,24 +745,83 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
           const budget = execution.submissions.budget(target);
           return { grant: target.grantId, version, ...(budget ? { budget } : {}) };
         };
-        const buildSnapshotState = async (target: ReadTarget, key: string, signal: AbortSignal) => {
+        const MAX_SNAPSHOT_CACHE = 24;
+        type CachedSnapshotBase = {
+          revision: number;
+          sessionSig: string;
+          baseEtagParts: unknown[];
+          session: NonNullable<ReturnType<DeckStore['getSession']>>;
+          messages: ReturnType<typeof attachFederationOrigins>;
+          entrySigs: Array<{ id: string; sig: string }>;
+          running: boolean;
+          activeRunId?: string;
+          capabilities: { attachments: boolean; compact: boolean; interrupt: boolean };
+        };
+        const snapshotCache = new Map<string, CachedSnapshotBase>();
+        const computeSessionSig = (rawSession: Record<string, unknown>, running: boolean, activeRunId: string | undefined, rtPhase: string | undefined) => JSON.stringify([
+          rawSession.title ?? '',
+          rawSession.status ?? '',
+          rawSession.model ?? '',
+          rawSession.modelOverride ?? '',
+          rawSession.thinkingOverride ?? '',
+          rawSession.totalTokens ?? 0,
+          rawSession.updatedAt ?? 0,
+          running,
+          activeRunId ?? '',
+          rtPhase ?? '',
+        ]);
+        const projectWithParticipation = (base: CachedSnapshotBase, participation: ReturnType<typeof readParticipationState>) => {
+          const etag = createHash('sha256').update(JSON.stringify([
+            ...base.baseEtagParts,
+            participation?.version ?? 0,
+            participation?.budget?.remaining ?? null,
+            participation?.budget?.turnsPerDay ?? null,
+          ])).digest('hex').slice(0, 24);
+          return {
+            revision: base.revision,
+            etag,
+            sessionSig: base.sessionSig,
+            session: base.session,
+            messages: base.messages,
+            entrySigs: base.entrySigs,
+            running: base.running,
+            ...(base.activeRunId ? { activeRunId: base.activeRunId } : {}),
+            capabilities: base.capabilities,
+            participation,
+          };
+        };
+        const buildSnapshotState = async (
+          target: ReadTarget,
+          key: string,
+          signal: AbortSignal,
+          known?: { revision: number; sessionSig: string; participationKey: string; state: ReturnType<typeof projectWithParticipation> },
+        ) => {
+          const cachedBase = snapshotCache.get(key);
+          const knownRevision = known?.revision ?? cachedBase?.revision;
           const snap = source.remoteDeck
-            ? await source.remoteDeck.snapshot(key, signal)
+            ? await source.remoteDeck.snapshot(key, signal, knownRevision)
             : await (async () => {
                 if (!source.ready(key) && source.hydrate) {
                   try { await source.hydrate(key, signal); } catch { /* ignore */ }
                 }
                 const session = source.deck.getSession(key);
+                const ready = source.ready(key);
+                const revision = source.deck.changes.revision;
+                if (ready && session && knownRevision !== undefined && revision === knownRevision) {
+                  return { ready, unchangedRevision: true as const, session, messages: [], revision };
+                }
                 return {
-                  ready: source.ready(key),
+                  ready,
                   session,
                   messages: session ? source.deck.getMessages(key) : [],
-                  revision: source.deck.changes.revision,
+                  revision,
                 };
               })();
-          if (!snap.ready || !snap.session) return undefined;
+          if (!snap.ready || !snap.session) {
+            snapshotCache.delete(key);
+            return undefined;
+          }
           const rawSession = snap.session as unknown as Record<string, unknown>;
-          const runtimeId = key.split(':')[0] || '';
           const rtObj = rawSession.runtime as { turnId?: string; phase?: string } | undefined;
           const activeRunId = typeof rtObj?.turnId === 'string' && rtObj.turnId
             ? rtObj.turnId
@@ -770,13 +829,41 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
               ? rawSession.activeRunId
               : undefined;
           const running = isRunning(rawSession);
+          const sessionSig = computeSessionSig(rawSession, running, activeRunId, rtObj?.phase);
+          const participation = readParticipationState(target);
+          const participationKey = `${participation?.version ?? 0}:${participation?.budget?.remaining ?? ''}:${participation?.budget?.turnsPerDay ?? ''}`;
+
+          // Fast path: deck revision, session metadata, and participation all match —
+          // zero history slicing, zero SQLite audit lookup, zero SHA-256 rehashing.
+          if (snap.unchangedRevision && known && known.revision === snap.revision
+            && known.sessionSig === sessionSig && known.participationKey === participationKey) {
+            return known.state;
+          }
+          if (snap.unchangedRevision && cachedBase && cachedBase.revision === snap.revision && cachedBase.sessionSig === sessionSig) {
+            snapshotCache.delete(key);
+            snapshotCache.set(key, cachedBase);
+            return projectWithParticipation(cachedBase, participation);
+          }
+
+          let fullMessages = snap.messages;
+          if (snap.unchangedRevision) {
+            const refreshed = source.remoteDeck
+              ? await source.remoteDeck.snapshot(key, signal)
+              : { ready: true, session: snap.session, messages: source.deck.getMessages(key), revision: source.deck.changes.revision };
+            if (!refreshed.ready || !refreshed.session) {
+              snapshotCache.delete(key);
+              return undefined;
+            }
+            fullMessages = refreshed.messages;
+          }
+
+          const runtimeId = key.split(':')[0] || '';
           const capabilities = {
             attachments: runtimeId !== 'hermes',
             compact: runtimeId === 'claude-code' || runtimeId === 'ghcp' || runtimeId === 'antigravity',
             interrupt: true,
           };
-          const participation = readParticipationState(target);
-          const tail = snap.messages.slice(-160);
+          const tail = fullMessages.slice(-160);
           const origins = audit.originsForSession(key);
           const enriched = attachFederationOrigins(tail, origins);
           const entrySigs = enriched.map(item => {
@@ -800,36 +887,31 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
           });
           const last = enriched[enriched.length - 1] as unknown as Record<string, unknown> | undefined;
           const prev = enriched[enriched.length - 2] as unknown as Record<string, unknown> | undefined;
-          const etag = createHash('sha256').update(JSON.stringify([
-            rawSession.title ?? '',
-            rawSession.status ?? '',
-            rawSession.model ?? '',
-            rawSession.modelOverride ?? '',
-            rawSession.thinkingOverride ?? '',
-            rawSession.totalTokens ?? 0,
-            rawSession.updatedAt ?? 0,
-            running,
-            activeRunId ?? '',
-            rtObj?.phase ?? '',
-            participation?.version ?? 0,
-            participation?.budget?.remaining ?? null,
-            participation?.budget?.turnsPerDay ?? null,
-            enriched.length,
-            origins.length,
-            prev ? entrySigs[enriched.length - 2]?.sig : null,
-            last ? entrySigs[enriched.length - 1]?.sig : null,
-          ])).digest('hex').slice(0, 24);
-          return {
+          const base: CachedSnapshotBase = {
             revision: snap.revision,
-            etag,
+            sessionSig,
+            baseEtagParts: [
+              sessionSig,
+              enriched.length,
+              origins.length,
+              prev ? entrySigs[enriched.length - 2]?.sig : null,
+              last ? entrySigs[enriched.length - 1]?.sig : null,
+            ],
             session: snap.session,
             messages: enriched,
             entrySigs,
             running,
             ...(activeRunId ? { activeRunId } : {}),
             capabilities,
-            participation,
           };
+          snapshotCache.delete(key);
+          snapshotCache.set(key, base);
+          while (snapshotCache.size > MAX_SNAPSHOT_CACHE) {
+            const oldest = snapshotCache.keys().next().value;
+            if (oldest === undefined) break;
+            snapshotCache.delete(oldest);
+          }
+          return projectWithParticipation(base, participation);
         };
         return {
           async snapshot(peer, target, signal, since) {
@@ -907,6 +989,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
                   let lastEtag: string | undefined;
                   let lastEntries: Array<{ id: string; sig: string }> | undefined;
                   let lastRevision = 0;
+                  let lastKnown: { revision: number; sessionSig: string; participationKey: string; state: NonNullable<Awaited<ReturnType<typeof buildSnapshotState>>> } | undefined;
                   let lastPingAt = Date.now();
                   let lastCheckAt = 0;
 
@@ -916,13 +999,15 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
                         send('event: revoked\ndata: {}\n\n');
                         break;
                       }
-                      const state = await buildSnapshotState(target, key, streamSignal);
+                      const state = await buildSnapshotState(target, key, streamSignal, lastKnown);
                       lastCheckAt = Date.now();
                       if (!allowed() || !state) {
                         send('event: revoked\ndata: {}\n\n');
                         break;
                       }
                       lastRevision = state.revision;
+                      const pKey = `${state.participation?.version ?? 0}:${state.participation?.budget?.remaining ?? ''}:${state.participation?.budget?.turnsPerDay ?? ''}`;
+                      lastKnown = { revision: state.revision, sessionSig: state.sessionSig, participationKey: pKey, state };
 
                       if (!lastEntries) {
                         if (since && since === state.etag) {

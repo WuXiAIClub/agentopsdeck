@@ -41,20 +41,47 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
   useEffect(() => {
     const ac = new AbortController();
     let timer: number | undefined;
+    let lastSig = '';
+    const schedule = () => {
+      window.clearTimeout(timer);
+      if (ac.signal.aborted || document.hidden) return;
+      const base = running ? 2500 : 8000;
+      const delay = Math.round(base * (0.85 + Math.random() * 0.3));
+      timer = window.setTimeout(() => { void load(); }, delay);
+    };
     const load = async () => {
+      if (ac.signal.aborted || document.hidden) return;
       try {
         const res = await api.sessionMessages(session.sessionKey, 160, ac.signal);
         if (!ac.signal.aborted) {
-          setMessages(res.messages ?? []);
+          const next = res.messages ?? [];
+          const tail = next[next.length - 1];
+          const sig = `${next.length}:${next[0]?.id ?? ''}:${tail?.id ?? ''}:${tail?.text?.length ?? 0}:${tail?.status ?? ''}`;
+          if (sig !== lastSig) {
+            lastSig = sig;
+            setMessages(next);
+          }
           setError('');
         }
       } catch {
         if (!ac.signal.aborted) setError(t('Shared chat unavailable. Refresh to check access.'));
       }
-      if (!ac.signal.aborted) timer = window.setTimeout(load, running ? 1500 : 3500);
+      schedule();
     };
+    const onVisibility = () => {
+      if (document.hidden) {
+        window.clearTimeout(timer);
+      } else {
+        void load();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     void load();
-    return () => { ac.abort(); window.clearTimeout(timer); };
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      ac.abort();
+      window.clearTimeout(timer);
+    };
   }, [api, session.sessionKey, running, tick, t]);
 
   useEffect(() => {
@@ -218,40 +245,93 @@ export function FederatedSessionsHost({
   useEffect(() => {
     const ac = new AbortController();
     let timer: number | undefined;
+    let tickCount = 0;
+    let hadOrch = false;
+    let lastSessionsSig = '';
+    let lastGroupsSig = '';
+    let lastGroupSig = '';
+    let lastTasksSig = '';
+    const schedule = () => {
+      window.clearTimeout(timer);
+      if (ac.signal.aborted || document.hidden) return;
+      const delay = Math.round(12_000 * (0.8 + Math.random() * 0.4));
+      timer = window.setTimeout(() => { void load(); }, delay);
+    };
     const load = async () => {
+      if (ac.signal.aborted || document.hidden) return;
+      const shouldCheckOrch = tickCount === 0 || hadOrch || tickCount % 3 === 0;
+      tickCount++;
       try {
         const [state, orch] = await Promise.all([
           api.sessionsState(),
-          api.listOrchestrationGroups(undefined, ac.signal).catch(() => ({ groups: [] as OrchestrationGroupSummary[] })),
+          shouldCheckOrch
+            ? api.listOrchestrationGroups(undefined, ac.signal).catch(() => ({ groups: [] as OrchestrationGroupSummary[] }))
+            : Promise.resolve(null),
         ]);
         if (ac.signal.aborted) return;
         const flat: SessionSummary[] = [];
         for (const group of state.groups ?? []) {
           for (const s of group.sessions ?? []) flat.push(s);
         }
-        setSessions(flat);
-        setGroups(orch.groups ?? []);
-        const targetId = orch.groups?.find(g => g.state === 'running')?.id ?? orch.groups?.[0]?.id;
-        if (targetId) {
-          const [detail, tasks] = await Promise.all([
-            api.getOrchestrationGroup(targetId, ac.signal).catch(() => null),
-            api.listOrchestrationTasks(targetId, { limit: 100 }, ac.signal).catch(() => ({ tasks: [] as OrchestrationTask[] })),
-          ]);
-          if (!ac.signal.aborted) {
-            setActiveGroup(detail?.group ?? null);
-            setActiveGroupTasks(tasks.tasks ?? []);
+        const sessionsSig = JSON.stringify(flat.map(s => [s.sessionKey, s.title, s.status, s.hasActiveRun, s.model, s.lastActiveAt]));
+        if (sessionsSig !== lastSessionsSig) {
+          lastSessionsSig = sessionsSig;
+          setSessions(flat);
+        }
+        if (orch !== null) {
+          const nextGroups = orch.groups ?? [];
+          hadOrch = nextGroups.length > 0;
+          const groupsSig = JSON.stringify(nextGroups.map(g => [g.id, g.state, g.name]));
+          if (groupsSig !== lastGroupsSig) {
+            lastGroupsSig = groupsSig;
+            setGroups(nextGroups);
           }
-        } else {
-          setActiveGroup(null);
-          setActiveGroupTasks([]);
+          const targetId = nextGroups.find(g => g.state === 'running')?.id ?? nextGroups[0]?.id;
+          if (targetId) {
+            const [detail, tasks] = await Promise.all([
+              api.getOrchestrationGroup(targetId, ac.signal).catch(() => null),
+              api.listOrchestrationTasks(targetId, { limit: 100 }, ac.signal).catch(() => ({ tasks: [] as OrchestrationTask[] })),
+            ]);
+            if (!ac.signal.aborted) {
+              const nextGroup = detail?.group ?? null;
+              const nextTasks = tasks.tasks ?? [];
+              const gSig = JSON.stringify(nextGroup ? [nextGroup.id, nextGroup.state, nextGroup.updatedAt] : null);
+              if (gSig !== lastGroupSig) {
+                lastGroupSig = gSig;
+                setActiveGroup(nextGroup);
+              }
+              const tSig = JSON.stringify(nextTasks.map(t => [t.id, t.status, t.updatedAt]));
+              if (tSig !== lastTasksSig) {
+                lastTasksSig = tSig;
+                setActiveGroupTasks(nextTasks);
+              }
+            }
+          } else if (lastGroupSig !== 'null' || lastTasksSig !== '[]') {
+            lastGroupSig = 'null';
+            lastTasksSig = '[]';
+            setActiveGroup(null);
+            setActiveGroupTasks([]);
+          }
         }
       } catch {
         // Keep previous snapshot on transient errors
       }
-      if (!ac.signal.aborted) timer = window.setTimeout(load, 5000);
+      schedule();
     };
+    const onVisibility = () => {
+      if (document.hidden) {
+        window.clearTimeout(timer);
+      } else {
+        void load();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     void load();
-    return () => { ac.abort(); window.clearTimeout(timer); };
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      ac.abort();
+      window.clearTimeout(timer);
+    };
   }, [api, refreshTick]);
 
   const renderPane = useCallback((session: SessionSummary) => (

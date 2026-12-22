@@ -6,8 +6,9 @@ import { bindingKey, identifier, type Binding } from './foundation.js';
 import type { ConversationReader, ConversationRow } from './read-http.js';
 
 export type RemoteDeckReader = {
-  snapshot(key: string, signal: AbortSignal): Promise<{
+  snapshot(key: string, signal: AbortSignal, knownRevision?: number): Promise<{
     ready: boolean;
+    unchangedRevision?: true;
     session: ReturnType<DeckStore['getSession']>;
     messages: readonly ChatMessage[];
     revision: number;

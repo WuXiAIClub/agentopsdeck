@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Clock3, RefreshCw, ShieldAlert, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { AlertCircle, Clock3, RefreshCw, ShieldAlert, ShieldCheck, Sparkles, X } from 'lucide-react';
 import type {
   AntigravityQuotaGuardSnapshot,
   AntigravityUsage,
@@ -15,6 +15,8 @@ import { ResourceAction, ResourceTitle, ResourceToolbar } from './ResourceToolba
 import './antigravity-quota-card.css';
 
 const AUTO_REFRESH_INTERVAL_MS = 60_000;
+const QUOTA_RING_COLORS = ['#3b82f6', '#10b981', '#a855f7', '#f59e0b'] as const;
+const QUOTA_RING_RADII = [42, 33, 24, 15] as const;
 const QUOTA_CACHE_PREFIX = 'agentopsdeck:antigravity-quota-cache:';
 
 type CachedQuotaEntry = {
@@ -82,6 +84,7 @@ export default function AntigravityUsagePanel({ scope, cardId = 'account' }: { s
   const [savingGuard, setSavingGuard] = useState(false);
   const [guardError, setGuardError] = useState(false);
   const [guardSettingsOpen, setGuardSettingsOpen] = useState(false);
+  const [motionTipOpen, setMotionTipOpen] = useState(false);
   const lastGoodRef = useRef<Map<string, CachedQuotaEntry>>(new Map());
   const selectionKey = `antigravity-quota:${cardId}`;
 
@@ -251,6 +254,18 @@ export default function AntigravityUsagePanel({ scope, cardId = 'account' }: { s
   const cardTitle = connections.length > 1 && activeConnObj
     ? `${t('Antigravity account quota')} · ${activeConnObj.label}`
     : t('Antigravity account quota');
+  const reducedMotionNotice = t('System "Reduce motion" (prefers-reduced-motion) is on, so quota flow particles and dial pulse are paused. Re-enable OS animations (see Browser settings → Session completion attention) and refresh.');
+  const compactBuckets = usage ? usage.groups.flatMap(group => {
+    const groupLabel = group.name === 'Gemini Models' ? t('Gemini Models') : group.name === 'Claude and GPT models' ? t('Claude and GPT models') : group.name;
+    return group.windows.map(bucket => ({
+      id: `${group.name}:${bucket.id}`,
+      groupLabel,
+      windowLabel: bucket.window === '5h' ? t('5-hour quota') : bucket.window === 'weekly' ? t('Weekly quota') : bucket.window,
+      remainingFraction: bucket.remainingFraction,
+      low: isLowQuotaFraction(bucket.remainingFraction),
+      empty: isEmptyQuotaFraction(bucket.remainingFraction),
+    }));
+  }).slice(0, 4) : [];
   return <section className="antigravity-quota-card" aria-label={cardTitle} aria-busy={busy} data-connector-id={selectedConnection || undefined}>
     <ResourceTitle>{cardTitle}</ResourceTitle>
     <ResourceToolbar>
@@ -268,6 +283,31 @@ export default function AntigravityUsagePanel({ scope, cardId = 'account' }: { s
             </option>
           ))}
         </select>
+      ) : null}
+      {fxEnabled && reducedMotion ? (
+        <span
+          className="antigravity-quota-motion-alert-wrap"
+          onMouseEnter={() => setMotionTipOpen(true)}
+          onMouseLeave={() => setMotionTipOpen(false)}
+          onFocus={() => setMotionTipOpen(true)}
+          onBlur={() => setMotionTipOpen(false)}
+        >
+          <button
+            type="button"
+            className="antigravity-quota-motion-alert"
+            aria-label={reducedMotionNotice}
+            title={reducedMotionNotice}
+            data-antigravity-motion-alert
+            onClick={() => setMotionTipOpen(open => !open)}
+          >
+            <AlertCircle size={14} aria-hidden="true" />
+          </button>
+          {motionTipOpen ? (
+            <span className="antigravity-quota-motion-tooltip" role="tooltip">
+              {reducedMotionNotice}
+            </span>
+          ) : null}
+        </span>
       ) : null}
       {quotaGuard ? (
         <ResourceAction
@@ -295,7 +335,6 @@ export default function AntigravityUsagePanel({ scope, cardId = 'account' }: { s
       <ResourceAction label={t('Refresh')} disabled={busy} onClick={() => setGeneration(value => value + 1)}><RefreshCw size={15} className={busy ? 'antigravity-quota-refreshing' : undefined} /></ResourceAction>
     </ResourceToolbar>
     <div className="antigravity-quota-body">
-      {fxEnabled && reducedMotion ? <p className="antigravity-quota-motion-notice" role="status">{t('System "Reduce motion" (prefers-reduced-motion) is on, so quota flow particles and dial pulse are paused. Re-enable OS animations (see Browser settings → Session completion attention) and refresh.')}</p> : null}
       {busy && usage === undefined && <p role="status">{t('Loading…')}</p>}
       {!busy && unsupported && <p role="alert">{t('This connector does not report Antigravity quota yet. Update the connector to enable it.')}</p>}
       {!busy && !unsupported && usage === undefined && <p role="alert">{t('Antigravity quota unavailable. Try refreshing.')}</p>}
@@ -431,6 +470,48 @@ export default function AntigravityUsagePanel({ scope, cardId = 'account' }: { s
           <p>{t('Antigravity reported no quota windows.')}</p>
           {sampledAt}
         </>}
+        {compactBuckets.length > 0 && (
+          <div className="antigravity-quota-compact" data-antigravity-compact-rings>
+            <svg viewBox="0 0 100 100" className="antigravity-quota-concentric-svg" role="img" aria-label={cardTitle}>
+              {compactBuckets.map((bucket, idx) => {
+                const r = QUOTA_RING_RADII[idx] ?? 15;
+                const color = QUOTA_RING_COLORS[idx % QUOTA_RING_COLORS.length];
+                const label = `${bucket.groupLabel} · ${bucket.windowLabel}: ${percent.format(bucket.remainingFraction)}`;
+                return (
+                  <g key={bucket.id}>
+                    <title>{label}</title>
+                    <circle cx="50" cy="50" r={r} className="antigravity-quota-concentric-track" stroke={color} />
+                    <circle
+                      cx="50"
+                      cy="50"
+                      r={r}
+                      pathLength="100"
+                      className="antigravity-quota-concentric-arc"
+                      stroke={color}
+                      strokeDasharray={`${Math.max(0, Math.min(100, bucket.remainingFraction * 100))} 100`}
+                      data-empty={bucket.empty || undefined}
+                      data-low={bucket.low || undefined}
+                    />
+                  </g>
+                );
+              })}
+            </svg>
+            <ul className="antigravity-quota-compact-legend" role="list">
+              {compactBuckets.map((bucket, idx) => {
+                const color = QUOTA_RING_COLORS[idx % QUOTA_RING_COLORS.length];
+                const label = `${bucket.groupLabel} · ${bucket.windowLabel}`;
+                return (
+                  <li key={bucket.id} title={label}>
+                    <span className="antigravity-quota-compact-dot" style={{ background: color }} aria-hidden="true" />
+                    <span className="antigravity-quota-compact-label">{bucket.windowLabel}</span>
+                    <strong>{percent.format(bucket.remainingFraction)}</strong>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+        <div className="antigravity-quota-groups">
         {usage.groups.map((group, index) => {
           const name = group.name === 'Gemini Models' ? t('Gemini Models') : group.name === 'Claude and GPT models' ? t('Claude and GPT models') : group.name;
           return <div className="antigravity-quota-group" key={group.name} role="group" aria-label={name}>
@@ -467,6 +548,7 @@ export default function AntigravityUsagePanel({ scope, cardId = 'account' }: { s
             })}</ul>
           </div>;
         })}
+        </div>
       </>}
     </div>
   </section>;

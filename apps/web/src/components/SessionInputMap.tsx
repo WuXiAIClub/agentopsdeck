@@ -23,8 +23,20 @@ export const SessionInputMap = React.memo(function SessionInputMap({
   const [activeId, setActiveId] = useState<string | null>(null);
   const [popoverTop, setPopoverTop] = useState<number>(0);
   const railRef = useRef<HTMLDivElement | null>(null);
+  const glassRef = useRef<HTMLDivElement | null>(null);
+  const stickMapBottomRef = useRef(true);
 
   const itemIdsKey = useMemo(() => items.map(item => item.id).join('\0'), [items]);
+
+  // Keep the latest inputs visible at the bottom when items load or append,
+  // unless the user scrolled upward inside the map rail to inspect older items.
+  useEffect(() => {
+    const el = glassRef.current;
+    if (!el || items.length === 0) return;
+    if (stickMapBottomRef.current) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [itemIdsKey, items.length]);
 
   useEffect(() => {
     const container = scrollContainerRef.current;
@@ -82,7 +94,11 @@ export const SessionInputMap = React.memo(function SessionInputMap({
     const railRect = railRef.current?.getBoundingClientRect();
     const btnRect = target.getBoundingClientRect();
     if (railRect) {
-      setPopoverTop(Math.max(0, Math.round(btnRect.top - railRect.top + btnRect.height / 2)));
+      const rawTop = Math.round(btnRect.top - railRect.top + btnRect.height / 2);
+      const clamped = railRect.height > 48
+        ? Math.max(24, Math.min(railRect.height - 24, rawTop))
+        : Math.max(0, rawTop);
+      setPopoverTop(clamped);
     }
   };
 
@@ -94,7 +110,14 @@ export const SessionInputMap = React.memo(function SessionInputMap({
       aria-label={t('Input map')}
       onMouseLeave={() => setHoveredId(null)}
     >
-      <div className="session-input-map-glass">
+      <div
+        ref={glassRef}
+        className="session-input-map-glass"
+        onScroll={event => {
+          const el = event.currentTarget;
+          stickMapBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 20;
+        }}
+      >
         <div className="session-input-map-dots" role="list">
           {items.map(item => {
             const isActive = item.id === activeId;

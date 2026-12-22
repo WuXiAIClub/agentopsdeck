@@ -32,7 +32,7 @@ type WorkerMessage =
   | { kind: 'httpStreamEnd'; reqId: number }
   | { kind: 'rpcAbort'; id: number }
   | { kind: 'rpc'; id: number; method: 'authCheck'; reqId: number }
-  | { kind: 'rpc'; id: number; method: 'deckSnapshot'; key: string }
+  | { kind: 'rpc'; id: number; method: 'deckSnapshot'; key: string; knownRevision?: number }
   | { kind: 'rpc'; id: number; method: 'waitDeckChange'; afterRevision: number; timeoutMs: number }
   | { kind: 'rpc'; id: number; method: 'sendMessage'; sessionKey: string; input: { commandId: string; text: string } }
   | { kind: 'rpc'; id: number; method: 'sendRichCommand'; sessionKey: string; input: NativeRichCommandInput }
@@ -167,8 +167,15 @@ export async function startAsyncFederation(
         combinedSignal.throwIfAborted();
         const ready = source.ready(msg.key);
         const session = source.deck.getSession(msg.key);
-        const messages = ready && session ? source.deck.getMessages(msg.key) : [];
-        value = { ready, session, messages, revision: source.deck.changes.revision };
+        const revision = source.deck.changes.revision;
+        // Skip structured-cloning the full conversation history across IPC when
+        // the caller already holds the exact deck revision (e.g. idle SSE pings).
+        if (ready && session && msg.knownRevision !== undefined && revision === msg.knownRevision) {
+          value = { ready, unchangedRevision: true as const, session, messages: [], revision };
+        } else {
+          const messages = ready && session ? source.deck.getMessages(msg.key) : [];
+          value = { ready, session, messages, revision };
+        }
       } else if (msg.method === 'waitDeckChange') {
         if (!source) throw new Error('Local Connector unavailable');
         await source.deck.changes.wait(msg.afterRevision, combinedSignal, msg.timeoutMs);

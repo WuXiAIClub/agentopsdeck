@@ -2,12 +2,14 @@
 .session-input-map {
   position: absolute;
   top: 6px;
+  bottom: 6px;
   right: 6px;
+  max-height: calc(100% - 12px);
   z-index: 18;
   display: flex;
-  align-items: flex-start;
-  padding: 6px 6px 14px 28px;
-  pointer-events: auto;
+  align-items: flex-end;
+  padding: 0 4px 0 22px;
+  pointer-events: none;
 }
 
 .session-input-map-glass {
@@ -17,9 +19,10 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  max-height: min(62%, 300px);
+  max-height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
   scrollbar-width: none;
   padding: 7px 5px;
   border-radius: 999px;

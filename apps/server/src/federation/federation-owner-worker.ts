@@ -36,7 +36,7 @@ export type FederationWorkerInit = {
 
 type WorkerToMainRpcPayload =
   | { method: 'authCheck'; reqId: number }
-  | { method: 'deckSnapshot'; key: string }
+  | { method: 'deckSnapshot'; key: string; knownRevision?: number }
   | { method: 'waitDeckChange'; afterRevision: number; timeoutMs: number }
   | { method: 'sendMessage'; sessionKey: string; input: { commandId: string; text: string } }
   | { method: 'sendRichCommand'; sessionKey: string; input: NativeRichCommandInput }
@@ -143,13 +143,14 @@ let localPublication: LocalPublication | undefined;
 if (init.publication) {
   const pubMeta = init.publication;
   const remoteDeck: RemoteDeckReader = {
-    async snapshot(key, signal) {
+    async snapshot(key, signal, knownRevision) {
       return callMain<{
         ready: boolean;
+        unchangedRevision?: true;
         session: ReturnType<DeckStore['getSession']>;
         messages: ChatMessage[];
         revision: number;
-      }>({ method: 'deckSnapshot', key }, signal);
+      }>({ method: 'deckSnapshot', key, ...(knownRevision !== undefined ? { knownRevision } : {}) }, signal);
     },
     async waitChange(afterRevision, signal, timeoutMs) {
       await callMain<void>({ method: 'waitDeckChange', afterRevision, timeoutMs }, signal);
