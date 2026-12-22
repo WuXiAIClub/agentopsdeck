@@ -40,7 +40,7 @@ function InlineSourceReferencePreview({ reference, media, children }: {
   const subscribe = React.useCallback((listener: () => void) => sourcePreviewCache.subscribe(key, listener), [key]);
   const entry = useSyncExternalStore(subscribe, () => sourcePreviewCache.peek(key));
   const preview = entry?.preview;
-  const canApprove = !!(entry?.canApprove && media && !media.url.includes('/shared/'));
+  const canApprove = !!(entry?.canApprove && media && !media.url.includes('/shared/') && !media.url.includes('/federation/'));
   // Inline line-number gutters participate in tab stops. Keep tabbed sources
   // detailed rather than changing their horizontal geometry during retention.
   const retainDetails = preview?.text.includes('\t') ?? false;
@@ -122,7 +122,7 @@ function InlineSourceReferencePreview({ reference, media, children }: {
     <span className="source-inline-footer">
       <span title={preview && !preview.temporaryApproval ? tr('Preview cached in this tab for up to 5 minutes; refresh to read the current Connector file') : undefined}>{children}{preview ? ` · ${tr(preview.temporaryApproval ? 'Temporary file access' : 'cached preview')}` : ''}</span>
       <span className="source-inline-actions">
-        {preview?.temporaryApproval && media && !media.url.includes('/shared/') ? <button type="button" disabled={approving} onClick={() => void approval(false)}>{tr('Revoke access')}</button> : null}
+        {preview?.temporaryApproval && media && !media.url.includes('/shared/') && !media.url.includes('/federation/') ? <button type="button" disabled={approving} onClick={() => void approval(false)}>{tr('Revoke access')}</button> : null}
         {preview ? <><button type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{tr(expanded ? 'Collapse' : 'Expand')}</button>
           <button type="button" onClick={() => copy(preview.text)}>{tr(copied || 'Copy')}</button></> : null}
         {media && key ? <button type="button" disabled={entry?.loading} onClick={() => {

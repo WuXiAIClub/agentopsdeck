@@ -28,7 +28,8 @@ test('preview response and fetch destination are bounded and restricted to Hub m
   assert.equal(isSourcePreview(value), true);
   for (const extra of [{ line: 99 }, { text: 'x' }, { text: 'a'.repeat(100_000) }, { startLine: 0 }, { modifiedAt: NaN }]) assert.equal(isSourcePreview({ ...value, ...extra }), false);
   assert.equal(isSourceMediaUrl(`/api/hub/v1/sessions/remote%3Aabc/messages/message%3A1/media/${'a'.repeat(64)}`), true);
-  for (const url of ['https://other.test/api/media', '/api/auth/status', '//other.test/a', '/api/hub/v1/sessions/../messages/a/media/' + 'a'.repeat(64)]) assert.equal(isSourceMediaUrl(url), false);
+  assert.equal(isSourceMediaUrl(`/api/hub/v1/federation/mounts/123e4567-e89b-12d3-a456-426614174000/media/msg%3A1/${'a'.repeat(64)}`), true);
+  for (const url of ['https://other.test/api/media', '/api/auth/status', '//other.test/a', '/api/hub/v1/sessions/../messages/a/media/' + 'a'.repeat(64), '/api/hub/v1/federation/mounts/not-a-uuid/media/msg/' + 'a'.repeat(64), '/api/hub/v1/federation/mounts/123e4567-e89b-12d3-a456-426614174000/media/%2e%2e/' + 'a'.repeat(64)]) assert.equal(isSourceMediaUrl(url), false);
 });
 
 test('inline absolute file references gain previews without guessing filenames or parsing fenced examples', () => {

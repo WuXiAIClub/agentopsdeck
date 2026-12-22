@@ -1139,14 +1139,19 @@ function MarkdownLink({ children, href, isUser, remote = false }: { children?: R
   const video = !remote ? media?.find(item => item.url === href && isVideoAttachment(item)) : undefined;
   if (video) return <MessageVideoPreview key={video.url} item={video}>{children}</MessageVideoPreview>;
   const style = cn('font-semibold underline underline-offset-4 break-words break-all text-left', isUser ? 'text-white decoration-white/70' : 'text-blue-700 decoration-blue-300');
+  const reference = href ? sourceLink(href, window.location.origin) : undefined;
+  const item = reference && media?.find(item => item.sourceReference?.path === reference.path && item.sourceReference?.line === reference.line);
   if (remote) {
     if (href && /^(?:https?:\/\/|mailto:)/i.test(href)) {
       return <a className={style} href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
     }
+    // Cross-Hub source references preview read-only through the publisher Hub's
+    // federated media proxy only when backed by an explicit media entry.
+    if (reference && item) {
+      return <SourceReferencePreview reference={reference} media={item} className={style}>{children}</SourceReferencePreview>;
+    }
     return <span className={cn('font-medium break-words', isUser ? 'text-white/90' : 'text-slate-700')}>{children}</span>;
   }
-  const reference = href ? sourceLink(href, window.location.origin) : undefined;
-  const item = reference && media?.find(item => item.sourceReference?.path === reference.path && item.sourceReference?.line === reference.line);
   return reference ? <SourceReferencePreview reference={reference} media={item} className={style}>{children}</SourceReferencePreview>
     : <a className={style} href={href ? mediaUrl(href) : href} target="_blank" rel="noreferrer">{children}</a>;
 }
@@ -1282,8 +1287,11 @@ const MarkdownTextContent = React.memo(function MarkdownTextContent({ text, tone
         strong: ({ children }) => <strong className="font-black text-inherit">{children}</strong>,
         code: ({ className: codeClassName, children, ...props }: any) => {
           const isBlock = /language-/.test(codeClassName ?? '');
-          if (!remote && !isUser && !isBlock && typeof children === 'string' && !children.includes('\n') && sourceLink(children, window.location.origin)) {
-            return <MarkdownLink href={children} isUser={false}>{children}</MarkdownLink>;
+          if (!isUser && !isBlock && typeof children === 'string' && !children.includes('\n')) {
+            const ref = sourceLink(children, window.location.origin);
+            if (ref && (!remote || media?.some(item => item.sourceReference?.path === ref.path && item.sourceReference?.line === ref.line))) {
+              return <MarkdownLink href={children} isUser={false} {...(remote ? { remote: true } : {})}>{children}</MarkdownLink>;
+            }
           }
           return <code className={cn(
             isBlock

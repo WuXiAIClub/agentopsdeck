@@ -6,7 +6,7 @@ import { sourceLink } from '../lib/source-preview';
 export default function MessageRichMarkdown({ text, components, remote = false }: { text: string; components: Components; remote?: boolean }) {
   return <ReactMarkdown
     remarkPlugins={[remarkGfm]}
-    urlTransform={url => !remote && sourceLink(url, window.location.origin) ? url : defaultUrlTransform(url)}
+    urlTransform={url => sourceLink(url, window.location.origin) ? url : defaultUrlTransform(url)}
     components={components}
   >{text}</ReactMarkdown>;
 }
