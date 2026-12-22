@@ -224,7 +224,7 @@ async function assembleAsyncHub(config: ServerConfig, link?: LocalHubLink, optio
           }
         } else {
           const { startAsyncFederation } = await import('./federation/async-federation-owner.js');
-          const { isAllowedHubProxyPath } = await import('./federation/runtime.js');
+          const { isAllowedHubProxyPath } = await import('./federation/hub-proxy-path.js');
           const hubProxy = config.accessKey
             ? async (input: { method: string; path: string; contentType?: string; body?: Uint8Array; signal: AbortSignal }) => {
                 if (!isAllowedHubProxyPath(input.path)) {

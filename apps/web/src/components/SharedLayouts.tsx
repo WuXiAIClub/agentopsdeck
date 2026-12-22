@@ -336,7 +336,7 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
         return <div key={key} className="grid gap-1 rounded-md border border-slate-200/80 bg-white/70 p-2 text-xs dark:border-slate-700/70 dark:bg-slate-900/50">
           <div className="flex items-center justify-between gap-1">
             <strong className="truncate">{title}</strong>
-            <span className="shrink-0 text-[11px] text-slate-500">v{row.revision}</span>
+            <span className="shrink-0 text-[11px] text-slate-500">{`v${row.revision}`}</span>
           </div>
           <span className="text-[11px] text-slate-500 dark:text-slate-400">
             {sourceLabel} · {t('{count} cards', { count: String(activeCount) })}
@@ -357,7 +357,7 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
       </span>
       {peer.layouts.map(row => <div key={row.id} className="flex flex-wrap items-center justify-between gap-1 rounded border border-slate-200/70 px-2 py-1 dark:border-slate-700/70">
         <span className="min-w-0 truncate font-medium">
-          {row.name || row.id.slice(0, 8)} <span className="text-slate-400">v{row.revision}</span>
+          {row.name || row.id.slice(0, 8)} <span className="text-slate-400">{`v${row.revision}`}</span>
         </span>
         <div className="flex items-center gap-1">
           <Button size="sm" variant="secondary" disabled={disabled} onClick={() => void shareDeck(peer, row)}>

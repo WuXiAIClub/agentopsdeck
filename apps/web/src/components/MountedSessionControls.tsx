@@ -316,8 +316,8 @@ export function MountedSessionControls({
               {matchCount > 0 ? `${activeMatchIndex + 1}/${matchCount}` : '0'}
             </span>
           )}
-          <button type="button" disabled={!matchCount} onClick={onPrevMatch} className="rounded p-0.5 text-slate-500 hover:bg-slate-200/60 disabled:opacity-40 dark:hover:bg-slate-800" aria-label="Previous"><ChevronUp size={13} /></button>
-          <button type="button" disabled={!matchCount} onClick={onNextMatch} className="rounded p-0.5 text-slate-500 hover:bg-slate-200/60 disabled:opacity-40 dark:hover:bg-slate-800" aria-label="Next"><ChevronDown size={13} /></button>
+          <button type="button" disabled={!matchCount} onClick={onPrevMatch} className="rounded p-0.5 text-slate-500 hover:bg-slate-200/60 disabled:opacity-40 dark:hover:bg-slate-800" aria-label={t('Previous')}><ChevronUp size={13} /></button>
+          <button type="button" disabled={!matchCount} onClick={onNextMatch} className="rounded p-0.5 text-slate-500 hover:bg-slate-200/60 disabled:opacity-40 dark:hover:bg-slate-800" aria-label={t('Next')}><ChevronDown size={13} /></button>
           <button type="button" onClick={() => { onSearchChange(''); setSearchOpen(false); }} className="rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200" aria-label={t('Close')}><X size={13} /></button>
         </div>
       )}
@@ -369,7 +369,7 @@ export function MountedSessionControls({
                     disabled={!writer || saving}
                     value={modelDraft}
                     onChange={e => setModelDraft(e.target.value)}
-                    placeholder="model-id"
+                    placeholder={t('model-id')}
                     className="min-h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-800"
                   />
                 )}
@@ -400,7 +400,7 @@ export function MountedSessionControls({
           ) : openPanel === 'tokens' ? (
             <div className="space-y-1.5 text-xs">
               {totalTokens !== undefined && (
-                <div className="flex justify-between"><span className="text-slate-500">Total</span><strong className="tabular-nums">{totalTokens.toLocaleString()}</strong></div>
+                <div className="flex justify-between"><span className="text-slate-500">{t('Total')}</span><strong className="tabular-nums">{totalTokens.toLocaleString()}</strong></div>
               )}
               {resourceData?.summary && typeof resourceData.summary === 'object' ? (
                 Object.entries(resourceData.summary as Record<string, unknown>)

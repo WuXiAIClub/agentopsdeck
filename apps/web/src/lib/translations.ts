@@ -4024,6 +4024,10 @@ export const chinese = {
   "Thinking": "思考深度",
   "Reset": "重置",
   "Connection": "连接方式",
+  "model-id": "模型 ID",
+  "HTTPS": "HTTPS",
+  "HTTPS Tunnel": "HTTPS 隧道",
+  "Direct mTLS": "直连 mTLS",
 } as const;
 
 export type TranslationKey = keyof typeof chinese;

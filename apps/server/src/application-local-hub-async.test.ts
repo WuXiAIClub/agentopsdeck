@@ -249,15 +249,19 @@ for (const writable of [false, true]) test('paired Hubs: publish, accept, resume
       const response = await request('/layouts');
       assert.equal(response.status, 200);
       const body = await response.text();
-      assert.ok(!body.includes('private-') && !body.includes(sessionKey) && !body.includes(id));
-      return (JSON.parse(body) as { incoming: { layouts: { revision: number; content: { slots: { ref: string | null }[] } }[] }[] })
+      // Private titles, keys, and raw session keys stay hidden pre-accept; only
+      // already-issued invitation UUIDs may appear in pendingInvitations for 1-click accept.
+      assert.ok(!body.includes('private-') && !body.includes(sessionKey));
+      return (JSON.parse(body) as { incoming: { layouts: { revision: number; pendingInvitations?: string[]; content: { slots: { ref: string | null }[] } }[] }[] })
         .incoming[0]!.layouts;
     };
     assert.equal((await publish('new', 0, content, true)).status, 404);
     const created = await publish('new', 0, content);
     assert.equal(created.status, 200);
     const layoutId = (await created.json() as { id: string }).id;
-    assert.deepEqual((await catalog())[0]?.content.slots.map(slot => slot.ref), [null, null]);
+    const beforeLayouts = await catalog();
+    assert.deepEqual(beforeLayouts[0]?.content.slots.map(slot => slot.ref), [null, null]);
+    assert.deepEqual(beforeLayouts[0]?.pendingInvitations, [id]);
     const accepted = await request('/publishers/team/invitations/' + id + '/accept', 'POST');
     assert.equal(accepted.status, 200);
     const { mountId } = await accepted.json() as { mountId: string };

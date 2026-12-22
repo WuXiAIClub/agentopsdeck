@@ -817,7 +817,7 @@ function Sharing({
                 <div className="flex items-center gap-1.5 font-medium">
                   <span className="truncate">{src.label ? `${src.label} (${src.binding})` : src.binding}</span>
                   <span className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[9px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                    {src.transport === 'https-signed' ? 'HTTPS' : 'mTLS'}
+                    {src.transport === 'https-signed' ? t('HTTPS') : t('mTLS')}
                   </span>
                   <span className={offline
                     ? 'rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
@@ -867,8 +867,8 @@ function Sharing({
                 value={pairTransport}
                 onChange={e => setPairTransport(e.target.value === 'https-signed' ? 'https-signed' : 'mtls')}
               >
-                <option value="https-signed">HTTPS Tunnel · {parsedPairCard.relayOrigin}</option>
-                {parsedPairCard.origin && <option value="mtls">Direct mTLS · {parsedPairCard.origin}</option>}
+                <option value="https-signed">{t('HTTPS Tunnel')} · {parsedPairCard.relayOrigin}</option>
+                {parsedPairCard.origin && <option value="mtls">{t('Direct mTLS')} · {parsedPairCard.origin}</option>}
               </select>
             </label>
           )}
