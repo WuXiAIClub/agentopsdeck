@@ -113,7 +113,7 @@ export type HubProxyResponse = {
   body: Uint8Array;
 };
 
-export function publicationServer(identity: PeerIdentity, peers: readonly PeerRoute[] | PeerRouteRegistry, owner: ReadAuthority,
+export function createPublicationHandler(peers: readonly PeerRoute[] | PeerRouteRegistry, owner: ReadAuthority,
   invites: Invitations, approvedUntil: (id: string) => number | undefined, reader: ConversationReader,
   layouts?: (peer: Recipient) => unknown, submissions?: Submissions, creation?: import('./creation.js').CreationOffers,
   requestAccess?: (peer: Recipient, grant: string) => boolean, connected: (peer: Recipient) => boolean = () => true,
@@ -124,7 +124,7 @@ export function publicationServer(identity: PeerIdentity, peers: readonly PeerRo
     hubProxy?: (peer: Recipient, input: HubProxyRequest) => Promise<HubProxyResponse>;
   }) {
   const registry = Array.isArray(peers) ? createPeerRouteRegistry(peers) : peers as PeerRouteRegistry;
-  const server = peerServer(identity, registry, (peer, req) => {
+  const handle = (peer: Recipient, req: Request): Promise<Response> | Response => {
     if (!connected(peer)) return new Response(null, { status: 404 });
     const pathname = new URL(req.url).pathname;
     const parts = pathname.split('/');
@@ -429,7 +429,24 @@ export function publicationServer(identity: PeerIdentity, peers: readonly PeerRo
     }, ...args) : reader;
     return Promise.resolve(readHttp(owner, async () => target, read).fetch(req))
       .then(response => allowed() ? response : new Response(null, { status: 404 }));
-  });
+  };
+  return { handle, registry };
+}
+
+export function publicationServer(identity: PeerIdentity, peers: readonly PeerRoute[] | PeerRouteRegistry, owner: ReadAuthority,
+  invites: Invitations, approvedUntil: (id: string) => number | undefined, reader: ConversationReader,
+  layouts?: (peer: Recipient) => unknown, submissions?: Submissions, creation?: import('./creation.js').CreationOffers,
+  requestAccess?: (peer: Recipient, grant: string) => boolean, connected: (peer: Recipient) => boolean = () => true,
+  extras?: {
+    sessionMeta?: SessionMetaResolver;
+    onAccepted?: (peer: Recipient, grantId: string) => void;
+    richHandlers?: SessionRichHandlers;
+    hubProxy?: (peer: Recipient, input: HubProxyRequest) => Promise<HubProxyResponse>;
+  }) {
+  const { handle, registry } = createPublicationHandler(
+    peers, owner, invites, approvedUntil, reader, layouts, submissions, creation, requestAccess, connected, extras,
+  );
+  const server = peerServer(identity, registry, handle);
   server.on('listening', () => {
     const tick = () => {
       for (const recipient of registry.list()) {

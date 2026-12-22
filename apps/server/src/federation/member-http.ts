@@ -13,6 +13,7 @@ export type ImportPeer = {
   recipient: Recipient;
   dispatch: ReturnType<typeof import('./peer-transport.js').peerDispatch>;
   origin?: string;
+  transport?: 'mtls' | 'https-signed';
   dynamic?: boolean;
   label?: string;
 };
@@ -25,9 +26,10 @@ export type ImportManagement = {
     nodeId: string;
     subject: string;
     origin: string;
-    certificatePem: string;
+    certificatePem?: string;
+    transport?: 'mtls' | 'https-signed';
     label?: string;
-  }): { binding: string; nodeId: string; origin: string; label?: string };
+  }): { binding: string; nodeId: string; origin: string; transport?: 'mtls' | 'https-signed'; label?: string };
   removeImport(bindingId: string, subject: string): boolean;
 };
 
@@ -81,7 +83,7 @@ export type Management = {
     bindingId: string; hubId: string; subject: string; certificatePem: string; label?: string;
   }): { binding: string; hub: string; subject: string; label?: string };
   removeRecipientPairing?(binding: string): boolean;
-  pairingBundle?(): { nodeId: string; origin: string; certificatePem: string };
+  pairingBundle?(): { nodeId: string; origin: string; relayOrigin?: string; certificatePem: string };
   audit?(options: { limit?: number; sessionKey?: string }): import('./audit.js').FederationAuditEntry[];
 };
 
@@ -129,6 +131,7 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
         binding: p.recipient.binding.bindingId,
         nodeId: p.recipient.binding.nodeId,
         ...(p.origin ? { origin: p.origin } : {}),
+        ...(p.transport ? { transport: p.transport } : {}),
         ...(p.label ? { label: p.label } : {}),
         ...(p.dynamic ? { dynamic: true } : {}),
       }));
@@ -159,8 +162,11 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     if (!c.req.header('x-agentopsdeck-recovery-scope')) return c.body(null, 409);
     const actor = scoped.get(c.req)!;
     const data = await c.req.json().catch(() => null);
+    const transport = data?.transport === 'https-signed' ? 'https-signed' : 'mtls';
     if (!data || typeof data.bindingId !== 'string' || typeof data.nodeId !== 'string'
-      || typeof data.origin !== 'string' || typeof data.certificatePem !== 'string') return c.body(null, 400);
+      || typeof data.origin !== 'string'
+      || (transport === 'mtls' && typeof data.certificatePem !== 'string')
+      || (data.certificatePem !== undefined && typeof data.certificatePem !== 'string')) return c.body(null, 400);
     await checks.get(c.req)!();
     c.req.raw.signal.throwIfAborted();
     try {
@@ -169,7 +175,8 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
         nodeId: data.nodeId,
         subject: actor.subject,
         origin: data.origin,
-        certificatePem: data.certificatePem,
+        transport,
+        ...(typeof data.certificatePem === 'string' ? { certificatePem: data.certificatePem } : {}),
         ...(typeof data.label === 'string' ? { label: data.label } : {}),
       });
       return c.json(added, 201);

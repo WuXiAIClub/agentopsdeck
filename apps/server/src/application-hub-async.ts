@@ -252,10 +252,12 @@ async function assembleAsyncHub(config: ServerConfig, link?: LocalHubLink, optio
             : undefined;
           const service = await startAsyncFederation(config.federation!, hubId, options.publication, {
             withMemberHttp: true,
+            ...(config.publicBaseUrl ? { relayOrigin: config.publicBaseUrl } : {}),
             ...(hubProxy ? { hubProxy } : {}),
           });
           drains.push(() => service.close());
           app.route('/api/hub/v1/federation', service.createMemberRouter(administrative.members));
+          app.route('/api/federation/peer/v1', service.createPeerRouter());
           importReady = true;
         }
       } catch {

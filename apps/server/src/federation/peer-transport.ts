@@ -1,4 +1,4 @@
-import { X509Certificate } from 'node:crypto';
+import { X509Certificate, createHash, createPrivateKey, randomBytes, sign as cryptoSign, timingSafeEqual, verify as cryptoVerify } from 'node:crypto';
 import { Agent, createServer, request } from 'node:https';
 import { checkServerIdentity } from 'node:tls';
 import type { TLSSocket } from 'node:tls';
@@ -6,6 +6,117 @@ import { brotliCompress, brotliDecompress, constants, gunzip, gzip } from 'node:
 import { promisify } from 'node:util';
 import { bindingKey, principalKey } from './foundation.js';
 import type { Recipient } from './invitations.js';
+
+export const PEER_RELAY_PREFIX = '/api/federation/peer/v1';
+
+export function isFederatedPeerRequest(req: Request): boolean {
+  try {
+    return new URL(req.url).pathname.startsWith(PEER_RELAY_PREFIX + '/');
+  } catch {
+    return false;
+  }
+}
+
+function normalizeFpHex(value: string): string | undefined {
+  const hex = value.replaceAll(':', '').trim().toUpperCase();
+  return /^[0-9A-F]{64}$/.test(hex) ? hex : undefined;
+}
+
+function formatFpColon(hex: string): string {
+  return hex.match(/.{2}/g)!.join(':').toUpperCase();
+}
+
+function canonicalPeerString(methodName: string, pathAndQuery: string, ts: string, nonce: string, bodyHashHex: string): Buffer {
+  return Buffer.from(`AOD-FED-V1\n${methodName.toUpperCase()}\n${pathAndQuery}\n${ts}\n${nonce}\n${bodyHashHex.toLowerCase()}`, 'utf8');
+}
+
+export function signPeerRequest(
+  identity: Pick<PeerIdentity, 'cert' | 'key'>,
+  methodName: string,
+  pathAndQuery: string,
+  body: Buffer,
+  now = Date.now(),
+): Record<string, string> {
+  const fpHex = normalizeFpHex(new X509Certificate(identity.cert).fingerprint256)!;
+  const ts = String(now);
+  const nonce = randomBytes(16).toString('hex');
+  const bodyHash = createHash('sha256').update(body).digest('hex');
+  const key = createPrivateKey(identity.key);
+  const algo = key.asymmetricKeyType === 'ed25519' || key.asymmetricKeyType === 'ed448' ? null : 'sha256';
+  const sig = cryptoSign(algo, canonicalPeerString(methodName, pathAndQuery, ts, nonce, bodyHash), key).toString('base64url');
+  return {
+    'x-aod-fed-version': '1',
+    'x-aod-fed-fp': fpHex,
+    'x-aod-fed-ts': ts,
+    'x-aod-fed-nonce': nonce,
+    'x-aod-fed-body-sha256': bodyHash,
+    'x-aod-fed-sig': sig,
+  };
+}
+
+export function createPeerSignatureVerifier(
+  registry: PeerRouteRegistry,
+  options: { maxSkewMs?: number; now?: () => number; maxNonces?: number } = {},
+) {
+  const maxSkewMs = options.maxSkewMs ?? 120_000;
+  const maxNonces = options.maxNonces ?? 50_000;
+  const nowFn = options.now ?? Date.now;
+  const seenNonces = new Map<string, number>();
+
+  const prune = (now: number) => {
+    for (const [k, exp] of seenNonces) {
+      if (exp <= now) seenNonces.delete(k);
+    }
+    while (seenNonces.size > maxNonces) {
+      const oldest = seenNonces.keys().next().value;
+      if (oldest === undefined) break;
+      seenNonces.delete(oldest);
+    }
+  };
+
+  return (input: {
+    method: string;
+    path: string;
+    headers: Headers;
+    body: Buffer;
+  }): { ok: true; recipient: Recipient } | { ok: false; status: 400 | 401 | 403 } => {
+    if (input.headers.get('x-aod-fed-version') !== '1') return { ok: false, status: 401 };
+    const fpHex = normalizeFpHex(input.headers.get('x-aod-fed-fp') ?? '');
+    const tsRaw = input.headers.get('x-aod-fed-ts') ?? '';
+    const nonce = (input.headers.get('x-aod-fed-nonce') ?? '').toLowerCase();
+    const claimedHash = (input.headers.get('x-aod-fed-body-sha256') ?? '').toLowerCase();
+    const sigRaw = input.headers.get('x-aod-fed-sig') ?? '';
+    if (!fpHex || !/^\d{10,16}$/.test(tsRaw) || !/^[a-f0-9]{16,64}$/.test(nonce) || !/^[a-f0-9]{64}$/.test(claimedHash) || !sigRaw) {
+      return { ok: false, status: 401 };
+    }
+    const now = nowFn();
+    const ts = Number(tsRaw);
+    if (!Number.isSafeInteger(ts) || Math.abs(now - ts) > maxSkewMs) return { ok: false, status: 401 };
+    const colonFp = formatFpColon(fpHex);
+    const peer = registry.get(colonFp);
+    const cert = registry.certificate(colonFp);
+    if (!peer || !cert) return { ok: false, status: 403 };
+    const actualHash = createHash('sha256').update(input.body).digest('hex');
+    const aBuf = Buffer.from(actualHash, 'hex');
+    const bBuf = Buffer.from(claimedHash, 'hex');
+    if (aBuf.length !== bBuf.length || !timingSafeEqual(aBuf, bBuf)) return { ok: false, status: 401 };
+    let verified = false;
+    try {
+      const pubKey = new X509Certificate(cert).publicKey;
+      const algo = pubKey.asymmetricKeyType === 'ed25519' || pubKey.asymmetricKeyType === 'ed448' ? null : 'sha256';
+      const sigBuf = Buffer.from(sigRaw, 'base64url');
+      verified = cryptoVerify(algo, canonicalPeerString(input.method, input.path, tsRaw, nonce, actualHash), pubKey, sigBuf);
+    } catch {
+      verified = false;
+    }
+    if (!verified) return { ok: false, status: 403 };
+    prune(now);
+    const replayKey = `${colonFp}:${nonce}`;
+    if (seenNonces.has(replayKey)) return { ok: false, status: 401 };
+    seenNonces.set(replayKey, now + maxSkewMs + 30_000);
+    return { ok: true, recipient: structuredClone(peer) };
+  };
+}
 
 const brotliCompressAsync = promisify(brotliCompress);
 const brotliDecompressAsync = promisify(brotliDecompress);
@@ -76,8 +187,13 @@ function method(path: string) {
   throw new Error('Unsupported federation operation');
 }
 
+export function validatePeerMethod(path: string): 'GET' | 'POST' {
+  return method(path);
+}
+
 export type PeerRouteRegistry = {
   get(fingerprint: string): Recipient | undefined;
+  certificate(fingerprint: string): Buffer | undefined;
   add(route: PeerRoute): void;
   removeByBinding(bindingId: string): void;
   list(): Recipient[];
@@ -108,6 +224,7 @@ export function createPeerRouteRegistry(initial: readonly PeerRoute[]): PeerRout
   for (const route of initial) insert(route);
   return {
     get: fingerprint => byFingerprint.get(fingerprint)?.recipient,
+    certificate: fingerprint => byFingerprint.get(fingerprint)?.certificate,
     add(route: PeerRoute) {
       insert(route);
       notify();
@@ -244,6 +361,231 @@ export function peerServer(identity: PeerIdentity, routes: readonly PeerRoute[] 
   });
   server.once('close', unsubscribe);
   return server;
+}
+
+export async function handleSignedPeerHttp(
+  req: Request,
+  verify: ReturnType<typeof createPeerSignatureVerifier>,
+  handle: (recipient: Recipient, request: Request) => Promise<Response> | Response,
+): Promise<Response> {
+  const url = new URL(req.url);
+  if (!url.pathname.startsWith(PEER_RELAY_PREFIX + '/')) {
+    return new Response(null, { status: 404, headers: { 'cache-control': 'private, no-store' } });
+  }
+  const path = url.pathname.slice(PEER_RELAY_PREFIX.length) + url.search;
+  let verb: 'GET' | 'POST';
+  try {
+    verb = method(path);
+    if (verb !== req.method) throw new Error();
+  } catch {
+    return new Response(null, { status: 404, headers: { 'cache-control': 'private, no-store' } });
+  }
+  const isCommand = path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write') || path === '/hub-proxy';
+  const hasBody = path.endsWith('/submit') || isCommand;
+  const isStream = /^\/sessions\/[a-f0-9-]{36}\/stream(?:\?|$)/.test(path);
+  let rawBody: Buffer = Buffer.alloc(0);
+  if (hasBody) {
+    const limit = isCommand ? maxBytes : 400000;
+    const buf = Buffer.from(await req.arrayBuffer());
+    if (buf.length > limit) return new Response(null, { status: 413, headers: { 'cache-control': 'private, no-store' } });
+    rawBody = buf;
+  }
+  const verified = verify({ method: verb, path, headers: req.headers, body: rawBody });
+  if (!verified.ok) {
+    return new Response(null, { status: verified.status, headers: { 'cache-control': 'private, no-store' } });
+  }
+  let payload: string | undefined;
+  if (hasBody) {
+    try {
+      payload = new TextDecoder('utf-8', { fatal: true }).decode(rawBody);
+    } catch {
+      return new Response(null, { status: 400, headers: { 'cache-control': 'private, no-store' } });
+    }
+  }
+  try {
+    const requestSignal = isStream
+      ? req.signal
+      : AbortSignal.any([req.signal, AbortSignal.timeout(path === '/hub-proxy' ? 20000 : isCommand ? 15000 : 5000)]);
+    const response = await handle(verified.recipient, new Request('https://peer.invalid' + path, {
+      method: verb,
+      ...(payload !== undefined ? { body: payload } : {}),
+      signal: requestSignal,
+    }));
+    const contentType = response.headers.get('content-type') || 'application/json';
+    if (isStream && response.status === 200 && contentType.toLowerCase().startsWith('text/event-stream') && response.body) {
+      return new Response(response.body, {
+        status: 200,
+        headers: {
+          'content-type': 'text/event-stream; charset=utf-8',
+          'cache-control': 'private, no-store, no-transform',
+          'x-accel-buffering': 'no',
+        },
+      });
+    }
+    const headers = new Headers({ 'cache-control': 'private, no-store' });
+    const etag = response.headers.get('etag');
+    if (etag) headers.set('etag', etag);
+    if (response.status === 304) return new Response(null, { status: 304, headers });
+    const body = Buffer.from(await response.arrayBuffer());
+    if (body.length > maxBytes) return new Response(null, { status: 503, headers: { 'cache-control': 'private, no-store' } });
+    let outBody: Buffer = body;
+    headers.set('content-type', contentType);
+    if (verb === 'GET' && response.status === 200 && JSON_CONTENT_TYPE_RE.test(contentType)) {
+      headers.set('vary', 'Accept-Encoding');
+      if (body.length >= COMPRESS_MIN_BYTES) {
+        const encoding = selectPeerEncoding(req.headers.get('accept-encoding') ?? undefined);
+        if (encoding) {
+          const compressed = await compressPeerBody(body, encoding);
+          if (compressed.length < body.length) {
+            outBody = compressed;
+            headers.set('content-encoding', encoding);
+          }
+        }
+      }
+    }
+    return new Response(response.status === 204 ? null : new Uint8Array(outBody), { status: response.status, headers });
+  } catch {
+    return new Response(null, { status: 503, headers: { 'cache-control': 'private, no-store' } });
+  }
+}
+
+export function httpsSignedDispatch(
+  origin: string,
+  identity: Pick<PeerIdentity, 'cert' | 'key'>,
+  recipient: Recipient,
+  options: { extraCa?: Buffer } = {},
+) {
+  const endpoint = new URL(origin);
+  if (endpoint.protocol !== 'https:' || endpoint.origin !== origin) throw new Error('Expected HTTPS origin');
+  const binding = bindingKey(recipient.binding), actor = principalKey(recipient.actor);
+  const tlsOptions = options.extraCa ? { ca: options.extraCa } : {};
+  const agent = new Agent({
+    ...tlsOptions,
+    keepAlive: true,
+    keepAliveMsecs: 30_000,
+    maxSockets: 16,
+    maxFreeSockets: 4,
+    rejectUnauthorized: true,
+  });
+  return async (target: Recipient, path: string, signal: AbortSignal,
+    submission?: Record<string, unknown>) => {
+    if (bindingKey(target.binding) !== binding || principalKey(target.actor) !== actor)
+      throw new Error('Wrong peer scope');
+    const verb = method(path);
+    const isStream = /^\/sessions\/[a-f0-9-]{36}\/stream(?:\?|$)/.test(path);
+    const isMedia = path.includes('/media/');
+    const expectsBody = path.endsWith('/submit') || path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write') || path === '/hub-proxy';
+    if (expectsBody !== !!submission) throw new Error('Invalid peer payload');
+    const bodyBuf = submission ? Buffer.from(JSON.stringify(submission), 'utf8') : Buffer.alloc(0);
+    const timeoutMs = path === '/hub-proxy' ? 20000
+      : (path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write')) ? 15000
+      : path.includes('/snapshot') ? 12000
+      : 8000;
+    const wirePath = PEER_RELAY_PREFIX + path;
+    const sendOnce = (allowReuse: boolean): Promise<Response> => new Promise<Response>((resolve, reject) => {
+      let responded = false;
+      const reqHeaders: Record<string, string> = {
+        'user-agent': 'AgentOpsDeck-Federation/1.0',
+        ...signPeerRequest(identity, verb, path, bodyBuf),
+      };
+      if (isStream) {
+        reqHeaders.accept = 'text/event-stream';
+      } else if (verb === 'GET' && !isMedia) {
+        reqHeaders['accept-encoding'] = 'br, gzip';
+      }
+      if (submission) {
+        reqHeaders['content-type'] = 'application/json';
+        reqHeaders['content-length'] = String(bodyBuf.length);
+      }
+      const req = request(endpoint, {
+        ...tlsOptions,
+        path: wirePath,
+        method: verb,
+        headers: reqHeaders,
+        agent: (!isStream && allowReuse) ? agent : false,
+        rejectUnauthorized: true,
+        signal: isStream ? signal : AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
+      }, incoming => {
+        responded = true;
+        const status = incoming.statusCode ?? 502;
+        if (status >= 300 && status < 400 && status !== 304) {
+          incoming.destroy();
+          return reject(new Error('Unexpected redirect'));
+        }
+        const contentType = incoming.headers['content-type'];
+        const responseEtag = typeof incoming.headers.etag === 'string' && incoming.headers.etag ? incoming.headers.etag : undefined;
+        if (status === 304) {
+          incoming.resume();
+          const headers = responseEtag ? { etag: responseEtag } : undefined;
+          resolve(new Response(null, { status: 304, ...(headers ? { headers } : {}) }));
+          return;
+        }
+        if (isStream && status === 200 && typeof contentType === 'string' && contentType.toLowerCase().startsWith('text/event-stream')) {
+          const stream = new ReadableStream<Uint8Array>({
+            start(controller) {
+              let closed = false;
+              const finish = () => {
+                if (!closed) {
+                  closed = true;
+                  try { controller.close(); } catch { /* already closed */ }
+                }
+              };
+              incoming.on('data', (chunk: Buffer) => {
+                if (closed) return;
+                try { controller.enqueue(new Uint8Array(chunk)); } catch { closed = true; incoming.destroy(); req.destroy(); }
+              });
+              incoming.once('end', finish);
+              incoming.once('close', finish);
+              incoming.once('error', err => {
+                if (!closed) {
+                  closed = true;
+                  try { controller.error(err); } catch { /* already errored */ }
+                }
+              });
+            },
+            cancel() {
+              incoming.destroy();
+              req.destroy();
+            },
+          });
+          resolve(new Response(stream, { status: 200, headers: { 'content-type': contentType } }));
+          return;
+        }
+        const contentEncoding = typeof incoming.headers['content-encoding'] === 'string' ? incoming.headers['content-encoding'] : undefined;
+        const chunks: Buffer[] = [];
+        let size = 0;
+        incoming.on('error', reject);
+        incoming.on('data', (chunk: Buffer) => {
+          size += chunk.length;
+          if (size > maxBytes) incoming.destroy(new Error('Peer response too large'));
+          else chunks.push(chunk);
+        });
+        incoming.on('end', () => {
+          void (async () => {
+            try {
+              const raw = status === 204 ? Buffer.alloc(0) : Buffer.concat(chunks);
+              const decoded = status === 204 ? raw : await decompressPeerBody(raw, contentEncoding, maxBytes);
+              const headers: Record<string, string> = {};
+              if (typeof contentType === 'string' && contentType) headers['content-type'] = contentType;
+              if (responseEtag) headers.etag = responseEtag;
+              resolve(new Response(status === 204 ? null : new Uint8Array(decoded), { status, ...(Object.keys(headers).length ? { headers } : {}) }));
+            } catch (err) {
+              reject(err);
+            }
+          })();
+        });
+      });
+      req.on('error', err => {
+        if (!responded && !isStream && allowReuse && req.reusedSocket && verb === 'GET' && !signal.aborted) {
+          sendOnce(false).then(resolve, reject);
+          return;
+        }
+        reject(err);
+      });
+      req.end(submission ? bodyBuf : undefined);
+    });
+    return sendOnce(true);
+  };
 }
 
 export function peerDispatch(origin: string, identity: PeerIdentity, route: PeerRoute) {

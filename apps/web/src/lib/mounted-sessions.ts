@@ -21,6 +21,7 @@ export type PairedImportSource = {
   binding: string;
   nodeId: string;
   origin?: string;
+  transport?: 'mtls' | 'https-signed';
   label?: string;
   dynamic?: boolean;
 };
@@ -49,7 +50,7 @@ export type MountMeta = {
 };
 export type PairingBundle = {
   hubId: string; subject: string;
-  publisher?: { nodeId: string; origin: string; certificatePem: string };
+  publisher?: { nodeId: string; origin: string; relayOrigin?: string; certificatePem: string };
   clientCertificatePem?: string;
 };
 
@@ -301,7 +302,12 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
       if (data.publisher && typeof data.publisher === 'object' && !Array.isArray(data.publisher)) {
         const pub = data.publisher as Record<string, unknown>;
         if (typeof pub.nodeId === 'string' && typeof pub.origin === 'string' && typeof pub.certificatePem === 'string') {
-          publisher = { nodeId: pub.nodeId, origin: pub.origin, certificatePem: pub.certificatePem };
+          publisher = {
+            nodeId: pub.nodeId,
+            origin: pub.origin,
+            ...(typeof pub.relayOrigin === 'string' && pub.relayOrigin ? { relayOrigin: pub.relayOrigin } : {}),
+            certificatePem: pub.certificatePem,
+          };
         }
       }
       return {
@@ -327,13 +333,14 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
       if (res.removed !== true) throw new Error('Could not remove recipient pairing');
     },
     async addImportPairing(input: {
-      bindingId: string; nodeId: string; origin: string; certificatePem: string; label?: string;
+      bindingId: string; nodeId: string; origin: string; certificatePem?: string; transport?: 'mtls' | 'https-signed'; label?: string;
     }, signal: AbortSignal) {
       return send('/pairing/imports', signal, {
         bindingId: label(input.bindingId),
         nodeId: label(input.nodeId),
         origin: input.origin,
-        certificatePem: input.certificatePem,
+        ...(input.transport ? { transport: input.transport } : {}),
+        ...(input.certificatePem !== undefined ? { certificatePem: input.certificatePem } : {}),
         ...(input.label?.trim() ? { label: input.label.trim() } : {}),
       });
     },
@@ -438,6 +445,7 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
             binding: label(item.binding),
             nodeId: label(item.nodeId),
             ...(typeof item.origin === 'string' && item.origin ? { origin: item.origin } : {}),
+            ...(item.transport === 'https-signed' || item.transport === 'mtls' ? { transport: item.transport } : {}),
             ...(typeof item.label === 'string' && item.label ? { label: item.label } : {}),
             ...(item.dynamic === true ? { dynamic: true } : {}),
           };

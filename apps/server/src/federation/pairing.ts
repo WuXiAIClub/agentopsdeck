@@ -12,12 +12,15 @@ export type DynamicRecipientRow = {
   createdAt: number;
 };
 
+export type PeerTransportMode = 'mtls' | 'https-signed';
+
 export type DynamicImportRow = {
   bindingId: string;
   nodeId: string;
   subject: string;
   origin: string;
   certificatePem: string;
+  transport: PeerTransportMode;
   label?: string;
   createdAt: number;
 };
@@ -69,10 +72,16 @@ export class DynamicPairingStore {
         origin TEXT NOT NULL,
         certificate_pem TEXT NOT NULL,
         fingerprint TEXT NOT NULL,
+        transport TEXT,
         label TEXT,
         created_at INTEGER NOT NULL
       );
     `);
+    try {
+      db.exec('ALTER TABLE federation_dynamic_imports ADD COLUMN transport TEXT');
+    } catch {
+      // Column already exists on newer databases.
+    }
   }
 
   addRecipient(input: {
@@ -119,21 +128,32 @@ export class DynamicPairingStore {
     nodeId: string;
     subject: string;
     origin: string;
-    certificatePem: string;
+    certificatePem?: string;
+    transport?: PeerTransportMode;
     label?: string;
   }, now = Date.now()): DynamicImportRow {
     const bindingId = validateLabel(input.bindingId, 'bindingId');
     const nodeId = identifier(input.nodeId);
     const subject = identifier(input.subject);
     const origin = validateOrigin(input.origin);
-    const { pem, fingerprint256 } = validateCertificatePem(input.certificatePem);
+    const transport: PeerTransportMode = input.transport === 'https-signed' ? 'https-signed' : 'mtls';
+    let pem = '';
+    let fingerprint256 = '';
+    if (transport === 'https-signed' && (!input.certificatePem || !input.certificatePem.trim())) {
+      pem = '';
+      fingerprint256 = '';
+    } else {
+      const checked = validateCertificatePem(input.certificatePem ?? '');
+      pem = checked.pem;
+      fingerprint256 = checked.fingerprint256;
+    }
     const label = typeof input.label === 'string' && input.label.trim() ? input.label.trim().slice(0, 128) : undefined;
     this.db.prepare(`
       INSERT INTO federation_dynamic_imports
-        (binding_id, node_id, subject, origin, certificate_pem, fingerprint, label, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(bindingId, nodeId, subject, origin, pem, fingerprint256, label ?? null, now);
-    return { bindingId, nodeId, subject, origin, certificatePem: pem, ...(label ? { label } : {}), createdAt: now };
+        (binding_id, node_id, subject, origin, certificate_pem, fingerprint, transport, label, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(bindingId, nodeId, subject, origin, pem, fingerprint256, transport, label ?? null, now);
+    return { bindingId, nodeId, subject, origin, certificatePem: pem, transport, ...(label ? { label } : {}), createdAt: now };
   }
 
   removeImport(bindingId: string): boolean {
@@ -143,7 +163,7 @@ export class DynamicPairingStore {
 
   listImports(): DynamicImportRow[] {
     return this.db.prepare(`
-      SELECT binding_id, node_id, subject, origin, certificate_pem, label, created_at
+      SELECT binding_id, node_id, subject, origin, certificate_pem, transport, label, created_at
       FROM federation_dynamic_imports ORDER BY created_at, binding_id
     `).all().map(row => ({
       bindingId: String(row.binding_id),
@@ -151,6 +171,7 @@ export class DynamicPairingStore {
       subject: String(row.subject),
       origin: String(row.origin),
       certificatePem: String(row.certificate_pem),
+      transport: row.transport === 'https-signed' ? 'https-signed' as const : 'mtls' as const,
       ...(typeof row.label === 'string' && row.label ? { label: row.label } : {}),
       createdAt: Number(row.created_at),
     }));

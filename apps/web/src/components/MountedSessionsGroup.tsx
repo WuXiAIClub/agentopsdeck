@@ -213,6 +213,7 @@ function Sharing({
   const [pairJson, setPairJson] = useState('');
   const [pairBindingId, setPairBindingId] = useState('');
   const [pairLabel, setPairLabel] = useState('');
+  const [pairTransport, setPairTransport] = useState<'https-signed' | 'mtls'>('mtls');
 
   const [revision, reload] = useState(0);
   const [before, setBefore] = useState(0);
@@ -396,16 +397,18 @@ function Sharing({
       const pub = obj.publisher && typeof obj.publisher === 'object' ? (obj.publisher as Record<string, unknown>) : undefined;
       const nodeId = typeof pub?.nodeId === 'string' ? pub.nodeId : '';
       const origin = typeof pub?.origin === 'string' ? pub.origin : '';
+      const relayOrigin = typeof pub?.relayOrigin === 'string' ? pub.relayOrigin : '';
       const serverCert = typeof pub?.certificatePem === 'string' ? pub.certificatePem : '';
       const hasRecipient = !!(hubId && subject && clientCert);
-      const hasImport = !!(nodeId && origin && serverCert);
+      const hasImport = !!(nodeId && (relayOrigin || (origin && serverCert)));
       if (!hasRecipient && !hasImport) return { valid: false as const };
       const suggestedBinding = (nodeId || hubId || subject)
         .replace(/[^a-zA-Z0-9_.:-]/g, '-')
         .replace(/^[^a-zA-Z0-9_-]+/, '')
         .slice(0, 48);
-      const suggestedLabel = origin ? `${subject || nodeId} (${origin.replace(/^https?:\/\//, '')})` : (subject || nodeId || hubId);
-      return { valid: true as const, hasRecipient, hasImport, hubId, subject, nodeId, origin, suggestedBinding, suggestedLabel };
+      const displayOrigin = relayOrigin || origin;
+      const suggestedLabel = displayOrigin ? `${subject || nodeId} (${displayOrigin.replace(/^https?:\/\//, '')})` : (subject || nodeId || hubId);
+      return { valid: true as const, hasRecipient, hasImport, hubId, subject, nodeId, origin, relayOrigin, suggestedBinding, suggestedLabel };
     } catch {
       return { valid: false as const };
     }
@@ -417,8 +420,14 @@ function Sharing({
       const obj = JSON.parse(nextText.trim()) as Record<string, unknown>;
       if (!obj || typeof obj !== 'object') return;
       const pub = obj.publisher && typeof obj.publisher === 'object' ? (obj.publisher as Record<string, unknown>) : undefined;
+      if (typeof pub?.relayOrigin === 'string' && pub.relayOrigin.startsWith('https://')) {
+        setPairTransport('https-signed');
+      } else {
+        setPairTransport('mtls');
+      }
       if (!pairLabel.trim()) {
-        const origin = typeof pub?.origin === 'string' ? pub.origin.replace(/^https?:\/\//, '') : '';
+        const displayOrigin = (typeof pub?.relayOrigin === 'string' && pub.relayOrigin) || (typeof pub?.origin === 'string' ? pub.origin : '');
+        const origin = displayOrigin.replace(/^https?:\/\//, '');
         const subj = typeof obj.subject === 'string' ? obj.subject : '';
         const rawId = (typeof pub?.nodeId === 'string' && pub.nodeId) || (typeof obj.hubId === 'string' && obj.hubId) || '';
         const suggested = origin && subj ? `${subj} · ${origin}` : (origin || subj || rawId);
@@ -453,12 +462,23 @@ function Sharing({
     } else {
       const pub = parsed.publisher as Record<string, unknown> | undefined;
       const nodeId = typeof pub?.nodeId === 'string' ? pub.nodeId : '';
-      const origin = typeof pub?.origin === 'string' ? pub.origin : '';
+      const directOrigin = typeof pub?.origin === 'string' ? pub.origin : '';
+      const relayOrigin = typeof pub?.relayOrigin === 'string' ? pub.relayOrigin : '';
       const certificatePem = typeof pub?.certificatePem === 'string' ? pub.certificatePem : '';
-      if (!nodeId || !origin || !certificatePem) { setNotice(t('Invalid pairing card JSON.')); return; }
+      const useRelay = pairTransport === 'https-signed' && !!relayOrigin;
+      const chosenOrigin = useRelay ? relayOrigin : directOrigin;
+      const chosenTransport = useRelay ? 'https-signed' : 'mtls';
+      if (!nodeId || !chosenOrigin || (chosenTransport === 'mtls' && !certificatePem)) { setNotice(t('Invalid pairing card JSON.')); return; }
       void change(async (client, signal) => {
-        await client.addImportPairing({ bindingId, nodeId, origin, certificatePem, label: pairLabel }, signal);
-        if (!signal.aborted) { setPairJson(''); setPairBindingId(''); setPairLabel(''); }
+        await client.addImportPairing({
+          bindingId,
+          nodeId,
+          origin: chosenOrigin,
+          transport: chosenTransport,
+          ...(certificatePem ? { certificatePem } : {}),
+          label: pairLabel,
+        }, signal);
+        if (!signal.aborted) { setPairJson(''); setPairBindingId(''); setPairLabel(''); setPairTransport('mtls'); }
         return t('Paired source added.');
       });
     }
@@ -795,6 +815,9 @@ function Sharing({
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5 font-medium">
                   <span className="truncate">{src.label ? `${src.label} (${src.binding})` : src.binding}</span>
+                  <span className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[9px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                    {src.transport === 'https-signed' ? 'HTTPS' : 'mTLS'}
+                  </span>
                   <span className={offline
                     ? 'rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
                     : 'rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'}>
@@ -833,6 +856,20 @@ function Sharing({
                 ? trPairingSummary(t, parsedPairCard)
                 : t('Invalid pairing card JSON.')}
             </div>
+          )}
+          {parsedPairCard?.valid && parsedPairCard.hasImport && parsedPairCard.relayOrigin && (
+            <label className="grid gap-1">
+              <span>{t('Connection')}</span>
+              <select
+                className={field}
+                name="pairTransport"
+                value={pairTransport}
+                onChange={e => setPairTransport(e.target.value === 'https-signed' ? 'https-signed' : 'mtls')}
+              >
+                <option value="https-signed">HTTPS Tunnel · {parsedPairCard.relayOrigin}</option>
+                {parsedPairCard.origin && <option value="mtls">Direct mTLS · {parsedPairCard.origin}</option>}
+              </select>
+            </label>
           )}
           <div className="flex flex-wrap gap-1.5">
             {settings.canAddRecipient && <Button size="sm" type="button" disabled={busy || !pairBindingId.trim() || !pairJson.trim() || (parsedPairCard?.valid === true && !parsedPairCard.hasRecipient)}

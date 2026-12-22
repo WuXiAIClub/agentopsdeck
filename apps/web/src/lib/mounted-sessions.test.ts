@@ -305,3 +305,43 @@ test('mountedSessions stream parses status/delta/reset/revoked and falls back on
   assert.equal(builtWriter?.source, 'pair');
   assert.equal(writerClient.writerFromParticipation(id, null), undefined);
 });
+
+test('mountedSessions parses relayOrigin and sends transport https-signed on import pairing', async () => {
+  const signal = new AbortController().signal;
+  const writes: Array<{ path: string; body?: object; method?: string }> = [];
+  const client = mountedSessions(
+    async path => {
+      if (path.endsWith('/pairing/bundle')) {
+        return {
+          hubId: 'hub-a',
+          subject: 'alice',
+          publisher: { nodeId: 'node-1', origin: 'https://10.10.10.58:8795', relayOrigin: 'https://aodclaw.keroslab.com', certificatePem: 'PEM' },
+        };
+      }
+      return {
+        publishers: ['cf-pair'],
+        imports: [{ binding: 'cf-pair', nodeId: 'node-1', origin: 'https://aodclaw.keroslab.com', transport: 'https-signed', dynamic: true }],
+        recipients: [],
+        hub: 'hub-b',
+        subject: 'bob',
+      };
+    },
+    () => 1,
+    true,
+    async (path, _s, body, method) => {
+      writes.push({ path, ...(body ? { body } : {}), ...(method ? { method } : {}) });
+      return { binding: 'cf-pair' };
+    },
+  );
+  const bundle = await client.pairingBundle(signal);
+  assert.equal(bundle.publisher?.relayOrigin, 'https://aodclaw.keroslab.com');
+  const st = await client.settings(signal);
+  assert.equal(st.imports[0]?.transport, 'https-signed');
+  await client.addImportPairing({ bindingId: 'cf-pair', nodeId: 'node-1', origin: 'https://aodclaw.keroslab.com', transport: 'https-signed' }, signal);
+  assert.deepEqual(writes[0]?.body, {
+    bindingId: 'cf-pair',
+    nodeId: 'node-1',
+    origin: 'https://aodclaw.keroslab.com',
+    transport: 'https-signed',
+  });
+});

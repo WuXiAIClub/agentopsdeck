@@ -4018,6 +4018,7 @@ export const chinese = {
   "Token usage": "Token 用量",
   "Thinking": "思考深度",
   "Reset": "重置",
+  "Connection": "连接方式",
 } as const;
 
 export type TranslationKey = keyof typeof chinese;

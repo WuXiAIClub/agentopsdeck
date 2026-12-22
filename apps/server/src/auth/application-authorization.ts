@@ -2,6 +2,7 @@ import type { Hono } from 'hono';
 import type { HubPrincipal } from '../hub/identity.js';
 import { copyHubPrincipal } from '../hub/request-authority.js';
 import { hasBoardCapabilityCredential, isWorkspaceAgentRequest } from '../routes/workspace-agent.js';
+import { isFederatedPeerRequest } from '../federation/peer-transport.js';
 import type { PerformanceDiagnostics } from '../diagnostics/performance.js';
 import { fingerprintRequest } from './security.js';
 import { AuthPersistenceError } from './private-store.js';
@@ -51,9 +52,9 @@ export function registerApplicationAuthorization(app: Hono, deps: {
         }
       }
     }
-    // Capability endpoints retain origin/drain protection and their own
-    // original machine authority. Never reinterpret them as Hub membership.
-    if (deps.hasHub && isWorkspaceAgentRequest(c.req.raw)) return next();
+    // Capability and signed peer endpoints retain origin/drain protection and
+    // their own cryptographic authority. Never reinterpret them as Hub membership.
+    if (deps.hasHub && (isWorkspaceAgentRequest(c.req.raw) || isFederatedPeerRequest(c.req.raw))) return next();
     if (hasBoardCapabilityCredential(c.req.raw)) return c.json({ error: 'unauthorized' }, 401);
     try {
       const actor = await principal(c.req.raw);

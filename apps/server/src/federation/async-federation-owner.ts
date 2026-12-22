@@ -42,6 +42,7 @@ type WorkerMessage =
 
 export type AsyncFederationService = {
   createMemberRouter(requests: Pick<AsyncHubMemberRequests, 'begin'>): Hono;
+  createPeerRouter(): Hono;
   close(): Promise<void>;
 };
 
@@ -57,7 +58,7 @@ export async function startAsyncFederation(
   options: NonNullable<ServerConfig['federation']>,
   hubId: string,
   source?: LocalPublication,
-  runtimeOpts?: { withMemberHttp?: boolean; hubProxy?: HubProxyHandler },
+  runtimeOpts?: { withMemberHttp?: boolean; hubProxy?: HubProxyHandler; relayOrigin?: string },
 ): Promise<AsyncFederationService> {
   if (source?.isolatedExecution || source?.creationProfiles?.length) {
     throw new Error('In-process federation collaboration callbacks are not supported by the worker owner');
@@ -79,6 +80,7 @@ export async function startAsyncFederation(
     options: { ...options },
     hubId,
     withMemberHttp: runtimeOpts?.withMemberHttp ?? true,
+    ...(runtimeOpts?.relayOrigin ? { relayOrigin: runtimeOpts.relayOrigin } : {}),
     ...(publicationMeta ? { publication: publicationMeta } : {}),
   };
 
@@ -471,5 +473,74 @@ export async function startAsyncFederation(
     return app;
   }
 
-  return { createMemberRouter, close };
+  function createPeerRouter(): Hono {
+    const app = new Hono();
+    app.all('*', async c => {
+      const request = c.req.raw;
+      if (closed || stop.signal.aborted) {
+        return new Response(null, { status: 503, headers: { 'cache-control': 'private, no-store' } });
+      }
+      try {
+        const url = new URL(c.req.url);
+        const forwardPath = url.pathname + url.search;
+        const headers: [string, string][] = [];
+        request.headers.forEach((value, key) => {
+          if (!SKIP_FORWARD_HEADERS.has(key.toLowerCase())) headers.push([key, value]);
+        });
+        let body: Uint8Array | undefined;
+        if (request.method !== 'GET' && request.method !== 'HEAD') {
+          const contentLen = Number(request.headers.get('content-length') ?? '0');
+          if (Number.isFinite(contentLen) && contentLen > MAX_FORWARDED_BODY_BYTES) {
+            return new Response(null, { status: 413, headers: { 'cache-control': 'private, no-store' } });
+          }
+          const buf = new Uint8Array(await request.arrayBuffer());
+          if (buf.byteLength > MAX_FORWARDED_BODY_BYTES) {
+            return new Response(null, { status: 413, headers: { 'cache-control': 'private, no-store' } });
+          }
+          body = buf;
+        }
+        const reqId = ++reqSeq;
+        const onAbort = () => {
+          if (!closed) {
+            try { worker.postMessage({ kind: 'httpAbort', reqId }); } catch { /* ignore */ }
+          }
+        };
+        request.signal.addEventListener('abort', onAbort, { once: true });
+        let result: { status: number; headers: [string, string][]; body?: Uint8Array; stream?: ReadableStream<Uint8Array> };
+        try {
+          result = await new Promise((resolve, reject) => {
+            pendingHttp.set(reqId, { resolve, reject });
+            const payload = {
+              kind: 'peerHttp' as const,
+              reqId,
+              method: request.method,
+              path: forwardPath,
+              headers,
+              ...(body ? { body } : {}),
+            };
+            const transfer = body && body.byteLength > 0 && body.buffer instanceof ArrayBuffer ? [body.buffer] : [];
+            worker.postMessage(payload, transfer);
+          });
+        } finally {
+          pendingHttp.delete(reqId);
+          if (!activeStreams.has(reqId)) {
+            request.signal.removeEventListener('abort', onAbort);
+          }
+        }
+        const resHeaders = new Headers(result.headers);
+        if (!resHeaders.has('cache-control')) resHeaders.set('cache-control', 'private, no-store');
+        if (result.stream) return new Response(result.stream, { status: result.status, headers: resHeaders });
+        const outBody = result.body ?? new Uint8Array(0);
+        return new Response(result.status === 304 || result.status === 204 || outBody.byteLength === 0 ? null : Buffer.from(outBody), {
+          status: result.status,
+          headers: resHeaders,
+        });
+      } catch {
+        return new Response(null, { status: 503, headers: { 'cache-control': 'private, no-store' } });
+      }
+    });
+    return app;
+  }
+
+  return { createMemberRouter, createPeerRouter, close };
 }

@@ -509,3 +509,159 @@ test('startAsyncFederation close() immediately ends active SSE stream without ha
   assert.equal(tail.done, true);
   assert.ok(Date.now() - started < 3000);
 });
+
+test('HTTPS application-layer signed peer transport works through TLS-terminating proxy with replay and integrity protection', async t => {
+  const { createServer: createHttpsServer } = await import('node:https');
+  const { Hono } = await import('hono');
+  const { httpsSignedDispatch, isFederatedPeerRequest, PEER_RELAY_PREFIX, signPeerRequest } = await import('./peer-transport.js');
+  const { isAllowedHubProxyPath } = await import('./runtime.js');
+  const dir = mkdtempSync(join(tmpdir(), 'aod-https-signed-'));
+  const host = '127.0.0.1';
+  function makeCert(name: string) {
+    const key = join(dir, name + '.key'), cert = join(dir, name + '.crt');
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256',
+      '-nodes', '-days', '1', '-subj', '/CN=' + name, '-addext', 'subjectAltName=IP:127.0.0.1',
+      '-keyout', key, '-out', cert], { stdio: 'ignore' });
+    return { key, cert };
+  }
+  const edgeCert = makeCert('edge-proxy');
+  const pubCert = makeCert('pub-id');
+  const subCert = makeCert('sub-id');
+  const nodeId = 'node_00000000-0000-4000-8000-0000000000cc';
+  const hubB = 'hub-b';
+  const inviteId = randomUUID();
+  const expires = Date.now() + 120_000;
+  const sessionKey = 'codex:relay-demo';
+  const deck = new DeckStore();
+  deck.upsertSession({ sessionKey, agentId: 'codex', title: 'Relay Demo', status: 'idle' });
+  deck.addMessage({ sessionKey, role: 'user', text: 'relay hello ' + 'x'.repeat(1500), id: 'm1', createdAt: 1 });
+  const mediaBytes = new Uint8Array(Buffer.from('relay-png-bytes'));
+
+  const probe = createServer();
+  await new Promise<void>(resolve => probe.listen(0, host, resolve));
+  const mTlsPort = (probe.address() as { port: number }).port;
+  await new Promise<void>(resolve => probe.close(() => resolve()));
+
+  const pubFile = join(dir, 'pub.json');
+  writeFileSync(pubFile, JSON.stringify({
+    publication: {
+      ...pubCert, ca: subCert.cert, host, port: mTlsPort,
+      recipients: [{ hubId: hubB, bindingId: 'cf-pair', subject: 'alice', certificate: subCert.cert, sessions: { chat: sessionKey } }],
+      offers: [{ id: inviteId, binding: 'cf-pair', alias: 'chat', expires }],
+    },
+  }));
+
+  const pubService = await startFederation(
+    { file: pubFile, database: join(dir, 'pub.sqlite'), exportEnabled: true, importEnabled: false },
+    nodeId,
+    {
+      standalone: true,
+      deck,
+      nodeId,
+      connectionId: nodeId,
+      ready: () => true,
+      nativeBridge: {
+        sendMessage: async () => 'unused',
+        fetchMedia: async () => ({ contentType: 'image/png', bytes: mediaBytes }),
+      },
+    },
+    { relayOrigin: 'https://aodclaw.example.com' },
+  );
+
+  // Simulate Cloudflare L7 TLS termination: NO requestCert, different edge certificate!
+  const edgeApp = new Hono();
+  edgeApp.all(`${PEER_RELAY_PREFIX}/*`, c => pubService.handleSignedPeer!(c.req.raw));
+  const edgeServer = createHttpsServer({ key: readFileSync(edgeCert.key), cert: readFileSync(edgeCert.cert) }, (req, res) => {
+    void (async () => {
+      const chunks: Buffer[] = [];
+      for await (const ch of req) chunks.push(ch as Buffer);
+      const body = chunks.length ? Buffer.concat(chunks) : undefined;
+      const webReq = new Request(`https://127.0.0.1:${edgePort}${req.url}`, {
+        method: req.method!,
+        headers: req.headers as Record<string, string>,
+        ...(body && req.method !== 'GET' && req.method !== 'HEAD' ? { body } : {}),
+      });
+      const out = await edgeApp.fetch(webReq);
+      res.writeHead(out.status, Object.fromEntries(out.headers.entries()));
+      if (out.body) {
+        const reader = out.body.getReader();
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          res.write(value);
+        }
+      }
+      res.end();
+    })();
+  });
+  await new Promise<void>(resolve => edgeServer.listen(0, host, resolve));
+  const edgePort = (edgeServer.address() as { port: number }).port;
+  const edgeOrigin = `https://127.0.0.1:${edgePort}`;
+
+  t.after(async () => {
+    edgeServer.closeAllConnections();
+    await new Promise<void>(resolve => edgeServer.close(() => resolve()));
+    await pubService.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  // Security invariants
+  assert.equal(isFederatedPeerRequest(new Request(`https://x${PEER_RELAY_PREFIX}/invitations/pending`)), true);
+  assert.equal(isFederatedPeerRequest(new Request('https://x/api/hub/v1/sessions/state')), false);
+  assert.equal(isAllowedHubProxyPath(`${PEER_RELAY_PREFIX}/invitations/pending`), false);
+  assert.equal(pubService.management?.pairingBundle?.().relayOrigin, 'https://aodclaw.example.com');
+
+  const subIdentity = { cert: readFileSync(subCert.cert), key: readFileSync(subCert.key), ca: readFileSync(pubCert.cert) };
+  const recipient = { binding: { nodeId, hubId: hubB, bindingId: 'cf-pair' }, actor: { issuer: hubB, subject: 'alice' } };
+  const dispatch = httpsSignedDispatch(edgeOrigin, subIdentity, recipient, { extraCa: readFileSync(edgeCert.cert) });
+  const signal = AbortSignal.timeout(8000);
+
+  // Accept + snapshot (with Brotli!) + unchanged + SSE status/delta + media ETag 304
+  const acceptRes = await dispatch(recipient, `/invitations/${inviteId}/accept`, signal);
+  assert.equal(acceptRes.status, 200);
+
+  const snapRes = await dispatch(recipient, `/sessions/${inviteId}/snapshot`, signal);
+  assert.equal(snapRes.status, 200);
+  const snap = await snapRes.json() as { etag: string; messages: Array<{ id: string }> };
+  assert.equal(snap.messages.length, 1);
+
+  const unchangedRes = await dispatch(recipient, `/sessions/${inviteId}/snapshot?since=${snap.etag}`, signal);
+  assert.equal(unchangedRes.status, 200);
+  assert.equal(((await unchangedRes.json()) as { unchanged: boolean }).unchanged, true);
+
+  const resourceId = 'b'.repeat(64);
+  const m1 = await dispatch(recipient, `/sessions/${inviteId}/media/m1/${resourceId}`, signal);
+  assert.equal(m1.status, 200);
+  const mEtag = m1.headers.get('etag');
+  assert.ok(mEtag && /^"[a-f0-9]{32}"$/.test(mEtag));
+  const m2 = await dispatch(recipient, `/sessions/${inviteId}/media/m1/${resourceId}?etag=${mEtag.replaceAll('"', '')}`, signal);
+  assert.equal(m2.status, 304);
+
+  const streamAc = new AbortController();
+  const streamRes = await dispatch(recipient, `/sessions/${inviteId}/stream?since=${snap.etag}`, streamAc.signal);
+  assert.equal(streamRes.status, 200);
+  const sReader = streamRes.body!.getReader();
+  const firstChunk = new TextDecoder().decode((await sReader.read()).value);
+  assert.match(firstChunk, /event: status/);
+  deck.addMessage({ sessionKey, role: 'assistant', text: 'relay delta reply', id: 'm2', createdAt: 2 });
+  const deltaChunk = new TextDecoder().decode((await sReader.read()).value);
+  assert.match(deltaChunk, /event: delta/);
+  assert.match(deltaChunk, /relay delta reply/);
+  streamAc.abort();
+  await sReader.cancel().catch(() => undefined);
+
+  // Replay, tampered path, and unknown key are rejected!
+  const signedHeaders = signPeerRequest(subIdentity, 'GET', '/invitations/pending', Buffer.alloc(0));
+  const goodOnce = await pubService.handleSignedPeer!(new Request(`https://peer.local${PEER_RELAY_PREFIX}/invitations/pending`, { headers: signedHeaders }));
+  assert.equal(goodOnce.status, 200);
+  const replay = await pubService.handleSignedPeer!(new Request(`https://peer.local${PEER_RELAY_PREFIX}/invitations/pending`, { headers: signedHeaders }));
+  assert.equal(replay.status, 401);
+  const wrongPath = await pubService.handleSignedPeer!(new Request(`https://peer.local${PEER_RELAY_PREFIX}/layouts`, { headers: signedHeaders }));
+  assert.equal(wrongPath.status, 403);
+  const unknownHeaders = signPeerRequest({ cert: readFileSync(edgeCert.cert), key: readFileSync(edgeCert.key) }, 'GET', '/invitations/pending', Buffer.alloc(0));
+  const unknown = await pubService.handleSignedPeer!(new Request(`https://peer.local${PEER_RELAY_PREFIX}/invitations/pending`, { headers: unknownHeaders }));
+  assert.equal(unknown.status, 403);
+  const expiredHeaders = signPeerRequest(subIdentity, 'GET', '/invitations/pending', Buffer.alloc(0), Date.now() - 300_000);
+  const expired = await pubService.handleSignedPeer!(new Request(`https://peer.local${PEER_RELAY_PREFIX}/invitations/pending`, { headers: expiredHeaders }));
+  assert.equal(expired.status, 401);
+});

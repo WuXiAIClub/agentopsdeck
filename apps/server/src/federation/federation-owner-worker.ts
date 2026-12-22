@@ -30,6 +30,7 @@ export type FederationWorkerInit = {
   options: NonNullable<ServerConfig['federation']>;
   hubId: string;
   withMemberHttp: boolean;
+  relayOrigin?: string;
   publication?: FederationWorkerPublicationMeta;
 };
 
@@ -57,6 +58,14 @@ type MainToWorkerMessage =
       admin: boolean;
       recoveryScope: string;
       sessionsState?: DeckSessionsStateSnapshot;
+    }
+  | {
+      kind: 'peerHttp';
+      reqId: number;
+      method: string;
+      path: string;
+      headers: [string, string][];
+      body?: Uint8Array;
     }
   | { kind: 'httpAbort'; reqId: number }
   | { kind: 'rpcResult'; id: number; ok: true; value: unknown }
@@ -238,6 +247,81 @@ port.on('message', (raw: MainToWorkerMessage) => {
     void shutdown();
     return;
   }
+  if (raw.kind === 'peerHttp') {
+    const handler = service?.handleSignedPeer;
+    if (!handler || closing) {
+      port.postMessage({
+        kind: 'httpResult',
+        reqId: raw.reqId,
+        status: handler ? 503 : 404,
+        headers: [['cache-control', 'private, no-store']],
+        body: new Uint8Array(0),
+      });
+      return;
+    }
+    const ac = new AbortController();
+    activeHttpAborts.set(raw.reqId, ac);
+    void (async () => {
+      try {
+        const headers = new Headers(raw.headers);
+        const hasBody = raw.body && raw.body.byteLength > 0 && raw.method !== 'GET' && raw.method !== 'HEAD';
+        const req = new Request('https://peer.local' + raw.path, {
+          method: raw.method,
+          headers,
+          signal: ac.signal,
+          ...(hasBody ? { body: Buffer.from(raw.body!) } : {}),
+        });
+        const res = await handler(req);
+        const resHeaders = [...res.headers.entries()];
+        const ct = res.headers.get('content-type') ?? '';
+        if (res.status === 200 && res.body && ct.toLowerCase().startsWith('text/event-stream')) {
+          if (!closing) {
+            port.postMessage({ kind: 'httpStreamStart', reqId: raw.reqId, status: res.status, headers: resHeaders });
+          }
+          const reader = res.body.getReader();
+          const onAbort = () => { reader.cancel().catch(() => undefined); };
+          ac.signal.addEventListener('abort', onAbort, { once: true });
+          try {
+            while (!closing && !ac.signal.aborted) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (value && value.byteLength > 0 && !closing) {
+                const copy = value.slice();
+                const transfer = copy.buffer instanceof ArrayBuffer ? [copy.buffer] : [];
+                port.postMessage({ kind: 'httpStreamChunk', reqId: raw.reqId, chunk: copy }, transfer);
+              }
+            }
+          } finally {
+            ac.signal.removeEventListener('abort', onAbort);
+            reader.cancel().catch(() => undefined);
+            try { port.postMessage({ kind: 'httpStreamEnd', reqId: raw.reqId }); } catch { /* port already closed */ }
+          }
+          return;
+        }
+        const buf = new Uint8Array(await res.arrayBuffer());
+        if (!closing) {
+          const transfer = buf.byteLength > 0 && buf.buffer instanceof ArrayBuffer ? [buf.buffer] : [];
+          port.postMessage(
+            { kind: 'httpResult', reqId: raw.reqId, status: res.status, headers: resHeaders, body: buf },
+            transfer,
+          );
+        }
+      } catch {
+        if (!closing) {
+          port.postMessage({
+            kind: 'httpResult',
+            reqId: raw.reqId,
+            status: 503,
+            headers: [['cache-control', 'private, no-store']],
+            body: new Uint8Array(0),
+          });
+        }
+      } finally {
+        activeHttpAborts.delete(raw.reqId);
+      }
+    })();
+    return;
+  }
   if (raw.kind === 'http') {
     if (raw.sessionsState) replaceSessionsState(raw.sessionsState);
     const app = memberApp;
@@ -324,7 +408,12 @@ port.on('message', (raw: MainToWorkerMessage) => {
 
 void (async () => {
   try {
-    service = await startFederation(init.options, init.hubId, localPublication);
+    service = await startFederation(
+      init.options,
+      init.hubId,
+      localPublication,
+      init.relayOrigin ? { relayOrigin: init.relayOrigin } : undefined,
+    );
     if (init.withMemberHttp) {
       const workerRequests: Pick<AsyncHubMemberRequests, 'begin'> = {
         async begin(req) {

@@ -14,13 +14,14 @@ import { MountStore } from './mount-store.js';
 import { Layouts, shape } from './layouts.js';
 import { decodeHubSessionId, encodeHubSessionId } from '../hub/session-id.js';
 import { TurnAuthorizationError } from '../commands/turn-queue.js';
-import { createPeerRouteRegistry, peerDispatch } from './peer-transport.js';
-import { publicationServer } from './peer-service.js';
+import { createPeerRouteRegistry, createPeerSignatureVerifier, handleSignedPeerHttp, httpsSignedDispatch, peerDispatch, peerServer } from './peer-transport.js';
+import { createPublicationHandler, renewShares } from './peer-service.js';
+import { MAX_LEASE_MS } from './read-authority.js';
 import type { ImportManagement, ImportPeer, Management } from './member-http.js';
 import { isolatedExecution } from './isolated-execution.js';
 import { CreationOffers, type CreationProfile } from './creation.js';
 import { socketProfile, socketWorker, type SocketProfile } from './creation-socket.js';
-import { DynamicPairingStore, recipientFromDynamic } from './pairing.js';
+import { DynamicPairingStore, recipientFromDynamic, type PeerTransportMode } from './pairing.js';
 import { FederationAuditLog, attachFederationOrigins } from './audit.js';
 import {
   nativeCreationProfile,
@@ -42,6 +43,7 @@ export function isAllowedHubProxyPath(rawPath: string): boolean {
   }
   const blocked = [
     '/api/auth',
+    '/api/federation/peer',
     '/api/hub/v1/federation',
     '/api/hub/v1/access',
     '/api/hub/v1/tokens',
@@ -121,7 +123,7 @@ function recipient(row: Pair, nodeId: string, hubId: string): Recipient {
 type RouteEntry = { recipient: Recipient; certificate: Buffer; aliases: string[]; dynamic?: boolean; label?: string };
 
 function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['publication']>, source: LocalPublication,
-  pairingStore: DynamicPairingStore) {
+  pairingStore: DynamicPairingStore, relayOrigin?: string) {
   if (!isIP(config.host) || !Number.isInteger(config.port) || config.port < 1 || config.port > 65535)
     throw Error('Invalid publication listener');
   const invites = new Invitations(db);
@@ -659,6 +661,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
       return {
         nodeId: source.nodeId,
         origin: publicOrigin,
+        ...(relayOrigin ? { relayOrigin } : {}),
         certificatePem: serverCertPem,
       };
     },
@@ -667,8 +670,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
     },
   };
 
-  const server = publicationServer(
-    identity(config),
+  const { handle: handlePeer } = createPublicationHandler(
     registry,
     owner,
     invites,
@@ -1255,11 +1257,25 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
         : {}),
     },
   );
-  return { management, server, execution };
+  const server = peerServer(identity(config), registry, handlePeer);
+  server.on('listening', () => {
+    const tick = () => {
+      for (const recipient of registry.list()) {
+        try { renewShares(recipient, owner, invites, approved); }
+        catch { /* A failed renewal leaves the existing deadline in force. */ }
+      }
+    };
+    tick();
+    const timer = setInterval(tick, MAX_LEASE_MS / 5).unref();
+    server.once('close', () => clearInterval(timer));
+  });
+  const verifyPeerSignature = createPeerSignatureVerifier(registry);
+  const handleSignedPeer = (req: Request) => handleSignedPeerHttp(req, verifyPeerSignature, handlePeer);
+  return { management, server, handleSignedPeer, execution };
 }
 
 export async function startFederation(options: NonNullable<ServerConfig['federation']>, hubId: string,
-  source?: LocalPublication) {
+  source?: LocalPublication, runtimeOpts?: { relayOrigin?: string; extraCa?: Buffer }) {
   const config = JSON.parse(file(options.file).toString('utf8')) as Settings;
   const db = new DatabaseSync(options.database);
   let publisher: ReturnType<typeof preparePublisher> | undefined;
@@ -1311,11 +1327,15 @@ export async function startFederation(options: NonNullable<ServerConfig['federat
           binding: { nodeId: dyn.nodeId, hubId, bindingId: dyn.bindingId },
           actor: { issuer: hubId, subject: dyn.subject },
         };
+        const transport: PeerTransportMode = dyn.transport === 'https-signed' ? 'https-signed' : 'mtls';
         const entry: ImportPeer = {
           recipient: peer,
-          dispatch: peerDispatch(dyn.origin, defaultClientIdentity,
-            { recipient: peer, certificate: Buffer.from(dyn.certificatePem, 'utf8') }),
+          dispatch: transport === 'https-signed'
+            ? httpsSignedDispatch(dyn.origin, defaultClientIdentity, peer, runtimeOpts?.extraCa ? { extraCa: runtimeOpts.extraCa } : {})
+            : peerDispatch(dyn.origin, defaultClientIdentity,
+                { recipient: peer, certificate: Buffer.from(dyn.certificatePem, 'utf8') }),
           origin: dyn.origin,
+          transport,
           dynamic: true,
           ...(dyn.label ? { label: dyn.label } : {}),
         };
@@ -1330,7 +1350,10 @@ export async function startFederation(options: NonNullable<ServerConfig['federat
 
     if (publish) {
       if (!source) throw Error('Local Connector required');
-      publisher = preparePublisher(db, publish, source, pairingStore);
+      const relayOrigin = runtimeOpts?.relayOrigin && /^https:\/\//.test(runtimeOpts.relayOrigin)
+        ? new URL(runtimeOpts.relayOrigin).origin
+        : undefined;
+      publisher = preparePublisher(db, publish, source, pairingStore, relayOrigin);
       const server = publisher.server;
       await new Promise<void>((resolve, reject) => {
         server.once('error', reject);
@@ -1345,22 +1368,26 @@ export async function startFederation(options: NonNullable<ServerConfig['federat
       addImport(input) {
         if (!defaultClientIdentity) throw new Error('Client TLS identity not configured for dynamic imports');
         if (byId.has(input.bindingId)) throw new Error('Import binding ID already exists');
-        const saved = pairingStore.addImport(input);
+        const transport: PeerTransportMode = input.transport === 'https-signed' ? 'https-signed' : 'mtls';
+        const saved = pairingStore.addImport({ ...input, transport });
         const peer: Recipient = {
           binding: { nodeId: saved.nodeId, hubId, bindingId: saved.bindingId },
           actor: { issuer: hubId, subject: saved.subject },
         };
         const entry: ImportPeer = {
           recipient: peer,
-          dispatch: peerDispatch(saved.origin, defaultClientIdentity,
-            { recipient: peer, certificate: Buffer.from(saved.certificatePem, 'utf8') }),
+          dispatch: transport === 'https-signed'
+            ? httpsSignedDispatch(saved.origin, defaultClientIdentity, peer, runtimeOpts?.extraCa ? { extraCa: runtimeOpts.extraCa } : {})
+            : peerDispatch(saved.origin, defaultClientIdentity,
+                { recipient: peer, certificate: Buffer.from(saved.certificatePem, 'utf8') }),
           origin: saved.origin,
+          transport,
           dynamic: true,
           ...(saved.label ? { label: saved.label } : {}),
         };
         peers.push(entry);
         byId.set(saved.bindingId, entry);
-        return { binding: saved.bindingId, nodeId: saved.nodeId, origin: saved.origin, ...(saved.label ? { label: saved.label } : {}) };
+        return { binding: saved.bindingId, nodeId: saved.nodeId, origin: saved.origin, transport, ...(saved.label ? { label: saved.label } : {}) };
       },
       removeImport(bindingId, subject) {
         const idx = peers.findIndex(p => p.recipient.binding.bindingId === bindingId
@@ -1378,7 +1405,7 @@ export async function startFederation(options: NonNullable<ServerConfig['federat
       if (!peer) return new Response(null, { status: 404 });
       return peer.dispatch(target, path, AbortSignal.any([signal, stop.signal]));
     };
-    return { mounts, peers, dispatch, management: publisher?.management, importManagement, close };
+    return { mounts, peers, dispatch, management: publisher?.management, importManagement, handleSignedPeer: publisher?.handleSignedPeer, close };
   } catch (error) {
     await close();
     throw error;
