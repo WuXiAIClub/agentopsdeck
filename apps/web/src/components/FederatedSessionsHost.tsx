@@ -3,7 +3,6 @@ import type { ChatMessage, OrchestrationGroup, OrchestrationGroupSummary, Orches
 import { ArrowDown } from 'lucide-react';
 import { recoveryScope, scopedApi } from '../api';
 import { useI18n } from '../lib/i18n';
-import { rewriteFederatedApiPath } from '../lib/federated-scope';
 import { DesktopMessageWithTools, ToolDetailFetcherContext, desktopMessageItems } from './messages';
 import { FederatedNativeComposer, type FederatedAttachment } from './FederatedNativeComposer';
 import { SessionHubAutoScrollContext } from './AutoScrollControl';
@@ -134,33 +133,30 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
     setNotice('');
     try {
       const scope = recoveryScope();
-      const headers: Record<string, string> = {
-        'content-type': 'application/json',
-        'idempotency-key': crypto.randomUUID(),
-        ...(scope ? { 'x-agentopsdeck-recovery-scope': scope } : {}),
-      };
-      const base = `/api/hub/v1/sessions/${encodeURIComponent(session.sessionKey)}`;
-      const path = action === 'compact' ? `${base}/compact` : `${base}/messages`;
-      const body = action === 'compact'
-        ? {}
-        : action === 'stop'
-          ? { message: '/stop' }
-          : {
-              message: draft,
-              ...(attachments.length ? { media: attachments.map(({ name, mimeType, dataUrl, size }) => ({ name, mimeType, dataUrl, size })) } : {}),
-            };
-      const res = await fetch(rewriteFederatedApiPath(path, binding), {
-        method: 'POST',
-        credentials: 'include',
-        headers,
-        body: JSON.stringify(body),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      if (action === 'send') {
+      const idempotencyKey = crypto.randomUUID();
+      if (action === 'compact') {
+        await api.compactSession(session.sessionKey, false, idempotencyKey, scope);
+        setNotice(t('Compact session'));
+      } else if (action === 'stop') {
+        await api.sendMessage(session.sessionKey, '/stop', 'web-only', [], idempotencyKey, scope);
+        setNotice(t('Stop current run'));
+      } else {
+        await api.sendMessage(
+          session.sessionKey,
+          draft,
+          'web-only',
+          attachments.map(({ name, mimeType, dataUrl, size }) => ({
+            type: mimeType.startsWith('image/') ? ('image' as const) : ('file' as const),
+            name,
+            mimeType,
+            dataUrl,
+            size,
+          })),
+          idempotencyKey,
+          scope,
+        );
         setDraft('');
         setAttachments([]);
-      } else {
-        setNotice(action === 'stop' ? t('Stop current run') : t('Compact session'));
       }
       setTick(n => n + 1);
     } catch {
