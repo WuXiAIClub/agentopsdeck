@@ -3734,6 +3734,7 @@ html[data-color-mode="dark"] #workspace-layout-tools .session-workspace-controls
 .session-workspace-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; min-height: 2rem; padding: .2rem .65rem; font-size: .7rem; color: #64748b; }
 .session-workspace-controls button { display: grid; place-items: center; width: 1.65rem; height: 1.65rem; border-radius: .5rem; }
 .session-workspace-controls > .workspace-labeled-tool { display: flex; align-items: center; justify-content: center; gap: 6px; width: auto; height: auto; min-height: 32px; padding: 4px 6px; }
+.session-workspace-controls > .workspace-icon-tool { display: grid; place-items: center; width: 1.8rem; height: 1.8rem; padding: 0; border-radius: .5rem; }
 .session-workspace-drag-hint { display: flex; align-items: center; gap: .35rem; }
 .session-workspace-presets { position: relative; }
 .session-workspace-presets summary { display: grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: .5rem; cursor: pointer; list-style: none; }
@@ -3761,10 +3762,12 @@ html[data-color-mode="dark"] #workspace-layout-tools .session-workspace-controls
 #workspace-layout-tools { width: 100%; max-width: 54px; }
 #workspace-layout-tools .session-workspace-controls { align-items: center; }
 #workspace-layout-tools .session-workspace-controls > .workspace-labeled-tool { flex-direction: column; flex-shrink: 0; width: 100%; min-height: 36px; gap: 2px; padding: 4px 2px; font-size: 10px; line-height: 1.15; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#workspace-layout-tools .session-workspace-controls > button,
+#workspace-layout-tools .session-workspace-controls > .workspace-icon-tool { display: grid; place-items: center; flex-shrink: 0; width: 40px; height: 40px; padding: 0; border-radius: .5rem; }
 #workspace-layout-tools .session-workspace-presets > summary { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; }
 #workspace-layout-tools .saved-layouts-menu, #workspace-layout-tools .session-workspace-preset-menu { left: calc(100% + 12px); right: auto; top: 0; bottom: auto; }
-#workspace-layout-tools .workspace-remote-host { width: 100%; }
-#workspace-layout-tools .workspace-remote-host > summary { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 36px; padding: 4px 2px; font-size: 10px; line-height: 1.15; letter-spacing: -0.02em; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: .5rem; }
+#workspace-layout-tools .workspace-remote-host { width: auto; display: flex; justify-content: center; }
+#workspace-layout-tools .workspace-remote-host > summary { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border-radius: .5rem; }
 #workspace-layout-tools .workspace-remote-host > summary:hover, #workspace-layout-tools .workspace-remote-host[open] > summary { background: #e2e8f0; color: #334155; }
 #workspace-layout-tools .workspace-remote-host > div { left: calc(100% + 12px); right: auto; top: 0; bottom: auto; }
 .session-workspace-surface { position: relative; flex: 1; min-height: 0; min-width: 0; isolation: isolate; }
@@ -3793,6 +3796,8 @@ html[data-color-mode="dark"] #workspace-layout-tools .session-workspace-controls
 .pane-maximize-scrim { position: absolute; inset: 0; z-index: 35; background: #e2e8f02b; -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
 .session-workspace-pane[data-maximized=true] { background: #f8fafc; box-shadow: 0 12px 48px #0f172a30; }
 .session-workspace-vacancy { position: absolute; display: grid; place-items: center; border: 1px dashed #94a3b844; border-radius: 18px; color: #64748b; font-size: 12px; background: #ffffff18; }
+.session-workspace-vacancy-close { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 8px; background: transparent; color: #64748b; cursor: pointer; }
+.session-workspace-vacancy-close:hover { background: #94a3b826; color: #1e293b; }
 .session-workspace-pane[data-floating=true] { background: #f8fafcf5; border: 1px solid #cbd5e1; box-shadow: 0 14px 42px #0f172a2b, 0 2px 8px #0f172a1a; }
 .session-workspace-pane[data-floating=true][data-active=true] { border-color: #60a5fa; box-shadow: 0 14px 42px #0f172a2b, 0 0 0 1px #93c5fd88; }
 .session-workspace-pane[data-floating=true] { transition: opacity 160ms ease; }
@@ -15395,10 +15400,9 @@ html[data-color-mode="light"] .os-new-session-footer {
   #workspace-layout-tools .session-workspace-controls {
     gap: 4px;
   }
-  #workspace-layout-tools .session-workspace-controls > .workspace-labeled-tool,
-  #workspace-layout-tools .workspace-remote-host > summary {
-    min-height: 34px;
-  }
+  #workspace-layout-tools .session-workspace-controls > button,
+  #workspace-layout-tools .session-workspace-controls > .workspace-icon-tool,
+  #workspace-layout-tools .workspace-remote-host > summary,
   #workspace-layout-tools .session-workspace-presets > summary {
     width: 36px;
     height: 36px;
@@ -15457,11 +15461,9 @@ html[data-color-mode="light"] .os-new-session-footer {
   #workspace-layout-tools .session-workspace-controls {
     gap: 2px;
   }
-  #workspace-layout-tools .session-workspace-controls > .workspace-labeled-tool,
-  #workspace-layout-tools .workspace-remote-host > summary {
-    min-height: 30px;
-    padding-block: 2px;
-  }
+  #workspace-layout-tools .session-workspace-controls > button,
+  #workspace-layout-tools .session-workspace-controls > .workspace-icon-tool,
+  #workspace-layout-tools .workspace-remote-host > summary,
   #workspace-layout-tools .session-workspace-presets > summary {
     width: 32px;
     height: 32px;

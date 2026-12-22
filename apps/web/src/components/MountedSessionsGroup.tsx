@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowDown, ArrowLeftRight, Copy, Link2, RefreshCcw, Server, Share2, ShieldCheck, Wifi, WifiOff } from 'lucide-react';
 import { ApiResponseError, openMountedSessions, recoveryEpoch, recoveryScope, subscribeRecoveryScope } from '../api';
 import { useI18n } from '../lib/i18n';
@@ -8,6 +8,7 @@ import { mountedReads } from '../lib/mounted-reads';
 import { DesktopMessageWithTools, MarkdownText, MessageReadingActions, ToolDetailFetcherContext, desktopMessageItems } from './messages';
 import { FederatedNativeComposer, type FederatedAttachment } from './FederatedNativeComposer';
 import { MountedSessionControls } from './MountedSessionControls';
+import { SessionHubAutoScrollContext } from './AutoScrollControl';
 import { Button } from './ui/button';
 
 type Client = Awaited<ReturnType<typeof openMountedSessions>>;
@@ -1291,7 +1292,10 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
   const [writer, setWriter] = useState<Writer>();
   const [failed, fail] = useState(false);
   const [busy, loading] = useState(true);
-  const [autoScroll, setAutoScroll] = useState(true);
+  const hubAutoScroll = useContext(SessionHubAutoScrollContext);
+  const [localAutoScroll, setLocalAutoScroll] = useState(true);
+  const autoScroll = hubAutoScroll ? hubAutoScroll.enabled : localAutoScroll;
+  const toggleAutoScroll = hubAutoScroll ? hubAutoScroll.toggle : () => setLocalAutoScroll(v => !v);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeMatchIndex, setActiveMatchIndex] = useState(0);
 
@@ -1327,7 +1331,8 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
     const hasContent = Boolean(snapshot?.messages.length || page?.messages.length);
     if (!el || !hasContent) return;
     if (!autoScroll && initialScrollDoneRef.current) {
-      setShowJumpLatest(true);
+      const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+      setShowJumpLatest(distance > 120);
       return;
     }
     if (!initialScrollDoneRef.current || stickBottomRef.current) {
@@ -1335,9 +1340,24 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
       initialScrollDoneRef.current = true;
       setShowJumpLatest(false);
     } else {
-      setShowJumpLatest(true);
+      const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+      setShowJumpLatest(distance > 120);
     }
   }, [contentSignature, autoScroll]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (!autoScroll || !stickBottomRef.current) return;
+      if (window.getSelection()?.isCollapsed === false) return;
+      const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+      if (distance > 1) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    return () => observer.disconnect();
+  }, [autoScroll, contentSignature]);
 
   const handleScroll = () => {
     const el = scrollRef.current;
@@ -1639,7 +1659,7 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
           modelLabel={modelLabel}
           running={snapshot?.running === true}
           autoScroll={autoScroll}
-          onToggleAutoScroll={() => setAutoScroll(v => !v)}
+          onToggleAutoScroll={toggleAutoScroll}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           matchCount={matchIds.length}

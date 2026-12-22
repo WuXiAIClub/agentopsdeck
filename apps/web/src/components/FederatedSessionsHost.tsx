@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ChatMessage, OrchestrationGroup, OrchestrationGroupSummary, OrchestrationTask, SessionSummary } from '@agentopsdeck/shared';
 import { ArrowDown } from 'lucide-react';
 import { recoveryScope, scopedApi } from '../api';
@@ -6,6 +6,7 @@ import { useI18n } from '../lib/i18n';
 import { rewriteFederatedApiPath } from '../lib/federated-scope';
 import { DesktopMessageWithTools, ToolDetailFetcherContext, desktopMessageItems } from './messages';
 import { FederatedNativeComposer, type FederatedAttachment } from './FederatedNativeComposer';
+import { SessionHubAutoScrollContext } from './AutoScrollControl';
 
 export type FederatedSessionsData = {
   sessions: SessionSummary[];
@@ -18,6 +19,8 @@ export type FederatedSessionsData = {
 
 function RemoteSessionPane({ binding, session }: { binding: string; session: SessionSummary }) {
   const { t } = useI18n();
+  const hubAutoScroll = useContext(SessionHubAutoScrollContext);
+  const autoScrollEnabled = hubAutoScroll ? hubAutoScroll.enabled : true;
   const api = useMemo(() => scopedApi(binding), [binding]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
@@ -57,14 +60,21 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || !messages.length) return;
+    if (!autoScrollEnabled && initialScrollRef.current) {
+      const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+      setShowJumpLatest(distance > 120);
+      return;
+    }
+    if (window.getSelection()?.isCollapsed === false) return;
     if (!initialScrollRef.current || stickBottomRef.current) {
       el.scrollTop = el.scrollHeight;
       initialScrollRef.current = true;
       setShowJumpLatest(false);
     } else {
-      setShowJumpLatest(true);
+      const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+      setShowJumpLatest(distance > 120);
     }
-  }, [messages.length, messages[messages.length - 1]?.text.length]);
+  }, [messages.length, messages[messages.length - 1]?.text.length, autoScrollEnabled]);
 
   const handleScroll = () => {
     const el = scrollRef.current;

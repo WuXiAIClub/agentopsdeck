@@ -13,7 +13,7 @@ export function sessionDeletionConfirmation(title: string, delegated: boolean) {
 const LazySessionRecoveryButton = lazy(() => import('./components/SessionRecoveryButton').then(module => ({ default: module.SessionRecoveryButton })));
 const SessionRecoveryButton = (props: React.ComponentProps<typeof LazySessionRecoveryButton>) => <Suspense fallback={null}><LazySessionRecoveryButton {...props} /></Suspense>;
 import { workspaceResourceEvents } from './lib/workspace-resource-events';
-import React, { lazy, memo, Suspense, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import React, { lazy, memo, Suspense, useCallback, useContext, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { AGENTOPSDECK_BUILD, FAST_MESSAGE_EVENT_TYPE, FAST_SESSION_EVENT_TYPE, MAX_MESSAGE_CHARS, LEGACY_MAX_MESSAGE_CHARS, resolveMessageLimits } from '@agentopsdeck/shared';
 import { applyFastMessagePatch, applyFastSessionPatchToSelected, applyFastSessionPatchToState } from './lib/sse-fast-path';
 const LazyLongTextReference = lazy(() => import('./components/LongTextReference').then(module => ({ default: module.LongTextReference })));
@@ -191,6 +191,7 @@ import { navigationRailWidth } from './lib/session-rail';
 import { useHoverReveal } from './lib/use-hover-reveal';
 const LazyQuickSessionMessage = lazy(() => import('./components/QuickSessionMessage').then(module => ({ default: module.QuickSessionMessage })));
 const QuickSessionMessage = (props: React.ComponentProps<typeof LazyQuickSessionMessage>) => <Suspense fallback={null}><LazyQuickSessionMessage {...props} /></Suspense>;
+import { SessionHubAutoScrollContext } from './components/AutoScrollControl';
 const LazyAutoScrollControl = lazy(() => import('./components/AutoScrollControl').then(module => ({ default: module.AutoScrollControl })));
 const AutoScrollControl = (props: React.ComponentProps<typeof LazyAutoScrollControl>) => <Suspense fallback={null}><LazyAutoScrollControl {...props} /></Suspense>;
 import { SessionIdentityRow } from './components/ConnectorMark';
@@ -3003,8 +3004,10 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
   const [activeSearchIndex, setActiveSearchIndex] = useState(0);
   const [optimisticMessages, setOptimisticMessages] = useOptimisticSessionMessages(session.sessionKey, messages);
   useMessageRetryUpdates(session.sessionKey, setOptimisticMessages, onSent);
+  const hubAutoScroll = useContext(SessionHubAutoScrollContext);
   const [hasMessagesBelow, setHasMessagesBelow] = useState(false);
-  const [autoScrollEnabled, setAutoScrollEnabled] = useState(true);
+  const [localAutoScrollEnabled, setLocalAutoScrollEnabled] = useState(true);
+  const autoScrollEnabled = hubAutoScroll ? hubAutoScroll.enabled : localAutoScrollEnabled;
   const [deliveryMode, setDeliveryModeState] = useState<SendDeliveryMode>(() => defaultDeliveryMode(session));
   const [voiceState, setVoiceState] = useState<VoiceState>(() => getVoiceUnavailableReason() ? 'unsupported' : 'idle');
   usePageRefreshGuard(() => !sending && !uploads.isPreparing() && !pendingMedia.length && voiceState !== 'listening');
@@ -3068,7 +3071,8 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
   };
   const toggleAutoScroll = () => {
     const nextEnabled = !autoScrollEnabled;
-    setAutoScrollEnabled(nextEnabled);
+    if (hubAutoScroll) hubAutoScroll.toggle();
+    else setLocalAutoScrollEnabled(nextEnabled);
     if (nextEnabled) {
       stickToBottomRef.current = true;
       scrollToBottom('smooth', true);
@@ -3130,10 +3134,10 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
     setCompactNotice(undefined);
     setInputMapJumpId(undefined);
     setDeliveryModeState(readDeliveryMode(session));
-    setAutoScrollEnabled(true);
-    stickToBottomRef.current = true;
+    if (!hubAutoScroll) setLocalAutoScrollEnabled(true);
+    stickToBottomRef.current = hubAutoScroll ? hubAutoScroll.enabled : true;
     setHasMessagesBelow(false);
-    scrollToBottom('auto');
+    if (!hubAutoScroll || hubAutoScroll.enabled) scrollToBottom('auto');
   }, [session.sessionKey]);
 
   useEffect(() => {

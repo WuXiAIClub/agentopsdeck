@@ -26,6 +26,8 @@ function isHostEnlarged(pane: HTMLElement) {
 export function usePaneHoverFocus(notebook = false) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const composing = useRef(false);
+  const composingTarget = useRef<EventTarget | null>(null);
+  const lastPointerInTerminal = useRef(false);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pointer = useRef<{ pane: HTMLElement; x: number; y: number } | undefined>(undefined);
   const touchY = useRef<number | undefined>(undefined);
@@ -85,17 +87,52 @@ export function usePaneHoverFocus(notebook = false) {
     }, COMPOSER_IDLE_HIDE_MS);
   }
   useEffect(() => {
-    const start = () => { composing.current = true; cancel(); };
-    const end = () => { composing.current = false; armIdle(); };
+    const start = (event: Event) => {
+      composing.current = true;
+      composingTarget.current = event.target;
+      cancel();
+    };
+    const end = () => {
+      composing.current = false;
+      composingTarget.current = null;
+      armIdle();
+    };
+    const clearStaleComposition = (target?: EventTarget | null) => {
+      if (composing.current && (!composingTarget.current || !target || target !== composingTarget.current)) {
+        composing.current = false;
+        composingTarget.current = null;
+      }
+    };
+    const onFocusIn = (event: Event) => {
+      clearStaleComposition(event.target);
+      if (event.target instanceof Element && event.target.closest('.workspace-terminal')) {
+        lastPointerInTerminal.current = true;
+        cancel();
+      } else if (event.target instanceof Element && event.target.closest('.desktop-composer-dock, .notebook-rich-content')) {
+        lastPointerInTerminal.current = false;
+      }
+    };
+    const onPointerDown = (event: Event) => {
+      clearStaleComposition(event.target);
+      lastPointerInTerminal.current = event.target instanceof Element && Boolean(event.target.closest('.workspace-terminal'));
+      if (lastPointerInTerminal.current) cancel();
+    };
     const blur = () => { end(); cancel(); };
+    const visibility = () => { if (document.visibilityState === 'hidden') blur(); };
     const activity = (event: Event) => {
       cancel();
+      if (event instanceof globalThis.KeyboardEvent && composing.current && event.isComposing === false && event.keyCode !== 229) {
+        // Recover immediately if an IME dropped its compositionend event.
+        composing.current = false;
+        composingTarget.current = null;
+      }
       if (!notebook && event instanceof globalThis.KeyboardEvent && !event.defaultPrevented && !event.altKey
         && ((!event.ctrlKey && !event.metaKey && (event.key.length === 1 || event.key === 'Process' || event.keyCode === 229))
           || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') || (event.shiftKey && event.key === 'Insert'))) {
+        if (lastPointerInTerminal.current) return;
         const pane = document.querySelector<HTMLElement>('[data-workspace-pane][data-active="true"]');
         const active = document.activeElement;
-        const editing = active instanceof HTMLElement && (active.isContentEditable || active.matches('input,textarea,select,button,a,[role="button"]'));
+        const editing = active instanceof HTMLElement && (active.isContentEditable || active.matches('input,textarea,select,button,a,[role="button"]') || Boolean(active.closest('.workspace-terminal')));
         const overlay = hasBlockingOverlay();
         const input = pane?.querySelector<HTMLTextAreaElement>('.desktop-composer-textarea:not(:disabled):not([readonly])');
         if (pane && input && !composing.current && !editing && !overlay && !window.getSelection()?.toString()) {
@@ -109,17 +146,23 @@ export function usePaneHoverFocus(notebook = false) {
     };
     document.addEventListener('compositionstart', start, true);
     document.addEventListener('compositionend', end, true);
+    document.addEventListener('focusin', onFocusIn, true);
+    document.addEventListener('pointerdown', onPointerDown, true);
     document.addEventListener('keydown', activity, true);
     document.addEventListener('input', activity, true);
     document.addEventListener('selectionchange', activity);
+    document.addEventListener('visibilitychange', visibility);
     window.addEventListener('blur', blur);
     return () => {
       cancel();
       document.removeEventListener('compositionstart', start, true);
       document.removeEventListener('compositionend', end, true);
+      document.removeEventListener('focusin', onFocusIn, true);
+      document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('keydown', activity, true);
       document.removeEventListener('input', activity, true);
       document.removeEventListener('selectionchange', activity);
+      document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('blur', blur);
     };
   }, []);
@@ -151,10 +194,9 @@ export function usePaneHoverFocus(notebook = false) {
       timer.current = undefined;
       if (!allowed()) return;
       onActivate?.();
-      // If the user explicitly collapsed the composer, do not auto-open it on hover.
+      // Never blur a focused peer editor just because the pointer drifted across
+      // another pane while composing or pausing between keystrokes.
       if (!notebook && pane.dataset.composerCollapsed === 'true') {
-        const active = document.activeElement;
-        if (active instanceof HTMLElement && !pane.contains(active) && isPeerEditor(active)) active.blur();
         return;
       }
       // Pane activation and typing intent are distinct. Reading elsewhere in
@@ -164,10 +206,6 @@ export function usePaneHoverFocus(notebook = false) {
         const bounds = pane.getBoundingClientRect();
         const hovered = document.elementFromPoint(x, y);
         if (!isComposerRevealZone(y, bounds.top, bounds.height) && !hovered?.closest('.desktop-composer-dock')) {
-          // Do not leave the keyboard targeting the previous session/notebook
-          // while this pane is highlighted. Typing can reveal this pane later.
-          const active = document.activeElement;
-          if (active instanceof HTMLElement && !pane.contains(active) && isPeerEditor(active)) active.blur();
           return;
         }
       }

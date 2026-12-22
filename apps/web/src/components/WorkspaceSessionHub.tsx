@@ -31,6 +31,7 @@ import { openMountedSessions, recoveryEpoch, recoveryScope } from '../api';
 import type { MountedSession } from '../lib/mounted-sessions';
 import { FederatedBindingContext } from '../lib/federated-scope';
 import { QuickShareSessionDialog, isFederationShareEnabled } from './QuickShareSessionDialog';
+import { SessionHubAutoScrollContext } from './AutoScrollControl';
 import { Transcript } from './MountedSessionsGroup';
 import { useI18n } from '../lib/i18n';
 import { displayTitle, effectiveSessionStatus, formatAgo, sessionStatusLabel } from '../lib/session-utils';
@@ -623,11 +624,24 @@ export default function WorkspaceSessionHub({
   const selectedKeyStorage = storageKeyFor(scope, cardId, 'selected');
   const collapsedStorage = storageKeyFor(scope, cardId, 'sidebar-collapsed');
   const flatStorage = storageKeyFor(scope, cardId, 'flat-view');
+  const autoScrollStorage = storageKeyFor(scope, cardId, 'auto-scroll');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<HubFilterTab>('all');
   const [connectorFilter, setConnectorFilter] = useState('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readStoredString(collapsedStorage) === 'true');
   const [flat, setFlat] = useState(() => readStoredString(flatStorage) === 'true');
+  const [hubAutoScroll, setHubAutoScroll] = useState(() => readStoredString(autoScrollStorage) !== 'false');
+  const toggleHubAutoScroll = useCallback(() => {
+    setHubAutoScroll(current => {
+      const next = !current;
+      writeStoredString(autoScrollStorage, String(next));
+      return next;
+    });
+  }, [autoScrollStorage]);
+  const hubAutoScrollContext = useMemo(
+    () => ({ enabled: hubAutoScroll, toggle: toggleHubAutoScroll }),
+    [hubAutoScroll, toggleHubAutoScroll],
+  );
   const [selectedKey, setSelectedKey] = useState<string | undefined>(
     () => readStoredString(selectedKeyStorage) ?? initialSessionKey,
   );
@@ -1208,6 +1222,7 @@ export default function WorkspaceSessionHub({
           </aside>
         )}
 
+        <SessionHubAutoScrollContext.Provider value={hubAutoScrollContext}>
         <div className="workspace-session-hub-stage" data-session-key={activeMounted ? undefined : activeSession?.sessionKey}>
           {activeMounted ? (
             <>
@@ -1267,6 +1282,7 @@ export default function WorkspaceSessionHub({
             </div>
           )}
         </div>
+        </SessionHubAutoScrollContext.Provider>
       </div>
 
       {contextMenu && (

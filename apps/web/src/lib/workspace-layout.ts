@@ -703,9 +703,24 @@ export function dockWorkspacePane(layout: SessionWorkspace, id: string, target: 
     ? split(axis, leaf(id), leaf(target!)) : split(axis, leaf(target!), leaf(id)));
   return { ...layout, dock, floating: layout.floating.filter(pane => pane.id !== id), active: id };
 }
-export function closeWorkspacePane(layout: SessionWorkspace, id: string): SessionWorkspace {
+export function removeDockVacancy(layout: SessionWorkspace, vacancyId: string): SessionWorkspace {
+  if (!layout.dock || !vacancyId.startsWith('vacancy:')) return layout;
+  const collapse = (node: Dock | null): Dock | null => {
+    if (!node) return null;
+    if (node.kind === 'empty') return node.id === vacancyId ? null : node;
+    if (node.kind === 'pane') return node;
+    const first = collapse(node.first), second = collapse(node.second);
+    return !first ? second : !second ? first : { ...node, first, second };
+  };
+  const nextDock = collapse(layout.dock);
+  return nextDock === layout.dock ? layout : { ...layout, dock: nextDock };
+}
+export function closeWorkspacePane(layout: SessionWorkspace, id: string, options?: { preserveSlot?: boolean }): SessionWorkspace {
   const panes = layout.panes.filter(pane => pane.id !== id);
-  return { ...layout, panes, dock: remove(layout.dock, id), floating: layout.floating.filter(pane => pane.id !== id), active: layout.active === id ? panes[0]?.id ?? null : layout.active };
+  const dockedIds = dockPaneIds(layout.dock);
+  const keepSlot = Boolean(options?.preserveSlot && layout.dock && dockedIds.includes(id) && dockedIds.some(paneId => paneId !== id));
+  const dock = keepSlot && layout.dock ? replace(layout.dock, id, vacancy(layout, id)) : remove(layout.dock, id);
+  return { ...layout, panes, dock, floating: layout.floating.filter(pane => pane.id !== id), active: layout.active === id ? panes[0]?.id ?? null : layout.active };
 }
 /** Explicit revocation applies equally to chat and session-note panes. A missing
  * row or unavailable transport is not a revocation; callers supply directory proof. */

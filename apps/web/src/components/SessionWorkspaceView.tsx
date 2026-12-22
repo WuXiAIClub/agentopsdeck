@@ -4,7 +4,7 @@ import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo,
 import { createPortal } from 'react-dom';
 import { flushSync } from 'react-dom';
 import type { BoardSummary, OrchestrationEvent, OrchestrationGroup, OrchestrationGroupSummary, OrchestrationTask, SessionSummary } from '@agentopsdeck/shared';
-import { Bot, Link2, Lock, LockOpen, Columns2, Rows2, Grid2X2, PanelsTopLeft, PictureInPicture2, PanelBottom, GripHorizontal, ChevronDown, ChevronUp, X, StickyNote, Maximize2, Minimize2, Expand, Monitor, Network, Share2, Sun, Moon } from 'lucide-react';
+import { Bot, Link2, Lock, LockOpen, Columns2, Rows2, Grid2X2, PanelsTopLeft, PictureInPicture2, PanelBottom, GripHorizontal, ChevronDown, ChevronUp, X, StickyNote, Maximize2, Minimize2, Expand, Monitor, Network, Share2, Sun, Moon, MessageCircleQuestion } from 'lucide-react';
 import { OrchestrationRoleBadge, WorkspaceOrchestrationDrawer } from './WorkspaceOrchestrationDrawer';
 import { ConnectorMark } from './ConnectorMark';
 import { PaneToolbarScope } from './PaneToolbar';
@@ -24,7 +24,7 @@ import { setDockFrame, expandPaneIntoFreeSpace, projectWorkspace, resizePaneEdge
 import { alignWorkspaceRect, type AlignmentGuide, type SnapEdge } from '../lib/workspace-snap';
 import { useI18n } from '../lib/i18n';
 import { displayTitle } from '../lib/session-utils';
-import { arrangeDock, emptyWorkspace, equalizeDock, closeWorkspacePane, dockPaneIds, dockSubagentCompanionPane, insertWorkspacePane, fitFloating, floatWorkspacePane, findDockDrop, placeWorkspacePane,
+import { arrangeDock, emptyWorkspace, equalizeDock, closeWorkspacePane, removeDockVacancy, dockPaneIds, dockSubagentCompanionPane, insertWorkspacePane, fitFloating, floatWorkspacePane, findDockDrop, placeWorkspacePane,
   resizeDock, previewSessionCardDrop, previewResourceDrop, isSessionPane, paneKey, pruneWorkspaceSessions, closePreviewPanes, openDashboardPane, openResourcePane, selectWorkspaceSession, canPlaceWorkspacePane, MAX_RESOURCE_PANES, type DockDrop, type PaneRect, type FloatingPane, type WorkspacePreset, type NotebookPane } from '../lib/workspace-layout';
 import { currentSessionCardDrag, endSessionCardDrag, sessionCardDragType } from '../lib/session-card-drag';
 import { useVisibleSessions } from '../lib/visible-sessions';
@@ -378,7 +378,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
     // parent, so use the physical workspace boundary for its context menu.
     const context = (event: MouseEvent) => {
       const target = event.target;
-      if (!(target instanceof Element) || event.defaultPrevented || target.closest('.os-desktop-shell, input, textarea, select, [contenteditable]:not([contenteditable="false"]), a, .workspace-task-card, .workspace-session-hub-list')) return;
+      if (!(target instanceof Element) || event.defaultPrevented || target.closest('.os-desktop-shell, input, textarea, select, [contenteditable]:not([contenteditable="false"]), a, .workspace-task-card, .workspace-session-hub-list, .workspace-terminal')) return;
       // A selection elsewhere must not disable the entire workspace's menu.
       // Keep the browser's copy menu only when right-clicking selected content.
       const selection = window.getSelection();
@@ -1021,7 +1021,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
         if (companion?.hasLiveDispatch) dismissedSubagentWavesRef.current.set(sKey, companion.waveId);
       }
     }
-    setLayout(value => closeWorkspacePane(value, id));
+    setLayout(value => closeWorkspacePane(value, id, { preserveSlot: true }));
     if (maximizedId === id) setMaximizedId(undefined);
     const next = visible.find(pane => pane.id !== id && pane.session)?.session;
     if (removed?.sessionKey === selected?.sessionKey) {
@@ -1666,8 +1666,8 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
       </div>
       </div>;
   const controls = <div className="session-workspace-controls" role="toolbar" aria-label={t('Chat layout')}>{settings}
-    <button type="button" className="workspace-labeled-tool" disabled={!scope} aria-label={t('Quick question')} title={`${t('Quick question')} · Ctrl/⌘+Shift+K`} onClick={() => setQuickChatOpen(true)}><Bot size={15} /><span>{t('Ask')}</span></button>
-    <WorkspaceBoardPicker scope={scope ?? ''} onOpen={openBoardResource} labeled disabled={!scope} />
+    <button type="button" className="workspace-icon-tool" disabled={!scope} aria-label={t('Quick question')} title={`${t('Quick question')} · Ctrl/⌘+Shift+K`} onClick={() => setQuickChatOpen(true)}><MessageCircleQuestion size={16} aria-hidden="true" /></button>
+    <WorkspaceBoardPicker scope={scope ?? ''} onOpen={openBoardResource} disabled={!scope} />
     <details className="session-workspace-presets" onToggle={event => setPresetMenuOpen(event.currentTarget.open)} onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; setPresetMenuOpen(false); event.currentTarget.querySelector('summary')?.focus(); } }} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) { event.currentTarget.open = false; setPresetMenuOpen(false); } }}>
       <summary ref={presetSummaryRef} aria-label={t('Layout presets')} title={t('Layout presets')}><PanelsTopLeft size={15} /></summary>{presetMenuOpen ? renderResourceMenu(presetMenuRef) : null}
     </details></div>;
@@ -1850,7 +1850,10 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
       ) : null}
       {scope && <Suspense fallback={null}><AntigravityQuotaFlowOverlay surface={surface} /></Suspense>}
       {maximized ? <button type="button" className="pane-maximize-scrim" aria-label={t('Restore pane')} onClick={() => setMaximizedId(undefined)} /> : null}
-      {[...geometry.empty].map(([id, rect]) => <div key={id} className="session-workspace-vacancy" style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}><span>{t('Drop a session here')}</span></div>)}
+      {[...geometry.empty].map(([id, rect]) => <div key={id} className="session-workspace-vacancy" style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}>
+        <span>{t('Drop a session here')}</span>
+        {!locked && <button type="button" className="session-workspace-vacancy-close" aria-label={t('Close empty slot')} title={t('Close empty slot')} onClick={() => setLayout(value => removeDockVacancy(value, id))}><X size={13} aria-hidden="true" /></button>}
+      </div>)}
       {visible.map(pane => {
         const floating = current.floating.find(item => item.id === pane.id);
         const enlarged = maximized === pane.id;

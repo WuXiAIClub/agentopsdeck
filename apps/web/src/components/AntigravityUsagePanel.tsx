@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Clock3, RefreshCw, ShieldAlert, ShieldCheck, Sparkles, X } from 'lucide-react';
 import type {
   AntigravityQuotaGuardSnapshot,
@@ -15,6 +15,36 @@ import { ResourceAction, ResourceTitle, ResourceToolbar } from './ResourceToolba
 import './antigravity-quota-card.css';
 
 const AUTO_REFRESH_INTERVAL_MS = 60_000;
+const QUOTA_CACHE_PREFIX = 'agentopsdeck:antigravity-quota-cache:';
+
+type CachedQuotaEntry = {
+  usage: AntigravityUsage;
+  quotaGuard?: AntigravityQuotaGuardSnapshot | undefined;
+};
+
+function quotaCacheKey(scope: string, connection: string): string {
+  return `${QUOTA_CACHE_PREFIX}${JSON.stringify([scope, connection || '__local__'])}`;
+}
+
+function readCachedQuota(scope: string, connection: string): CachedQuotaEntry | undefined {
+  if (!scope) return undefined;
+  try {
+    const raw = window.localStorage.getItem(quotaCacheKey(scope, connection));
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as CachedQuotaEntry;
+    if (parsed?.usage && typeof parsed.usage.sampledAt === 'number' && Array.isArray(parsed.usage.groups)) {
+      return parsed;
+    }
+  } catch { /* ignore storage errors */ }
+  return undefined;
+}
+
+function writeCachedQuota(scope: string, connection: string, entry: CachedQuotaEntry): void {
+  if (!scope) return;
+  try {
+    window.localStorage.setItem(quotaCacheKey(scope, connection), JSON.stringify(entry));
+  } catch { /* ignore quota/storage errors */ }
+}
 
 function pickDefaultConnection(connections: HubConnection[]): string {
   const enabled = connections.filter(conn => conn.status !== 'disabled');
@@ -52,6 +82,7 @@ export default function AntigravityUsagePanel({ scope, cardId = 'account' }: { s
   const [savingGuard, setSavingGuard] = useState(false);
   const [guardError, setGuardError] = useState(false);
   const [guardSettingsOpen, setGuardSettingsOpen] = useState(false);
+  const lastGoodRef = useRef<Map<string, CachedQuotaEntry>>(new Map());
   const selectionKey = `antigravity-quota:${cardId}`;
 
   useEffect(() => subscribeRecoveryScope(() => {
@@ -59,6 +90,7 @@ export default function AntigravityUsagePanel({ scope, cardId = 'account' }: { s
     setConnections([]);
     setConnectionsLoaded(false);
     setSelectedConnection('');
+    lastGoodRef.current.clear();
     setResult(undefined);
     setGuardDirty(false);
     setGuardError(false);
@@ -110,6 +142,14 @@ export default function AntigravityUsagePanel({ scope, cardId = 'account' }: { s
     if (!scope || scope !== recoveryScope() || !connectionsLoaded) return;
     const controller = new AbortController();
     const targetConnection = selectedConnection;
+    const cacheId = quotaCacheKey(scope, targetConnection);
+    const getCached = () => {
+      const mem = lastGoodRef.current.get(cacheId);
+      if (mem) return mem;
+      const disk = readCachedQuota(scope, targetConnection);
+      if (disk) lastGoodRef.current.set(cacheId, disk);
+      return disk;
+    };
     const update = (
       usage?: AntigravityUsage | null,
       quotaGuard?: AntigravityQuotaGuardSnapshot,
@@ -127,8 +167,21 @@ export default function AntigravityUsagePanel({ scope, cardId = 'account' }: { s
       ? api.connectionAntigravityUsage(targetConnection, controller.signal)
       : api.antigravityUsage(controller.signal);
     void request.then(
-      response => update(response.usage, response.quotaGuard),
+      response => {
+        if (response.usage) {
+          const entry: CachedQuotaEntry = { usage: response.usage, quotaGuard: response.quotaGuard };
+          lastGoodRef.current.set(cacheId, entry);
+          writeCachedQuota(scope, targetConnection, entry);
+        }
+        update(response.usage, response.quotaGuard);
+      },
       error => {
+        // Keep displaying the last successful quota until the next refresh succeeds.
+        const cached = getCached();
+        if (cached) {
+          update(cached.usage, cached.quotaGuard, false);
+          return;
+        }
         if (targetConnection && error instanceof ApiResponseError && error.status === 404) {
           update(undefined, undefined, true);
           return;
@@ -141,11 +194,13 @@ export default function AntigravityUsagePanel({ scope, cardId = 'account' }: { s
 
   if (!scope || scope !== recoveryScope()) return null;
   const activeConnObj = connections.find(conn => conn.id === selectedConnection);
+  const activeCacheId = quotaCacheKey(scope, selectedConnection);
+  const cachedFallback = lastGoodRef.current.get(activeCacheId) ?? readCachedQuota(scope, selectedConnection);
   const busy = !connectionsLoaded || result?.generation !== generation || result?.connection !== selectedConnection;
   const currentResult = result?.connection === selectedConnection ? result : undefined;
-  const usage = currentResult?.usage;
-  const quotaGuard = currentResult?.quotaGuard;
-  const unsupported = currentResult?.unsupported === true;
+  const usage = currentResult?.usage !== undefined ? currentResult.usage : cachedFallback?.usage;
+  const quotaGuard = currentResult?.quotaGuard ?? cachedFallback?.quotaGuard;
+  const unsupported = currentResult?.unsupported === true && usage === undefined;
   const policyChanged = Boolean(
     quotaGuard
     && (draftReserve !== quotaGuard.policy.reservePercent || draftAction !== quotaGuard.policy.action),

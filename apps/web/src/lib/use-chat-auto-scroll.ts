@@ -222,8 +222,10 @@ export function useChatAutoScroll({ containerRef, followingRef, enabled, selecti
         && !event.target.closest('button, input, textarea, select, summary, a, [role="button"]')) selectingRef.current = true;
     };
     const releaseSelection = () => {
+      const wasSelecting = selectingRef.current;
       selectingRef.current = false;
       touchingRef.current = false;
+      if (wasSelecting && bottomGap(container) > BOTTOM_ZONE_PX) return;
       scrollToBottom();
     };
     const selectionChange = () => { if (!selectingRef.current && !current.current.selectionActive()) scrollToBottom(); };

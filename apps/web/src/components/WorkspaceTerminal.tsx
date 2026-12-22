@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { Play, Square, RefreshCw, TerminalSquare, ShieldAlert, LoaderCircle, Minus, Plus } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { Play, Square, RefreshCw, TerminalSquare, ShieldAlert, LoaderCircle, Minus, Plus, Copy, ClipboardPaste, CheckSquare, Eraser } from 'lucide-react';
 import { ResourceAction, ResourceTitle, ResourceToolbar } from './ResourceToolbar';
+import { WorkspaceContextMenu } from './WorkspaceContextMenu';
 import { Terminal as XTerminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
@@ -42,6 +43,7 @@ export default function WorkspaceTerminal({ scope, cardId }: { scope: string; ca
   const [accessControl, setAccessControl] = useState<{ canManage: boolean; isLocal: boolean; enabled: boolean; canToggle: boolean; reason?: string } | undefined>(undefined);
   const [enablingAccess, setEnablingAccess] = useState(false);
   const [enableError, setEnableError] = useState('');
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; hasSelection: boolean } | undefined>(undefined);
   const mounted = useRef(false), starting = useRef<AbortController | undefined>(undefined);
   const desiredTarget = useRef<{ connection: string; target: string } | undefined>(saved);
   const autoResume = useRef<TerminalPreference | undefined>(undefined), leaving = useRef(false);
@@ -69,12 +71,57 @@ export default function WorkspaceTerminal({ scope, cardId }: { scope: string; ca
   const fail = () => { stop(); if (valid()) setError('stream'); };
   const flush = async (value: Live) => {
     if (value.sending || live.current !== value || !valid() || !value.buffer) return;
-    const data = value.buffer; value.buffer = ''; value.sending = true;
+    const data = value.buffer.slice(0, 4096);
+    value.buffer = value.buffer.slice(data.length);
+    value.sending = true;
     try {
       const result = await api.terminalInput(value.connection, value.id, ++value.sequence, data, value.controller.signal);
       if (!result.accepted) throw Error('Input not confirmed');
     } catch { if (live.current === value) fail(); }
-    finally { value.sending = false; if (live.current === value && value.buffer) value.timer = setTimeout(() => void flush(value), 40); }
+    finally { value.sending = false; if (live.current === value && value.buffer) value.timer = setTimeout(() => void flush(value), 20); }
+  };
+  const copySelection = useCallback(async () => {
+    const selectedText = terminal.current?.getSelection() ?? '';
+    if (!selectedText) return;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(selectedText);
+        return;
+      }
+    } catch { /* fall through to legacy copy */ }
+    try {
+      const area = document.createElement('textarea');
+      area.value = selectedText;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand('copy');
+      area.remove();
+    } catch { /* ignore */ }
+  }, []);
+  const pasteFromClipboard = useCallback(async () => {
+    if (!live.current || !terminal.current) return;
+    try {
+      if (!navigator.clipboard?.readText) return;
+      const text = await navigator.clipboard.readText();
+      if (text && live.current && terminal.current) {
+        terminal.current.paste(text);
+        terminal.current.focus();
+      }
+    } catch { /* clipboard read denied or unavailable */ }
+  }, []);
+  const closeContextMenu = useCallback(() => {
+    setContextMenu(undefined);
+    if (live.current) {
+      window.setTimeout(() => { if (mounted.current && live.current) terminal.current?.focus(); }, 0);
+    }
+  }, []);
+  const handleContextMenu = (event: ReactMouseEvent<HTMLElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setContextMenu({ x: event.clientX, y: event.clientY, hasSelection: Boolean(terminal.current?.hasSelection()) });
   };
   useEffect(() => {
     mounted.current = true;
@@ -93,11 +140,38 @@ export default function WorkspaceTerminal({ scope, cardId }: { scope: string; ca
       }
       return true;
     });
+    const isMac = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
+    term.attachCustomKeyEventHandler(event => {
+      if (event.type !== 'keydown') return true;
+      const key = event.key.toLowerCase();
+      const copyChord = (isMac && event.metaKey && !event.ctrlKey && !event.altKey && key === 'c')
+        || (event.ctrlKey && event.shiftKey && !event.metaKey && !event.altKey && key === 'c')
+        || (event.ctrlKey && !event.shiftKey && !event.metaKey && !event.altKey && key === 'c' && term.hasSelection());
+      if (copyChord) {
+        if (term.hasSelection()) {
+          event.preventDefault();
+          void copySelection();
+          return false;
+        }
+        return true;
+      }
+      if (event.ctrlKey && event.shiftKey && !event.metaKey && !event.altKey && key === 'v') {
+        event.preventDefault();
+        void pasteFromClipboard();
+        return false;
+      }
+      if (isMac && event.metaKey && !event.ctrlKey && !event.altKey && key === 'a') {
+        event.preventDefault();
+        term.selectAll();
+        return false;
+      }
+      return true;
+    });
     const subscription = term.onData(data => {
       const value = live.current;
       if (!value || !valid()) return;
-      if (value.buffer.length + data.length > 8192) { fail(); return; }
-      value.buffer += data; clearTimeout(value.timer); value.timer = setTimeout(() => void flush(value), 40);
+      if (value.buffer.length + data.length > 65536) { fail(); return; }
+      value.buffer += data; clearTimeout(value.timer); value.timer = setTimeout(() => void flush(value), 20);
     });
     let resizeTimer: ReturnType<typeof setTimeout>, previous = '', resizing = false, resizeAgain = false;
     const resize = async () => {
@@ -247,7 +321,7 @@ export default function WorkspaceTerminal({ scope, cardId }: { scope: string; ca
     : error === 'catalog' ? 'Could not load Connector terminals. Check the connection and retry; no terminal was started.'
       : error === 'start' ? 'Terminal startup was not confirmed. It was not retried automatically.'
         : 'Terminal disconnected. Input was not retried; reconnect explicitly.';
-  return <section className="workspace-terminal" aria-label={t('Connector terminal')}>
+  return <section className="workspace-terminal" aria-label={t('Connector terminal')} onContextMenu={handleContextMenu}>
     <ResourceTitle>{selectedConnectionLabel ? `${t('Connector terminal')} · ${selectedConnectionLabel}` : t('Connector terminal')}</ResourceTitle>
     <ResourceToolbar>
       {!running ? <select name="workspaceterminal-select-1" aria-label={t('Choose a Connector')} value={connection} disabled={busy} onChange={e => { autoResume.current = undefined; resolvedConnection.current = ''; setConnection(e.target.value); }}><option value="">{t('Choose a Connector')}</option>{connections.map(c => <option key={c.id} value={c.id}>{c.environmentLabel || c.label}</option>)}</select>
@@ -263,7 +337,7 @@ export default function WorkspaceTerminal({ scope, cardId }: { scope: string; ca
       {(running || starting.current) ? <ResourceAction label={t('Stop')} className="danger" onClick={stop}><Square size={15}/></ResourceAction> : <ResourceAction label={t('Start terminal')} disabled={!target || busy || !!error} onClick={() => void start()}><Play size={15}/></ResourceAction>}
       {!running && <ResourceAction label={t('Refresh')} disabled={busy} onClick={() => { autoResume.current = undefined; resolvedConnection.current = ''; if (target) desiredTarget.current = { connection, target }; setReload(n => n + 1); }}><RefreshCw size={15}/></ResourceAction>}
     </ResourceToolbar>
-    <div className="workspace-terminal-stage">
+    <div className="workspace-terminal-stage" onMouseUp={() => { if (running && !terminal.current?.hasSelection()) terminal.current?.focus(); }}>
       <div ref={host} className="workspace-terminal-screen" inert={!running} />
       {!running && <div className="workspace-terminal-welcome">
         {busy ? <LoaderCircle size={28} className="terminal-loading-icon" /> : <TerminalSquare size={30} />}
@@ -304,5 +378,14 @@ export default function WorkspaceTerminal({ scope, cardId }: { scope: string; ca
       <p>{t('Refresh opens a new shell. Commands and previous output are never replayed.')}</p>
       <p>{t('Closing disconnects the terminal. Detached jobs may continue. Output is not saved in chat history.')}</p>
     </details>}
+    {contextMenu && <WorkspaceContextMenu point={contextMenu} close={closeContextMenu} label="Terminal actions">
+      <button type="button" role="menuitem" disabled={!contextMenu.hasSelection} onClick={() => { void copySelection(); closeContextMenu(); }}><Copy size={15} />{t('Copy')}</button>
+      <button type="button" role="menuitem" disabled={!running} onClick={() => { void pasteFromClipboard(); closeContextMenu(); }}><ClipboardPaste size={15} />{t('Paste')}</button>
+      <button type="button" role="menuitem" disabled={!running} onClick={() => { terminal.current?.selectAll(); closeContextMenu(); }}><CheckSquare size={15} />{t('Select all')}</button>
+      <button type="button" role="menuitem" disabled={!running} onClick={() => { terminal.current?.clear(); closeContextMenu(); }}><Eraser size={15} />{t('Clear terminal')}</button>
+      {(running || starting.current)
+        ? <button type="button" role="menuitem" onClick={() => { stop(); closeContextMenu(); }}><Square size={15} />{t('Stop')}</button>
+        : <button type="button" role="menuitem" disabled={!target || busy || !!error} onClick={() => { void start(); closeContextMenu(); }}><Play size={15} />{t('Connect terminal')}</button>}
+    </WorkspaceContextMenu>}
   </section>;
 }

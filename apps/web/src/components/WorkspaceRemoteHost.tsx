@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Smartphone } from 'lucide-react';
 import { remoteCatalogKey, remoteTelemetryKey, type RemoteCommand, type RemoteDevice, type RemoteOutcome, type RemoteSnapshot } from '@agentopsdeck/shared';
 import { api, ApiResponseError } from '../api';
 import { useI18n } from '../lib/i18n';
@@ -165,7 +166,7 @@ export default function WorkspaceRemoteHost({ snapshot, execute }: { snapshot: O
     return () => window.removeEventListener('pointerdown', closeOnOutsideDown, true);
   }, []);
 
-  return <details ref={detailsRef} className="workspace-remote-host" onToggle={e => setOpen(e.currentTarget.open)}><summary ref={summaryRef} aria-label={t('Phone remote')}>{t('Phone remote')}</summary><div ref={popoverRef}>
+  return <details ref={detailsRef} className="workspace-remote-host" onToggle={e => setOpen(e.currentTarget.open)}><summary ref={summaryRef} aria-label={t('Phone remote')} title={t('Phone remote')}><Smartphone size={16} aria-hidden="true" /></summary><div ref={popoverRef}>
     <label>{t('Device name')}<input name="workspaceremotehost-input-1" value={name} maxLength={80} disabled={enabled} onChange={e => setName(e.target.value)} /></label>
     <p>{t('Your phone can focus panels, transfer drafts, and explicitly send messages to open sessions.')}</p>
     <button type="button" disabled={!name.trim()} onClick={() => setEnabled(v => !v)}>{t(enabled ? 'Disable remote control' : 'Enable remote control')}</button>

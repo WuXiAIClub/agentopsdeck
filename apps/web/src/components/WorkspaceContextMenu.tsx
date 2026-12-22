@@ -4,7 +4,7 @@ import { applyContextMenuPosition, handleContextMenuKeyDown } from '../lib/conte
 import { useI18n } from '../lib/i18n';
 
 /** Top-layer menu is independent of pane clipping and floating z-order. */
-export function WorkspaceContextMenu({ point, close, children, label = 'Workspace actions' }: { point: { x: number; y: number }; close: () => void; children: ReactNode; label?: 'Workspace actions' | 'Task actions' }) {
+export function WorkspaceContextMenu({ point, close, children, label = 'Workspace actions' }: { point: { x: number; y: number }; close: () => void; children: ReactNode; label?: 'Workspace actions' | 'Task actions' | 'Terminal actions' }) {
   const ref = useRef<HTMLDivElement>(null);
   const { t } = useI18n();
   useLayoutEffect(() => {
@@ -30,7 +30,7 @@ export function WorkspaceContextMenu({ point, close, children, label = 'Workspac
       window.removeEventListener('agentopsdeck:auth-required', close);
     };
   }, [point, close]);
-  return createPortal(<div ref={ref} popover="manual" className="workspace-context-menu" role={label === 'Task actions' ? 'menu' : undefined} aria-label={t(label)}
+  return createPortal(<div ref={ref} popover="manual" className="workspace-context-menu" role={label === 'Task actions' || label === 'Terminal actions' ? 'menu' : undefined} aria-label={t(label)}
     onToggle={event => { if (event.newState === 'closed') close(); }} onContextMenu={event => event.preventDefault()}
     onClick={event => { if ((event.target as HTMLElement).closest('button:not(:disabled)')) close(); }}
     onKeyDown={event => handleContextMenuKeyDown(event, close)}>{children}</div>, document.body);

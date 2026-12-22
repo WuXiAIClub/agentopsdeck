@@ -396,6 +396,9 @@
 }
 
 .workspace-session-hub-stage-body > .desktop-session-frame {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
   border-radius: 0;
   border: 0;
 }
