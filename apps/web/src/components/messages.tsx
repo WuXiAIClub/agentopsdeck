@@ -179,10 +179,10 @@ export function createDesktopMessageProjector() {
 }
 
 // Desktop attaches internal tool output to nearby chat messages so execution records do not look like reordered chat bubbles.
-export const DesktopMessageWithTools = React.memo(function DesktopMessageWithTools({ message, attachedTools, isRecent, onMediaLoad }: { message: ChatMessage; attachedTools: ChatMessage[] | undefined; isRecent: boolean; onMediaLoad: (() => void) | undefined }) {
+export const DesktopMessageWithTools = React.memo(function DesktopMessageWithTools({ message, attachedTools, isRecent, onMediaLoad, remote = false }: { message: ChatMessage; attachedTools: ChatMessage[] | undefined; isRecent: boolean; onMediaLoad: (() => void) | undefined; remote?: boolean }) {
   return <div className="desktop-message-with-tools">
     {attachedTools?.length ? <DesktopToolTimeline messages={attachedTools} attached /> : null}
-    <DesktopMessageBubble message={message} isRecent={isRecent} onMediaLoad={onMediaLoad} />
+    <DesktopMessageBubble message={message} isRecent={isRecent} onMediaLoad={onMediaLoad} {...(remote ? { remote: true } : {})} />
   </div>;
 });
 
@@ -878,13 +878,13 @@ function MessageBubbleContent({ message, isRecent, onMediaLoad }: { message: Cha
   </article>;
 }
 
-const DesktopMessageBubble = React.memo(function DesktopMessageBubble({ message, isRecent, onMediaLoad }: { message: ChatMessage; isRecent: boolean; onMediaLoad: (() => void) | undefined }) {
+const DesktopMessageBubble = React.memo(function DesktopMessageBubble({ message, isRecent, onMediaLoad, remote = false }: { message: ChatMessage; isRecent: boolean; onMediaLoad: (() => void) | undefined; remote?: boolean }) {
   return <RenderRecoveryBoundary key={`${message.sessionKey}:${message.id}`} scope="message" plainText={typeof message.text === 'string' ? assistantDisplayText(message) : undefined}>
-    <DesktopMessageBubbleContent message={message} isRecent={isRecent} onMediaLoad={onMediaLoad} />
+    <DesktopMessageBubbleContent message={message} isRecent={isRecent} onMediaLoad={onMediaLoad} {...(remote ? { remote: true } : {})} />
   </RenderRecoveryBoundary>;
 });
 
-function DesktopMessageBubbleContent({ message, isRecent, onMediaLoad }: { message: ChatMessage; isRecent: boolean; onMediaLoad: (() => void) | undefined }) {
+function DesktopMessageBubbleContent({ message, isRecent, onMediaLoad, remote = false }: { message: ChatMessage; isRecent: boolean; onMediaLoad: (() => void) | undefined; remote?: boolean }) {
   const { t: tr } = useI18n();
   const rawText = readableText(assistantDisplayText(message));
   const text = hasInvalidAssistantOutput(message) ? tr(INVALID_ASSISTANT_OUTPUT_TEXT) : displayMessageText(rawText);
@@ -941,13 +941,13 @@ function DesktopMessageBubbleContent({ message, isRecent, onMediaLoad }: { messa
           </span>
         </div>
       )}
-      <QueueMessageBody message={message}>{hasText ? <MarkdownText text={displayText} media={message.media} tone={isUser ? 'user' : 'default'} /> : null}</QueueMessageBody>
+      <QueueMessageBody message={message}>{hasText ? <MarkdownText text={displayText} media={message.media} tone={isUser ? 'user' : 'default'} {...(remote ? { remote: true } : {})} /> : null}</QueueMessageBody>
       <DesktopMessageMedia media={message.media} onLoad={onMediaLoad} />
       {failureText && isUser ? <p className={cn('mt-2 text-xs font-black', isUser ? 'text-red-100' : 'text-red-600')}>{failureText}</p> : null}
       <UnknownDeliveryHint message={message} />
       <MessageDelivery message={message} />
       <footer className="message-footer">
-        <MessageReadingActions text={hasText ? displayText : ''} media={message.media} />
+        <MessageReadingActions text={hasText ? displayText : ''} media={message.media} {...(remote ? { remote: true } : {})} />
         <MessageTimestamp createdAt={message.createdAt} isUser={isUser} variant="desktop" />
       </footer>
     </article>

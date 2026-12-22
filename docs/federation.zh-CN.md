@@ -4,7 +4,7 @@
 
 [English](federation.md) · [文档](README.zh-CN.md)
 
-每人继续使用自己的 Hub。支持在 UI 中动态选择任意运行时的本机会话（Codex、Claude Code、Antigravity、Hermes、OpenClaw）发起分享，无需修改 JSON 或重启服务，冷会话历史支持按需加载。接收端（`hub` 或 `all` 角色）会在「会话 → 共享会话 → 收到的邀请」自动拉取待接受邀请，接受后以 Markdown 渲染正文并展示真实标题与来源标签，也可直接打开到个人桌面并排协作。分享默认只读，不包含文件访问、工具原文、执行审批或其他 Connector 的自动转发。历史和后续正文可能含敏感信息，发布前请确认。接收端管理员控制配对客户端身份，必须可信。
+每人继续使用自己的 Hub。支持在 UI 中动态选择任意运行时的本机会话（Codex、Claude Code、Antigravity、Hermes、OpenClaw）发起分享（默认长期有效 `hours: 0`，也支持 `30d`/`7d`/`24h`/`1h`），无需修改 JSON 或重启服务，冷会话历史支持按需加载。双端 Hub 支持**直连 mTLS** 与 **HTTPS 应用层签名对端传输**（`/api/federation/peer/v1/*`，可直接穿透 Cloudflare Tunnel 等 TLS 终结型 HTTP 隧道）。接收端（`hub` 或 `all` 角色）会在「会话 → 共享会话 → 收到的邀请」自动拉取待接受邀请，接受后复用原生气泡、Markdown、工具时间线、媒体与只读文件引用代理、模型/思考/重命名/用量控制以及 Hub/发送者来源审计日志（`federation_message_audit`），并支持全部 26 类工作区卡片打包分享。接收端管理员控制配对客户端身份，必须可信。
 
 一体化发布端支持两种协作执行模式：
 - **原生会话协作（默认在未配置 `executionProfiles` 时启用，或显式设置 `allowNativeCollaboration: true`）**：管理员在分享时勾选「参与协作」或在已接受的邀请上开启发送后，协作者的普通提示词会经由联邦 `TurnQueue` 串行投递到真实会话，保留 `commandId` 幂等去重、可选 `defaultBudget: {"payer":"host","turnsPerDay":100}` 每日轮次配额，并严格拦截 `/stop`、`/compact`、`/approve` 等控制类斜杠命令。

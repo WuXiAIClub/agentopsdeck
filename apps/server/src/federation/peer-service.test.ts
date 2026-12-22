@@ -609,6 +609,11 @@ test('HTTPS application-layer signed peer transport works through TLS-terminatin
   assert.equal(isFederatedPeerRequest(new Request(`https://x${PEER_RELAY_PREFIX}/invitations/pending`)), true);
   assert.equal(isFederatedPeerRequest(new Request('https://x/api/hub/v1/sessions/state')), false);
   assert.equal(isAllowedHubProxyPath(`${PEER_RELAY_PREFIX}/invitations/pending`), false);
+  assert.equal(isAllowedHubProxyPath('/api/%61uth/login'), false);
+  assert.equal(isAllowedHubProxyPath('/api/hub/v1/%74okens'), false);
+  assert.equal(isAllowedHubProxyPath('/api/hub/v1/%252e%252e/auth/login'), false);
+  assert.equal(isAllowedHubProxyPath('/api/AUTH/login'), false);
+  assert.equal(isAllowedHubProxyPath('/api/sessions/test/messages'), true);
   assert.equal(pubService.management?.pairingBundle?.().relayOrigin, 'https://aodclaw.example.com');
 
   const subIdentity = { cert: readFileSync(subCert.cert), key: readFileSync(subCert.key), ca: readFileSync(pubCert.cert) };

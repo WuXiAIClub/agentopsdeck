@@ -34,8 +34,9 @@ export function isSensitiveSourcePath(filePath: string) {
   const resolved = path.resolve(filePath);
   const parts = resolved.split(/[\\/]/).filter(Boolean).map(part => part.toLowerCase());
   if (!parts.length) return true;
-  if (resolved.startsWith('/') && (SENSITIVE_SYSTEM_ROOTS.has(parts[0]!)
-    || parts[0] === 'var' && parts[1] !== undefined && ['run', 'lib', 'log', 'backups', 'spool', 'mail'].includes(parts[1]))) return true;
+  const effectiveParts = parts[0] === 'private' && (parts[1] === 'etc' || parts[1] === 'var') ? parts.slice(1) : parts;
+  if (resolved.startsWith('/') && (SENSITIVE_SYSTEM_ROOTS.has(effectiveParts[0]!)
+    || effectiveParts[0] === 'var' && effectiveParts[1] !== undefined && ['run', 'lib', 'log', 'backups', 'spool', 'mail'].includes(effectiveParts[1]))) return true;
   const base = parts.at(-1)!;
   if (base.startsWith('.env.') || SENSITIVE_EXACT_NAMES.has(base) || SENSITIVE_EXT_RE.test(base) || SENSITIVE_NAME_RE.test(base)) return true;
   return parts.some(part => SENSITIVE_SEGMENTS.has(part));

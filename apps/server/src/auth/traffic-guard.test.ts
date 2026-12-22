@@ -5,6 +5,7 @@ import { TrafficGuard } from './traffic-guard.js';
 import { authRequestSource } from './request-source.js';
 import { registerApplicationAuthorization } from './application-authorization.js';
 import { AuthAuditLog } from './security.js';
+import { normalizeRateLimitSubject } from '../auth-p2-hardening.js';
 
 test('TrafficGuard enforces sliding-window rate limits and recovers after window expires', () => {
   let now = 10_000;
@@ -158,4 +159,27 @@ test('registerApplicationAuthorization enforces TrafficGuard bans on auth failur
   } finally {
     await authz.close();
   }
+});
+
+test('normalizeRateLimitSubject expands compressed IPv6 addresses to exact /64 prefixes', () => {
+  assert.equal(normalizeRateLimitSubject('2001:db8::1'), '2001:0db8:0000:0000::/64');
+  assert.equal(normalizeRateLimitSubject('2001:db8::2'), '2001:0db8:0000:0000::/64');
+  assert.notEqual(normalizeRateLimitSubject('2001:db8::1'), normalizeRateLimitSubject('2001:db8:1::1'));
+});
+
+test('TrafficGuard never bans the shared overflow bucket on failure bursts', () => {
+  const guard = new TrafficGuard({
+    name: 'test-overflow-no-ban',
+    maxRequestsPerWindow: 50,
+    requestWindowMs: 60_000,
+    maxFailures: 2,
+    failureWindowMs: 60_000,
+    banDurationsMs: [60_000],
+    maxBuckets: 1,
+    now: () => 1_000,
+  });
+  guard.check('203.0.113.1');
+  assert.equal(guard.recordFailure('198.51.100.1').banned, false);
+  assert.equal(guard.recordFailure('198.51.100.2').banned, false);
+  assert.equal(guard.check('198.51.100.3').allowed, true);
 });

@@ -1719,6 +1719,7 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
                       attachedTools={item.attachedTools}
                       isRecent={idx >= renderedItems.length - 4}
                       onMediaLoad={undefined}
+                      remote
                     />
                   </div>
                 );

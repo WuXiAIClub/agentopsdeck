@@ -69,10 +69,10 @@ export function registerApplicationAuthorization(app: Hono, deps: {
         }
       }
     }
-    const runTrackedNext = async () => {
+    const runTrackedNext = async (authenticated = false) => {
       await next();
       if (!trackTraffic) return;
-      if (c.res.status === 401 || c.res.status === 403) {
+      if (c.res.status === 401 || (!authenticated && c.res.status === 403)) {
         trafficGuard.recordFailure(subject, `http_${c.res.status}`);
       } else if (c.res.status >= 200 && c.res.status < 400) {
         trafficGuard.recordSuccess(subject);
@@ -121,7 +121,7 @@ export function registerApplicationAuthorization(app: Hono, deps: {
       // unresolved Promise as true. Standalone authority remains independent.
       const allowed = deps.hasHub ? actor !== undefined
         : (await reads.run(c.req.raw, 6, () => deps.authorize(c.req.raw))).value === true;
-      if (allowed || deps.signedStream(c.req.raw) === true) return runTrackedNext();
+      if (allowed || deps.signedStream(c.req.raw) === true) return runTrackedNext(allowed);
       if (trackTraffic) trafficGuard.recordFailure(subject, 'missing_or_invalid_access_key');
       await persistence.run(14, () => deps.audit.append({
         event: 'api_authz', outcome: 'failure', ...fingerprintRequest(c.req.raw), reason: 'missing_or_invalid_access_key',

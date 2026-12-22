@@ -224,10 +224,11 @@ async function assembleAsyncHub(config: ServerConfig, link?: LocalHubLink, optio
           }
         } else {
           const { startAsyncFederation } = await import('./federation/async-federation-owner.js');
-          const { isAllowedHubProxyPath } = await import('./federation/hub-proxy-path.js');
+          const { normalizeAllowedHubProxyPath } = await import('./federation/hub-proxy-path.js');
           const hubProxy = config.accessKey
             ? async (input: { method: string; path: string; contentType?: string; body?: Uint8Array; signal: AbortSignal }) => {
-                if (!isAllowedHubProxyPath(input.path)) {
+                const safePath = normalizeAllowedHubProxyPath(input.path);
+                if (!safePath) {
                   return { status: 403, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Path not allowed"}')) };
                 }
                 const authHeader = `Bearer ${config.accessKey}`;
@@ -240,13 +241,43 @@ async function assembleAsyncHub(config: ServerConfig, link?: LocalHubLink, optio
                   if (recScope) headers['x-agentopsdeck-recovery-scope'] = recScope;
                 }
                 const hasBody = input.body && input.body.byteLength > 0 && input.method !== 'GET' && input.method !== 'HEAD';
-                const res = await app.fetch(new Request('http://local.hub' + input.path, {
+                const res = await app.fetch(new Request('http://local.hub' + safePath, {
                   method: input.method,
                   headers,
                   signal: input.signal,
                   ...(hasBody ? { body: Buffer.from(input.body!) } : {}),
                 }));
-                const buf = new Uint8Array(await res.arrayBuffer());
+                const maxResponseBytes = 8 * 1024 * 1024;
+                const rawLen = Number(res.headers.get('content-length'));
+                if (Number.isFinite(rawLen) && rawLen > maxResponseBytes) {
+                  await res.body?.cancel();
+                  return { status: 413, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Response too large"}')) };
+                }
+                let buf: Uint8Array;
+                if (!res.body) {
+                  buf = new Uint8Array(0);
+                } else {
+                  const reader = res.body.getReader();
+                  const chunks: Buffer[] = [];
+                  let total = 0;
+                  try {
+                    for (;;) {
+                      const { done, value } = await reader.read();
+                      if (done) break;
+                      if (value && value.byteLength > 0) {
+                        total += value.byteLength;
+                        if (total > maxResponseBytes) {
+                          await reader.cancel().catch(() => undefined);
+                          return { status: 413, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Response too large"}')) };
+                        }
+                        chunks.push(Buffer.from(value.buffer, value.byteOffset, value.byteLength));
+                      }
+                    }
+                    buf = total === 0 ? new Uint8Array(0) : new Uint8Array(Buffer.concat(chunks, total));
+                  } finally {
+                    reader.releaseLock();
+                  }
+                }
                 return { status: res.status, contentType: res.headers.get('content-type') || 'application/octet-stream', body: buf };
               }
             : undefined;

@@ -136,9 +136,15 @@ export function createPublicationHandler(peers: readonly PeerRoute[] | PeerRoute
           || typeof data.path !== 'string' || !data.path.startsWith('/api/')) {
           return new Response(null, { status: 400 });
         }
-        const body = typeof data.bodyBase64 === 'string' && data.bodyBase64.length > 0
-          ? new Uint8Array(Buffer.from(data.bodyBase64, 'base64'))
-          : undefined;
+        let body: Uint8Array | undefined;
+        if (typeof data.bodyBase64 === 'string' && data.bodyBase64.length > 0) {
+          if (data.bodyBase64.length > Math.ceil((8 * 1024 * 1024) / 3) * 4 || data.bodyBase64.length % 4 !== 0 || /[^A-Za-z0-9+/=]/.test(data.bodyBase64)) {
+            return new Response(null, { status: 400 });
+          }
+          const decoded = Buffer.from(data.bodyBase64, 'base64');
+          if (decoded.byteLength > 8 * 1024 * 1024) return new Response(null, { status: 413 });
+          body = new Uint8Array(decoded);
+        }
         const senderLabel = data.sender && typeof data.sender === 'object' && typeof data.sender.label === 'string'
           ? data.sender.label
           : undefined;

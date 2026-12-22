@@ -6,8 +6,9 @@ A bilingual, self-hosted operations deck for multi-agent, multi-host sessions.
 Current target release: **v1.0.8** (weekly release train — see
 [CHANGELOG.md](CHANGELOG.md) and [license status](LICENSE-STATUS.md)).
 
-**Release blocked:** the [detailed source audit](docs/open-source-review-1.0.0.md)
-records unresolved risks and incomplete semantic coverage despite clean dependency audits.
+**Cross-Hub audit & release notes:** see [CHANGELOG.md](CHANGELOG.md) and
+[docs/open-source-review-1.0.0.md](docs/open-source-review-1.0.0.md) for historical
+review context and remaining items.
 
 **Start here:** [Install](docs/installation.md) · [User guide](docs/user-guide.md) ·
 [Configuration](docs/configuration.md) · [Session sharing & federation](docs/federation.md) ·
@@ -21,8 +22,9 @@ records unresolved risks and incomplete semantic coverage despite clean dependen
 ## Included
 
 - **Multi-Hub & Multi-Connector Architecture**: Hub / Connector / `all` server roles, a responsive React PWA (lazy-loaded feature chunks), and English / Simplified Chinese UI.
-- **Cross-Hub Resource Federation & Hot Pairing** ([guide](docs/federation.md)): opt-in mTLS session sharing across independent Hubs with zero-restart pairing cards (dynamic mTLS trusted leaf refresh & strict fingerprint pinning), incoming invitations inbox, dynamic sharing across all local runtimes (Codex, Claude Code, Antigravity, Hermes, OpenClaw), bounded native collaboration with slash-command guardrails & UTC turn budgets, restricted native/isolated session creation, multi-source failover, and shared workspace layouts.
-- **Session Operations & Recovery**: session history, messages and tool timelines, queues, workspace boards, TipTap `3.35` Markdown notes, files, WebAuthn Passkeys (`@simplewebauthn` v14), and permissions; execution-identity recovery, cold-load stopped-recovery proofs, and `outcome_unknown` queue protections.
+- **Cross-Hub Resource Federation & Hot Pairing** ([guide](docs/federation.md)): opt-in session sharing across independent Hubs via **direct mTLS** or **HTTPS application-layer signed peer transport** (`/api/federation/peer/v1/*`, works natively behind TLS-terminating HTTP tunnels such as Cloudflare Tunnel), zero-restart pairing cards (dynamic mTLS trusted leaf refresh & strict fingerprint pinning), permanent sharing default (`hours: 0`), 1-click deck sharing across all 26 card kinds, native composer/tool/media/settings parity, incoming invitations inbox, bounded native collaboration with Hub/sender provenance audit logs, multi-source failover, and read-only publisher-proxied file previews.
+- **Built-in Traffic Protection**: memory-bounded `TrafficGuard` sliding-window rate limiting (IPv6 `/64` bucketing, overflow bucket protection) and escalating temporary bans across regular Auth/Hub, Hub-to-Hub federation, and Hub-to-Connector boundaries.
+- **Session Operations & Recovery**: session history, messages and tool timelines, queues, workspace boards, TipTap `3.35` Markdown notes, files (including local `file://` URI previews), Antigravity image attachments, WebAuthn Passkeys (`@simplewebauthn` v14), and permissions; execution-identity recovery, cold-load stopped-recovery proofs, and `outcome_unknown` queue protections.
 - **Autonomous Multi-Agent Orchestration** ([guide](docs/orchestration.md)): event-driven Connector SSE directive harvesting, Moderator / Worker / Reviewer / Observer roles, live Orchestration Stage, Card Stack, and Notebook Group workspace cards with HiDPI compact-screen ergonomics.
 - **Zero-Interruption Upgrades**: graceful drain, post-restart auto-resume ledger, and cross-platform [detached runtime daemons](docs/codex-daemon.md) (Codex & Antigravity).
 - **Low-Latency Streaming & Media**: multi-page durable SSE catch-up paired with ephemeral fast-path updates, drag-and-drop image upload compression, and a floating image lightbox with fit/1:1 zoom.
@@ -42,7 +44,7 @@ Use a reviewed source checkout/archive and run commands from its root. There is
 no public clone URL or prebuilt installer promised yet. Linux source startup is
 verified; other platforms and containers require separate acceptance.
 
-Requirements: Node.js 22.13 or newer, pnpm 9.15.0, and a C++ build toolchain for
+Requirements: Node.js 22.16 or newer, pnpm 9.15.0, and a C++ build toolchain for
 the existing terminal dependency. Native runtimes are optional and installed separately.
 
 ```sh

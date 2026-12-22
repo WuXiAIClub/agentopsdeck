@@ -1,27 +1,46 @@
-export function isAllowedHubProxyPath(rawPath: string): boolean {
-  if (!rawPath || !rawPath.startsWith('/api/') || rawPath.length > 4096) return false;
-  if (/[\x00-\x1f\s\\]/.test(rawPath) || rawPath.startsWith('//')) return false;
-  let pathname: string;
+import { posix } from 'node:path';
+
+const BLOCKED_HUB_PROXY_PREFIXES = [
+  '/api/auth',
+  '/api/federation/peer',
+  '/api/hub/v1/federation',
+  '/api/hub/v1/access',
+  '/api/hub/v1/tokens',
+  '/api/hub/v1/users',
+  '/api/hub/v1/passkeys',
+  '/api/hub/v1/pairing',
+  '/api/connector',
+] as const;
+
+export function normalizeAllowedHubProxyPath(rawPath: string): string | undefined {
+  if (!rawPath || !rawPath.startsWith('/api/') || rawPath.length > 4096) return undefined;
+  if (/[\x00-\x1f\s\\]/.test(rawPath) || rawPath.startsWith('//')) return undefined;
+  const [pathPart = '', queryPart] = rawPath.split('?', 2);
+  // Reject double-encoding or encoded path separators/dots inside the route path.
+  if (/%(?:25|2e|2f|5c)/i.test(pathPart)) return undefined;
+  let decoded: string;
   try {
-    const decoded = decodeURIComponent(rawPath.split('?')[0] ?? '');
-    if (decoded.includes('..') || decoded.includes('\\') || /[\x00-\x1f]/.test(decoded)) return false;
-    pathname = new URL('http://local.hub' + rawPath).pathname;
+    decoded = decodeURIComponent(pathPart);
   } catch {
-    return false;
+    return undefined;
   }
-  const blocked = [
-    '/api/auth',
-    '/api/federation/peer',
-    '/api/hub/v1/federation',
-    '/api/hub/v1/access',
-    '/api/hub/v1/tokens',
-    '/api/hub/v1/users',
-    '/api/hub/v1/passkeys',
-    '/api/hub/v1/pairing',
-    '/api/connector',
-  ];
-  for (const prefix of blocked) {
-    if (pathname === prefix || pathname.startsWith(prefix + '/')) return false;
+  if (decoded.includes('..') || decoded.includes('\\') || /[\x00-\x1f]/.test(decoded)) return undefined;
+  let url: URL;
+  try {
+    url = new URL('http://local.hub' + rawPath);
+  } catch {
+    return undefined;
   }
-  return pathname.startsWith('/api/');
+  const canonicalRaw = url.pathname.toLowerCase();
+  const canonicalDecoded = posix.normalize(decoded).toLowerCase();
+  for (const prefix of BLOCKED_HUB_PROXY_PREFIXES) {
+    if (canonicalRaw === prefix || canonicalRaw.startsWith(prefix + '/')) return undefined;
+    if (canonicalDecoded === prefix || canonicalDecoded.startsWith(prefix + '/')) return undefined;
+  }
+  if (!canonicalRaw.startsWith('/api/') || !canonicalDecoded.startsWith('/api/')) return undefined;
+  return url.pathname + (queryPart !== undefined ? url.search : '');
+}
+
+export function isAllowedHubProxyPath(rawPath: string): boolean {
+  return normalizeAllowedHubProxyPath(rawPath) !== undefined;
 }

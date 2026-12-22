@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 
-const source = readFileSync(fileURLToPath(new URL('./LongTextReference.tsx', import.meta.url)), 'utf8');
+const source = readFileSync(new URL('src/components/LongTextReference.tsx', `file://${process.cwd()}/`), 'utf8');
 
 test('LongTextReference keeps editable composers visible when crossing the long-text threshold', () => {
   assert.match(source, /const \[userCollapsed, setUserCollapsed\] = useState\(false\);/);

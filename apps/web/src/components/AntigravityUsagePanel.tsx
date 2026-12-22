@@ -122,7 +122,7 @@ export default function AntigravityUsagePanel({ scope, cardId = 'account' }: { s
       setConnectionsLoaded(true);
     });
     return () => { alive = false; };
-  }, [scope, epoch, selectionKey]);
+  }, [scope, epoch, selectionKey, api]);
 
   useEffect(() => {
     if (!scope || scope !== recoveryScope()) return;
@@ -193,7 +193,7 @@ export default function AntigravityUsagePanel({ scope, cardId = 'account' }: { s
       },
     );
     return () => controller.abort();
-  }, [scope, epoch, connectionsLoaded, selectedConnection, generation, guardDirty]);
+  }, [scope, epoch, connectionsLoaded, selectedConnection, generation, guardDirty, api]);
 
   if (!scope || scope !== recoveryScope()) return null;
   const activeConnObj = connections.find(conn => conn.id === selectedConnection);

@@ -6,8 +6,8 @@
 当前目标版本：**v1.0.8**（遵循周度发布列车，详见
 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md) 与 [许可状态](LICENSE-STATUS.md)）。
 
-**发布阻断：**[详细源码审查](docs/open-source-review-1.0.0.zh-CN.md)记录了未修复风险
-和未完成的语义覆盖；依赖零告警不等于源码安全通过。
+**版本说明与审查记录：**详见 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md) 与
+[docs/open-source-review-1.0.0.zh-CN.md](docs/open-source-review-1.0.0.zh-CN.md) 了解历史审查结论与后续跟踪项。
 
 **从这里开始：**[安装](docs/installation.zh-CN.md) · [使用](docs/user-guide.zh-CN.md) ·
 [配置](docs/configuration.zh-CN.md) · [跨 Hub 联邦共享](docs/federation.zh-CN.md) ·
@@ -21,8 +21,9 @@
 ## 包含的能力
 
 - **多 Hub 与多 Connector 架构**：支持 Hub / Connector / `all` 一体化部署角色、按需懒加载的响应式 React PWA 与中英文双语界面。
-- **跨 Hub 资源联邦与热配对**（[指南](docs/federation.zh-CN.md)）：可选开启的 mTLS 跨 Hub 会话共享，支持配对卡片免重启热配对（服务端动态刷新受信叶证书上下文 + 客户端严格指纹钉扎）、收件箱自动拉取待接受邀请、全运行时本机会话动态分享（Codex / Claude Code / Antigravity / Hermes / OpenClaw）、带斜杠命令防护与 UTC 每日轮次配额的原生协作、受限创建、多源故障回退与共享工作区布局。
-- **会话运维与高可靠恢复**：会话历史、消息与工具时间线、排队控制、工作区看板、TipTap `3.35` 富文本 Markdown 笔记、文件浏览、WebAuthn Passkey（`@simplewebauthn` v14）与权限管理；内置执行身份恢复、冷启动历史停止证明与 `outcome_unknown` 队列保护。
+- **跨 Hub 资源联邦与热配对**（[指南](docs/federation.zh-CN.md)）：可选开启的跨 Hub 会话共享，同时支持**直连 mTLS** 与 **HTTPS 应用层签名对端传输**（`/api/federation/peer/v1/*`，可直接穿过 Cloudflare Tunnel 等 TLS 终结型 HTTP 隧道）；支持配对卡片免重启热配对（动态刷新受信叶证书 + 严格指纹钉扎）、默认长期共享（`hours: 0`）、全 26 类卡片一键打包分享、原生输入区/工具时间线/媒体/模型设置对等体验、收件箱自动拉取待接受邀请、带 Hub/发送者来源审计的协作、多源故障回退，以及经发布端代理的只读文件引用预览。
+- **内置流量防护**：内存有界的 `TrafficGuard` 滑窗限流（IPv6 `/64` 精确展开分桶、共享溢出桶不连坐封禁）与递增临时封禁，覆盖常规 Auth/Hub、Hub ↔ Hub 联邦与 Hub ↔ Connector 三层边界。
+- **会话运维与高可靠恢复**：会话历史、消息与工具时间线、排队控制、工作区看板、TipTap `3.35` 富文本 Markdown 笔记、文件浏览（含本地 `file://` URI 预览）、Antigravity 图片附件转发、WebAuthn Passkey（`@simplewebauthn` v14）与权限管理；内置执行身份恢复、冷启动历史停止证明与 `outcome_unknown` 队列保护。
 - **后台自主多智能体编排**（[指南](docs/orchestration.zh-CN.md)）：事件驱动的 Connector SSE 精准指令收割、主持人 / 执行者 / 评审者 / 观察者角色、动态编排舞台、堆叠卡片组与笔记本组工作区卡片，并针对高分小屏优化紧凑布局。
 - **零中断升级与守护进程**：升级优雅排空、重启后自动续接账本及跨平台[独立运行时守护进程](docs/codex-daemon.md)（Codex 与 Antigravity）。
 - **低延迟流式传输与多媒体**：支持连续多页无卡顿追赶的持久 SSE + 临时快路径推送、拖拽图片压缩上传与悬浮预览灯箱（适应窗口 / 1:1 缩放）。
@@ -39,7 +40,7 @@ SQLite 数据库、外部配置与 Hub/Connector `v1` 协议向下兼容。
 使用已审查的源码检出／压缩包，在其根目录执行命令；当前不承诺已有公开
 clone 地址或预编译安装包。Linux 源码启动已验证，其他平台及容器需另行验收。
 
-需要 Node.js 22.13+、pnpm 9.15.0，以及现有终端依赖需要的 C++ 构建工具。
+需要 Node.js 22.16+、pnpm 9.15.0，以及现有终端依赖需要的 C++ 构建工具。
 原生智能体需另行安装和配置，默认不启用。
 
 ```sh

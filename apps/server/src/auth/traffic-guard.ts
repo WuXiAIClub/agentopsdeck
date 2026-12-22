@@ -175,7 +175,14 @@ export class TrafficGuard {
   recordFailure(rawSubject: string, reason?: string): TrafficGuardFailureResult {
     const now = this.nowFn();
     this.pruneIdle(now);
+    const key = this.normalizeKey(rawSubject);
+    const isOverflow = !this.buckets.has(key) && this.buckets.size >= this.maxBuckets;
     const bucket = this.getOrCreateBucket(rawSubject, now);
+    // Overflow bucket protects memory only: never ban unrelated healthy clients
+    // sharing the overflow fallback when cardinality saturates.
+    if (isOverflow || key === OVERFLOW_KEY) {
+      return { banned: false, failureCount: 0, strike: 0 };
+    }
     if (bucket.bannedUntil > now) {
       return {
         banned: true,

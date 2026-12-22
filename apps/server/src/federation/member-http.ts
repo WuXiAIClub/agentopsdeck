@@ -605,13 +605,37 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     const sessionKey = c.req.query('sessionKey') || undefined;
     return c.json({ entries: management?.audit?.({ limit, ...(sessionKey ? { sessionKey } : {}) }) ?? [] });
   });
-  app.all('/proxy/:binding/*', bodyLimit({ maxSize: 8 * 1024 * 1024 }), async c => {
+  const safePeerResponseHeaders = (rawType: string | null | undefined, cacheControl: string): Record<string, string> => {
+    const normalized = (rawType || 'application/octet-stream').split(';', 1)[0]!.trim().toLowerCase();
+    const safeInline = new Set([
+      'image/png', 'image/jpeg', 'image/webp', 'image/gif',
+      'application/json', 'text/plain', 'text/markdown', 'text/csv',
+      'application/pdf', 'video/mp4', 'video/webm',
+      'audio/mpeg', 'audio/wav', 'audio/ogg', 'audio/webm',
+    ]);
+    if (safeInline.has(normalized)) {
+      return {
+        'content-type': rawType || normalized,
+        'x-content-type-options': 'nosniff',
+        'cache-control': cacheControl,
+      };
+    }
+    return {
+      'content-type': 'application/octet-stream',
+      'content-disposition': 'attachment',
+      'content-security-policy': 'sandbox',
+      'x-content-type-options': 'nosniff',
+      'cache-control': cacheControl,
+    };
+  };
+  app.all('/proxy/:binding/*', bodyLimit({ maxSize: Math.floor(5.5 * 1024 * 1024) }), async c => {
     const method = c.req.method.toUpperCase();
     if (!['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) return c.body(null, 405);
     const binding = c.req.param('binding');
     if (!/^[a-zA-Z0-9_-][a-zA-Z0-9_.:-]{0,255}$/.test(binding)) return c.body(null, 400);
     const actor = scoped.get(c.req) ?? actors.get(c.req.raw);
     if (!actor) return c.body(null, 401);
+    if (!admins.has(c.req.raw)) return c.body(null, 403);
     if (method !== 'GET' && method !== 'HEAD') {
       if (!c.req.header('x-agentopsdeck-recovery-scope')) return c.body(null, 409);
       await checks.get(c.req)?.();
@@ -640,8 +664,10 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
       ...(bodyBase64 ? { bodyBase64 } : {}),
     });
     const resBytes = reply.status === 204 || method === 'HEAD' ? null : new Uint8Array(await reply.arrayBuffer());
-    const resType = reply.headers.get('content-type') || 'application/octet-stream';
-    return new Response(resBytes, { status: reply.status, headers: { 'content-type': resType, 'cache-control': 'private, no-store' } });
+    return new Response(resBytes, {
+      status: reply.status,
+      headers: safePeerResponseHeaders(reply.headers.get('content-type'), 'private, no-store'),
+    });
   });
   const rewriteSnapshotMessages = (mount: string, messages: Array<Record<string, unknown>>) =>
     messages.map(msg => {
@@ -918,14 +944,12 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
           });
         }
         if (reply.status !== 200) { await reply.body?.cancel(); continue; }
-        const contentType = reply.headers.get('content-type') || 'application/octet-stream';
         const bytes = new Uint8Array(await reply.arrayBuffer());
         return new Response(bytes, {
           status: 200,
           headers: {
-            'content-type': contentType,
+            ...safePeerResponseHeaders(reply.headers.get('content-type'), 'private, max-age=300, must-revalidate'),
             ...(etag ? { etag } : {}),
-            'cache-control': 'private, max-age=300, must-revalidate',
           },
         });
       } catch { /* Try next source if available. */ }

@@ -548,11 +548,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1362
+            "line": 1361
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1378
+            "line": 1377
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/agents/:agentId/sessions",
@@ -576,7 +576,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1354
+            "line": 1353
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/agents/antigravity/sessions",
@@ -600,7 +600,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1354
+            "line": 1353
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/agents/claude-code/sessions",
@@ -624,7 +624,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1354
+            "line": 1353
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/agents/ghcp/sessions",
@@ -694,7 +694,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 708
+            "line": 725
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -720,7 +720,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 731
+            "line": 748
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -748,7 +748,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 684
+            "line": 701
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -776,7 +776,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 472
+            "line": 489
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -1050,7 +1050,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 520
+            "line": 537
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -1078,7 +1078,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 616
+            "line": 633
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -1106,7 +1106,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 452
+            "line": 469
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -1162,7 +1162,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 417
+            "line": 434
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -1308,7 +1308,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 661
+            "line": 678
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -1336,7 +1336,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 581
+            "line": 598
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -1364,7 +1364,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 547
+            "line": 564
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -1392,7 +1392,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 534
+            "line": 551
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -3856,7 +3856,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-hub-async.ts",
-            "line": 260
+            "line": 322
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
@@ -3892,7 +3892,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-hub-async.ts",
-            "line": 264
+            "line": 326
           },
           {
             "file": "apps/server/src/routes/system.ts",

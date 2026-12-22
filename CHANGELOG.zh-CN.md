@@ -50,6 +50,10 @@
 - **self-update**：忽略已包含在 `currentRevision` 中的发布标签，避免误报更新提示（`60a03c7`）
 - **web**：平滑发送延迟与排队提示、稳定焦点/滚动与 `SessionHub` 自动跟随、关闭窗格保留空位不自动挤占、终端支持复制粘贴与独立右键菜单、Antigravity 额度失败保留上次缓存、左侧导航栏精简为纯图标悬浮提示、`prefers-reduced-motion` 提示收拢至工具栏红点气泡并新增小尺寸四环同心圆额度仪表、停靠/浮动窗格均支持四角拖拽缩放、右侧 `#` 输入导航限定在可见高度内滚动并优先展示最新输入（`fc91ef0`、`3e13440`）
 - **web**：修复粘贴超长文本（>4,000 字符）后输入框无法打字的问题——`LongTextReference` 可编辑模式改为仅在手动点击「折叠」时隐藏，跨阈值不丢焦点与 IME 状态；并在 `use-pane-hover-focus.ts` 中于 `paste` 与非组合态 `input` 时清理残留 `composing` 状态（`8fbce38`）
+- **antigravity**：修复 `AntigravityOwnedRuntime` 漏传 `sdk_attachments` 与 `context` 的问题，恢复 Hub → 远端 Antigravity Connector 图片附件经 ACP `session/prompt` 转发（`d8c72b0`）
+- **source-preview,federation**：`parseSourceReference` 支持解析本地 `file:///` 与 `file://localhost/` URI（继续拒绝远端主机）；跨 Hub 挂载会话支持经发布端联邦代理只读预览 `/api/hub/v1/federation/mounts/<uuid>/media/<messageId>/<sha256>`（禁用临时授权按钮、不读消费端本地磁盘），并将 `remote` 完整透传至 `DesktopMessageWithTools` / `DesktopMessageBubble`（`7f7c572`、`bf35188`）
+- **security**：完成 `1.0.8` 发布前安全加固——`/proxy/:binding/*` 校验 Hub 管理员权限、`hub-proxy-path.ts` 规范化并拦截双重编码/百分号编码/大小写绕过、`hubProxy` 响应流式限长 8 MiB 且 `/proxy` 请求上限设为 5.5 MiB 并严格校验 `bodyBase64`、对端代理响应统一加 `X-Content-Type-Options: nosniff` 并对非白名单 MIME 强制 `attachment` + `sandbox`、修复压缩 IPv6 `/64` 前缀展开、`TrafficGuard` 共享溢出桶不触发封禁、已认证成员 `403` 不计入鉴权失败封禁、`isSensitiveSourcePath` 规范化 macOS `/private/etc` 与 `/private/var`
+- **ci,i18n**：补齐 `MountedSessionControls`、`MountedSessionsGroup`、`SharedLayouts` 全部遗漏文案，更新 `application-local-hub-async.test.ts` 对 `pendingInvitations` 的断言，抽离零数据库依赖的 `hub-proxy-path.ts` 修复 `audit-production-database-roots.test.mjs`，并修复 `long-text-reference.test.ts` 在 `run-source-tests.mjs` 临时目录中的路径解析（`4c54d26`）
 - **web**：为 `useLayoutSync('current')` 增加 `shouldAutoApplyRemote` 保护，避免其他标签页或设备同步过来时静默替换当前已打开的非空布局（改为弹出冲突提示由用户决定）
 - **sse**：修复 `apps/server/src/hub/event-stream.ts` 持久事件多页补发在页间休眠 2 秒的问题，游标推进后立即连续读取下一页（`3999248`）
 - **codex**：修复 `cleanup-unconfirmed` 高频空转重试、`rollout-snapshot-wait` 误报、冷加载丢失历史停止证明以及 `abandonUnboundUnknown` 未清理无绑定执行记录导致队列阻塞的问题（`3aef0f3`、`8563601`、`cf63efc`）

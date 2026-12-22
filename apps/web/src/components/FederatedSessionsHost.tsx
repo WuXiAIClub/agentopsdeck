@@ -190,7 +190,7 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
           <div ref={scrollRef} onScroll={handleScroll} className="message-selection-surface h-full space-y-3 overflow-y-auto px-3 py-3">
             {items.map((item, idx) =>
               item.kind === 'message'
-                ? <DesktopMessageWithTools key={item.message.id} message={item.message} attachedTools={item.attachedTools} isRecent={idx >= items.length - 4} onMediaLoad={undefined} />
+                ? <DesktopMessageWithTools key={item.message.id} message={item.message} attachedTools={item.attachedTools} isRecent={idx >= items.length - 4} onMediaLoad={undefined} remote />
                 : null,
             )}
           </div>
