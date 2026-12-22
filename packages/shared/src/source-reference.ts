@@ -6,6 +6,13 @@ export function parseSourceReference(href: string): SourceReference | undefined 
   if (!href || href.length > 4096 || /[\x00-\x1f\x7f]/.test(href)) return undefined;
   let value: string;
   try { value = decodeURIComponent(href); } catch { return undefined; }
+  // Accept local file:// URIs (empty host or localhost only) so agent-emitted
+  // file:///... links resolve through AOD's preview instead of dead browser links.
+  if (/^file:\/\//i.test(value)) {
+    const local = value.replace(/^file:\/\/(?:localhost)?(?=\/)/i, '');
+    if (local === value) return undefined;
+    value = /^\/[A-Za-z]:[\\/]/.test(local) ? local.slice(1) : local;
+  }
   if (!/^(?:\/(?!\/)|[A-Za-z]:[\\/])/.test(value) || /[?\x00-\x1f\x7f]/.test(value)) return undefined;
   const match = /^(.*?)(?::([1-9]\d*)(?::[1-9]\d*)?|#L([1-9]\d*)(?:-L?([1-9]\d*))?)?$/.exec(value);
   if (!match) return undefined;

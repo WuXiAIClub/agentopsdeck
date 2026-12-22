@@ -5,9 +5,14 @@ import { sourceLink, isSourceMediaUrl, isSourcePreview } from './source-preview.
 
 test('source references support Unix, Mac, Windows, encoded spaces and line anchors without host hardcoding', () => {
   for (const [href, path, line] of [['/work/code.ts:118', '/work/code.ts', 118], ['/Users/me/my%20project/a.py#L2-L4', '/Users/me/my project/a.py', 2],
-    ['C:/project/a.ts:3:2', 'C:/project/a.ts', 3], ['/work/a.md', '/work/a.md', 1]] as const) {
+    ['C:/project/a.ts:3:2', 'C:/project/a.ts', 3], ['/work/a.md', '/work/a.md', 1],
+    ['file:///Users/me/卫生间地漏断层调研报告（客观完整版）.md', '/Users/me/卫生间地漏断层调研报告（客观完整版）.md', 1],
+    ['file://localhost/Users/me/a.ts#L7', '/Users/me/a.ts', 7],
+    ['file:///C:/project/a.ts:5', 'C:/project/a.ts', 5]] as const) {
     assert.equal(parseSourceReference(href)?.path, path); assert.equal(parseSourceReference(href)?.line, line);
   }
+  assert.equal(parseSourceReference('file://evil.example/work/a.ts'), undefined);
+  assert.equal(sourceLink('file:///Users/me/卫生间地漏不做断层说明（对外沟通版）.md', 'https://example.test')?.path, '/Users/me/卫生间地漏不做断层说明（对外沟通版）.md');
   assert.equal(sourceLink('https://example.test/work/a.ts:4', 'https://example.test')?.line, 4);
   assert.equal(sourceLink('https://other.test/work/a.ts:4', 'https://example.test'), undefined);
 });
