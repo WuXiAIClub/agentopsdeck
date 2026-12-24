@@ -115,7 +115,7 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
     setNotice('');
     try {
       const res = await json<{
-        id: string; revision: number; name?: string; grantedCount: number; reusedCount: number;
+        id: string; revision: number; name?: string; grantedCount: number; reusedCount: number; skippedRefs?: string[];
       }>(base + '/sharing/' + encodeURIComponent(peer.binding) + '/share-deck', {
         method: 'POST',
         body: JSON.stringify({
@@ -128,11 +128,19 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
         timeoutMs: 10000,
       });
       setComposerOpen(false);
-      setNotice(t('Shared "{name}" ({granted} new, {reused} reused)', {
-        name: res.name || trimmedName,
-        granted: String(res.grantedCount),
-        reused: String(res.reusedCount),
-      }));
+      const skippedCount = res.skippedRefs?.length ?? 0;
+      setNotice(skippedCount > 0
+        ? t('Shared "{name}" ({granted} new, {reused} reused, {skipped} skipped non-local)', {
+          name: res.name || trimmedName,
+          granted: String(res.grantedCount),
+          reused: String(res.reusedCount),
+          skipped: String(skippedCount),
+        })
+        : t('Shared "{name}" ({granted} new, {reused} reused)', {
+          name: res.name || trimmedName,
+          granted: String(res.grantedCount),
+          reused: String(res.reusedCount),
+        }));
     } catch {
       setError(true);
     } finally {

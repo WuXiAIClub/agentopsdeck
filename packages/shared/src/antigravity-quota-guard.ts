@@ -229,6 +229,21 @@ export function extractGeminiWeeklyQuota(
   return candidates[0];
 }
 
+/** Minimum forward jump in resetAt (10 min) treated as a new quota window, ignoring API clock jitter. */
+export const ANTIGRAVITY_QUOTA_RESET_JITTER_TOLERANCE_MS = 10 * 60 * 1_000;
+
+export function isNewQuotaResetWindow(
+  prevResetAt: number | null | undefined,
+  nextResetAt: number | null | undefined,
+  now?: number,
+): boolean {
+  if (prevResetAt === null || prevResetAt === undefined) return false;
+  if (nextResetAt !== null && nextResetAt !== undefined) {
+    return nextResetAt - prevResetAt >= ANTIGRAVITY_QUOTA_RESET_JITTER_TOLERANCE_MS;
+  }
+  return now !== undefined && now >= prevResetAt;
+}
+
 export function recordSessionQuotaDelta(
   state: AntigravitySessionQuotaBudgetState,
   beforeRemainingPercent: number | null,
@@ -236,13 +251,16 @@ export function recordSessionQuotaDelta(
   resetAt: number | null,
   now = Date.now(),
 ): AntigravitySessionQuotaBudgetState {
-  const windowReset = resetAt !== null && state.resetAt !== null && resetAt > state.resetAt;
+  const windowReset = isNewQuotaResetWindow(state.resetAt, resetAt, now)
+    || (state.resetAt !== null && now >= state.resetAt);
   const baseUsed = windowReset ? 0 : state.usedPercent;
-  const delta = beforeRemainingPercent !== null ? Math.max(0, roundOneDecimal(beforeRemainingPercent - afterRemainingPercent)) : 0;
+  const delta = !windowReset && beforeRemainingPercent !== null
+    ? Math.max(0, roundOneDecimal(beforeRemainingPercent - afterRemainingPercent))
+    : 0;
   return {
     ...state,
     usedPercent: roundOneDecimal(Math.min(100, baseUsed + delta)),
-    resetAt: resetAt ?? state.resetAt,
+    resetAt: resetAt ?? (windowReset ? null : state.resetAt),
     lastBeforeRemainingPercent: null,
     updatedAt: now,
   };
@@ -255,8 +273,10 @@ export function evaluateAntigravitySessionQuotaBudget(
   if (state.budgetPercent <= 0) {
     return { blocked: false, remainingBudgetPercent: 100 };
   }
-  const remaining = roundOneDecimal(Math.max(0, state.budgetPercent - state.usedPercent));
-  if (state.usedPercent < state.budgetPercent) {
+  const windowElapsed = state.resetAt !== null && now >= state.resetAt;
+  const effectiveUsed = windowElapsed ? 0 : state.usedPercent;
+  const remaining = roundOneDecimal(Math.max(0, state.budgetPercent - effectiveUsed));
+  if (effectiveUsed < state.budgetPercent) {
     return { blocked: false, remainingBudgetPercent: remaining };
   }
   const retryAt = state.resetAt && state.resetAt > now ? state.resetAt : now + 60 * 60 * 1000;
@@ -268,7 +288,7 @@ export function evaluateAntigravitySessionQuotaBudget(
       retryAt,
       retryAfterMs: Math.max(1_000, retryAt - now),
       detectedAt: now,
-      reason: `Session weekly quota budget reached (${state.usedPercent}% / ${state.budgetPercent}%) · queued until weekly reset`,
+      reason: `Session weekly quota budget reached (${effectiveUsed}% / ${state.budgetPercent}%) · queued until weekly reset`,
       autoRetry: true,
     },
   };

@@ -5481,6 +5481,22 @@ function SessionModelDialog({ session, onClose, onUpdated }: { session: SessionS
   </dialog>;
 }
 
+type DeferredSessionSettings = {
+  model: string | null;
+  thinking?: string | null;
+  isReset?: boolean;
+};
+const deferredSessionSettingsMap = new Map<string, DeferredSessionSettings>();
+const deferredSettingsListeners = new Set<() => void>();
+function setDeferredSessionSetting(sessionKey: string, value: DeferredSessionSettings | null) {
+  if (value === null) {
+    if (!deferredSessionSettingsMap.delete(sessionKey)) return;
+  } else {
+    deferredSessionSettingsMap.set(sessionKey, value);
+  }
+  for (const listener of deferredSettingsListeners) listener();
+}
+
 function SessionModelOverrideControl({ session, onUpdated, active = true }: { session: SessionSummary; onUpdated?: ((session: SessionEdit) => void | Promise<void>) | undefined; active?: boolean }) {
   const { t: tr } = useI18n();
   const { model: currentModel, thinking: currentThinking } = sessionRuntimeDraft(session);
@@ -5518,13 +5534,21 @@ function SessionModelOverrideControl({ session, onUpdated, active = true }: { se
     settingsEpoch.current++;
   }
   useEffect(() => () => { settingsEpoch.current++; }, []);
-  const [deferredSettings, setDeferredSettings] = useState<{ model: string | null; thinking?: string | null } | null>(null);
+  const [deferredSettings, setDeferredSettings] = useState<DeferredSessionSettings | null>(
+    () => deferredSessionSettingsMap.get(session.sessionKey) ?? null,
+  );
+  useEffect(() => {
+    const sync = () => setDeferredSettings(deferredSessionSettingsMap.get(session.sessionKey) ?? null);
+    sync();
+    deferredSettingsListeners.add(sync);
+    return () => { deferredSettingsListeners.delete(sync); };
+  }, [session.sessionKey]);
 
   useEffect(() => {
     const previous = previousRuntime.current;
     const current = { model: currentModel, thinking: currentThinking };
     if (previous.key !== session.sessionKey) {
-      setModelDraft(currentModel); setThinkingDraft(currentThinking); setCustomModel(false); setMessage(undefined); setSaving(false); setDeferredSettings(null);
+      setModelDraft(currentModel); setThinkingDraft(currentThinking); setCustomModel(false); setMessage(undefined); setSaving(false);
     } else {
       setModelDraft(draft => reconcileRuntimeDraft({ model: draft, thinking: previous.thinking }, previous, current).model);
       setThinkingDraft(draft => reconcileRuntimeDraft({ model: previous.model, thinking: draft }, previous, current).thinking);
@@ -5535,17 +5559,18 @@ function SessionModelOverrideControl({ session, onUpdated, active = true }: { se
   useEffect(() => {
     if (!deferredSettings || session.status === 'running' || saving) return;
     const payload = deferredSettings;
-    setDeferredSettings(null);
+    setDeferredSessionSetting(session.sessionKey, null);
     setSaving(true);
     const epoch = ++settingsEpoch.current;
-    void updateSettingsWithRecovery(session.sessionKey, payload)
+    const { isReset, ...requestBody } = payload;
+    void updateSettingsWithRecovery(session.sessionKey, requestBody)
       .then(async updatedSession => {
         if (settingsEpoch.current !== epoch) return;
-        setMessage(tr('Settings change accepted; refreshing current view.'));
+        setMessage(tr(isReset ? 'Settings reset accepted; refreshing current view.' : 'Settings change accepted; refreshing current view.'));
         await onUpdated?.(updatedSession);
       })
       .catch(error => {
-        if (settingsEpoch.current === epoch) setMessage(tr('Update unavailable: {error}', { error: error instanceof Error ? error.message : String(error) }));
+        if (settingsEpoch.current === epoch) setMessage(tr(isReset ? 'Reset unavailable: {error}' : 'Update unavailable: {error}', { error: error instanceof Error ? error.message : String(error) }));
       })
       .finally(() => {
         if (settingsEpoch.current === epoch) setSaving(false);
@@ -5556,12 +5581,13 @@ function SessionModelOverrideControl({ session, onUpdated, active = true }: { se
     const model = modelDraft.trim();
     const thinking = thinkingDraft.trim();
     if (saving || (model === currentModel && thinking === currentThinking)) return;
-    const payload = { model: model || null, ...(!sessionRuntimeUi(session).sdk ? { thinking: thinking || null } : {}) };
+    const payload: DeferredSessionSettings = { model: model || null, ...(!sessionRuntimeUi(session).sdk ? { thinking: thinking || null } : {}) };
     if (session.status === 'running') {
-      setDeferredSettings(payload);
+      setDeferredSessionSetting(session.sessionKey, payload);
       setMessage(tr('Queued: model settings will apply automatically after the current run finishes.'));
       return;
     }
+    setDeferredSessionSetting(session.sessionKey, null);
     setSaving(true);
     setMessage(undefined);
     const epoch = ++settingsEpoch.current;
@@ -5579,6 +5605,13 @@ function SessionModelOverrideControl({ session, onUpdated, active = true }: { se
 
   async function resetDefaults() {
     if ((!currentModel && !currentThinking) || saving) return;
+    const payload: DeferredSessionSettings = { model: null, ...(!sessionRuntimeUi(session).sdk ? { thinking: null } : {}), isReset: true };
+    if (session.status === 'running') {
+      setDeferredSessionSetting(session.sessionKey, payload);
+      setMessage(tr('Queued: model reset will apply automatically after the current run finishes.'));
+      return;
+    }
+    setDeferredSessionSetting(session.sessionKey, null);
     setSaving(true);
     setMessage(undefined);
     const epoch = ++settingsEpoch.current;
@@ -5615,6 +5648,7 @@ function SessionModelOverrideControl({ session, onUpdated, active = true }: { se
     </select> : null}
     {hasChanges ? <Button type="button" variant="primary" size="sm" className="desktop-chat-toolbar-control h-8 shrink-0 rounded-xl px-3 shadow-sm shadow-blue-200 transition-all" disabled={saving} onClick={() => void applyChanges()}>{saving ? tr("Applying…") : tr("Apply")}</Button> : null}
     {hasOverrides ? <Button type="button" variant="secondary" size="sm" className="h-8 shrink-0 rounded-xl border-slate-200/80 bg-white/75 text-slate-500" disabled={saving} onClick={() => void resetDefaults()} aria-label={sessionRuntimeUi(session).sdk ? tr('Reset model default') : tr('Reset model and thinking defaults')} title={sessionRuntimeUi(session).sdk ? tr('Reset model default') : tr('Reset model and thinking defaults')}><RotateCcw size={14} />{tr("Reset defaults")}</Button> : null}
+    {deferredSettings ? <Button type="button" variant="ghost" size="sm" className="h-8 shrink-0 rounded-xl px-2 text-xs text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/40" disabled={saving} onClick={() => { setDeferredSessionSetting(session.sessionKey, null); setMessage(undefined); }}>{tr("Cancel queued change")}</Button> : null}
     {message ? <span className="absolute right-0 top-full z-30 mt-2 max-w-sm rounded-xl border border-slate-200 bg-white p-3 text-xs font-normal text-slate-700 shadow-lg" role="status">{message}<button type="button" className="ml-2 underline" onClick={() => setMessage(undefined)}>{tr("Dismiss")}</button></span> : null}
   </div>;
 }

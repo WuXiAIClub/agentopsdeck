@@ -64,6 +64,7 @@ type Settings = {
     host: string;
     port: number;
     publicOrigin?: string;
+    relayOrigin?: string;
     allowNativeCollaboration?: boolean;
     allowNativeCreation?: boolean;
     defaultBudget?: { payer: string; turnsPerDay: number };
@@ -1416,8 +1417,9 @@ export async function startFederation(options: NonNullable<ServerConfig['federat
 
     if (publish) {
       if (!source) throw Error('Local Connector required');
-      const relayOrigin = runtimeOpts?.relayOrigin && /^https:\/\//.test(runtimeOpts.relayOrigin)
-        ? new URL(runtimeOpts.relayOrigin).origin
+      const rawRelayOrigin = runtimeOpts?.relayOrigin ?? publish.relayOrigin;
+      const relayOrigin = rawRelayOrigin && /^https:\/\//.test(rawRelayOrigin)
+        ? new URL(rawRelayOrigin).origin
         : undefined;
       publisher = preparePublisher(db, publish, source, pairingStore, relayOrigin);
       const server = publisher.server;

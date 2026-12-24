@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { GitFork, Loader2, X } from 'lucide-react';
 import type { ChatMessage, SendDeliveryMode, SessionSummary } from '@agentopsdeck/shared';
+import { useScopedApi, type HubConnection } from '../api';
 import { Button } from './ui/button';
 import { CaptionIconButton } from './CaptionIconButton';
 import { useI18n } from '../lib/i18n';
@@ -28,6 +29,13 @@ function currentAgentId(session: SessionSummary): string {
   return session.agentId || 'codex';
 }
 
+function currentConnectionId(session: SessionSummary): string {
+  const explicit = (session as SessionSummary & { envConnectionId?: string }).envConnectionId;
+  if (explicit && explicit.trim()) return explicit.trim();
+  if (session.sessionRef?.nodeId?.trim()) return session.sessionRef.nodeId.trim();
+  return 'local';
+}
+
 export type SessionHandoffButtonProps = {
   session: SessionSummary;
   messages: readonly ChatMessage[];
@@ -46,6 +54,9 @@ export function SessionHandoffButton({
   onError,
 }: SessionHandoffButtonProps) {
   const { t } = useI18n();
+  const api = useScopedApi();
+  const agentSelectId = useId();
+  const connectorSelectId = useId();
   const { shared, busy, stageLabel, error, runHandoff } = useSessionHandoff({
     session,
     messages,
@@ -54,10 +65,55 @@ export function SessionHandoffButton({
   });
   const [open, setOpen] = useState(false);
   const [targetAgent, setTargetAgent] = useState<string>(() => currentAgentId(session));
+  const [targetConnection, setTargetConnection] = useState<string>(() => currentConnectionId(session));
+  const [connections, setConnections] = useState<HubConnection[]>([]);
 
   useEffect(() => {
     setTargetAgent(currentAgentId(session));
+    setTargetConnection(currentConnectionId(session));
   }, [session.sessionKey, session.source, session.agentId]);
+
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !busy) setOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    void api.hubConnections()
+      .then(res => {
+        if (!alive) return;
+        const enabled = res.connections.filter(conn => conn.status !== 'disabled');
+        setConnections(enabled);
+      })
+      .catch(() => {
+        if (alive) setConnections([]);
+      });
+    return () => {
+      alive = false;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open, busy, api]);
+
+  const activeConnector = useMemo(
+    () => connections.find(conn => conn.id === targetConnection),
+    [connections, targetConnection],
+  );
+
+  const availableAgents = useMemo(() => {
+    const caps = activeConnector?.capabilities;
+    if (!caps?.length) return HANDOFF_AGENTS;
+    const matched = HANDOFF_AGENTS.filter(agent =>
+      caps.some(cap => cap === agent.id || cap.toLowerCase().includes(agent.id)),
+    );
+    return matched.length > 0 ? matched : HANDOFF_AGENTS;
+  }, [activeConnector]);
+
+  useEffect(() => {
+    if (availableAgents.some(a => a.id === targetAgent)) return;
+    const fallback = availableAgents[0]?.id;
+    if (fallback) setTargetAgent(fallback);
+  }, [availableAgents, targetAgent]);
 
   useEffect(() => {
     if (error && onError) onError(error);
@@ -97,23 +153,48 @@ export function SessionHandoffButton({
             <X size={14} aria-hidden="true" />
           </button>
         </div>
-        <div className="space-y-2 text-xs">
-          <label className="block font-medium text-slate-600 dark:text-slate-300" htmlFor="handoff-target-agent">
-            {t('Target agent')}
-          </label>
-          <select
-            id="handoff-target-agent"
-            value={targetAgent}
-            disabled={busy}
-            onChange={event => setTargetAgent(event.target.value)}
-            className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-          >
-            {HANDOFF_AGENTS.map(agent => (
-              <option key={agent.id} value={agent.id}>
-                {agent.label}
-              </option>
-            ))}
-          </select>
+        <div className="space-y-2.5 text-xs">
+          {connections.length > 1 && (
+            <div className="space-y-1">
+              <label className="block font-medium text-slate-600 dark:text-slate-300" htmlFor={connectorSelectId}>
+                {t('Connector')}
+              </label>
+              <select
+                id={connectorSelectId}
+                value={targetConnection}
+                disabled={busy}
+                onChange={event => setTargetConnection(event.target.value)}
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              >
+                {!connections.some(c => c.id === targetConnection) && (
+                  <option value={targetConnection}>{targetConnection}</option>
+                )}
+                {connections.map(conn => (
+                  <option key={conn.id} value={conn.id}>
+                    {conn.label}{conn.status !== 'enabled' ? ` (${conn.status})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div className="space-y-1">
+            <label className="block font-medium text-slate-600 dark:text-slate-300" htmlFor={agentSelectId}>
+              {t('Target agent')}
+            </label>
+            <select
+              id={agentSelectId}
+              value={targetAgent}
+              disabled={busy}
+              onChange={event => setTargetAgent(event.target.value)}
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            >
+              {availableAgents.map(agent => (
+                <option key={agent.id} value={agent.id}>
+                  {agent.label}
+                </option>
+              ))}
+            </select>
+          </div>
           <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
             {t('Creates a new session with this conversation summary and artifacts attached.')}
           </p>
@@ -129,8 +210,14 @@ export function SessionHandoffButton({
             disabled={busy}
             onClick={() => {
               const selected = targetAgent;
+              const selectedConn = targetConnection;
+              const selectedLabel = activeConnector?.label;
               setOpen(false);
-              void runHandoff({ agentId: selected });
+              void runHandoff({
+                agentId: selected,
+                connectionId: selectedConn,
+                ...(selectedLabel ? { envLabel: selectedLabel } : {}),
+              });
             }}
           >
             {busy ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : null}

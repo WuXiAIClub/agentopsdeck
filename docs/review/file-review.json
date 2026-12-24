@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3927,
+    "totalFiles": 3928,
     "byKind": {
       "config": 64,
       "docs": 71,
       "asset": 8,
       "test": 1877,
-      "runtime": 1893,
+      "runtime": 1894,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 116,
+      "web": 117,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3873,
+      "semantic": 3874,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3892,
+      "no-finding": 3893,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -3305,8 +3305,8 @@
     },
     {
       "path": "apps/server/src/antigravity/session-quota-budget.test.ts",
-      "size": 2455,
-      "sha256": "d9407a45b3e01f3907735f099e961e65060d974e593318a9389103dacffd2537",
+      "size": 3365,
+      "sha256": "bdef30bbc74c29255eaee2034fd7e2b16e1b0673907ef3524fd95d965085a43c",
       "module": "server",
       "kind": "test",
       "depth": "semantic",
@@ -3319,8 +3319,8 @@
     },
     {
       "path": "apps/server/src/antigravity/session-quota-budget.ts",
-      "size": 4154,
-      "sha256": "3bfc1b88e61b758c6033af27e1d222bbc2a42f87bf509e82250c065fc10c9f27",
+      "size": 4557,
+      "sha256": "ddf0b19c058e73c4af6d0707f65d195c24122a5d05842663cbeceb92ca2c5b9c",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -24723,8 +24723,8 @@
     },
     {
       "path": "apps/server/src/federation/runtime.ts",
-      "size": 71175,
-      "sha256": "8a71ae252372470879bb5505fbe959b5f645eda0754cc59690aa92ba4832723f",
+      "size": 71251,
+      "sha256": "c20442907b6e30d3c2abfc44e343968ac8f254cc74df0310337ceb9e6f884b56",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -47233,8 +47233,8 @@
     },
     {
       "path": "apps/web/src/components/AntigravityUsagePanel.tsx",
-      "size": 27925,
-      "sha256": "4c68f1222154ecda575f739fc4c45a4e869b256f66d2a2acb6b32a473f3c8670",
+      "size": 28176,
+      "sha256": "d4cda789de9d19f41b6a50e17504ef6b243b7aec04f75c65d3f1b5c1c0add8dd",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -47973,8 +47973,8 @@
     },
     {
       "path": "apps/web/src/components/MountedSessionsGroup.tsx",
-      "size": 95162,
-      "sha256": "4a7811d9ab6de71476f196e9b8ff894428e47030b4515ed283aaad52c4c423ef",
+      "size": 95687,
+      "sha256": "acee8515d5852e4a9469c49b3c32589f6e1b6ae9e525d7630a64dcbb294dceb8",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -48607,8 +48607,8 @@
     },
     {
       "path": "apps/web/src/components/SessionHandoffButton.tsx",
-      "size": 6074,
-      "sha256": "882bb70aefbcd819d1685b467756979118e6282dd499e4b03d63dd3a0df04eb9",
+      "size": 9640,
+      "sha256": "c4ce8978ac8e6e8ff5768764c17fe45f66d360939e1c16318fe67ce1c5c24064",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -48739,8 +48739,8 @@
     },
     {
       "path": "apps/web/src/components/SessionQuotaBudgetControl.tsx",
-      "size": 3001,
-      "sha256": "eeca1acc0d1e004af0ea9974479638c2c108f66f58a3b420c4aa1d2547de5f3c",
+      "size": 3092,
+      "sha256": "8929234a3ef2bf4b79a7f15af736a9cf18eeb72a867d75ab1c343e3c6a5d8c17",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -48940,8 +48940,8 @@
     },
     {
       "path": "apps/web/src/components/SharedLayouts.tsx",
-      "size": 16876,
-      "sha256": "29d0c2b417c6c871644f71142d79cfaef6f426938286dadeb95763a10b5b1aad",
+      "size": 17268,
+      "sha256": "42d73989abc88d99df33161d32c26badcae8148a1c14c88df439c734663444cf",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -49946,8 +49946,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceSessionHub.tsx",
-      "size": 70287,
-      "sha256": "d009048e61a34f488a48649684a24c653a34a2aceba3a3835c405b8bd2178743",
+      "size": 71978,
+      "sha256": "748dbae73a0ca13f892435f8014137ff3cb3273cb0d0ef51237c35850e5c2bfa",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -50355,8 +50355,8 @@
     },
     {
       "path": "apps/web/src/components/messages.tsx",
-      "size": 94243,
-      "sha256": "a244cca7a9ab66bc907ce963a9cb353ea6f8e7a28c692b7e4fead57439da8835",
+      "size": 94352,
+      "sha256": "397b2f6ab4e70cc4e90c8b64ac98dd8e047ebf8806c605e09c7f29194536fb35",
       "lineCount": 1281,
       "module": "web-ui",
       "kind": "runtime",
@@ -50604,8 +50604,8 @@
     },
     {
       "path": "apps/web/src/components/ui/edit-text.tsx",
-      "size": 2901,
-      "sha256": "74b30799ad7a96c00c53e3e2380c48de03fe17469595a459d7f515435e3e8c65",
+      "size": 3010,
+      "sha256": "f28327e9325fab78bf7122e425a43233661bb4dad38b49f764ab36c011191029",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -57272,8 +57272,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 349063,
-      "sha256": "2db2ec2c8191c5eca83070b65475b6a4323135e95726d661424319201d489618",
+      "size": 349585,
+      "sha256": "e4064f504eac6ae9c244948de3be3294c1300635cbffb8a092e3ee2dcca143a8",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -58942,8 +58942,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "789a4ba9ef6657dbd5a870b360094d2ed3e9171e741c1b8816fd9982a01a91ce",
-      "size": 429713,
+      "sha256": "860efa128e78f38cb40dbc46b2da9269dc9a3ddd462e98ea2128d3adcacda7a8",
+      "size": 431635,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
@@ -65790,8 +65790,8 @@
     },
     {
       "path": "packages/shared/src/antigravity-quota-guard.ts",
-      "size": 10527,
-      "sha256": "6f69175eac9d2dd4ffa76f1129452ec2c01c9ca8ef5fd57f8d9990116d80c471",
+      "size": 11341,
+      "sha256": "58befe97d4e9b3af10ab52fec5125d9ce61fcaa70d9ad813c07ee6fd41739473",
       "module": "shared",
       "kind": "runtime",
       "depth": "semantic",
@@ -66134,8 +66134,8 @@
     },
     {
       "path": "packages/shared/src/index.ts",
-      "size": 21490,
-      "sha256": "5eb0043d8dd36d430bec82b66c07f38f3794dd6ab0a61d1cab48cc938b6b4abd",
+      "size": 21562,
+      "sha256": "214500f5a5475e02ae7c60bcc985b4db3a3a657926fb6db4927097a0f3166959",
       "module": "governance",
       "kind": "runtime",
       "depth": "structural",
