@@ -47181,8 +47181,8 @@
     },
     {
       "path": "apps/web/src/components/AnalyticsDashboardPage.tsx",
-      "sha256": "5a8411dae3199fee6200f60b35fd42bece794fc9df8446a2c76f58a06b110c6f",
-      "size": 28403,
+      "sha256": "e169301e0c8c8fbcfd9d7fdf8fd6482c7763c1b23c622ab4af648d98021c5f01",
+      "size": 47469,
       "kind": "runtime",
       "depth": "semantic",
       "disposition": "no-finding",
@@ -47504,8 +47504,8 @@
     },
     {
       "path": "apps/web/src/components/ConnectionHealth.tsx",
-      "size": 3336,
-      "sha256": "316de74e619a255d60c9b611d2fc2e82c22dae622110cd7c2389284351c2e580",
+      "size": 3531,
+      "sha256": "cfb07b1e74ff31ea3dabc72309bb3eddca894b09e607561a868630e1842afcb0",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -57328,8 +57328,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 353239,
-      "sha256": "ffb6fa506eff368178e24e86a235d951c3c492a25be72b90ee98d59525aff05a",
+      "size": 353599,
+      "sha256": "9b017fa54c9feac8c1a616b9cd379e39eaf7d18b240c59f193903f78161c6044",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -59018,8 +59018,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "da4e461e187a42a516bb0c99c3f5256ccca487243c61ca7a735b3b6f4fd5ce00",
-      "size": 675474,
+      "sha256": "8dcc916215a9b2282a6c9a58e84c5a9ec7bf147ee1082fa6642059a3f9d90352",
+      "size": 675606,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"
