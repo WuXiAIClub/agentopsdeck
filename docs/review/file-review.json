@@ -50602,8 +50602,8 @@
     },
     {
       "path": "apps/web/src/components/useSessionHandoff.ts",
-      "size": 9237,
-      "sha256": "6c5d4f29bb18676750ca66d4eeac76aade3df116926a8fe6e04b4e53eee3a65d",
+      "size": 9674,
+      "sha256": "5fae236697a1f750803a4738a27b613dbe3093b6b6e7963ae101f50839793198",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
