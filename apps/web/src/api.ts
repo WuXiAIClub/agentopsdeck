@@ -1182,6 +1182,29 @@ export const api = {
     `/api/hub/v1/connections/${encodeURIComponent(connectionId)}/antigravity/quota-guard`,
     { method: 'PUT', body: JSON.stringify(policy), ...(signal ? { signal } : {}) },
   ),
+  antigravitySessionQuotaBudget: (sessionKey: string, signal?: AbortSignal) => readJson<{
+    budget: import('@agentopsdeck/shared').AntigravitySessionQuotaBudgetState | null;
+  }>(`/api/antigravity/session-quota-budget?${new URLSearchParams({ sessionKey })}`, { ...(signal ? { signal } : {}), timeoutMs: 12_000 }),
+  updateAntigravitySessionQuotaBudget: (
+    sessionKey: string,
+    budgetPercent: number,
+    signal?: AbortSignal,
+  ) => json<{ budget: import('@agentopsdeck/shared').AntigravitySessionQuotaBudgetState }>(
+    '/api/antigravity/session-quota-budget',
+    { method: 'PUT', body: JSON.stringify({ sessionKey, budgetPercent }), ...(signal ? { signal } : {}) },
+  ),
+  connectionAntigravitySessionQuotaBudget: (connectionId: string, sessionKey: string, signal?: AbortSignal) => readJson<{
+    budget: import('@agentopsdeck/shared').AntigravitySessionQuotaBudgetState | null;
+  }>(`/api/hub/v1/connections/${encodeURIComponent(connectionId)}/antigravity/session-quota-budget?${new URLSearchParams({ sessionKey })}`, { ...(signal ? { signal } : {}), timeoutMs: 12_000 }),
+  updateConnectionAntigravitySessionQuotaBudget: (
+    connectionId: string,
+    sessionKey: string,
+    budgetPercent: number,
+    signal?: AbortSignal,
+  ) => json<{ budget: import('@agentopsdeck/shared').AntigravitySessionQuotaBudgetState }>(
+    `/api/hub/v1/connections/${encodeURIComponent(connectionId)}/antigravity/session-quota-budget`,
+    { method: 'PUT', body: JSON.stringify({ sessionKey, budgetPercent }), ...(signal ? { signal } : {}) },
+  ),
   systemUpdateStatus: (signal?: AbortSignal) => readJson<{
     update: import('@agentopsdeck/shared').AodSelfUpdateSnapshot;
   }>('/api/system/update/status', { ...(signal ? { signal } : {}), timeoutMs: 12_000 }),

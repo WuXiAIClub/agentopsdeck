@@ -3959,6 +3959,7 @@ export const chinese = {
   "Shared \"{name}\" ({granted} new, {reused} reused, {skipped} skipped non-local)": "已共享「{name}」（新增 {granted} 个，复用 {reused} 个，跳过 {skipped} 个非本地会话）",
   "Session weekly quota cap": "单会话周额度上限",
   "Session budget reached; new messages will queue until reset.": "已达本会话周额度上限，新消息将排队等待周重置。",
+  "Failed to update session weekly quota cap.": "保存单会话周额度上限失败，请稍后重试。",
   "Copy my pairing card": "复制我的配对卡片",
   "Pairing card copied.": "配对卡片已复制。",
   "Paste partner pairing card JSON": "粘贴对方配对卡片 JSON",

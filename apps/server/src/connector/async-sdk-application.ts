@@ -5,6 +5,7 @@ import { createAsyncCopilotConnectorRuntime, type AsyncCopilotOwnedOptions, type
 import { createAsyncAntigravityConnectorRuntime, type AsyncAntigravityOwnedOptions, type AsyncAntigravityOwnedPorts } from '../antigravity/sdk-runtime.js';
 import { createAntigravityModelsReader } from '../antigravity/models.js';
 import { AntigravityWeeklyQuotaGuard } from '../antigravity/quota-guard.js';
+import { AntigravitySessionQuotaBudgetStore, antigravitySessionQuotaBudgetFilePath } from '../antigravity/session-quota-budget.js';
 import type { DeckStore } from '../projection/deck-store.js';
 import type { ConnectorAgentLifecycle } from './agent-runtimes.js';
 import type { AsyncConnectorOwner } from './async-connector-owner.js';
@@ -83,6 +84,7 @@ export class AsyncSdkApplication {
   readonly copilot: Runtime | undefined;
   readonly antigravity: Runtime | undefined;
   readonly antigravityQuotaGuard: AntigravityWeeklyQuotaGuard | undefined;
+  readonly antigravitySessionQuotaBudget: AntigravitySessionQuotaBudgetStore | undefined;
   readonly http: AsyncSdkApplicationHttp & { sdkMessages: { messages: Pick<AsyncSdkMessages, 'sendPhysical' | 'readReceiptPhysical' | 'readSendReceiptPhysical'>;
     stopPhysical: NonNullable<ApplicationStopParticipants['sdk']>['stopPhysical']; status: AsyncSdkStatus };
     sdkCompact: NonNullable<ApplicationCompactParticipants['sdk']>;
@@ -113,11 +115,15 @@ export class AsyncSdkApplication {
     this.antigravityQuotaGuard = options.antigravity
       ? new AntigravityWeeklyQuotaGuard({ config: structuredClone(options.antigravity) })
       : undefined;
+    this.antigravitySessionQuotaBudget = options.antigravity
+      ? new AntigravitySessionQuotaBudgetStore(antigravitySessionQuotaBudgetFilePath(options.antigravity))
+      : undefined;
     this.antigravity = options.antigravity ? createAsyncAntigravityConnectorRuntime({
       owner: options.owner, projection: options.projection, diagnostics: this.diagnostics,
       ...(options.changed ? { changed: options.changed } : {}),
       ...(options.turnContext ? { turnContext: options.turnContext } : {}),
       ...(this.antigravityQuotaGuard ? { quotaGuard: this.antigravityQuotaGuard } : {}),
+      ...(this.antigravitySessionQuotaBudget ? { sessionQuotaBudget: this.antigravitySessionQuotaBudget } : {}),
       config: structuredClone(options.antigravity),
     }, ports.antigravity) : undefined;
     const runtime = (id: SdkAgentId) => id === 'claude-code' ? this.claude : id === 'ghcp' ? this.copilot : this.antigravity;
