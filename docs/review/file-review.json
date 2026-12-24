@@ -3217,8 +3217,8 @@
     },
     {
       "path": "apps/server/src/antigravity/quota-guard.test.ts",
-      "size": 10428,
-      "sha256": "5bf69e24131fc9882ceb0b974da6012dfe9183d5b3556c59eeb5e79c6136edc1",
+      "size": 11344,
+      "sha256": "e6f3f67370786fcdb85d2ca6c07082aa258c5938ef2322f278dce27edfc31d9e",
       "module": "server",
       "kind": "test",
       "depth": "semantic",
@@ -3231,8 +3231,8 @@
     },
     {
       "path": "apps/server/src/antigravity/quota-guard.ts",
-      "size": 9926,
-      "sha256": "254f716ac7cf26168021ef91f59493e47049c5308310644ed19ea07113684522",
+      "size": 10626,
+      "sha256": "f5122591026a1039261b3604617c6ab353be7c5c273ad3e5d45ec39ffa68eef5",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -15295,8 +15295,8 @@
     },
     {
       "path": "apps/server/src/connector/async-sdk-owned-runtime.ts",
-      "size": 24089,
-      "sha256": "c6bc05b5d52b1493833d3537ba91e1bee813c0ff1cab61531b2bb92bf3614cd7",
+      "size": 24695,
+      "sha256": "e55f3cfc62f70f1c080271d4cc5b4bc4553b39f9d60fa058d65b7c219742130c",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -65846,8 +65846,8 @@
     },
     {
       "path": "packages/shared/src/antigravity-quota-guard.ts",
-      "size": 11341,
-      "sha256": "58befe97d4e9b3af10ab52fec5125d9ce61fcaa70d9ad813c07ee6fd41739473",
+      "size": 11721,
+      "sha256": "70119723c203dcae235c56503eb1a3793d27399b5b7aa36e9a82c2b806faa68a",
       "module": "shared",
       "kind": "runtime",
       "depth": "semantic",

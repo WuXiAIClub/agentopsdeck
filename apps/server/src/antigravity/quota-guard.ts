@@ -76,6 +76,8 @@ export class AntigravityWeeklyQuotaGuard {
   private loaded = false;
   private lastUsage: AntigravityUsage | undefined;
   private wasActive = false;
+  private waitAnchorAt: number | undefined;
+  private waitAnchorResumeAt: number | undefined;
   private liftTimer: ReturnType<typeof setTimeout> | undefined;
   private pollTimer: ReturnType<typeof setInterval> | undefined;
   private persistQueue: Promise<void> = Promise.resolve();
@@ -179,7 +181,14 @@ export class AntigravityWeeklyQuotaGuard {
   }
 
   getQuotaWait(model?: string): AntigravityQuotaWaitState | undefined {
-    return weeklyQuotaGuardToWaitState(this.cachedStatus(model), this.nowFn());
+    const now = this.nowFn();
+    const status = this.cachedStatus(model);
+    if (!status.active || !status.resumeAt || status.resumeAt <= now) return undefined;
+    if (this.waitAnchorAt === undefined || this.waitAnchorResumeAt !== status.resumeAt) {
+      this.waitAnchorAt = now;
+      this.waitAnchorResumeAt = status.resumeAt;
+    }
+    return weeklyQuotaGuardToWaitState(status, now, this.waitAnchorAt);
   }
 
   async evaluate(model?: string): Promise<AntigravityWeeklyQuotaGuardStatus> {
@@ -221,8 +230,14 @@ export class AntigravityWeeklyQuotaGuard {
     const previouslyActive = this.wasActive;
     this.wasActive = overall.active;
     if (overall.active && overall.resumeAt) {
+      if (this.waitAnchorAt === undefined || this.waitAnchorResumeAt !== overall.resumeAt) {
+        this.waitAnchorAt = this.nowFn();
+        this.waitAnchorResumeAt = overall.resumeAt;
+      }
       this.armLiftTimer(overall.resumeAt);
     } else {
+      this.waitAnchorAt = undefined;
+      this.waitAnchorResumeAt = undefined;
       this.clearLiftTimer();
     }
     if (!this.closed) {
