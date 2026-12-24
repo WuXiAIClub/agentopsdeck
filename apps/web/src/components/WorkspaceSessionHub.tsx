@@ -647,6 +647,33 @@ export default function WorkspaceSessionHub({
   });
   const [virtualPickerOpen, setVirtualPickerOpen] = useState(false);
   const [virtualPickerQuery, setVirtualPickerQuery] = useState('');
+  const virtualPickerButtonRef = useRef<HTMLButtonElement | null>(null);
+  const [virtualPickerPos, setVirtualPickerPos] = useState<{ top: number; left: number } | null>(null);
+  useEffect(() => {
+    if (!virtualPickerOpen) return;
+    const updatePos = () => {
+      const rect = virtualPickerButtonRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const width = 256;
+      const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+      const top = Math.min(rect.bottom + 4, window.innerHeight - 280);
+      setVirtualPickerPos({ top, left });
+    };
+    updatePos();
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('[data-virtual-picker-popover]') || virtualPickerButtonRef.current?.contains(target)) return;
+      setVirtualPickerOpen(false);
+    };
+    window.addEventListener('resize', updatePos);
+    window.addEventListener('scroll', updatePos, true);
+    document.addEventListener('mousedown', onPointerDown);
+    return () => {
+      window.removeEventListener('resize', updatePos);
+      window.removeEventListener('scroll', updatePos, true);
+      document.removeEventListener('mousedown', onPointerDown);
+    };
+  }, [virtualPickerOpen]);
   const updateVirtualMembers = useCallback((updater: (prev: string[]) => string[]) => {
     setVirtualMembers(prev => {
       const next = updater(prev);
@@ -1161,6 +1188,7 @@ export default function WorkspaceSessionHub({
               );
             })}
             <button
+              ref={virtualPickerButtonRef}
               type="button"
               aria-label={t('Add')}
               title={t('Add')}
@@ -1169,8 +1197,12 @@ export default function WorkspaceSessionHub({
             >
               <Plus size={12} aria-hidden="true" />
             </button>
-            {virtualPickerOpen && (
-              <div className="absolute left-2 top-full z-30 mt-1 w-64 rounded-lg border border-slate-200 bg-white p-2 shadow-lg dark:border-slate-700 dark:bg-slate-900">
+            {virtualPickerOpen && virtualPickerPos && typeof document !== 'undefined' && createPortal(
+              <div
+                data-virtual-picker-popover
+                style={{ top: virtualPickerPos.top, left: virtualPickerPos.left }}
+                className="fixed z-50 w-64 rounded-lg border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+              >
                 <input
                   type="text"
                   value={virtualPickerQuery}
@@ -1244,7 +1276,8 @@ export default function WorkspaceSessionHub({
                       );
                     })}
                 </div>
-              </div>
+              </div>,
+              document.body,
             )}
           </div>
         )}
