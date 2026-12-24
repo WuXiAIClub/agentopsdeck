@@ -90,6 +90,7 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
         const result = await json<Directory>(base + '/layouts', { signal, cache: 'no-store', timeoutMs: 7000 });
         if (!signal.aborted && recoveryScope() === scope) {
           setCatalog(result);
+          setError(false);
           if (result.outgoing.length && !selectedBinding) {
             setSelectedBinding(result.outgoing[0]!.binding);
           }
