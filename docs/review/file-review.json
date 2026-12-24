@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3926,
+    "totalFiles": 3927,
     "byKind": {
       "config": 64,
       "docs": 71,
       "asset": 8,
       "test": 1877,
-      "runtime": 1892,
+      "runtime": 1893,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 115,
+      "web": 116,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3872,
+      "semantic": 3873,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3891,
+      "no-finding": 3892,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -51234,6 +51234,20 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "仅自动结构检查，未据此宣称完整语义：27行；语法诊断0；导出2个（captionTitleBudget:2、captionSelection:8）；导入0个；test/it调用点0个；AST未识别直接网络/存储/计时器调用（不含间接调用）。完整人工阅读或相关契约未完成；语义审查待续。",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/card-config-sync.ts",
+      "size": 2637,
+      "sha256": "894921608f3f331217e85c3c7d55af5b7a5121e87a7ac54f3f0044a5ce5c09b4",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
