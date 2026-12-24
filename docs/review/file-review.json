@@ -47205,8 +47205,8 @@
     },
     {
       "path": "apps/web/src/components/AntigravityUsagePanel.tsx",
-      "size": 26945,
-      "sha256": "62ecf0b496d5c93c88157e67a0dfeba8990522b9b72b57522fde79dcdf20f850",
+      "size": 28379,
+      "sha256": "21b5c65fec9cc913dbabc02e02ebc779890a7ca66a8e9870764bef6eeb1636d3",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -57202,8 +57202,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 348345,
-      "sha256": "08b473979ef839be54dc0e9e0c08e6b5f86e7340a35d497cde4f0e3eb918da2a",
+      "size": 348429,
+      "sha256": "2ae16a0734661248c6465da2c2fbe2a2b0116688b7f378dd8f83328c2223bc5c",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",

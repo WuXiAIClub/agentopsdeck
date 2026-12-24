@@ -255,7 +255,24 @@ export default function AntigravityUsagePanel({ scope, cardId = 'account' }: { s
     ? `${t('Antigravity account quota')} · ${activeConnObj.label}`
     : t('Antigravity account quota');
   const reducedMotionNotice = t('System "Reduce motion" (prefers-reduced-motion) is on, so quota flow particles and dial pulse are paused. Re-enable OS animations (see Browser settings → Session completion attention) and refresh.');
-  const compactBuckets = usage ? usage.groups.flatMap(group => {
+  const showOtherKey = `aod.antigravity-quota-show-other:${scope || 'default'}:${selectedConnection || 'local'}`;
+  const [showOtherModels, setShowOtherModels] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem(showOtherKey);
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const toggleOtherModels = () => {
+    setShowOtherModels(prev => {
+      const next = !prev;
+      try { window.localStorage.setItem(showOtherKey, String(next)); } catch { /* ignore */ }
+      return next;
+    });
+  };
+  const visibleGroups = usage ? (showOtherModels ? usage.groups : usage.groups.filter(g => /gemini/i.test(g.name))) : [];
+  const compactBuckets = visibleGroups.flatMap(group => {
     const groupLabel = group.name === 'Gemini Models' ? t('Gemini Models') : group.name === 'Claude and GPT models' ? t('Claude and GPT models') : group.name;
     return group.windows.map(bucket => ({
       id: `${group.name}:${bucket.id}`,
@@ -265,7 +282,7 @@ export default function AntigravityUsagePanel({ scope, cardId = 'account' }: { s
       low: isLowQuotaFraction(bucket.remainingFraction),
       empty: isEmptyQuotaFraction(bucket.remainingFraction),
     }));
-  }).slice(0, 4) : [];
+  }).slice(0, 4);
   return <section className="antigravity-quota-card" aria-label={cardTitle} aria-busy={busy} data-connector-id={selectedConnection || undefined}>
     <ResourceTitle>{cardTitle}</ResourceTitle>
     <ResourceToolbar>
@@ -511,8 +528,22 @@ export default function AntigravityUsagePanel({ scope, cardId = 'account' }: { s
             </ul>
           </div>
         )}
+        <div className="mb-1.5 flex items-center justify-end gap-1.5">
+          <button
+            type="button"
+            aria-pressed={!showOtherModels}
+            onClick={toggleOtherModels}
+            className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
+              showOtherModels
+                ? 'border-slate-200 bg-white/70 text-slate-500 hover:text-slate-800 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400'
+                : 'border-blue-400/60 bg-blue-50 text-blue-700 dark:border-blue-500/50 dark:bg-blue-950/60 dark:text-blue-200'
+            }`}
+          >
+            {t(showOtherModels ? 'Hide Claude/GPT' : 'Show Claude/GPT')}
+          </button>
+        </div>
         <div className="antigravity-quota-groups">
-        {usage.groups.map((group, index) => {
+        {visibleGroups.map((group, index) => {
           const name = group.name === 'Gemini Models' ? t('Gemini Models') : group.name === 'Claude and GPT models' ? t('Claude and GPT models') : group.name;
           return <div className="antigravity-quota-group" key={group.name} role="group" aria-label={name}>
             <div className="antigravity-quota-group-header">

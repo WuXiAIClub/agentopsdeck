@@ -3945,6 +3945,8 @@ export const chinese = {
   "Pending invitation": "已有待接受邀请",
   "Excludes attachments, tools, and approvals.": "不包含附件原件、工具原文和执行审批。",
   "Manage pairings": "管理配对关系",
+  "Hide Claude/GPT": "隐藏 Claude/GPT",
+  "Show Claude/GPT": "显示 Claude/GPT",
   "Copy my pairing card": "复制我的配对卡片",
   "Pairing card copied.": "配对卡片已复制。",
   "Paste partner pairing card JSON": "粘贴对方配对卡片 JSON",
