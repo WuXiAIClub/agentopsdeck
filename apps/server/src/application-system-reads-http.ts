@@ -7,12 +7,18 @@ import { EXPECTED_NODE_HEADER } from './connector/node-identity.js';
 import { ReadRequestError } from './lifecycle/read-request-owner.js';
 import { registerSystemRoutes, SystemRestartFenceError, type SystemReadDependencies } from './routes/system.js';
 import {
+  parseAntigravitySessionQuotaBudgetPolicy,
   parseAntigravityWeeklyQuotaGuardPolicy,
   parseAodSelfUpdateApplyRequest,
   parseAodSelfUpdateCheckRequest,
   type AodDetachedRuntimesStatus,
 } from '@agentopsdeck/shared';
 import { AntigravityWeeklyQuotaGuard } from './antigravity/quota-guard.js';
+import {
+  AntigravitySessionQuotaBudgetStore,
+  antigravitySessionQuotaBudgetFilePath,
+  isValidAntigravitySessionKey,
+} from './antigravity/session-quota-budget.js';
 import { publicGitAccountOptions } from './git-status/config.js';
 import { createGitRepoStatusReader, GitRepoStatusError } from './git-status/service.js';
 import { AodSelfUpdateError, AodSelfUpdateService } from './system/self-update.js';
@@ -25,6 +31,7 @@ export function registerApplicationSystemReadsHttp(app: Hono, deps: SystemReadDe
   available(): boolean;
   commands?: Pick<ReturnType<typeof createApplicationCommandScopes>, 'run'>;
   antigravityQuotaGuard?: AntigravityWeeklyQuotaGuard;
+  antigravitySessionQuotaBudget?: AntigravitySessionQuotaBudgetStore;
   selfUpdate?: AodSelfUpdateService;
   getDetachedRuntimes?: () => AodDetachedRuntimesStatus;
 }) {
@@ -32,6 +39,8 @@ export function registerApplicationSystemReadsHttp(app: Hono, deps: SystemReadDe
   const ownsQuotaGuard = !deps.antigravityQuotaGuard && Boolean(deps.config.antigravity);
   const quotaGuard = deps.antigravityQuotaGuard
     ?? (deps.config.antigravity ? new AntigravityWeeklyQuotaGuard({ config: deps.config.antigravity }) : undefined);
+  const sessionQuotaBudget = deps.antigravitySessionQuotaBudget
+    ?? (deps.config.antigravity ? new AntigravitySessionQuotaBudgetStore(antigravitySessionQuotaBudgetFilePath(deps.config.antigravity)) : undefined);
   const ownsSelfUpdate = !deps.selfUpdate;
   const selfUpdate = deps.selfUpdate ?? new AodSelfUpdateService({
     config: deps.config.selfUpdate,
@@ -92,7 +101,7 @@ export function registerApplicationSystemReadsHttp(app: Hono, deps: SystemReadDe
       const authRequest = new Request(c.req.url, { method: c.req.method, headers, signal: c.req.raw.signal });
       const response = c.req.path === '/api/health' ? await original.fetch(authRequest) : await authority.run(authRequest, async check => {
         let forward = authRequest;
-        if (c.req.method === 'PUT' && c.req.path === '/api/antigravity/quota-guard') {
+        if (c.req.method === 'PUT' && (c.req.path === '/api/antigravity/quota-guard' || c.req.path === '/api/antigravity/session-quota-budget')) {
           let parsed: unknown;
           try {
             parsed = await readJsonBody(c.req.raw, 4096, 5000);
@@ -174,6 +183,37 @@ export function registerApplicationSystemReadsHttp(app: Hono, deps: SystemReadDe
       return context.json({ quotaGuard: snapshot });
     } catch {
       return context.json({ error: 'quota_guard_update_failed' }, 500);
+    }
+  });
+  original.get('/api/antigravity/session-quota-budget', context => {
+    const sessionKey = context.req.query('sessionKey') ?? '';
+    if (!isValidAntigravitySessionKey(sessionKey)) {
+      return context.json({ error: 'invalid_session_key' }, 400);
+    }
+    if (!sessionQuotaBudget) return context.json({ budget: null });
+    return context.json({ budget: sessionQuotaBudget.get(sessionKey) });
+  });
+  original.put('/api/antigravity/session-quota-budget', async context => {
+    if (!sessionQuotaBudget) return context.json({ error: 'antigravity_not_configured' }, 404);
+    let parsed: unknown;
+    try {
+      parsed = await context.req.json();
+    } catch {
+      return context.json({ error: 'invalid_session_quota_budget' }, 400);
+    }
+    const record = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : undefined;
+    const sessionKey = record?.sessionKey;
+    const policy = parseAntigravitySessionQuotaBudgetPolicy(record ? { budgetPercent: record.budgetPercent } : undefined);
+    if (!isValidAntigravitySessionKey(sessionKey) || !policy) {
+      return context.json({ error: 'invalid_session_quota_budget' }, 400);
+    }
+    try {
+      const budget = sessionQuotaBudget.setBudget(sessionKey, policy);
+      return context.json({ budget });
+    } catch {
+      return context.json({ error: 'session_quota_budget_update_failed' }, 500);
     }
   });
   original.get('/api/git/accounts', context => {
@@ -262,8 +302,9 @@ export function registerApplicationSystemReadsHttp(app: Hono, deps: SystemReadDe
       return context.json({ error: 'self_update_failed' }, 500);
     }
   });
-  for (const route of ['/api/health', '/api/config/debug', '/api/gateway/status', '/api/antigravity/usage', '/api/antigravity/quota-guard', '/api/git/accounts', '/api/git/repo-status', '/api/system/update/status']) app.get(route, dispatch);
+  for (const route of ['/api/health', '/api/config/debug', '/api/gateway/status', '/api/antigravity/usage', '/api/antigravity/quota-guard', '/api/antigravity/session-quota-budget', '/api/git/accounts', '/api/git/repo-status', '/api/system/update/status']) app.get(route, dispatch);
   app.put('/api/antigravity/quota-guard', dispatch);
+  app.put('/api/antigravity/session-quota-budget', dispatch);
   app.post('/api/system/update/check', dispatch);
   if (deps.commands) {
     app.post('/api/gateway/restart', dispatch);

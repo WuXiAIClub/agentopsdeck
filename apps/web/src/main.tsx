@@ -222,6 +222,7 @@ import { Input } from './components/ui/input';
 import { cn } from './lib/cn';
 import { sessionTone } from './lib/session-tone';
 import { SessionColorMark } from './components/SessionColorMark';
+import { SessionQuotaBudgetControl } from './components/SessionQuotaBudgetControl';
 import { RenderRecoveryBoundary } from './components/RenderRecoveryBoundary';
 import { useChatAutoScroll } from './lib/use-chat-auto-scroll';
 import { mayRestoreComposerFocus } from './lib/composer-focus';
@@ -5447,6 +5448,7 @@ function SessionContextPanel({ session, messages, deliveryMode, compact = false,
       {!compact ? <SessionModelOverrideControl session={session} onUpdated={onModelUpdated} /> : null}
       <span className="min-w-0 flex-1 truncate font-mono text-[0.62rem] text-slate-400">{session.sessionKey}</span>
     </section>
+    {!compact && session.source === 'antigravity' ? <div className="mt-2"><AntigravitySessionQuotaBudgetSection session={session} /></div> : null}
   </details>;
 }
 
@@ -5479,7 +5481,66 @@ function SessionModelDialog({ session, onClose, onUpdated }: { session: SessionS
       <Button type="button" size="sm" variant="ghost" onClick={onClose} aria-label={t('Close')}><X size={16} /></Button></div>
     <p className="mb-4 break-words text-sm text-slate-500">{displayTitle(session)}</p>
     <SessionModelOverrideControl session={session} onUpdated={onUpdated} />
+    {session.source === 'antigravity' ? <div className="mt-3"><AntigravitySessionQuotaBudgetSection session={session} /></div> : null}
   </dialog>;
+}
+
+function AntigravitySessionQuotaBudgetSection({ session }: { session: SessionSummary }) {
+  const { t: tr } = useI18n();
+  const [budget, setBudget] = useState<import('@agentopsdeck/shared').AntigravitySessionQuotaBudgetState | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string>();
+  const connectionId = (session as SessionSummary & { envConnectionId?: string }).envConnectionId
+    ?? (session.sessionKey.includes(':') && !session.sessionKey.startsWith('antigravity:')
+      ? session.sessionKey.slice(0, session.sessionKey.indexOf(':'))
+      : undefined);
+
+  useEffect(() => {
+    if (session.source !== 'antigravity') return;
+    const controller = new AbortController();
+    setError(undefined);
+    const req = connectionId
+      ? api.connectionAntigravitySessionQuotaBudget(connectionId, session.sessionKey, controller.signal)
+      : api.antigravitySessionQuotaBudget(session.sessionKey, controller.signal);
+    void req
+      .then(res => {
+        if (!controller.signal.aborted) setBudget(res.budget ?? { budgetPercent: 0, usedPercent: 0, resetAt: null, lastBeforeRemainingPercent: null, updatedAt: Date.now() });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setBudget(null);
+      });
+    return () => controller.abort();
+  }, [session.sessionKey, session.source, connectionId]);
+
+  if (session.source !== 'antigravity' || !budget) return null;
+
+  async function handleSave(nextPercent: number) {
+    setSaving(true);
+    setError(undefined);
+    try {
+      const res = connectionId
+        ? await api.updateConnectionAntigravitySessionQuotaBudget(connectionId, session.sessionKey, nextPercent)
+        : await api.updateAntigravitySessionQuotaBudget(session.sessionKey, nextPercent);
+      setBudget(res.budget);
+    } catch {
+      setError(tr('Failed to update session weekly quota cap.'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="space-y-1">
+      <SessionQuotaBudgetControl
+        budgetPercent={budget.budgetPercent}
+        usedPercent={budget.usedPercent}
+        resetAt={budget.resetAt}
+        saving={saving}
+        onSave={handleSave}
+      />
+      {error && <p role="alert" className="text-[11px] text-rose-600 dark:text-rose-400">{error}</p>}
+    </div>
+  );
 }
 
 type DeferredSessionSettings = {

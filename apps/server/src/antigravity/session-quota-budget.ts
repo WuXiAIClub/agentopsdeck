@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   evaluateAntigravitySessionQuotaBudget,
   extractGeminiWeeklyQuota,
@@ -11,6 +11,14 @@ import {
 } from '@agentopsdeck/shared';
 
 type PersistedBudgets = Record<string, AntigravitySessionQuotaBudgetState>;
+
+export function antigravitySessionQuotaBudgetFilePath(config: { homeDirectory: string }): string {
+  return join(config.homeDirectory, 'data', 'session-quota-budgets.json');
+}
+
+export function isValidAntigravitySessionKey(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= 512 && !/[\x00-\x1f]/.test(value);
+}
 
 function defaultState(now = Date.now()): AntigravitySessionQuotaBudgetState {
   return {
@@ -28,9 +36,21 @@ function defaultState(now = Date.now()): AntigravitySessionQuotaBudgetState {
  */
 export class AntigravitySessionQuotaBudgetStore {
   private readonly states = new Map<string, AntigravitySessionQuotaBudgetState>();
+  private readonly listeners = new Set<(sessionKey: string, state: AntigravitySessionQuotaBudgetState) => void>();
 
   constructor(private readonly filePath?: string) {
     if (filePath) this.load();
+  }
+
+  subscribe(listener: (sessionKey: string, state: AntigravitySessionQuotaBudgetState) => void): () => void {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  }
+
+  private notify(sessionKey: string, state: AntigravitySessionQuotaBudgetState) {
+    for (const listener of this.listeners) {
+      try { listener(sessionKey, state); } catch { /* ignore observer errors */ }
+    }
   }
 
   private load() {
@@ -78,6 +98,7 @@ export class AntigravitySessionQuotaBudgetStore {
     };
     this.states.set(sessionKey, next);
     this.save();
+    this.notify(sessionKey, next);
     return next;
   }
 
@@ -116,6 +137,7 @@ export class AntigravitySessionQuotaBudgetStore {
     const next = recordSessionQuotaDelta(existing, existing.lastBeforeRemainingPercent, snap.remainingPercent, snap.resetAt, now);
     this.states.set(sessionKey, next);
     this.save();
+    this.notify(sessionKey, next);
     return next;
   }
 }

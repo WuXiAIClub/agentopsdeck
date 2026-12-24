@@ -12,7 +12,7 @@ import type { OpenClawMessagesHttp } from '../connector/openclaw-messages-http.j
 import type { CodexMessagesHttp } from '../connector/codex-messages-http.js';
 import type { SdkLocalHttp } from '../connector/sdk-local-http.js';
 import type { InteractionRuntime } from '../commands/interaction-runtime.js';
-import { AGENTOPSDECK_BUILD, CONNECTOR_PROTOCOL, CONNECTOR_PROTOCOL_HEADER, MAX_MESSAGE_CHARS, MAX_TEXT_MESSAGE_BODY_BYTES, parseAntigravityWeeklyQuotaGuardPolicy, parseAodSelfUpdateApplyRequest } from '@agentopsdeck/shared';
+import { AGENTOPSDECK_BUILD, CONNECTOR_PROTOCOL, CONNECTOR_PROTOCOL_HEADER, MAX_MESSAGE_CHARS, MAX_TEXT_MESSAGE_BODY_BYTES, parseAntigravitySessionQuotaBudgetPolicy, parseAntigravityWeeklyQuotaGuardPolicy, parseAodSelfUpdateApplyRequest } from '@agentopsdeck/shared';
 import { AodSelfUpdateError, AodSelfUpdateService } from '../system/self-update.js';
 import { collectConnectorHostInfo } from '../connector/host-info.js';
 import { registerConnectorMachineHttp } from '../connector/machine-http.js';
@@ -61,6 +61,11 @@ import { copilotHistoryPage, copilotHistoryMessage, antigravityHistoryPage, anti
 import type { AntigravityConnectorRuntime } from '../antigravity/sdk-runtime.js';
 import { createAntigravityModelsReader } from '../antigravity/models.js';
 import { AntigravityWeeklyQuotaGuard } from '../antigravity/quota-guard.js';
+import {
+  AntigravitySessionQuotaBudgetStore,
+  antigravitySessionQuotaBudgetFilePath,
+  isValidAntigravitySessionKey,
+} from '../antigravity/session-quota-budget.js';
 import { sdkModelAllowed, sdkModelChoices } from '../connector/sdk-models.js';
 import type { AgentSummary, ConnectorCapabilities } from '@agentopsdeck/shared';
 import type { ServerConfig } from '../config.js';
@@ -149,6 +154,7 @@ export function registerConnectorRoutes(app: Hono, deps: {
   copilot?: CopilotConnectorRuntime;
   antigravity?: AntigravityConnectorRuntime;
   antigravityQuotaGuard?: AntigravityWeeklyQuotaGuard;
+  antigravitySessionQuotaBudget?: AntigravitySessionQuotaBudgetStore;
   artifactRegistry?: ArtifactRegistryAccess;
   openclawQueue?: OpenClawTurnQueue;
   refreshSessions: (options?: { maxAgeMs?: number }) => Promise<void>;
@@ -613,6 +619,8 @@ export function registerConnectorRoutes(app: Hono, deps: {
   const ownsAntigravityQuotaGuard = !deps.antigravityQuotaGuard && Boolean(deps.config.antigravity);
   const antigravityQuotaGuard = deps.antigravityQuotaGuard
     ?? (deps.config.antigravity ? new AntigravityWeeklyQuotaGuard({ config: deps.config.antigravity }) : undefined);
+  const antigravitySessionQuotaBudget = deps.antigravitySessionQuotaBudget
+    ?? (deps.config.antigravity ? new AntigravitySessionQuotaBudgetStore(antigravitySessionQuotaBudgetFilePath(deps.config.antigravity)) : undefined);
   if (ownsAntigravityQuotaGuard && antigravityQuotaGuard) {
     // Clean up only if this legacy route registration created its own guard.
     process.once('beforeExit', () => antigravityQuotaGuard.close());
@@ -704,6 +712,45 @@ export function registerConnectorRoutes(app: Hono, deps: {
       return c.json({ quotaGuard: snapshot });
     } catch {
       return c.json({ error: 'quota_guard_update_failed' }, 500);
+    }
+  });
+
+  app.get(`${base}/antigravity/session-quota-budget`, async (c) => {
+    const principal = requireScope(c.req.raw, deps.tokens, 'models:read');
+    if (!principal) return c.json({ error: 'missing models:read scope' }, 403);
+    c.header('Cache-Control', 'no-store');
+    const sessionKey = c.req.query('sessionKey') ?? '';
+    if (!isValidAntigravitySessionKey(sessionKey)) return c.json({ error: 'invalid_session_key' }, 400);
+    if (!antigravitySessionQuotaBudget) return c.json({ budget: null });
+    return c.json({ budget: antigravitySessionQuotaBudget.get(sessionKey) });
+  });
+
+  app.put(`${base}/antigravity/session-quota-budget`, async (c) => {
+    const principal = requireScope(c.req.raw, deps.tokens, 'models:write');
+    if (!principal) return c.json({ error: 'missing models:write scope' }, 403);
+    c.header('Cache-Control', 'no-store');
+    if (!antigravitySessionQuotaBudget) return c.json({ error: 'antigravity_not_configured' }, 404);
+    let parsed: unknown;
+    try {
+      parsed = await readJsonBody(c.req.raw, 8192);
+    } catch (error) {
+      if (error instanceof HTTPException && [400, 413].includes(error.status)) return error.getResponse();
+      return c.json({ error: 'invalid_session_quota_budget' }, 400);
+    }
+    const record = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : undefined;
+    const sessionKey = record?.sessionKey;
+    const policy = parseAntigravitySessionQuotaBudgetPolicy(record ? { budgetPercent: record.budgetPercent } : undefined);
+    if (!isValidAntigravitySessionKey(sessionKey) || !policy) {
+      return c.json({ error: 'invalid_session_quota_budget' }, 400);
+    }
+    try {
+      const budget = antigravitySessionQuotaBudget.setBudget(sessionKey, policy);
+      if (!deps.tokens.hasScope(principal.tokenId, 'models:write')) return c.json({ error: 'Model write access was revoked' }, 403);
+      return c.json({ budget });
+    } catch {
+      return c.json({ error: 'session_quota_budget_update_failed' }, 500);
     }
   });
 

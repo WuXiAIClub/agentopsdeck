@@ -9,14 +9,16 @@ import { legacyHubConnectionProxyDeps, resolveHubConnectionProxyClient, validate
 import { OriginalTransportDrain } from '../connector/transport.js';
 import { cancelGuardedBody } from '../connector/guarded-body.js';
 import { guardedTrace } from '../diagnostics/guarded-trace.js';
+import { decodeHubSessionId } from '../hub/session-id.js';
+import { isValidAntigravitySessionKey } from '../antigravity/session-quota-budget.js';
 import { performanceDiagnostics } from '../diagnostics/performance.js';
 
 /** Exact owner-only C1 domain. No maintenance credential, shared grant, SQL
  * adapter, mutation replay or whole-file buffering at the HTTP boundary. */
 export function isHubConnectionFileRequest(method: string, path: string) {
-  return ['GET', 'HEAD'].includes(method) && /^\/api\/hub\/v1\/connections\/[^/]+\/(?:agents|models\/[^/]+|antigravity\/(?:usage|quota-guard)|files\/(?:roots|git\/roots|git\/[^/]+\/(?:tree|preview)|agents\/[^/]+(?:\/(?:preview|download))?)|issues\/(?:sources|[^/]+\/items))$/.test(path)
+  return ['GET', 'HEAD'].includes(method) && /^\/api\/hub\/v1\/connections\/[^/]+\/(?:agents|models\/[^/]+|antigravity\/(?:usage|quota-guard|session-quota-budget)|files\/(?:roots|git\/roots|git\/[^/]+\/(?:tree|preview)|agents\/[^/]+(?:\/(?:preview|download))?)|issues\/(?:sources|[^/]+\/items))$/.test(path)
     || method === 'POST' && /^\/api\/hub\/v1\/connections\/[^/]+\/files\/agents\/[^/]+\/text$/.test(path)
-    || method === 'PUT' && /^\/api\/hub\/v1\/connections\/[^/]+\/antigravity\/quota-guard$/.test(path);
+    || method === 'PUT' && /^\/api\/hub\/v1\/connections\/[^/]+\/antigravity\/(?:quota-guard|session-quota-budget)$/.test(path);
 }
 
 export function registerHubConnectionFiles(app: Hono, deps: HubConnectionProxyRouteDeps & {
@@ -178,6 +180,29 @@ export function registerHubConnectionFiles(app: Hono, deps: HubConnectionProxyRo
     let body: unknown;
     try { body = JSON.parse(raw); } catch { return c.json({ error: 'Invalid JSON' }, 400); }
     return json(c, 'antigravity/quota-guard', body);
+  }));
+  const resolveSessionKeyForConnection = (connectionId: string, rawKey: string): string => {
+    const decoded = decodeHubSessionId(rawKey);
+    return decoded && decoded.connectionId === connectionId ? decoded.remoteSessionKey : rawKey;
+  };
+  app.get(`${base}/antigravity/session-quota-budget`, c => handle(c, async () => {
+    const rawKey = c.req.query('sessionKey') ?? '';
+    if (!isValidAntigravitySessionKey(rawKey)) return c.json({ error: 'invalid_session_key' }, 400);
+    const localKey = resolveSessionKeyForConnection(c.req.param('connectionId')!, rawKey);
+    return json(c, `antigravity/session-quota-budget?${new URLSearchParams({ sessionKey: localKey })}`);
+  }));
+  app.put(`${base}/antigravity/session-quota-budget`, c => handle(c, async () => {
+    const raw = await text(c);
+    let body: unknown;
+    try { body = JSON.parse(raw); } catch { return c.json({ error: 'Invalid JSON' }, 400); }
+    const record = body && typeof body === 'object' && !Array.isArray(body)
+      ? (body as Record<string, unknown>)
+      : undefined;
+    if (!record || !isValidAntigravitySessionKey(record.sessionKey)) {
+      return c.json({ error: 'invalid_session_quota_budget' }, 400);
+    }
+    const localKey = resolveSessionKeyForConnection(c.req.param('connectionId')!, record.sessionKey);
+    return json(c, 'antigravity/session-quota-budget', { sessionKey: localKey, budgetPercent: record.budgetPercent });
   }));
   for (const path of ['files/roots', 'files/git/roots', 'issues/sources']) app.get(`${base}/${path}`, c => handle(c, () => json(c, path)));
   app.get(`${base}/issues/:sourceId/items`, c => handle(c, async () => {

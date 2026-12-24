@@ -1,7 +1,8 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { dirname, join } from 'node:path';
-import { AGENTOPSDECK_BUILD, AOD_MODEL_SET_ID, CONNECTOR_PROTOCOL, MAX_MESSAGE_CHARS, parseAntigravityWeeklyQuotaGuardPolicy, parseAodSelfUpdateApplyRequest, type AgentSummary, type ConnectorCapabilities } from '@agentopsdeck/shared';
+import { AGENTOPSDECK_BUILD, AOD_MODEL_SET_ID, CONNECTOR_PROTOCOL, MAX_MESSAGE_CHARS, parseAntigravitySessionQuotaBudgetPolicy, parseAntigravityWeeklyQuotaGuardPolicy, parseAodSelfUpdateApplyRequest, type AgentSummary, type ConnectorCapabilities } from '@agentopsdeck/shared';
+import { isValidAntigravitySessionKey } from '../antigravity/session-quota-budget.js';
 import { ReadRequestError } from '../lifecycle/read-request-owner.js';
 import { isOpenClawCliAvailable } from '../openclaw/cli.js';
 import { readGatewayModelSetStatus, reconcileGatewayModelSet } from './model-set.js';
@@ -777,6 +778,59 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
             }
             return c.json({ error: 'quota_guard_update_failed' }, 500);
           }
+        });
+      } catch (error) {
+        if (error instanceof HTTPException && [400, 413].includes(error.status)) return error.getResponse();
+        const res = authFailure(error, 'models:write');
+        return c.json({ error: res.error }, res.status);
+      }
+    });
+    app.get(`${base}/antigravity/session-quota-budget`, async c => {
+      c.header('Cache-Control', 'no-store');
+      try {
+        return await surfaceRoutes.run(async () => {
+          const handle = await authority!.begin(c.req.raw, 'models:read');
+          const sessionKey = c.req.query('sessionKey') ?? '';
+          if (!isValidAntigravitySessionKey(sessionKey)) {
+            await handle.check();
+            return c.json({ error: 'invalid_session_key' }, 400);
+          }
+          const store = assembly?.sdk.antigravitySessionQuotaBudget;
+          await handle.check();
+          return c.json({ budget: store ? store.get(sessionKey) : null });
+        });
+      } catch (error) {
+        const res = authFailure(error, 'models:read');
+        return c.json({ error: res.error }, res.status);
+      }
+    });
+    app.put(`${base}/antigravity/session-quota-budget`, async c => {
+      c.header('Cache-Control', 'no-store');
+      try {
+        return await surfaceRoutes.run(async () => {
+          const writer = await control!.writeScope(c.req.raw, 'models:write');
+          const store = assembly?.sdk.antigravitySessionQuotaBudget;
+          if (!store) {
+            await writer.check();
+            return c.json({ error: 'antigravity_not_configured' }, 404);
+          }
+          const body = await readJsonBody(c.req.raw, 8192);
+          assertLive();
+          await writer.check();
+          assertLive();
+          const record = body && typeof body === 'object' && !Array.isArray(body)
+            ? (body as Record<string, unknown>)
+            : undefined;
+          const sessionKey = record?.sessionKey;
+          const policy = parseAntigravitySessionQuotaBudgetPolicy(record ? { budgetPercent: record.budgetPercent } : undefined);
+          if (!isValidAntigravitySessionKey(sessionKey) || !policy) {
+            return c.json({ error: 'invalid_session_quota_budget' }, 400);
+          }
+          const budget = store.setBudget(sessionKey, policy);
+          assertLive();
+          await writer.check();
+          assertLive();
+          return c.json({ budget });
         });
       } catch (error) {
         if (error instanceof HTTPException && [400, 413].includes(error.status)) return error.getResponse();
