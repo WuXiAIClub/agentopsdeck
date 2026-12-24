@@ -378,9 +378,24 @@ function Sharing({
     });
   }
 
-  function copyBundle() {
+  function copyBundle(mode: 'auto' | 'mtls' | 'https-signed' = 'auto') {
     void change(async (client, signal) => {
-      const text = JSON.stringify(await client.pairingBundle(signal), null, 2);
+      const raw = await client.pairingBundle(signal);
+      const bundle = (() => {
+        if (!raw.publisher) return raw;
+        if (mode === 'https-signed' && raw.publisher.relayOrigin) {
+          return {
+            ...raw,
+            transport: 'https-signed' as const,
+            publisher: { ...raw.publisher, origin: raw.publisher.relayOrigin },
+          };
+        }
+        if (mode === 'mtls') {
+          return { ...raw, transport: 'mtls' as const };
+        }
+        return raw;
+      })();
+      const text = JSON.stringify(bundle, null, 2);
       if (navigator.clipboard?.writeText) {
         try {
           await navigator.clipboard.writeText(text);
@@ -650,8 +665,11 @@ function Sharing({
             </div>
           </div>
           <div className="mt-3 flex flex-wrap gap-1.5">
-            <Button size="sm" variant="secondary" type="button" disabled={busy} onClick={copyBundle} className="flex-1 text-xs">
-              <Copy size={12} /> {t('Copy my pairing card')}
+            <Button size="sm" variant="secondary" type="button" disabled={busy} onClick={() => copyBundle('mtls')} className="flex-1 text-xs">
+              <Copy size={12} /> {t('Copy LAN card')}
+            </Button>
+            <Button size="sm" variant="secondary" type="button" disabled={busy} onClick={() => copyBundle('https-signed')} className="flex-1 text-xs">
+              <Copy size={12} /> {t('Copy HTTPS card')}
             </Button>
             <Button size="sm" variant="ghost" type="button" disabled={busy} onClick={() => { setNotice(''); reload(n => n + 1); }} aria-label={t('Refresh sharing status')}>
               <RefreshCcw size={13} />
@@ -822,9 +840,14 @@ function Sharing({
         <p className="rounded-md bg-slate-100/80 px-2 py-1.5 text-[11px] leading-relaxed text-slate-600 dark:bg-slate-800/70 dark:text-slate-300">
           {t('Hot pairing takes effect immediately without restart: 1) Copy your pairing card and send it to the partner Hub; 2) Enter the exact same Pairing ID on both Hubs, paste the partner card below, and click Add recipient pairing and/or Add paired source.')}
         </p>
-        <Button size="sm" variant="secondary" type="button" disabled={busy} onClick={copyBundle}>
-          {t('Copy my pairing card')}
-        </Button>
+        <div className="flex flex-wrap gap-1.5">
+          <Button size="sm" variant="secondary" type="button" disabled={busy} onClick={() => copyBundle('mtls')}>
+            {t('Copy LAN card')}
+          </Button>
+          <Button size="sm" variant="secondary" type="button" disabled={busy} onClick={() => copyBundle('https-signed')}>
+            {t('Copy HTTPS card')}
+          </Button>
+        </div>
         {settings.imports.length > 0 && <div className="space-y-1.5 border-t pt-2">
           <div className="font-semibold text-slate-700 dark:text-slate-200">{t('Paired sources')}</div>
           {settings.imports.map(src => {
