@@ -48738,6 +48738,20 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/components/SessionQuotaBudgetControl.tsx",
+      "size": 3001,
+      "sha256": "eeca1acc0d1e004af0ea9974479638c2c108f66f58a3b420c4aa1d2547de5f3c",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/components/SessionRail.tsx",
       "size": 5188,
       "sha256": "34440c3bac11a5cf2b36c518385fc81983ac0d5a431e14fa0a4b9e7e7e3be963",
@@ -57258,8 +57272,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 348866,
-      "sha256": "9c66747ba0b007f7d384a5f48936bce7ef1cf9df59390c229bfd9a87c167aee8",
+      "size": 349063,
+      "sha256": "2db2ec2c8191c5eca83070b65475b6a4323135e95726d661424319201d489618",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
