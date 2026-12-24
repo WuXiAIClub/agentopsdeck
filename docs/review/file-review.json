@@ -49890,8 +49890,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceSessionHub.tsx",
-      "size": 57483,
-      "sha256": "9dcd4805e7777f142d05a0473f47678d66d25f5a1dd7d3a6396741db7376ed5c",
+      "size": 67121,
+      "sha256": "25ada989f45080c24056f96f456be1b363bceb12693fbcd76e320f99fbe68c0e",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -57202,8 +57202,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 348002,
-      "sha256": "e44c5f4d1af492e91771335d382cc822fdefae73929284d42ea53ddec47246b7",
+      "size": 348048,
+      "sha256": "f0cbdb826266c673404e76ac6dc31f51b1f2ca34364c95a93e1451e455978beb",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",

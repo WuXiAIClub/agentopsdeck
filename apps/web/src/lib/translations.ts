@@ -1912,6 +1912,7 @@ export const chinese = {
   'Minimize navigation': '最小化导航栏', 'Expand navigation': '展开导航栏',
   'Pane tools': '面板工具', 'Write a message': '输入消息', 'Continue draft': '继续编辑草稿',
   'Drop a session here': '拖入会话到这里',
+  'Virtual session group': '虚拟会话组',
   'Search sessions': '搜索会话', 'Search sessions, agent, status…': '搜索会话、智能体、状态…', 'Clear session search': '清除会话搜索',
   'No sessions yet. Create a new web session to begin.': '暂无会话。新建网页会话即可开始。', 'hidden': '已隐藏', 'archived': '已归档',
   'Media library is shown in the main panel.': '媒体库显示在主面板中。', 'Gateway controls are shown in the main panel.': '网关控制显示在主面板中。',
