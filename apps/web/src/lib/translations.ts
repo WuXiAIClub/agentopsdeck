@@ -3952,6 +3952,8 @@ export const chinese = {
   "Hide Claude/GPT": "隐藏 Claude/GPT",
   "Show Claude/GPT": "显示 Claude/GPT",
   "Queued: model settings will apply automatically after the current run finishes.": "已排队：将在当前运行完成后自动应用模型设置。",
+  "Session weekly quota cap": "单会话周额度上限",
+  "Session budget reached; new messages will queue until reset.": "已达本会话周额度上限，新消息将排队等待周重置。",
   "Copy my pairing card": "复制我的配对卡片",
   "Pairing card copied.": "配对卡片已复制。",
   "Paste partner pairing card JSON": "粘贴对方配对卡片 JSON",
