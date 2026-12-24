@@ -4101,6 +4101,14 @@ export const chinese = {
   "On-demand token usage across groups, tags, and runtimes": "按分组、标签与运行环境按需聚合 Token 用量",
   "OpenClaw Gateway": "OpenClaw 网关",
   "Gateway status and read-only configuration workspace": "网关连接状态与只读配置工作区",
+  "Peak": "峰值",
+  "Total (24h)": "24 小时总计",
+  "Token volume (24h)": "24 小时 Token 趋势",
+  "Message volume (24h)": "24 小时消息趋势",
+  "No sessions match this filter.": "当前筛选条件下暂无会话。",
+  "Show all": "显示全部",
+  "Open in Hub & System": "在 Hub 与系统中查看",
+  "{count} models": "{count} 个模型",
 } as const;
 
 export type TranslationKey = keyof typeof chinese;

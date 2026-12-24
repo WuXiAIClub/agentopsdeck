@@ -18004,6 +18004,7 @@ html[data-color-mode="dark"] .aod-chart-card h3,
 html[data-color-mode="dark"] .aod-mgmt-stat .text-slate-900,
 html[data-color-mode="dark"] .aod-status-pill strong,
 html[data-color-mode="dark"] .aod-metric-row dd,
+html[data-color-mode="dark"] .aod-dashboard-session-row .aod-dashboard-session-title,
 html[data-color-mode="dark"] .aod-dashboard-session-row strong,
 html[data-color-mode="dark"] .aod-dashboard-env-row strong {
   color: #f8fafc;
@@ -18011,9 +18012,10 @@ html[data-color-mode="dark"] .aod-dashboard-env-row strong {
 
 html[data-color-mode="dark"] .aod-mgmt-stat,
 html[data-color-mode="dark"] .aod-status-pill,
+html[data-color-mode="dark"] .aod-metric-row,
 html[data-color-mode="dark"] .aod-dashboard-session-row,
 html[data-color-mode="dark"] .aod-dashboard-env-row {
-  background: rgba(30, 41, 59, 0.78);
+  background: rgba(30, 41, 59, 0.72);
   border-color: rgba(148, 163, 184, 0.2);
 }
 
