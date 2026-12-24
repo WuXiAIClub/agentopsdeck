@@ -33,6 +33,7 @@ import { openMountedSessions, recoveryEpoch, recoveryScope } from '../api';
 import type { MountedSession } from '../lib/mounted-sessions';
 import { FederatedBindingContext } from '../lib/federated-scope';
 import { QuickShareSessionDialog, isFederationShareEnabled } from './QuickShareSessionDialog';
+import { readCardConfig, writeCardConfig, type SyncedCardConfig } from '../lib/card-config-sync';
 import { SessionHubAutoScrollContext } from './AutoScrollControl';
 import { Transcript } from './MountedSessionsGroup';
 import { useI18n } from '../lib/i18n';
@@ -595,6 +596,8 @@ function HubContextMenu({
 export default function WorkspaceSessionHub({
   scope,
   cardId,
+  cardConfig,
+  onCardConfigChange,
   sessions,
   completedSessionKeys,
   initialSessionKey,
@@ -609,6 +612,8 @@ export default function WorkspaceSessionHub({
 }: {
   scope: string;
   cardId: string;
+  cardConfig?: Record<string, unknown> | undefined;
+  onCardConfigChange?: ((next: SyncedCardConfig) => void) | undefined;
   sessions: readonly SessionSummary[];
   completedSessionKeys?: ReadonlySet<string> | undefined;
   initialSessionKey?: string | undefined;
@@ -630,33 +635,25 @@ export default function WorkspaceSessionHub({
   const virtualModeStorage = storageKeyFor(scope, cardId, 'virtual-mode');
   const virtualMembersStorage = storageKeyFor(scope, cardId, 'virtual-members');
   const customTitleStorage = storageKeyFor(scope, cardId, 'custom-title');
-  const [customTitle, setCustomTitle] = useState(() => readStoredString(customTitleStorage) ?? '');
+  const syncedConfig = readCardConfig(scope, cardId, cardConfig);
+  const syncedConfigJson = JSON.stringify(syncedConfig);
+  const [customTitle, setCustomTitle] = useState(() => syncedConfig.customTitle ?? readStoredString(customTitleStorage) ?? '');
   useEffect(() => {
-    setCustomTitle(readStoredString(customTitleStorage) ?? '');
-  }, [customTitleStorage]);
-  const renameCard = useCallback(() => {
-    editText({
-      title: t('Rename card'),
-      initial: customTitle,
-      maxLength: 80,
-      allowEmpty: true,
-      onSave: async (next: string) => {
-        const trimmed = next.trim();
-        setCustomTitle(trimmed);
-        writeStoredString(customTitleStorage, trimmed);
-      },
-    });
-  }, [customTitle, customTitleStorage, t]);
+    const cfg = readCardConfig(scope, cardId, cardConfig);
+    setCustomTitle(cfg.customTitle ?? readStoredString(customTitleStorage) ?? '');
+  }, [customTitleStorage, syncedConfigJson, scope, cardId]);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<HubFilterTab>('all');
   const [connectorFilter, setConnectorFilter] = useState('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readStoredString(collapsedStorage) === 'true');
   const [flat, setFlat] = useState(() => readStoredString(flatStorage) === 'true');
-  const [virtualMode, setVirtualMode] = useState(() => readStoredString(virtualModeStorage) === 'true');
+  const [virtualMode, setVirtualMode] = useState(() => syncedConfig.virtualMode ?? (readStoredString(virtualModeStorage) === 'true'));
   useEffect(() => {
-    setVirtualMode(readStoredString(virtualModeStorage) === 'true');
-  }, [virtualModeStorage]);
+    const cfg = readCardConfig(scope, cardId, cardConfig);
+    setVirtualMode(cfg.virtualMode ?? (readStoredString(virtualModeStorage) === 'true'));
+  }, [virtualModeStorage, syncedConfigJson, scope, cardId]);
   const [virtualMembers, setVirtualMembers] = useState<string[]>(() => {
+    if (syncedConfig.virtualMembers) return syncedConfig.virtualMembers;
     try {
       const raw = readStoredString(virtualMembersStorage);
       if (!raw) return [];
@@ -667,6 +664,11 @@ export default function WorkspaceSessionHub({
     }
   });
   useEffect(() => {
+    const cfg = readCardConfig(scope, cardId, cardConfig);
+    if (cfg.virtualMembers) {
+      setVirtualMembers(cfg.virtualMembers);
+      return;
+    }
     try {
       const raw = readStoredString(virtualMembersStorage);
       if (!raw) { setVirtualMembers([]); return; }
@@ -675,7 +677,21 @@ export default function WorkspaceSessionHub({
     } catch {
       setVirtualMembers([]);
     }
-  }, [virtualMembersStorage]);
+  }, [virtualMembersStorage, syncedConfigJson, scope, cardId]);
+  const renameCard = useCallback(() => {
+    editText({
+      title: t('Rename card'),
+      initial: customTitle,
+      maxLength: 80,
+      allowEmpty: true,
+      onSave: async (next: string) => {
+        const trimmed = next.trim();
+        setCustomTitle(trimmed);
+        writeStoredString(customTitleStorage, trimmed);
+        writeCardConfig(scope, cardId, { customTitle: trimmed, virtualMode, virtualMembers }, syncedConfig, onCardConfigChange);
+      },
+    });
+  }, [customTitle, customTitleStorage, t, scope, cardId, virtualMode, virtualMembers, syncedConfigJson, onCardConfigChange]);
   const [virtualPickerOpen, setVirtualPickerOpen] = useState(false);
   const [virtualPickerQuery, setVirtualPickerQuery] = useState('');
   const virtualPickerButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -711,20 +727,18 @@ export default function WorkspaceSessionHub({
     };
   }, [virtualPickerOpen]);
   const updateVirtualMembers = useCallback((updater: (prev: string[]) => string[]) => {
-    setVirtualMembers(prev => {
-      const next = updater(prev);
-      writeStoredString(virtualMembersStorage, JSON.stringify(next));
-      return next;
-    });
-  }, [virtualMembersStorage]);
+    const next = updater(virtualMembers);
+    setVirtualMembers(next);
+    writeStoredString(virtualMembersStorage, JSON.stringify(next));
+    writeCardConfig(scope, cardId, { customTitle, virtualMode, virtualMembers: next }, syncedConfig, onCardConfigChange);
+  }, [virtualMembers, virtualMembersStorage, scope, cardId, customTitle, virtualMode, syncedConfigJson, onCardConfigChange]);
   const toggleVirtualMode = useCallback(() => {
-    setVirtualMode(prev => {
-      const next = !prev;
-      writeStoredString(virtualModeStorage, String(next));
-      if (!next) setVirtualPickerOpen(false);
-      return next;
-    });
-  }, [virtualModeStorage]);
+    const next = !virtualMode;
+    setVirtualMode(next);
+    writeStoredString(virtualModeStorage, String(next));
+    writeCardConfig(scope, cardId, { customTitle, virtualMode: next, virtualMembers }, syncedConfig, onCardConfigChange);
+    if (!next) setVirtualPickerOpen(false);
+  }, [virtualMode, virtualModeStorage, scope, cardId, customTitle, virtualMembers, syncedConfigJson, onCardConfigChange]);
   const [hubAutoScroll, setHubAutoScroll] = useState(() => readStoredString(autoScrollStorage) !== 'false');
   const toggleHubAutoScroll = useCallback(() => {
     setHubAutoScroll(current => {

@@ -59,11 +59,11 @@ test('exportRawShape and importShape preserve all non-session card kinds with fe
     { id: 'nb', kind: 'notebook', target: 'hub', resourceId: nbId },
     { id: 'tb', kind: 'taskboard', resourceId: tbId },
     { id: 'git', kind: 'git-repo-status', resourceId: gitId },
-    { id: 'term', kind: 'terminal', resourceId: termId },
+    { id: 'term', kind: 'terminal', resourceId: termId, cardConfig: { connectorId: 'conn-mac' } },
     { id: 'docker', kind: 'docker', resourceId: 'manager' },
-    { id: 'quota', kind: 'antigravity-quota', resourceId: 'account' },
+    { id: 'quota', kind: 'antigravity-quota', resourceId: 'account', cardConfig: { connectorId: 'conn-mac', showOtherModels: false } },
     { id: 'stack', kind: 'card-stack', resourceId: stackId, stackConfig: { title: 'demo' } },
-    { id: 'hub', kind: 'session-hub', resourceId: 'switcher' },
+    { id: 'hub', kind: 'session-hub', resourceId: 'switcher', cardConfig: { customTitle: 'Focus', virtualMode: true, virtualMembers: ['s1'] } },
   ], 'grid');
   const raw = exportRawShape(source);
   assert.equal(raw.slots.length, 8);
@@ -79,6 +79,12 @@ test('exportRawShape and importShape preserve all non-session card kinds with fe
   }
   const stackPane = imported.panes.find(p => p.kind === 'card-stack');
   assert.deepEqual(stackPane?.kind === 'card-stack' ? stackPane.stackConfig : undefined, { title: 'demo' });
+  const termPane = imported.panes.find(p => p.kind === 'terminal');
+  assert.deepEqual(termPane?.kind === 'terminal' ? termPane.cardConfig : undefined, { connectorId: 'conn-mac' });
+  const quotaPane = imported.panes.find(p => p.kind === 'antigravity-quota');
+  assert.deepEqual(quotaPane?.kind === 'antigravity-quota' ? quotaPane.cardConfig : undefined, { connectorId: 'conn-mac', showOtherModels: false });
+  const hubPane = imported.panes.find(p => p.kind === 'session-hub');
+  assert.deepEqual(hubPane?.kind === 'session-hub' ? hubPane.cardConfig : undefined, { customTitle: 'Focus', virtualMode: true, virtualMembers: ['s1'] });
   const restored = restoreWorkspace(imported, new Set());
   assert.ok(restored);
   assert.ok(restored.panes.every(p => p.federation?.binding === 'pigclaw-kerosaod'));
