@@ -544,7 +544,7 @@ import { shouldUseMobileShell } from './lib/device-layout';
 import { sessionListPrimaryStatusLabel } from './lib/session-list-status';
 import { sortPinnedSessions, updatePinnedSessionList } from './lib/session-pin';
 import { sessionRuntimeDraft, reconcileRuntimeDraft, applySessionEdit, type SessionEdit } from './lib/session-runtime-overrides';
-import { agentRank, compactKey, contextUsageValues, dashboardMetrics, defaultDeliveryMode, displayModelName, displayTitle, effectiveSessionStatus, formatAgo, formatCompactNumber, formatCompactionCount, formatContextUsage, formatNumber, formatTokenValue, getSpeechRecognitionConstructor, getVoiceUnavailableReason, hasMatchingRealMessage, matchesSessionSearch, mergeMessages, navLabel, readDeliveryMode, readHashRoute, readStructuredSessionStatus, sessionMetrics, sessionStatusLabel, shortAgent, titleCase, writeHashRoute, type SpeechRecognitionLike, type Tab } from './lib/session-utils';
+import { agentRank, compactKey, contextUsageValues, dashboardMetrics, defaultDeliveryMode, displayModelName, displayTitle, effectiveSessionStatus, formatAgo, formatCompactNumber, formatCompactionCount, formatContextUsage, formatNumber, formatTokenValue, getSpeechRecognitionConstructor, getVoiceUnavailableReason, hasMatchingRealMessage, matchesSessionSearch, mergeMessages, navLabel, normalizeManagementSection, readDeliveryMode, readHashRoute, readStructuredSessionStatus, sessionMetrics, sessionStatusLabel, shortAgent, titleCase, writeHashRoute, type SpeechRecognitionLike, type Tab } from './lib/session-utils';
 import { contextUsageDescription, contextUsageLabel } from './lib/context-usage';
 import { computeViewportKeyboardMetrics, isTextEntryElement } from './lib/viewport-keyboard';
 import './styles.css';
@@ -1801,7 +1801,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
       <div className="h-px w-6 bg-slate-200/80" aria-hidden="true" />
       <nav className="grid w-full gap-2 xl:gap-2.5" aria-label={tr("Sections")}>
         {navItems.map((item) => {
-          const active = tab === item.id || (item.id === 'gateway' && (tab === 'users' || tab === 'media'));
+          const active = tab === item.id || (item.id === 'gateway' && tab === 'users');
           return <Button
             variant="ghost"
             size="icon"
@@ -2051,17 +2051,17 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
         {tab === 'notebooks' ? <NotebooksPage sessions={allSessions} onOpenSession={selectSession} /> : null}
         {tab === 'agents' ? <AgentsPage agents={agents} sessions={sessionsState} selectedAgentId={selectedAgentId} onSelectAgent={setSelectedAgentId} onOpenSession={selectSession} /> : null}
         {tab === 'channels' ? <ChannelsPage sessions={sessionsState} onOpenSession={selectSession} /> : null}
-        {(tab === 'gateway' || tab === 'users' || tab === 'media') ? (
+        {(tab === 'gateway' || tab === 'users') ? (
           <AodManagementPage
-            initialSection={tab === 'users' ? 'users' : tab === 'media' ? 'media' : 'connectors'}
+            initialSection={tab === 'users' ? 'access' : normalizeManagementSection(readHashRoute().section)}
             gateway={gateway}
             hubConnections={sessionsState.connections ?? []}
             environmentHealth={(sessionsState.connections?.length ?? 0) > 0 ? <EnvironmentHealthSummary connections={sessionsState.connections ?? []} /> : null}
             recoveryScope={recoveryScope() ?? ''}
             usersPanel={<UsersAccessPage embedded connections={sessionsState.connections ?? []} />}
-            settingsPanel={<SettingsPage embedded onSignOut={() => void confirmSignOut()} />}
           />
         ) : null}
+        {tab === 'media' ? <MediaLibrary /> : null}
         {tab === 'settings' ? <SettingsPage onSignOut={() => void confirmSignOut()} /> : null}
       </div> : null}
       </div>
@@ -4021,7 +4021,12 @@ function MobileApp() {
     });
     const onHashChange = () => {
       const route = readHashRoute();
-      if (route.tab) setTabState(route.tab);
+      if (route.tab === 'settings') {
+        setSettingsOverlayOpen(true);
+      } else if (route.tab) {
+        setSettingsOverlayOpen(false);
+        setTabState(route.tab);
+      }
       if (route.sessionKey) {
         selectedKeyRef.current = route.sessionKey;
         writeSavedMobileSessionKey(route.sessionKey);
@@ -4155,17 +4160,17 @@ function MobileApp() {
           }} /> : null}
           {tab === 'agents' ? <AgentsPage agents={agents} sessions={sessionsState} creating={creatingSession} onOpenSession={setSelected} onCreateSession={(agentId, title) => void createSessionForAgent(agentId, title)} /> : null}
           {tab === 'channels' ? <ChannelsPage sessions={sessionsState} onOpenSession={setSelected} /> : null}
-          {(tab === 'gateway' || tab === 'users' || tab === 'media') ? (
+          {(tab === 'gateway' || tab === 'users') ? (
             <AodManagementPage
-              initialSection={tab === 'users' ? 'users' : tab === 'media' ? 'media' : 'connectors'}
+              initialSection={tab === 'users' ? 'access' : normalizeManagementSection(readHashRoute().section)}
               gateway={gateway}
               hubConnections={sessionsState.connections ?? []}
               environmentHealth={(sessionsState.connections?.length ?? 0) > 0 ? <EnvironmentHealthSummary connections={sessionsState.connections ?? []} /> : null}
               recoveryScope={recoveryScope() ?? ''}
-            usersPanel={<UsersAccessPage embedded connections={sessionsState.connections ?? []} />}
-            settingsPanel={<SettingsPage embedded onSignOut={() => void confirmSignOut()} />}
+              usersPanel={<UsersAccessPage embedded connections={sessionsState.connections ?? []} />}
             />
           ) : null}
+          {tab === 'media' ? <MediaLibrary /> : null}
           {tab === 'settings' ? <SettingsPage onSignOut={() => void confirmSignOut()} /> : null}
         </section>
       </main>
@@ -6372,33 +6377,6 @@ function UsersAccessPage({ connections, embedded = false }: { connections: HubCo
       onCreateConnectorUser={(connectionId, label) => directoryWrite(() => createConnectorUser(connectionId, label))}
       onRenameConnectorUser={(connectionId, id, label) => directoryWrite(() => renameConnectorUser(connectionId, id, label))}
     />
-  </div>;
-}
-
-function GatewayPage({ gateway, hubConnections }: { gateway: GatewayHealth | undefined; hubConnections?: HubConnection[] }) {
-  const { t: tr } = useI18n();
-  const openClawEnabled = gateway?.enabled === true;
-  const summary = connectionHealthSummary(hubConnections ?? []);
-  return <div className="min-w-0 space-y-4">
-    <Card className="overflow-hidden border-white/70 bg-white/75 p-4 shadow-sm sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[0.68rem] font-black uppercase tracking-[0.18em] text-blue-600">{tr("Environments & Connectors")}</p>
-          <h2 className="mt-1 text-2xl font-black tracking-[-0.045em] text-slate-950">{tr("Connectors & system status")}</h2>
-          <p className="mt-1 text-xs font-medium text-slate-500">{tr("Manage local and remote Connector nodes, inspect environment health, and keep AgentOpsDeck up to date.")}</p>
-        </div>
-        {summary.total > 0 ? <ConnectionHealthPill connections={hubConnections ?? []} /> : null}
-      </div>
-    </Card>
-    {openClawEnabled ? <GatewayStatus gateway={gateway} /> : null}
-    <Suspense fallback={null}><LazyAodSelfUpdatePanel mode="card" /></Suspense>
-    {hubConnections && hubConnections.length > 0 ? <EnvironmentHealthSummary connections={hubConnections} /> : null}
-    <HubConnectionsPanel {...(hubConnections ? { initialConnections: hubConnections } : {})} />
-    {openClawEnabled ? <FileBrowser
-      title={tr("Gateway OpenClaw browser")}
-      description={tr("Rooted at the server's configured OpenClaw home. Sensitive items are hidden/blocked; openclaw.json files are read-only and not downloadable.")}
-      mode="gateway"
-    /> : null}
   </div>;
 }
 

@@ -3,7 +3,15 @@ import { readableText } from '../components/messages';
 import { sessionMessageCount } from './session-message-count';
 export { hasMatchingRealMessage, mergeMessages } from './optimistic-messages';
 
-export type Tab = 'dashboard' | 'sessions' | 'notebooks' | 'agents' | 'media' | 'channels' | 'gateway' | 'users' | 'settings';
+import { type Tab } from './management-routes';
+export {
+  isTab,
+  normalizeManagementSection,
+  readHashRoute,
+  writeHashRoute,
+  type ManagementSection,
+  type Tab,
+} from './management-routes';
 
 export type SpeechRecognitionLike = {
   lang: string;
@@ -180,41 +188,6 @@ export function isChannelSession(session: SessionSummary) {
       && to
       && ['direct', 'group', 'channel', 'thread'].includes(shape),
   );
-}
-
-export function readHashRoute(): { tab?: Tab; sessionKey?: string; desktop?: boolean } {
-  const raw = window.location.hash.replace(/^#\/?/, '');
-  if (!raw) return {};
-  if (raw === 'desktop' || raw === 'os-desktop' || raw === 'tab/desktop') {
-    return { tab: 'sessions', desktop: true };
-  }
-  const [kind, ...rest] = raw.split('/');
-  if (kind === 'session' && rest.length > 0) {
-    try { return { sessionKey: decodeURIComponent(rest.join('/')) }; }
-    catch { return {}; } // Root routing shows the invalid-link view.
-  }
-  if (kind === 'tab' && isTab(rest[0])) return { tab: rest[0] };
-  if (isTab(kind)) return { tab: kind };
-  return {};
-}
-
-export function writeHashRoute(route: { tab?: Tab; sessionKey?: string; desktop?: boolean }) {
-  const isImmersiveDesktop =
-    typeof document !== 'undefined' &&
-    document.documentElement?.dataset?.osDesktopImmersive === 'true';
-  const next = route.sessionKey
-    ? `#/session/${encodeURIComponent(route.sessionKey)}`
-    : (route.desktop ?? (isImmersiveDesktop && (route.tab ?? 'sessions') === 'sessions'))
-      ? '#/desktop'
-      : `#/tab/${route.tab ?? 'sessions'}`;
-  if (window.location.hash !== next) {
-    window.history.replaceState(null, '', next);
-    window.dispatchEvent(new CustomEvent('agentopsdeck:route-changed'));
-  }
-}
-
-export function isTab(value: unknown): value is Tab {
-  return value === 'dashboard' || value === 'sessions' || value === 'notebooks' || value === 'agents' || value === 'media' || value === 'channels' || value === 'gateway' || value === 'users' || value === 'settings';
 }
 
 export function dashboardMetrics(sessions: SessionsState, agents: AgentSummary[]) {
