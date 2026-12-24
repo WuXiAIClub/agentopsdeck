@@ -47233,8 +47233,8 @@
     },
     {
       "path": "apps/web/src/components/AntigravityUsagePanel.tsx",
-      "size": 28379,
-      "sha256": "21b5c65fec9cc913dbabc02e02ebc779890a7ca66a8e9870764bef6eeb1636d3",
+      "size": 27925,
+      "sha256": "4c68f1222154ecda575f739fc4c45a4e869b256f66d2a2acb6b32a473f3c8670",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
