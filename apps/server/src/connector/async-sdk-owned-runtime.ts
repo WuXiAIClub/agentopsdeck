@@ -240,7 +240,21 @@ export class AsyncSdkOwnedRuntime<R extends SdkAgentId, C extends Config, D exte
       });
       const resolvedModel = session.model ?? this.config.model;
       if (resolvedModel !== undefined) summary.model = resolvedModel;
-      const fingerprint = JSON.stringify(summary);
+      // Ignore volatile wall-clock countdown fields in quotaWait when fingerprinting so
+      // read-only directory/projection refreshes never emit spurious session.updated storms.
+      const fingerprintSummary = summary.quotaWait
+        ? {
+            ...summary,
+            quotaWait: {
+              kind: summary.quotaWait.kind,
+              retryAt: summary.quotaWait.retryAt,
+              reason: summary.quotaWait.reason,
+              autoRetry: summary.quotaWait.autoRetry,
+              rawDuration: summary.quotaWait.rawDuration,
+            },
+          }
+        : summary;
+      const fingerprint = JSON.stringify(fingerprintSummary);
       if (this.fingerprints.get(key) !== fingerprint) target?.upsertSession(summary);
       this.fingerprints.set(key, fingerprint);
       if (includeHistory && page) { target?.replaceMessages(key, page.messages, { authoritative: true }); this.historyReady.add(key); }

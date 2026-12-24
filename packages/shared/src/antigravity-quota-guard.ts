@@ -174,13 +174,17 @@ export function evaluateAntigravityWeeklyQuotaGuard(
 export function weeklyQuotaGuardToWaitState(
   status: AntigravityWeeklyQuotaGuardStatus,
   now = Date.now(),
+  detectedAt?: number,
 ): AntigravityQuotaWaitState | undefined {
   if (!status.active || !status.resumeAt || status.resumeAt <= now) return undefined;
+  const anchor = typeof detectedAt === 'number' && Number.isFinite(detectedAt) && detectedAt > 0
+    ? Math.min(detectedAt, now)
+    : now;
   return {
     kind: 'weekly_reserve',
     retryAt: status.resumeAt,
-    retryAfterMs: Math.max(1_000, status.resumeAt - now),
-    detectedAt: now,
+    retryAfterMs: Math.max(1_000, status.resumeAt - anchor),
+    detectedAt: anchor,
     reason: status.reason ?? `Weekly quota reserve active (${status.reservePercent}% reserved)`,
     autoRetry: status.action === 'queue',
   };
@@ -279,15 +283,21 @@ export function evaluateAntigravitySessionQuotaBudget(
   if (effectiveUsed < state.budgetPercent) {
     return { blocked: false, remainingBudgetPercent: remaining };
   }
-  const retryAt = state.resetAt && state.resetAt > now ? state.resetAt : now + 60 * 60 * 1000;
+  const detectedAt = Number.isFinite(state.updatedAt) && state.updatedAt > 0
+    ? Math.min(state.updatedAt, now)
+    : now;
+  const hourMs = 60 * 60 * 1000;
+  const retryAt = state.resetAt && state.resetAt > now
+    ? state.resetAt
+    : Math.max(detectedAt + hourMs, Math.ceil(now / hourMs) * hourMs);
   return {
     blocked: true,
     remainingBudgetPercent: 0,
     waitState: {
       kind: 'weekly_reserve',
       retryAt,
-      retryAfterMs: Math.max(1_000, retryAt - now),
-      detectedAt: now,
+      retryAfterMs: Math.max(1_000, retryAt - detectedAt),
+      detectedAt,
       reason: `Session weekly quota budget reached (${effectiveUsed}% / ${state.budgetPercent}%) · queued until weekly reset`,
       autoRetry: true,
     },
