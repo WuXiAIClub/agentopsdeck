@@ -1104,9 +1104,17 @@ export default function WorkspaceSessionHub({
         {virtualMode && (
           <div className="relative flex shrink-0 items-center gap-1 overflow-x-auto border-b border-slate-200/70 bg-slate-50/70 px-2 py-1 text-xs dark:border-slate-700/70 dark:bg-slate-900/50">
             {virtualMembers.map(memberKey => {
-              const member = sessions.find(s => s.sessionKey === memberKey);
-              const isSelected = !activeMounted && activeSession?.sessionKey === memberKey;
+              const isMount = memberKey.startsWith('mount:');
+              const mountId = isMount ? memberKey.slice('mount:'.length) : undefined;
+              const mounted = mountId ? mountedSessions.find(m => m.mountId === mountId) : undefined;
+              const member = !isMount ? sessions.find(s => s.sessionKey === memberKey) : undefined;
+              const isSelected = isMount
+                ? activeMounted?.mountId === mountId
+                : !activeMounted && activeSession?.sessionKey === memberKey;
               const status = member ? effectiveSessionStatus(member) : 'idle';
+              const label = isMount
+                ? (mounted?.title ?? mounted?.label ?? mountId?.slice(0, 8) ?? memberKey)
+                : (member ? displayTitle(member) : memberKey.slice(-8));
               return (
                 <div
                   key={memberKey}
@@ -1120,19 +1128,25 @@ export default function WorkspaceSessionHub({
                     type="button"
                     className="inline-flex min-w-0 items-center gap-1.5 text-left"
                     onClick={() => {
-                      setSelectedMountedId(undefined);
-                      setSelectedKey(memberKey);
-                      writeStoredString(selectedKeyStorage, memberKey);
+                      if (isMount && mountId) {
+                        setSelectedMountedId(mountId);
+                      } else {
+                        setSelectedMountedId(undefined);
+                        setSelectedKey(memberKey);
+                        writeStoredString(selectedKeyStorage, memberKey);
+                      }
                     }}
                   >
-                    <span
-                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                        status === 'running' ? 'animate-pulse bg-amber-500' : status === 'failed' ? 'bg-rose-500' : 'bg-emerald-500'
-                      }`}
-                    />
-                    <span className="truncate font-medium">
-                      {member ? displayTitle(member) : memberKey.slice(-8)}
-                    </span>
+                    {isMount ? (
+                      <Share2 size={10} className="shrink-0 text-blue-500" aria-hidden="true" />
+                    ) : (
+                      <span
+                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                          status === 'running' ? 'animate-pulse bg-amber-500' : status === 'failed' ? 'bg-rose-500' : 'bg-emerald-500'
+                        }`}
+                      />
+                    )}
+                    <span className="truncate font-medium">{label}</span>
                   </button>
                   <button
                     type="button"
@@ -1194,6 +1208,38 @@ export default function WorkspaceSessionHub({
                             }}
                           />
                           <span className="truncate">{displayTitle(s)}</span>
+                        </label>
+                      );
+                    })}
+                  {canShowLocalMounted && mountedSessions
+                    .filter(m => {
+                      const q = virtualPickerQuery.trim().toLowerCase();
+                      if (!q) return true;
+                      return (m.title ?? m.label ?? '').toLowerCase().includes(q)
+                        || (m.publisherLabel ?? '').toLowerCase().includes(q)
+                        || m.mountId.toLowerCase().includes(q);
+                    })
+                    .slice(0, 20)
+                    .map(m => {
+                      const key = `mount:${m.mountId}`;
+                      const checked = virtualMembers.includes(key);
+                      return (
+                        <label
+                          key={key}
+                          className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => {
+                              updateVirtualMembers(prev =>
+                                prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key],
+                              );
+                              if (!checked) setSelectedMountedId(m.mountId);
+                            }}
+                          />
+                          <Share2 size={11} className="shrink-0 text-blue-500" aria-hidden="true" />
+                          <span className="truncate">{m.title ?? m.label ?? m.mountId.slice(0, 8)}</span>
                         </label>
                       );
                     })}

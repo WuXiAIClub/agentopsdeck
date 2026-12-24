@@ -49890,8 +49890,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceSessionHub.tsx",
-      "size": 64603,
-      "sha256": "d06eb0d51947bded463b5eb9263d0026b10a3153c87525c71240df1ab332c4e1",
+      "size": 67121,
+      "sha256": "25ada989f45080c24056f96f456be1b363bceb12693fbcd76e320f99fbe68c0e",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
