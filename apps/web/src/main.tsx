@@ -5518,12 +5518,13 @@ function SessionModelOverrideControl({ session, onUpdated, active = true }: { se
     settingsEpoch.current++;
   }
   useEffect(() => () => { settingsEpoch.current++; }, []);
+  const [deferredSettings, setDeferredSettings] = useState<{ model: string | null; thinking?: string | null } | null>(null);
 
   useEffect(() => {
     const previous = previousRuntime.current;
     const current = { model: currentModel, thinking: currentThinking };
     if (previous.key !== session.sessionKey) {
-      setModelDraft(currentModel); setThinkingDraft(currentThinking); setCustomModel(false); setMessage(undefined); setSaving(false);
+      setModelDraft(currentModel); setThinkingDraft(currentThinking); setCustomModel(false); setMessage(undefined); setSaving(false); setDeferredSettings(null);
     } else {
       setModelDraft(draft => reconcileRuntimeDraft({ model: draft, thinking: previous.thinking }, previous, current).model);
       setThinkingDraft(draft => reconcileRuntimeDraft({ model: previous.model, thinking: draft }, previous, current).thinking);
@@ -5531,15 +5532,41 @@ function SessionModelOverrideControl({ session, onUpdated, active = true }: { se
     previousRuntime.current = { key: session.sessionKey, ...current };
   }, [session.sessionKey, currentModel, currentThinking]);
 
+  useEffect(() => {
+    if (!deferredSettings || session.status === 'running' || saving) return;
+    const payload = deferredSettings;
+    setDeferredSettings(null);
+    setSaving(true);
+    const epoch = ++settingsEpoch.current;
+    void updateSettingsWithRecovery(session.sessionKey, payload)
+      .then(async updatedSession => {
+        if (settingsEpoch.current !== epoch) return;
+        setMessage(tr('Settings change accepted; refreshing current view.'));
+        await onUpdated?.(updatedSession);
+      })
+      .catch(error => {
+        if (settingsEpoch.current === epoch) setMessage(tr('Update unavailable: {error}', { error: error instanceof Error ? error.message : String(error) }));
+      })
+      .finally(() => {
+        if (settingsEpoch.current === epoch) setSaving(false);
+      });
+  }, [deferredSettings, onUpdated, saving, session.sessionKey, session.status]);
+
   async function applyChanges() {
     const model = modelDraft.trim();
     const thinking = thinkingDraft.trim();
     if (saving || (model === currentModel && thinking === currentThinking)) return;
+    const payload = { model: model || null, ...(!sessionRuntimeUi(session).sdk ? { thinking: thinking || null } : {}) };
+    if (session.status === 'running') {
+      setDeferredSettings(payload);
+      setMessage(tr('Queued: model settings will apply automatically after the current run finishes.'));
+      return;
+    }
     setSaving(true);
     setMessage(undefined);
     const epoch = ++settingsEpoch.current;
     try {
-      const updatedSession = await updateSettingsWithRecovery(session.sessionKey, { model: model || null, ...(!sessionRuntimeUi(session).sdk ? { thinking: thinking || null } : {}) });
+      const updatedSession = await updateSettingsWithRecovery(session.sessionKey, payload);
       if (settingsEpoch.current !== epoch) return;
       setMessage(tr('Settings change accepted; refreshing current view.'));
       await onUpdated?.(updatedSession);

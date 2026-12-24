@@ -57202,8 +57202,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 348345,
-      "sha256": "08b473979ef839be54dc0e9e0c08e6b5f86e7340a35d497cde4f0e3eb918da2a",
+      "size": 348500,
+      "sha256": "ae0210c6cb4845f32b5d0ba80581b6c3854afb267724e3e876f21885c37fc387",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -58872,8 +58872,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "3763527db18ff6b891c716e5496c74dfb4daf2d70c8c7b3a8be8e86096ee147f",
-      "size": 428445,
+      "sha256": "789a4ba9ef6657dbd5a870b360094d2ed3e9171e741c1b8816fd9982a01a91ce",
+      "size": 429713,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
