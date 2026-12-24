@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3923,
+    "totalFiles": 3924,
     "byKind": {
       "config": 64,
       "docs": 71,
       "asset": 8,
       "test": 1876,
-      "runtime": 1890,
+      "runtime": 1891,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 114,
+      "web": 115,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3869,
+      "semantic": 3870,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3888,
+      "no-finding": 3889,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -47648,6 +47648,20 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/components/FloatingShareInbox.tsx",
+      "size": 5583,
+      "sha256": "1ffb8d2a021e2e993b0519e799cf20f54b15e0b15bbda1458af3f62eaa1ae860",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/components/FontPreferences.tsx",
       "size": 5285,
       "sha256": "df835ea9eb2110070c93d8236ca53743990c710a04ee7622e411c73a30b1a5d8",
@@ -57202,8 +57216,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 348345,
-      "sha256": "08b473979ef839be54dc0e9e0c08e6b5f86e7340a35d497cde4f0e3eb918da2a",
+      "size": 348387,
+      "sha256": "a130cf32d98aad823a4cc7482c46f7ddcf99a489bfeca5a48f76dcc6dd9b7e45",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
