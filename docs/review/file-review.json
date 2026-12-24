@@ -48884,8 +48884,8 @@
     },
     {
       "path": "apps/web/src/components/SharedLayouts.tsx",
-      "size": 16849,
-      "sha256": "cbf7b21b5a5e416f2e95164c5164851e9137f652a19dc79bfa3751386989d333",
+      "size": 16876,
+      "sha256": "29d0c2b417c6c871644f71142d79cfaef6f426938286dadeb95763a10b5b1aad",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -49890,8 +49890,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceSessionHub.tsx",
-      "size": 69532,
-      "sha256": "594df04b8704e4da453aca6cf0991dc5c606a9d5e3471613cf969ed72903f9bf",
+      "size": 70287,
+      "sha256": "d009048e61a34f488a48649684a24c653a34a2aceba3a3835c405b8bd2178743",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -57202,8 +57202,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 348309,
-      "sha256": "20f4d27c81df37994cd0c07ca25b802f749f3324a1c22180ee7f6e9131c3d785",
+      "size": 348345,
+      "sha256": "08b473979ef839be54dc0e9e0c08e6b5f86e7340a35d497cde4f0e3eb918da2a",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",

@@ -629,6 +629,20 @@ export default function WorkspaceSessionHub({
   const autoScrollStorage = storageKeyFor(scope, cardId, 'auto-scroll');
   const virtualModeStorage = storageKeyFor(scope, cardId, 'virtual-mode');
   const virtualMembersStorage = storageKeyFor(scope, cardId, 'virtual-members');
+  const customTitleStorage = storageKeyFor(scope, cardId, 'custom-title');
+  const [customTitle, setCustomTitle] = useState(() => readStoredString(customTitleStorage) ?? '');
+  const renameCard = useCallback(() => {
+    editText({
+      title: t('Rename card'),
+      initial: customTitle,
+      maxLength: 80,
+      onSave: async (next: string) => {
+        const trimmed = next.trim();
+        setCustomTitle(trimmed);
+        writeStoredString(customTitleStorage, trimmed);
+      },
+    });
+  }, [customTitle, customTitleStorage, t]);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<HubFilterTab>('all');
   const [connectorFilter, setConnectorFilter] = useState('');
@@ -1014,11 +1028,12 @@ export default function WorkspaceSessionHub({
     [allActiveSessions],
   );
 
-  const cardTitle = activeMounted
+  const defaultCardTitle = activeMounted
     ? `${t('Multi-session switcher')} · ${activeMounted.title ?? activeMounted.label ?? activeMounted.mountId.slice(0, 8)}`
     : activeSession
       ? `${t('Multi-session switcher')} · ${displayTitle(activeSession)}`
       : t('Multi-session switcher');
+  const cardTitle = customTitle || defaultCardTitle;
 
   const renderSessionItem = (session: SessionSummary, groupId?: string) => {
     const status = effectiveSessionStatus(session);
@@ -1104,6 +1119,12 @@ export default function WorkspaceSessionHub({
           onClick={toggleVirtualMode}
         >
           <Layers size={14} />
+        </ResourceAction>
+        <ResourceAction
+          label={t('Rename card')}
+          onClick={renameCard}
+        >
+          <Pencil size={13} />
         </ResourceAction>
         {handleCreateSession && (
           <ResourceAction label={t('New session')} onClick={handleCreateSession}>
