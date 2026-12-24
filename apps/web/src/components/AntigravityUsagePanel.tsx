@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, Clock3, RefreshCw, ShieldAlert, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { AlertCircle, Clock3, Eye, EyeOff, RefreshCw, ShieldAlert, ShieldCheck, Sparkles, X } from 'lucide-react';
 import type {
   AntigravityQuotaGuardSnapshot,
   AntigravityUsage,
@@ -349,6 +349,13 @@ export default function AntigravityUsagePanel({ scope, cardId = 'account' }: { s
       >
         <Sparkles size={14} className={fxEnabled ? (reducedMotion ? 'antigravity-quota-fx-paused' : 'antigravity-quota-fx-on') : 'antigravity-quota-fx-off'} />
       </ResourceAction>
+      <ResourceAction
+        label={t(showOtherModels ? 'Hide Claude/GPT' : 'Show Claude/GPT')}
+        aria-pressed={!showOtherModels}
+        onClick={toggleOtherModels}
+      >
+        {showOtherModels ? <Eye size={15} /> : <EyeOff size={15} />}
+      </ResourceAction>
       <ResourceAction label={t('Refresh')} disabled={busy} onClick={() => setGeneration(value => value + 1)}><RefreshCw size={15} className={busy ? 'antigravity-quota-refreshing' : undefined} /></ResourceAction>
     </ResourceToolbar>
     <div className="antigravity-quota-body">
@@ -528,20 +535,6 @@ export default function AntigravityUsagePanel({ scope, cardId = 'account' }: { s
             </ul>
           </div>
         )}
-        <div className="mb-1.5 flex items-center justify-end gap-1.5">
-          <button
-            type="button"
-            aria-pressed={!showOtherModels}
-            onClick={toggleOtherModels}
-            className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
-              showOtherModels
-                ? 'border-slate-200 bg-white/70 text-slate-500 hover:text-slate-800 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400'
-                : 'border-blue-400/60 bg-blue-50 text-blue-700 dark:border-blue-500/50 dark:bg-blue-950/60 dark:text-blue-200'
-            }`}
-          >
-            {t(showOtherModels ? 'Hide Claude/GPT' : 'Show Claude/GPT')}
-          </button>
-        </div>
         <div className="antigravity-quota-groups">
         {visibleGroups.map((group, index) => {
           const name = group.name === 'Gemini Models' ? t('Gemini Models') : group.name === 'Claude and GPT models' ? t('Claude and GPT models') : group.name;
