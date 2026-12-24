@@ -1127,76 +1127,101 @@ export default function WorkspaceSessionHub({
         )}
       </ResourceToolbar>
 
-      <div className={`workspace-session-hub-body${virtualMode ? ' flex-col' : ''}`}>
-        {virtualMode && (
-          <div className="relative flex shrink-0 items-center gap-1 overflow-x-auto border-b border-slate-200/70 bg-slate-50/70 px-2 py-1 text-xs dark:border-slate-700/70 dark:bg-slate-900/50">
-            {virtualMembers.map(memberKey => {
-              const isMount = memberKey.startsWith('mount:');
-              const mountId = isMount ? memberKey.slice('mount:'.length) : undefined;
-              const mounted = mountId ? mountedSessions.find(m => m.mountId === mountId) : undefined;
-              const member = !isMount ? sessions.find(s => s.sessionKey === memberKey) : undefined;
-              const isSelected = isMount
-                ? activeMounted?.mountId === mountId
-                : !activeMounted && activeSession?.sessionKey === memberKey;
-              const status = member ? effectiveSessionStatus(member) : 'idle';
-              const label = isMount
-                ? (mounted?.title ?? mounted?.label ?? mountId?.slice(0, 8) ?? memberKey)
-                : (member ? displayTitle(member) : memberKey.slice(-8));
-              return (
-                <div
-                  key={memberKey}
-                  className={`inline-flex max-w-[180px] shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 transition-colors ${
-                    isSelected
-                      ? 'border-blue-500/60 bg-blue-50 text-blue-700 dark:border-blue-400/50 dark:bg-blue-950/60 dark:text-blue-200'
-                      : 'border-slate-200/80 bg-white/80 text-slate-700 hover:bg-slate-100 dark:border-slate-700/70 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    className="inline-flex min-w-0 items-center gap-1.5 text-left"
-                    onClick={() => {
-                      if (isMount && mountId) {
-                        setSelectedMountedId(mountId);
-                      } else {
-                        setSelectedMountedId(undefined);
-                        setSelectedKey(memberKey);
-                        writeStoredString(selectedKeyStorage, memberKey);
-                      }
-                    }}
-                  >
-                    {isMount ? (
-                      <Share2 size={10} className="shrink-0 text-blue-500" aria-hidden="true" />
-                    ) : (
-                      <span
-                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                          status === 'running' ? 'animate-pulse bg-amber-500' : status === 'failed' ? 'bg-rose-500' : 'bg-emerald-500'
-                        }`}
-                      />
-                    )}
-                    <span className="truncate font-medium">{label}</span>
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={t('Remove')}
-                    title={t('Remove')}
-                    className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-slate-200"
-                    onClick={() => updateVirtualMembers(prev => prev.filter(k => k !== memberKey))}
-                  >
-                    <X size={10} aria-hidden="true" />
-                  </button>
-                </div>
-              );
-            })}
-            <button
-              ref={virtualPickerButtonRef}
-              type="button"
-              aria-label={t('Add')}
-              title={t('Add')}
-              onClick={() => setVirtualPickerOpen(v => !v)}
-              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-dashed border-slate-300 text-slate-500 hover:border-blue-400 hover:text-blue-600 dark:border-slate-600 dark:text-slate-400 dark:hover:border-blue-400 dark:hover:text-blue-300"
-            >
-              <Plus size={12} aria-hidden="true" />
-            </button>
+      <div className="workspace-session-hub-body">
+        {!sidebarCollapsed && virtualMode && (
+          <aside
+            className="workspace-session-hub-list"
+            aria-label={t('Virtual session group')}
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-slate-200/70 px-2.5 py-1.5 text-xs dark:border-slate-700/70">
+              <span className="truncate font-semibold text-slate-700 dark:text-slate-200">
+                {t('Virtual session group')} ({virtualMembers.length})
+              </span>
+              <button
+                ref={virtualPickerButtonRef}
+                type="button"
+                aria-label={t('Add')}
+                title={t('Add')}
+                onClick={() => setVirtualPickerOpen(v => !v)}
+                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-dashed border-slate-300 text-slate-500 hover:border-blue-400 hover:text-blue-600 dark:border-slate-600 dark:text-slate-400 dark:hover:border-blue-400 dark:hover:text-blue-300"
+              >
+                <Plus size={12} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="workspace-session-hub-items" role="listbox" aria-label={t('Virtual session group')}>
+              {virtualMembers.length === 0 ? (
+                <p className="workspace-session-hub-empty-list">{t('No matching sessions')}</p>
+              ) : (
+                virtualMembers.map(memberKey => {
+                  const isMount = memberKey.startsWith('mount:');
+                  const mountId = isMount ? memberKey.slice('mount:'.length) : undefined;
+                  const mounted = mountId ? mountedSessions.find(m => m.mountId === mountId) : undefined;
+                  const member = !isMount ? sessions.find(s => s.sessionKey === memberKey) : undefined;
+                  const isSelected = isMount
+                    ? activeMounted?.mountId === mountId
+                    : !activeMounted && activeSession?.sessionKey === memberKey;
+                  const status = member ? effectiveSessionStatus(member) : 'idle';
+                  const label = isMount
+                    ? (mounted?.title ?? mounted?.label ?? mountId?.slice(0, 8) ?? memberKey)
+                    : (member ? displayTitle(member) : memberKey.slice(-8));
+                  return (
+                    <div
+                      key={memberKey}
+                      className={`group flex items-center gap-1 pr-1 ${isSelected ? 'rounded-lg bg-blue-50/70 dark:bg-blue-950/35' : ''}`}
+                    >
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        className="workspace-session-hub-item min-w-0 flex-1"
+                        data-active={isSelected || undefined}
+                        onClick={() => {
+                          if (isMount && mountId) {
+                            setSelectedMountedId(mountId);
+                          } else {
+                            setSelectedMountedId(undefined);
+                            setSelectedKey(memberKey);
+                            writeStoredString(selectedKeyStorage, memberKey);
+                          }
+                        }}
+                      >
+                        <span className="workspace-session-hub-item-body">
+                          <span className="workspace-session-hub-item-top">
+                            <strong className="workspace-session-hub-item-title flex items-center gap-1.5">
+                              {isMount ? (
+                                <Share2 size={11} className="shrink-0 text-blue-500" aria-hidden="true" />
+                              ) : (
+                                <span
+                                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                                    status === 'running' ? 'animate-pulse bg-amber-500' : status === 'failed' ? 'bg-rose-500' : 'bg-emerald-500'
+                                  }`}
+                                />
+                              )}
+                              <span className="truncate">{label}</span>
+                            </strong>
+                          </span>
+                          {(member?.source || mounted?.publisherLabel) && (
+                            <span className="workspace-session-hub-item-sub">
+                              {member?.source && <span className="workspace-session-hub-runtime">{member.source}</span>}
+                              {mounted?.publisherLabel && <span className="truncate">{t('From {source}', { source: mounted.publisherLabel })}</span>}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={t('Remove')}
+                        title={t('Remove')}
+                        className="shrink-0 rounded p-1 text-slate-400 opacity-60 hover:bg-slate-200/70 hover:text-slate-700 hover:opacity-100 dark:hover:bg-slate-700 dark:hover:text-slate-200"
+                        onClick={() => updateVirtualMembers(prev => prev.filter(k => k !== memberKey))}
+                      >
+                        <X size={11} aria-hidden="true" />
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
             {virtualPickerOpen && virtualPickerPos && typeof document !== 'undefined' && createPortal(
               <div
                 data-virtual-picker-popover
@@ -1279,7 +1304,7 @@ export default function WorkspaceSessionHub({
               </div>,
               document.body,
             )}
-          </div>
+          </aside>
         )}
         {!sidebarCollapsed && !virtualMode && (
           <aside
