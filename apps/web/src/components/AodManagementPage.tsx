@@ -1,17 +1,21 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import {
-  Film,
   HardDrive,
   Link2,
   Server,
   ShieldCheck,
-  Sliders,
   Users,
 } from 'lucide-react';
-import type { GatewayHealth } from '@agentopsdeck/shared';
+import { AGENTOPSDECK_BUILD, AGENTOPSDECK_VERSION, type GatewayHealth } from '@agentopsdeck/shared';
 import type { HubConnection } from '../api';
 import { useI18n } from '../lib/i18n';
 import { cn } from '../lib/cn';
+import {
+  normalizeManagementSection,
+  readHashRoute,
+  writeHashRoute,
+  type ManagementSection,
+} from '../lib/session-utils';
 import { Card } from './ui/card';
 import { Badge } from './ui/badge';
 import { ConnectionHealthPill, connectionHealthSummary } from './ConnectionHealth';
@@ -20,21 +24,19 @@ import { FileBrowser } from './FileBrowser';
 const LazyGatewayStatus = lazy(() => import('./GatewayStatus').then(module => ({ default: module.GatewayStatus })));
 const LazyAodSelfUpdatePanel = lazy(() => import('./AodSelfUpdatePanel'));
 const LazyHubConnectionsPanel = lazy(() => import('./hub-connections').then(module => ({ default: module.HubConnectionsPanel })));
-const LazyMediaLibrary = lazy(() => import('./MediaLibrary').then(module => ({ default: module.MediaLibrary })));
 const LazyMountedSessionsGroup = lazy(() => import('./MountedSessionsGroup').then(module => ({ default: module.MountedSessionsGroup })));
 const LazySystemMetricsPanel = lazy(() => import('./SystemMetricsPanel'));
 const LazyUsageAggregationPanel = lazy(() => import('./UsageAggregationPanel'));
 
-export type ManagementSection = 'connectors' | 'federation' | 'hub' | 'users' | 'media' | 'settings';
+export type { ManagementSection };
 
 export function AodManagementPage({
-  initialSection = 'connectors',
+  initialSection = 'nodes',
   gateway,
   hubConnections,
   environmentHealth,
   recoveryScope,
   usersPanel,
-  settingsPanel,
 }: {
   initialSection?: ManagementSection;
   gateway: GatewayHealth | undefined;
@@ -42,14 +44,46 @@ export function AodManagementPage({
   environmentHealth?: React.ReactNode;
   recoveryScope: string;
   usersPanel: React.ReactNode;
-  settingsPanel: React.ReactNode;
 }) {
   const { t } = useI18n();
-  const [section, setSection] = useState<ManagementSection>(initialSection);
+  const [section, setSectionState] = useState<ManagementSection>(() => {
+    const route = readHashRoute();
+    if (route.tab === 'gateway' && route.section) {
+      return normalizeManagementSection(route.section);
+    }
+    return normalizeManagementSection(initialSection);
+  });
 
   useEffect(() => {
-    setSection(initialSection);
+    const route = readHashRoute();
+    if (route.tab === 'gateway' && route.section) {
+      setSectionState(normalizeManagementSection(route.section));
+    } else {
+      setSectionState(normalizeManagementSection(initialSection));
+    }
   }, [initialSection]);
+
+  useEffect(() => {
+    const syncFromRoute = () => {
+      const route = readHashRoute();
+      if (route.tab === 'gateway') {
+        setSectionState(normalizeManagementSection(route.section));
+      } else if (route.tab === 'users') {
+        setSectionState('access');
+      }
+    };
+    window.addEventListener('hashchange', syncFromRoute);
+    window.addEventListener('agentopsdeck:route-changed', syncFromRoute);
+    return () => {
+      window.removeEventListener('hashchange', syncFromRoute);
+      window.removeEventListener('agentopsdeck:route-changed', syncFromRoute);
+    };
+  }, []);
+
+  const selectSection = useCallback((next: ManagementSection) => {
+    setSectionState(next);
+    writeHashRoute({ tab: 'gateway', ...(next !== 'nodes' ? { section: next } : {}) });
+  }, []);
 
   const openClawEnabled = gateway?.enabled === true;
   const federationEnabled = typeof document !== 'undefined'
@@ -62,164 +96,136 @@ export function AodManagementPage({
     description: string;
     icon: React.ReactNode;
     badge?: string;
+    badgeTone?: 'normal' | 'warn';
   }[] = [
     {
-      id: 'connectors',
-      label: t('Connectors'),
-      description: t('Nodes, health, terminal & execution policies'),
-      icon: <Server size={16} />,
-      ...(summary.total > 0 ? { badge: `${summary.enabled}/${summary.total}` } : {}),
+      id: 'nodes',
+      label: t('Nodes & Runtimes'),
+      description: t('Compute nodes, runtimes, health & updates'),
+      icon: <Server size={15} />,
+      ...(summary.total > 0 ? {
+        badge: `${summary.enabled}/${summary.total}`,
+        badgeTone: summary.degraded > 0 ? 'warn' : 'normal',
+      } : {}),
     },
     {
       id: 'federation',
-      label: t('Cross-Hub Federation'),
-      description: t('Hot pairing, paired Hubs & shared sessions'),
-      icon: <Link2 size={16} />,
+      label: t('Federation Mesh'),
+      description: t('Paired Hubs, mTLS / HTTPS cards & shared sessions'),
+      icon: <Link2 size={15} />,
       ...(federationEnabled ? { badge: t('On') } : {}),
     },
     {
-      id: 'hub',
+      id: 'access',
+      label: t('Access & Security'),
+      description: t('Hub users, login keys, roles & node grants'),
+      icon: <Users size={15} />,
+    },
+    {
+      id: 'system',
       label: t('Hub & System'),
-      description: t('Updates, host metrics & usage snapshots'),
-      icon: <HardDrive size={16} />,
-    },
-    {
-      id: 'users',
-      label: t('Users & Permissions'),
-      description: t('Hub accounts, login keys & environment grants'),
-      icon: <Users size={16} />,
-    },
-    {
-      id: 'media',
-      label: t('Media Library'),
-      description: t('Shared media roots & video playback'),
-      icon: <Film size={16} />,
-    },
-    {
-      id: 'settings',
-      label: t('Hub & App Settings'),
-      description: t('Appearance, notifications, passkeys & updates'),
-      icon: <Sliders size={16} />,
+      description: t('Hub version, host metrics, usage & OpenClaw Gateway'),
+      icon: <HardDrive size={15} />,
     },
   ];
 
   const activeSectionMeta = sections.find(item => item.id === section);
+  const revisionShort = AGENTOPSDECK_BUILD.revision.slice(0, 7);
 
   return (
-    <div className="aod-management-page flex min-h-0 w-full min-w-0 flex-col gap-4" aria-label={t('AgentOpsDeck management')}>
-      <Card className="aod-management-header shrink-0 overflow-hidden border-white/80 bg-white/84 p-4 shadow-sm sm:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-500/10 px-2.5 py-0.5 text-[0.66rem] font-black uppercase tracking-[0.16em] text-blue-600 dark:bg-blue-500/20 dark:text-blue-300">
-                <ShieldCheck size={12} />
-                {t('AOD Management')}
-              </span>
-              {summary.total > 0 ? <ConnectionHealthPill connections={hubConnections} /> : null}
-            </div>
-            <h2 className="mt-1.5 text-2xl font-black tracking-[-0.045em] text-slate-950 sm:text-[1.7rem]">
-              {t('Hub, Connectors & Access Control')}
-            </h2>
-            <p className="mt-1 max-w-3xl text-xs font-medium leading-relaxed text-slate-500 dark:text-slate-400 sm:text-sm">
-              {activeSectionMeta?.description ?? t('Unified control center for Hub services, Connector nodes, users & permissions, media library, and workspace settings.')}
-            </p>
-          </div>
-          <div className="grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              onClick={() => setSection('connectors')}
-              className="aod-mgmt-stat rounded-2xl border border-slate-200/75 bg-white/80 px-3.5 py-2 text-right transition hover:border-blue-300"
-            >
-              <p className="text-[0.62rem] font-bold uppercase tracking-[0.12em] text-slate-400">{t('Connectors')}</p>
-              <p className="mt-0.5 text-base font-black text-slate-900">{summary.total}</p>
-            </button>
-            <button
-              type="button"
-              onClick={() => setSection('connectors')}
-              className="aod-mgmt-stat rounded-2xl border border-slate-200/75 bg-white/80 px-3.5 py-2 text-right transition hover:border-emerald-300"
-            >
-              <p className="text-[0.62rem] font-bold uppercase tracking-[0.12em] text-slate-400">{t('Healthy')}</p>
-              <p className={cn('mt-0.5 text-base font-black', summary.degraded > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400')}>
-                {summary.enabled}
-              </p>
-            </button>
-            <button
-              type="button"
-              onClick={() => setSection('connectors')}
-              className="aod-mgmt-stat rounded-2xl border border-slate-200/75 bg-white/80 px-3.5 py-2 text-right transition hover:border-red-300"
-            >
-              <p className="text-[0.62rem] font-bold uppercase tracking-[0.12em] text-slate-400">{t('Attention')}</p>
-              <p className={cn('mt-0.5 text-base font-black', summary.degraded > 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-900')}>
-                {summary.degraded + summary.disabled}
-              </p>
-            </button>
-          </div>
-        </div>
-
-        <div className="aod-management-tabs mt-4 flex flex-wrap gap-2 border-t border-slate-200/70 pt-3.5" role="tablist" aria-label={t('Management sections')}>
-          {sections.map(item => {
-            const active = section === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                title={item.description}
-                onClick={() => setSection(item.id)}
-                className={cn(
-                  'aod-management-tab inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold transition',
-                  active
-                    ? 'is-active border-blue-500/80 bg-blue-600 text-white shadow-sm shadow-blue-600/20'
-                    : 'border-slate-200/80 bg-white/75 text-slate-600 hover:border-blue-300 hover:bg-blue-50/70 hover:text-blue-700',
-                )}
-              >
-                {item.icon}
-                <span>{item.label}</span>
-                {item.badge ? (
-                  <Badge variant={active ? 'default' : 'muted'} className={cn('px-1.5 py-0 text-[0.62rem]', active && 'border-white/30 bg-white/20 text-white')}>
-                    {item.badge}
+    <div className="aod-management-page flex min-h-0 w-full min-w-0 flex-col gap-3.5" aria-label={t('AgentOpsDeck management')}>
+      <header className="aod-cp-header aod-management-header shrink-0 rounded-2xl border px-4 py-3 shadow-xs sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-blue-600/12 text-blue-600 dark:bg-blue-500/20 dark:text-blue-300">
+              <ShieldCheck size={17} aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-black tracking-[-0.03em] text-slate-950 sm:text-lg">
+                  {t('Control Plane')}
+                </h2>
+                <span className="rounded-lg bg-slate-100 px-2 py-0.5 font-mono text-[0.68rem] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                  {`Hub v${AGENTOPSDECK_VERSION} · ${revisionShort}`}
+                </span>
+                {summary.total > 0 ? <ConnectionHealthPill connections={hubConnections} /> : null}
+                {federationEnabled ? (
+                  <Badge variant="muted" className="px-2 py-0.5 text-[0.65rem]">
+                    <Link2 size={10} className="mr-1" aria-hidden="true" />
+                    {t('Federation enabled')}
                   </Badge>
                 ) : null}
-              </button>
-            );
-          })}
-        </div>
-      </Card>
+              </div>
+              <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
+                {activeSectionMeta?.description}
+              </p>
+            </div>
+          </div>
 
-      {section === 'connectors' ? (
-        <div className="min-w-0 space-y-4">
-          {openClawEnabled ? (
-            <Suspense fallback={<p role="status">{t('Loading…')}</p>}>
-              <LazyGatewayStatus gateway={gateway} />
-            </Suspense>
-          ) : null}
+          <nav
+            className="aod-management-tabs aod-cp-tabs flex flex-wrap items-center gap-1 rounded-xl p-1"
+            role="tablist"
+            aria-label={t('Management sections')}
+          >
+            {sections.map(item => {
+              const active = section === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  title={item.description}
+                  onClick={() => selectSection(item.id)}
+                  className={cn(
+                    'aod-management-tab inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition',
+                    active
+                      ? 'is-active bg-blue-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-white/80 hover:text-blue-700 dark:text-slate-300 dark:hover:bg-slate-800/80 dark:hover:text-blue-300',
+                  )}
+                >
+                  {item.icon}
+                  <span>{item.label}</span>
+                  {item.badge ? (
+                    <Badge
+                      variant={active ? 'default' : 'muted'}
+                      className={cn(
+                        'px-1.5 py-0 text-[0.62rem]',
+                        active && 'border-white/30 bg-white/20 text-white',
+                        !active && item.badgeTone === 'warn' && 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-300',
+                      )}
+                    >
+                      {item.badge}
+                    </Badge>
+                  ) : null}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+      </header>
+
+      {section === 'nodes' ? (
+        <div className="min-w-0 space-y-3.5">
           {summary.degraded > 0 ? environmentHealth : null}
           <Suspense fallback={<p role="status">{t('Loading…')}</p>}>
             <LazyHubConnectionsPanel initialConnections={hubConnections} />
           </Suspense>
-          {openClawEnabled ? (
-            <FileBrowser
-              title={t('Gateway OpenClaw browser')}
-              description={t("Rooted at the server's configured OpenClaw home. Sensitive items are hidden/blocked; openclaw.json files are read-only and not downloadable.")}
-              mode="gateway"
-            />
-          ) : null}
         </div>
       ) : null}
 
       {section === 'federation' ? (
-        <div className="min-w-0 space-y-4">
-          <Card className="aod-federation-card border-white/80 bg-white/84 p-4 shadow-sm sm:p-5">
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200/70 pb-3.5 dark:border-slate-700/70">
+        <div className="min-w-0 space-y-3.5">
+          <Card className="aod-federation-card aod-cp-surface border p-4 shadow-xs sm:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200/70 pb-3 dark:border-slate-700/70">
               <div className="min-w-0">
-                <p className="text-[0.68rem] font-black uppercase tracking-[0.16em] text-blue-600 dark:text-blue-400">
+                <p className="text-[0.66rem] font-black uppercase tracking-[0.16em] text-blue-600 dark:text-blue-400">
                   {t('Multi-Hub Resource Federation')}
                 </p>
-                <h3 className="mt-0.5 text-lg font-black tracking-[-0.03em] text-slate-950">
+                <h3 className="mt-0.5 text-base font-black tracking-[-0.03em] text-slate-950 dark:text-slate-100 sm:text-lg">
                   {t('Cross-Hub Pairing & Shared Sessions')}
                 </h3>
-                <p className="mt-1 max-w-3xl text-xs text-slate-500 dark:text-slate-400">
+                <p className="mt-0.5 max-w-3xl text-xs text-slate-500 dark:text-slate-400">
                   {t('Exchange mTLS pairing cards with other Hubs without restarting, manage paired import sources, and share local sessions with explicit read-only or bounded collaboration scopes.')}
                 </p>
               </div>
@@ -233,7 +239,7 @@ export function AodManagementPage({
                   <LazyMountedSessionsGroup desktop layout="management" />
                 </Suspense>
               ) : (
-                <div className="rounded-2xl border border-dashed border-slate-300/80 bg-slate-50/70 p-4 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900/50 dark:text-slate-300">
+                <div className="rounded-xl border border-dashed border-slate-300/80 bg-slate-50/70 p-4 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900/50 dark:text-slate-300">
                   <p className="font-bold text-slate-900 dark:text-slate-100">
                     {t('Cross-Hub Federation is opt-in and currently disabled on this Hub.')}
                   </p>
@@ -247,22 +253,26 @@ export function AodManagementPage({
         </div>
       ) : null}
 
-      {section === 'hub' ? (
+      {section === 'access' ? (
+        <div className="min-w-0">{usersPanel}</div>
+      ) : null}
+
+      {section === 'system' ? (
         <div className="min-w-0 space-y-4">
           <Suspense fallback={<p role="status">{t('Loading…')}</p>}>
             <LazyAodSelfUpdatePanel mode="card" />
           </Suspense>
           <div className="grid gap-4 xl:grid-cols-2">
-            <Card className="aod-mgmt-subcard border-white/80 bg-white/84 p-4 shadow-sm sm:p-5">
-              <h3 className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">{t('Machine metrics')}</h3>
+            <Card className="aod-mgmt-subcard aod-cp-surface border p-4 shadow-xs sm:p-5">
+              <h3 className="text-xs font-black uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">{t('Machine metrics')}</h3>
               <div className="mt-3">
                 <Suspense fallback={<p role="status">{t('Loading…')}</p>}>
                   <LazySystemMetricsPanel scope={recoveryScope} />
                 </Suspense>
               </div>
             </Card>
-            <Card className="aod-mgmt-subcard border-white/80 bg-white/84 p-4 shadow-sm sm:p-5">
-              <h3 className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">{t('Usage aggregation')}</h3>
+            <Card className="aod-mgmt-subcard aod-cp-surface border p-4 shadow-xs sm:p-5">
+              <h3 className="text-xs font-black uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">{t('Usage aggregation')}</h3>
               <div className="mt-3">
                 <Suspense fallback={<p role="status">{t('Loading…')}</p>}>
                   <LazyUsageAggregationPanel scope={recoveryScope} />
@@ -270,23 +280,19 @@ export function AodManagementPage({
               </div>
             </Card>
           </div>
+          {openClawEnabled ? (
+            <div className="space-y-4">
+              <Suspense fallback={<p role="status">{t('Loading…')}</p>}>
+                <LazyGatewayStatus gateway={gateway} />
+              </Suspense>
+              <FileBrowser
+                title={t('Gateway OpenClaw browser')}
+                description={t("Rooted at the server's configured OpenClaw home. Sensitive items are hidden/blocked; openclaw.json files are read-only and not downloadable.")}
+                mode="gateway"
+              />
+            </div>
+          ) : null}
         </div>
-      ) : null}
-
-      {section === 'users' ? (
-        <div className="min-w-0">{usersPanel}</div>
-      ) : null}
-
-      {section === 'media' ? (
-        <div className="min-w-0">
-          <Suspense fallback={<p role="status">{t('Loading…')}</p>}>
-            <LazyMediaLibrary />
-          </Suspense>
-        </div>
-      ) : null}
-
-      {section === 'settings' ? (
-        <div className="min-w-0">{settingsPanel}</div>
       ) : null}
     </div>
   );

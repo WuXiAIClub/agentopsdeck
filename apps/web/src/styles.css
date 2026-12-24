@@ -17910,14 +17910,70 @@ html[data-color-mode="dark"] .aod-access-panel select {
   user-select: none;
 }
 
+/* Control Plane 2.0 semantic surface tokens (light & dark) */
+:root {
+  --aod-cp-surface: rgba(255, 255, 255, 0.88);
+  --aod-cp-surface-subtle: rgba(248, 250, 252, 0.86);
+  --aod-cp-surface-elevated: rgba(255, 255, 255, 0.96);
+  --aod-cp-border: rgba(203, 213, 225, 0.72);
+  --aod-cp-tabs-bg: rgba(241, 245, 249, 0.88);
+}
+
+html[data-color-mode="dark"] {
+  --aod-cp-surface: rgba(15, 23, 42, 0.84);
+  --aod-cp-surface-subtle: rgba(30, 41, 59, 0.76);
+  --aod-cp-surface-elevated: rgba(30, 41, 59, 0.92);
+  --aod-cp-border: rgba(148, 163, 184, 0.22);
+  --aod-cp-tabs-bg: rgba(15, 23, 42, 0.72);
+}
+
+.aod-cp-header,
+.aod-cp-surface {
+  background: var(--aod-cp-surface);
+  border-color: var(--aod-cp-border);
+}
+
+.aod-cp-tabs {
+  background: var(--aod-cp-tabs-bg);
+  border: 1px solid var(--aod-cp-border);
+}
+
 /* AOD Management & Analytics Dashboard dark-mode surfaces */
 html[data-color-mode="dark"] .aod-management-header,
 html[data-color-mode="dark"] .aod-mgmt-subcard,
+html[data-color-mode="dark"] .aod-federation-card,
 html[data-color-mode="dark"] .aod-dashboard-hero,
 html[data-color-mode="dark"] .aod-kpi-card,
 html[data-color-mode="dark"] .aod-chart-card {
-  background: rgba(15, 23, 42, 0.82);
+  background: var(--aod-cp-surface);
+  border-color: var(--aod-cp-border);
+}
+
+html[data-color-mode="dark"] .aod-add-connector-box,
+html[data-color-mode="dark"] .aod-sandbox-fleet {
+  background: rgba(15, 23, 42, 0.78);
+  border-color: rgba(148, 163, 184, 0.24);
+  color: #e2e8f0;
+}
+
+html[data-color-mode="dark"] .aod-add-connector-box .bg-white,
+html[data-color-mode="dark"] .aod-add-connector-box .bg-white\/80,
+html[data-color-mode="dark"] .aod-sandbox-fleet .bg-white {
+  background: rgba(30, 41, 59, 0.88);
   border-color: rgba(148, 163, 184, 0.22);
+  color: #e2e8f0;
+}
+
+html[data-color-mode="dark"] .aod-management-page [aria-label="Connector admission maintenance"] {
+  background: rgba(120, 53, 15, 0.26);
+  border-color: rgba(245, 158, 11, 0.35);
+  color: #fde68a;
+}
+
+html[data-color-mode="dark"] .aod-management-page .bg-white.p-3.text-xs {
+  background: rgba(30, 41, 59, 0.82);
+  border-color: rgba(148, 163, 184, 0.22);
+  color: #e2e8f0;
 }
 
 html[data-color-mode="dark"] .aod-management-header h2,

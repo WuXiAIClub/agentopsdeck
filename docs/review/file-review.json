@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3928,
+    "totalFiles": 3930,
     "byKind": {
       "config": 64,
       "docs": 71,
       "asset": 8,
-      "test": 1877,
-      "runtime": 1894,
+      "test": 1878,
+      "runtime": 1895,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 117,
+      "web": 119,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3874,
+      "semantic": 3876,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3893,
+      "no-finding": 3895,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -47248,8 +47248,8 @@
     },
     {
       "path": "apps/web/src/components/AodManagementPage.tsx",
-      "sha256": "54d11e36c58feefb424e47323762a889fe0e1f0023c95a76e47edc21fd576296",
-      "size": 13242,
+      "sha256": "a5443fb9a2215ce446cd2171e8f12a705e670221375372c592a1926f87b7b1a6",
+      "size": 12957,
       "kind": "runtime",
       "depth": "semantic",
       "disposition": "no-finding",
@@ -48909,8 +48909,8 @@
     },
     {
       "path": "apps/web/src/components/SettingsPage.tsx",
-      "size": 32833,
-      "sha256": "5ebeba5744921b62407a2ac4b0380b185bf243df75e14cc8c8d79610802d0c86",
+      "size": 33572,
+      "sha256": "062087661b882279e8d0db9e40f69c1c66b999550f2cb8295a364ad1f0775837",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -53449,6 +53449,34 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/lib/management-routes.test.ts",
+      "size": 2135,
+      "sha256": "38e46db8bb4fc85c06ecfa412c53f3a76745181a3ff2ea1a008ddad6cba1dec8",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/management-routes.ts",
+      "size": 2489,
+      "sha256": "5305ea2fea88c231a561743d2a13456612b4b37ddf0f9b5a6c2dcf86e5a1a38b",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/lib/markdown-fast-path.test.ts",
       "size": 1685,
       "sha256": "eb64d95544ecc00436c8e525239dbd8b7b6d750e585ea96894dde9018e8a4d92",
@@ -56458,8 +56486,8 @@
     },
     {
       "path": "apps/web/src/lib/session-utils.ts",
-      "size": 13050,
-      "sha256": "b672e7a681591cc636931fe5cbaaa21fae36ee32db6e0966efcc7b91eff5ffe6",
+      "size": 11552,
+      "sha256": "a95014ec3b26631692b57fdc9a618b9aac86137a2f33e57b353993c16bd9a7d9",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -57272,8 +57300,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 349780,
-      "sha256": "97720638cc330cac9ff2a6a80c3c832f329a05e98012cf1fc33345032b8a4ad6",
+      "size": 350708,
+      "sha256": "1c550034ca9e2a90aa85016c395d07b6727f79cd83f574d5ecb2154970434189",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -58942,8 +58970,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "95e5541c04634222f19525df2fb843b65f4056925105eb34cdf1e820bf61102c",
-      "size": 434666,
+      "sha256": "e6125db57a0b0b60b39c10d5030c5a6d01dbfadc381e9707df0ff6b9d1b4107c",
+      "size": 432973,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
@@ -58962,8 +58990,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "4e42bc18a9c6947041980770f9b2fcd465c2fbe714d9b25e9e277279f2e47219",
-      "size": 673222,
+      "sha256": "4a0c8deec7323fb81fc265bf28ac368aef3a6e7cc6f6673334bb48eaf2162850",
+      "size": 674946,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"
