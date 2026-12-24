@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3925,
+    "totalFiles": 3926,
     "byKind": {
       "config": 64,
       "docs": 71,
       "asset": 8,
       "test": 1877,
-      "runtime": 1891,
+      "runtime": 1892,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 114,
+      "web": 115,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3871,
+      "semantic": 3872,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3890,
+      "no-finding": 3891,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -47233,8 +47233,8 @@
     },
     {
       "path": "apps/web/src/components/AntigravityUsagePanel.tsx",
-      "size": 26945,
-      "sha256": "62ecf0b496d5c93c88157e67a0dfeba8990522b9b72b57522fde79dcdf20f850",
+      "size": 28379,
+      "sha256": "21b5c65fec9cc913dbabc02e02ebc779890a7ca66a8e9870764bef6eeb1636d3",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -47673,6 +47673,20 @@
         "manual-i18n-non-jsx-and-ui-semantics-review"
       ],
       "notes": "[\"全文检查原生 textarea 保持 IME/undo，visible gutter 与 ResizeObserver 清理；readonly、label/aria 文案走 t；value 是文本，不进入 HTML sink。\",\"仅文本编辑控件的自有 DOM/生命周期；外层保存/CAS 不在本控件职责内，真实 IME/触屏未跑。\"]",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/components/FloatingShareInbox.tsx",
+      "size": 5583,
+      "sha256": "1ffb8d2a021e2e993b0519e799cf20f54b15e0b15bbda1458af3f62eaa1ae860",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -57230,8 +57244,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 348585,
-      "sha256": "068935459bff1a3789481629cb3db935c03b9639e2ff0b191e82b36a9a35a26e",
+      "size": 348866,
+      "sha256": "9c66747ba0b007f7d384a5f48936bce7ef1cf9df59390c229bfd9a87c167aee8",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -58900,8 +58914,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "3763527db18ff6b891c716e5496c74dfb4daf2d70c8c7b3a8be8e86096ee147f",
-      "size": 428445,
+      "sha256": "789a4ba9ef6657dbd5a870b360094d2ed3e9171e741c1b8816fd9982a01a91ce",
+      "size": 429713,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
