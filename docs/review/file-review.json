@@ -24695,8 +24695,8 @@
     },
     {
       "path": "apps/server/src/federation/runtime.ts",
-      "size": 71000,
-      "sha256": "920d4e620d9b9ac6085319a9930508231324fc4642adacc9aee967cfb79fd5a9",
+      "size": 71175,
+      "sha256": "8a71ae252372470879bb5505fbe959b5f645eda0754cc59690aa92ba4832723f",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",

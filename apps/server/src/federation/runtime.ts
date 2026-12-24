@@ -449,10 +449,14 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
         return null;
       };
       const resolvedKeys: string[] = [];
+      const skippedRefs: string[] = [];
       const keyToAlias = new Map<string, string>();
       const prepared = shape(input.content, ref => {
         const localKey = resolveLocalSessionKey(ref);
-        if (!localKey) return null;
+        if (!localKey) {
+          if (!skippedRefs.includes(ref)) skippedRefs.push(ref);
+          return null;
+        }
         if (!keyToAlias.has(localKey)) {
           resolvedKeys.push(localKey);
           keyToAlias.set(localKey, '');
@@ -498,7 +502,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
       const layoutContent = shape(prepared, localKey => keyToAlias.get(localKey) ?? null);
       const saved = layouts.publish(peer, input.id ?? 'new', input.revision ?? 0, layoutContent, input.name);
       if (!saved) return;
-      return { ...saved, grantedCount, reusedCount, grants };
+      return { ...saved, grantedCount, reusedCount, grants, ...(skippedRefs.length ? { skippedRefs } : {}) };
     },
     list: ownerId => liveRoutes().map(route => {
       syncRouteAliases(route);
