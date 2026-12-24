@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3930,
+    "totalFiles": 3932,
     "byKind": {
       "config": 64,
       "docs": 71,
       "asset": 8,
       "test": 1878,
-      "runtime": 1895,
+      "runtime": 1897,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 119,
+      "web": 121,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3876,
+      "semantic": 3878,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3895,
+      "no-finding": 3897,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -47134,6 +47134,20 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/components/AddConnectionModal.tsx",
+      "size": 39864,
+      "sha256": "8224e57bffed1c72a5a3e3b78a5d725f013e6479852775ba3bea5c5af4520ba8",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/components/AdmissionHistoryNotice.tsx",
       "size": 711,
       "sha256": "2973202da83d0e537bc27c0b559d5c74f17b72d306b9efa9fa53601dd28aa578",
@@ -48020,6 +48034,20 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "[\"本轮全文检查 pane WeakMap 共用 ResizeObserver，最后订阅 disconnect；path/line/prewarm 改变释放 warm/清 timer；手动 top-layer preview，Escape dismiss 恢复 trigger，click focus dialog，scroll/outside/resize cleanup；touch 不开 hover，focus-visible keyboard 可打开；复用 scheduleSourcePreviewHover 而非新增 intent 系统。\",\"hover intent/helper 在清单外；真实 top-layer focus/触屏和多弹层 dismiss 行为未跑，父 Content 的 cache 契约不闭合。\"]",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/components/NodeDetailWorkbench.tsx",
+      "size": 58494,
+      "sha256": "552c03bc5ca8c9f8d7c9138472043ecafa1643d239114e3113fd4f6f923d3330",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -50287,8 +50315,8 @@
     },
     {
       "path": "apps/web/src/components/hub-connections.tsx",
-      "size": 124206,
-      "sha256": "e957536c84d09a3ce6dc1e817b6ac5f7041bfe2297cde9c6912fbce31c0c4061",
+      "size": 67549,
+      "sha256": "4eb70a6c2a297b7ceb2017b52e15008de9f2a7d605865a0b293fa09418624d54",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -57300,8 +57328,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 350708,
-      "sha256": "1c550034ca9e2a90aa85016c395d07b6727f79cd83f574d5ecb2154970434189",
+      "size": 352257,
+      "sha256": "a3af2541386027bb83e93577c90fe59386870a027e1a6810a318830c00ca16e9",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -58970,8 +58998,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "e6125db57a0b0b60b39c10d5030c5a6d01dbfadc381e9707df0ff6b9d1b4107c",
-      "size": 432973,
+      "sha256": "4262653166d79e26c2247ae081015efdfd57603276722884158a14c78b829ccc",
+      "size": 433315,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
@@ -58990,8 +59018,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "4a0c8deec7323fb81fc265bf28ac368aef3a6e7cc6f6673334bb48eaf2162850",
-      "size": 674946,
+      "sha256": "da4e461e187a42a516bb0c99c3f5256ccca487243c61ca7a735b3b6f4fd5ce00",
+      "size": 675474,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"
@@ -67459,8 +67487,8 @@
     },
     {
       "path": "scripts/check-web-i18n.mjs",
-      "size": 7389,
-      "sha256": "0abc2a13577a9ce18966226f2a8a3ddb0c3d8e8f567cc182635aeeb77f609788",
+      "size": 7491,
+      "sha256": "57f5b9350aca52df70264986ed8dddb462470d16b4767e0dd20cb524572e67e8",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",

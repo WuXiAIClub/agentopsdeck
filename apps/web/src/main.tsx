@@ -46,7 +46,7 @@ const LazyGatewayStatus = lazy(() => import('./components/GatewayStatus').then(m
 const GatewayStatus = (props: React.ComponentProps<typeof LazyGatewayStatus>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyGatewayStatus {...props} /></Suspense>;
 import { createPortal } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
-import { Archive, ArchiveRestore, ArrowLeft, BookOpen, Bot, Check, ChevronDown, Clock3, Eye, EyeOff, Film, LayoutDashboard, LogOut, MessageSquareText, Mic, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, Pin, PinOff, Plus, Radio, RefreshCcw, RotateCcw, Search, Send, Server, Settings, Share2, SlidersHorizontal, Sparkles, Square, Sun, Trash2, Users, Wifi, X } from 'lucide-react';
+import { AlertTriangle, Archive, ArchiveRestore, ArrowLeft, BookOpen, Bot, Check, CheckCircle2, ChevronDown, Clock3, Eye, EyeOff, Film, LayoutDashboard, LogOut, MessageSquareText, Mic, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, Pin, PinOff, Plus, Radio, RefreshCcw, RotateCcw, Search, Send, Server, Settings, Share2, SlidersHorizontal, Sparkles, Square, Sun, Trash2, Users, Wifi, X } from 'lucide-react';
 import { COLOR_MODE_CHANGE_EVENT, readWorkspaceColorMode, toggleWorkspaceColorMode, type WorkspaceColorMode } from './lib/desktop-os-mode';
 import { handleContextMenuKeyDown, useContextMenuPosition } from './lib/context-menu-position';
 import type { AgentSummary, ChatMessage, GatewayHealth, SessionHistoryStatus, SendDeliveryMode, SendMessageUpload, SessionSummary } from '@agentopsdeck/shared';
@@ -6240,26 +6240,27 @@ function EnvironmentHealthSummary({ connections }: { connections: HubConnection[
       className={cn(
         'aod-env-health-banner rounded-2xl border px-4 py-3',
         hasDegraded
-          ? 'is-degraded border-red-200 bg-red-50'
-          : 'is-healthy border-emerald-200 bg-emerald-50',
+          ? 'is-degraded border-red-200 bg-red-50 dark:border-red-500/35 dark:bg-red-950/35'
+          : 'is-healthy border-emerald-200 bg-emerald-50 dark:border-emerald-500/35 dark:bg-emerald-950/35',
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className={cn('text-sm font-black', hasDegraded ? 'text-red-700' : 'text-emerald-800')}>
-            {hasDegraded ? tr('⚠️ Environment Health Issue') : tr('✅ Environments Healthy')}
+          <span className={cn('inline-flex items-center gap-1.5 text-sm font-black', hasDegraded ? 'text-red-700 dark:text-red-300' : 'text-emerald-800 dark:text-emerald-300')}>
+            {hasDegraded ? <AlertTriangle size={15} aria-hidden="true" /> : <CheckCircle2 size={15} aria-hidden="true" />}
+            {hasDegraded ? tr('Environment Health Issue') : tr('Environments Healthy')}
           </span>
           <ConnectionHealthPill connections={connections} />
         </div>
-        <span className="text-xs text-slate-500">
+        <span className="text-xs text-slate-500 dark:text-slate-400">
           {tr('{healthy} healthy · {degraded} degraded · {disabled} disabled of {total}', { healthy: summary.enabled, degraded: summary.degraded, disabled: summary.disabled, total: summary.total })}
         </span>
       </div>
       {hasDegraded && (
         <ul className="mt-2 space-y-1">
           {connections.filter((c) => c.status === 'degraded').map((c) => (
-            <li key={c.id} className="flex min-w-0 items-start gap-2 text-xs text-red-700">
-              <span className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-red-500" aria-hidden="true" />
+            <li key={c.id} className="flex min-w-0 items-start gap-2 text-xs text-red-700 dark:text-red-300">
+              <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-red-500" aria-hidden="true" />
               <span><strong>{c.environmentLabel ?? c.label ?? c.id}</strong>{c.error ? <span className="ml-1 font-normal opacity-80">— {c.error}</span> : null}</span>
             </li>
           ))}
