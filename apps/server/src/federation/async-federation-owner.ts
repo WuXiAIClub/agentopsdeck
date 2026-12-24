@@ -13,6 +13,8 @@ import type { LocalPublication, HubProxyHandler } from './runtime.js';
 import { createDefaultTrafficGuard, trafficGuardResponse, trafficGuardSubject } from '../auth/traffic-guard.js';
 
 const MAX_FORWARDED_BODY_BYTES = 8 * 1024 * 1024;
+const PENDING_HTTP_TIMEOUT_MS = 45_000;
+const STREAM_BACKPRESS_DROP_THRESHOLD = -64;
 const SKIP_FORWARD_HEADERS = new Set([
   'host',
   'connection',
@@ -118,8 +120,35 @@ export async function startAsyncFederation(
     {
       resolve(res: { status: number; headers: [string, string][]; body?: Uint8Array; stream?: ReadableStream<Uint8Array> }): void;
       reject(err: Error): void;
+      timer: ReturnType<typeof setTimeout>;
     }
   >();
+
+  function trackPendingHttp(
+    reqId: number,
+    resolve: (res: { status: number; headers: [string, string][]; body?: Uint8Array; stream?: ReadableStream<Uint8Array> }) => void,
+    reject: (err: Error) => void,
+  ) {
+    const timer = setTimeout(() => {
+      const waiter = pendingHttp.get(reqId);
+      if (!waiter) return;
+      pendingHttp.delete(reqId);
+      if (!closed) {
+        try { worker.postMessage({ kind: 'httpAbort', reqId }); } catch { /* ignore */ }
+      }
+      waiter.reject(new Error('Federation request timed out'));
+    }, PENDING_HTTP_TIMEOUT_MS);
+    timer.unref?.();
+    pendingHttp.set(reqId, { resolve, reject, timer });
+  }
+
+  function settlePendingHttp(reqId: number) {
+    const waiter = pendingHttp.get(reqId);
+    if (!waiter) return undefined;
+    clearTimeout(waiter.timer);
+    pendingHttp.delete(reqId);
+    return waiter;
+  }
   const activeStreams = new Map<
     number,
     {
@@ -137,7 +166,10 @@ export async function startAsyncFederation(
     worker.once('exit', () => {
       closed = true;
       resolveClosed();
-      for (const [, waiter] of pendingHttp) waiter.reject(new Error('Federation owner exited'));
+      for (const [, waiter] of pendingHttp) {
+        clearTimeout(waiter.timer);
+        waiter.reject(new Error('Federation owner exited'));
+      }
       pendingHttp.clear();
       for (const [, s] of activeStreams) s.close();
       activeStreams.clear();
@@ -250,24 +282,21 @@ export async function startAsyncFederation(
       return;
     }
     if (msg.kind === 'httpResult') {
-      const waiter = pendingHttp.get(msg.reqId);
+      const waiter = settlePendingHttp(msg.reqId);
       if (waiter) {
-        pendingHttp.delete(msg.reqId);
         waiter.resolve({ status: msg.status, headers: msg.headers, body: msg.body });
       }
       return;
     }
     if (msg.kind === 'httpStreamStart') {
-      const waiter = pendingHttp.get(msg.reqId);
+      const waiter = settlePendingHttp(msg.reqId);
       if (!waiter || stop.signal.aborted || closed) {
         if (waiter) {
-          pendingHttp.delete(msg.reqId);
           waiter.reject(new Error('Federation owner closing'));
         }
         if (!closed) try { worker.postMessage({ kind: 'httpAbort', reqId: msg.reqId }); } catch { /* ignore */ }
         return;
       }
-      pendingHttp.delete(msg.reqId);
       const stream = new ReadableStream<Uint8Array>({
         start(controller) {
           let finished = false;
@@ -281,6 +310,13 @@ export async function startAsyncFederation(
           activeStreams.set(msg.reqId, {
             enqueue(chunk) {
               if (finished) return;
+              // Abort severely backpressured SSE consumers so worker chunks cannot
+              // accumulate unboundedly in main-thread memory.
+              if (controller.desiredSize !== null && controller.desiredSize <= STREAM_BACKPRESS_DROP_THRESHOLD) {
+                if (!closed) try { worker.postMessage({ kind: 'httpAbort', reqId: msg.reqId }); } catch { /* ignore */ }
+                done();
+                return;
+              }
               try { controller.enqueue(chunk); } catch { done(); }
             },
             close: done,
@@ -434,7 +470,7 @@ export async function startAsyncFederation(
         let result: { status: number; headers: [string, string][]; body?: Uint8Array; stream?: ReadableStream<Uint8Array> };
         try {
           result = await new Promise((resolve, reject) => {
-            pendingHttp.set(reqId, { resolve, reject });
+            trackPendingHttp(reqId, resolve, reject);
             const payload = {
               kind: 'http' as const,
               reqId,
@@ -451,7 +487,7 @@ export async function startAsyncFederation(
             worker.postMessage(payload, transfer);
           });
         } finally {
-          pendingHttp.delete(reqId);
+          settlePendingHttp(reqId);
           if (!activeStreams.has(reqId)) {
             request.signal.removeEventListener('abort', onAbort);
             activeChecks.delete(reqId);
@@ -541,7 +577,7 @@ export async function startAsyncFederation(
         let result: { status: number; headers: [string, string][]; body?: Uint8Array; stream?: ReadableStream<Uint8Array> };
         try {
           result = await new Promise((resolve, reject) => {
-            pendingHttp.set(reqId, { resolve, reject });
+            trackPendingHttp(reqId, resolve, reject);
             const payload = {
               kind: 'peerHttp' as const,
               reqId,
@@ -554,7 +590,7 @@ export async function startAsyncFederation(
             worker.postMessage(payload, transfer);
           });
         } finally {
-          pendingHttp.delete(reqId);
+          settlePendingHttp(reqId);
           if (!activeStreams.has(reqId)) {
             request.signal.removeEventListener('abort', onAbort);
           }

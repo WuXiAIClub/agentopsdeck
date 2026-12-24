@@ -1916,6 +1916,7 @@ export const chinese = {
   'Target agent': '目标 Agent',
   'Start handoff': '开始交接',
   'Creates a new session with this conversation summary and artifacts attached.': '将创建一个新会话，并附带当前对话摘要与关联产物。',
+  'Virtual session group': '虚拟会话组',
   'Search sessions': '搜索会话', 'Search sessions, agent, status…': '搜索会话、智能体、状态…', 'Clear session search': '清除会话搜索',
   'No sessions yet. Create a new web session to begin.': '暂无会话。新建网页会话即可开始。', 'hidden': '已隐藏', 'archived': '已归档',
   'Media library is shown in the main panel.': '媒体库显示在主面板中。', 'Gateway controls are shown in the main panel.': '网关控制显示在主面板中。',
