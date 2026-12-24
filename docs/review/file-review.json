@@ -48565,8 +48565,8 @@
     },
     {
       "path": "apps/web/src/components/SessionHandoffButton.tsx",
-      "size": 2106,
-      "sha256": "7bf29d5449446ff6a037f02bd867c0d48ab30cbd83cf4671bafa158c46431367",
+      "size": 6074,
+      "sha256": "882bb70aefbcd819d1685b467756979118e6282dd499e4b03d63dd3a0df04eb9",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -57202,8 +57202,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 348002,
-      "sha256": "e44c5f4d1af492e91771335d382cc822fdefae73929284d42ea53ddec47246b7",
+      "size": 348263,
+      "sha256": "c6a8a32c63edee43ddd2e9e684736ecf873519d290b67ae894a9861297b468ce",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
