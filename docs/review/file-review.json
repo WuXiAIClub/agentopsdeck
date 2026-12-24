@@ -65720,8 +65720,8 @@
     },
     {
       "path": "packages/shared/src/antigravity-quota-guard.ts",
-      "size": 7000,
-      "sha256": "0510f49eed54f2d8fdb0e0890c6dfed9e49bd0d618cc020c3773ddb22af75666",
+      "size": 7121,
+      "sha256": "a6f912479a5db87cb9174de1631912d25e24bf3e4d8b85a44223783f9fc55b5c",
       "module": "shared",
       "kind": "runtime",
       "depth": "semantic",
