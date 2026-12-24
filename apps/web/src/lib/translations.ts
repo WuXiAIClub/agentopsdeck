@@ -4087,6 +4087,20 @@ export const chinese = {
   "HA Pool": "高可用池",
   "Environment Health Issue": "环境存在健康问题",
   "Environments Healthy": "环境健康",
+  "Pair Hub": "配对 Hub",
+  "HTTPS Relay": "HTTPS 中继地址",
+  "Dual-mode": "双通道",
+  "Use suggested": "填入建议值",
+  "Pair bidirectional": "一键双向配对",
+  "Bidirectional pairing added.": "已添加双向配对。",
+  "Active Pairings & Grants": "已生效配对与会话授权",
+  "Advanced federation tools": "高级联邦工具",
+  "Click + Pair Hub above to exchange mTLS or HTTPS pairing cards with another Hub without restarting.": "点击上方「+ 配对 Hub」即可与其他 Hub 交换 mTLS 或 HTTPS 配对卡片，热生效无需重启。",
+  "More filters": "更多筛选条件",
+  "Real-time host CPU, memory, and disk telemetry": "实时主机 CPU、内存与磁盘遥测",
+  "On-demand token usage across groups, tags, and runtimes": "按分组、标签与运行环境按需聚合 Token 用量",
+  "OpenClaw Gateway": "OpenClaw 网关",
+  "Gateway status and read-only configuration workspace": "网关连接状态与只读配置工作区",
 } as const;
 
 export type TranslationKey = keyof typeof chinese;

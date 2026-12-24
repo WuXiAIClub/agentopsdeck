@@ -1,7 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import {
+  Activity,
+  BarChart3,
   HardDrive,
   Link2,
+  Radio,
   Server,
   ShieldCheck,
   Users,
@@ -262,26 +265,54 @@ export function AodManagementPage({
           <Suspense fallback={<p role="status">{t('Loading…')}</p>}>
             <LazyAodSelfUpdatePanel mode="card" />
           </Suspense>
+
           <div className="grid gap-4 xl:grid-cols-2">
             <Card className="aod-mgmt-subcard aod-cp-surface border p-4 shadow-xs sm:p-5">
-              <h3 className="text-xs font-black uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">{t('Machine metrics')}</h3>
-              <div className="mt-3">
+              <div className="flex items-start gap-2.5 border-b border-slate-200/70 pb-3 dark:border-slate-700/70">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-indigo-500/12 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300">
+                  <Activity size={16} aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-black tracking-[-0.02em] text-slate-950 dark:text-slate-100">{t('Machine metrics')}</h3>
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{t('Real-time host CPU, memory, and disk telemetry')}</p>
+                </div>
+              </div>
+              <div className="mt-3.5">
                 <Suspense fallback={<p role="status">{t('Loading…')}</p>}>
                   <LazySystemMetricsPanel scope={recoveryScope} />
                 </Suspense>
               </div>
             </Card>
+
             <Card className="aod-mgmt-subcard aod-cp-surface border p-4 shadow-xs sm:p-5">
-              <h3 className="text-xs font-black uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">{t('Usage aggregation')}</h3>
-              <div className="mt-3">
+              <div className="flex items-start gap-2.5 border-b border-slate-200/70 pb-3 dark:border-slate-700/70">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-blue-500/12 text-blue-600 dark:bg-blue-500/20 dark:text-blue-300">
+                  <BarChart3 size={16} aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-black tracking-[-0.02em] text-slate-950 dark:text-slate-100">{t('Usage aggregation')}</h3>
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{t('On-demand token usage across groups, tags, and runtimes')}</p>
+                </div>
+              </div>
+              <div className="mt-3.5">
                 <Suspense fallback={<p role="status">{t('Loading…')}</p>}>
                   <LazyUsageAggregationPanel scope={recoveryScope} />
                 </Suspense>
               </div>
             </Card>
           </div>
+
           {openClawEnabled ? (
-            <div className="space-y-4">
+            <Card className="aod-mgmt-subcard aod-cp-surface space-y-4 border p-4 shadow-xs sm:p-5">
+              <div className="flex items-start gap-2.5 border-b border-slate-200/70 pb-3 dark:border-slate-700/70">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-emerald-500/12 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-300">
+                  <Radio size={16} aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-black tracking-[-0.02em] text-slate-950 dark:text-slate-100">{t('OpenClaw Gateway')}</h3>
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{t('Gateway status and read-only configuration workspace')}</p>
+                </div>
+              </div>
               <Suspense fallback={<p role="status">{t('Loading…')}</p>}>
                 <LazyGatewayStatus gateway={gateway} />
               </Suspense>
@@ -290,7 +321,7 @@ export function AodManagementPage({
                 description={t("Rooted at the server's configured OpenClaw home. Sensitive items are hidden/blocked; openclaw.json files are read-only and not downloadable.")}
                 mode="gateway"
               />
-            </div>
+            </Card>
           ) : null}
         </div>
       ) : null}
