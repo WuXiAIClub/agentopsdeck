@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3923,
+    "totalFiles": 3925,
     "byKind": {
       "config": 64,
       "docs": 71,
       "asset": 8,
-      "test": 1876,
-      "runtime": 1890,
+      "test": 1877,
+      "runtime": 1891,
       "generated": 14
     },
     "byModule": {
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 140,
+      "server": 142,
       "antigravity": 17,
       "execution": 470,
       "api-auth": 392,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3869,
+      "semantic": 3871,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3888,
+      "no-finding": 3890,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -3301,6 +3301,34 @@
         "typecheck-and-targeted-tests"
       ],
       "notes": "Reviewed Antigravity ACP transport, isolated config/env, owned execution, Connector SDK runtime adapter, and synthetic E2E tests. Enforces AOD 1.0.0, dedicated HOME lease, Linux-only execution, capability rejections (409 for attachments/compact/modelOverride/interactions), and no auto-replay.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/antigravity/session-quota-budget.test.ts",
+      "size": 2455,
+      "sha256": "d9407a45b3e01f3907735f099e961e65060d974e593318a9389103dacffd2537",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/antigravity/session-quota-budget.ts",
+      "size": 4154,
+      "sha256": "3bfc1b88e61b758c6033af27e1d222bbc2a42f87bf509e82250c065fc10c9f27",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -65720,8 +65748,8 @@
     },
     {
       "path": "packages/shared/src/antigravity-quota-guard.ts",
-      "size": 7121,
-      "sha256": "a6f912479a5db87cb9174de1631912d25e24bf3e4d8b85a44223783f9fc55b5c",
+      "size": 10527,
+      "sha256": "6f69175eac9d2dd4ffa76f1129452ec2c01c9ca8ef5fd57f8d9990116d80c471",
       "module": "shared",
       "kind": "runtime",
       "depth": "semantic",
@@ -66064,8 +66092,8 @@
     },
     {
       "path": "packages/shared/src/index.ts",
-      "size": 21263,
-      "sha256": "c6bdcada3a4f95c8a9c764feaa1febc00a7ec98713e24d59344bf1170342e214",
+      "size": 21490,
+      "sha256": "5eb0043d8dd36d430bec82b66c07f38f3794dd6ab0a61d1cab48cc938b6b4abd",
       "module": "governance",
       "kind": "runtime",
       "depth": "structural",
