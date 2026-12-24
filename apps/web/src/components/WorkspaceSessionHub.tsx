@@ -1157,63 +1157,51 @@ export default function WorkspaceSessionHub({
                   const mountId = isMount ? memberKey.slice('mount:'.length) : undefined;
                   const mounted = mountId ? mountedSessions.find(m => m.mountId === mountId) : undefined;
                   const member = !isMount ? sessions.find(s => s.sessionKey === memberKey) : undefined;
-                  const isSelected = isMount
-                    ? activeMounted?.mountId === mountId
-                    : !activeMounted && activeSession?.sessionKey === memberKey;
-                  const status = member ? effectiveSessionStatus(member) : 'idle';
-                  const label = isMount
-                    ? (mounted?.title ?? mounted?.label ?? mountId?.slice(0, 8) ?? memberKey)
-                    : (member ? displayTitle(member) : memberKey.slice(-8));
+                  const isSelected = isMount && activeMounted?.mountId === mountId;
                   return (
-                    <div
-                      key={memberKey}
-                      className={`group flex items-center gap-1 pr-1 ${isSelected ? 'rounded-lg bg-blue-50/70 dark:bg-blue-950/35' : ''}`}
-                    >
-                      <button
-                        type="button"
-                        role="option"
-                        aria-selected={isSelected}
-                        className="workspace-session-hub-item min-w-0 flex-1"
-                        data-active={isSelected || undefined}
-                        onClick={() => {
-                          if (isMount && mountId) {
-                            setSelectedMountedId(mountId);
-                          } else {
-                            setSelectedMountedId(undefined);
-                            setSelectedKey(memberKey);
-                            writeStoredString(selectedKeyStorage, memberKey);
-                          }
-                        }}
-                      >
-                        <span className="workspace-session-hub-item-body">
-                          <span className="workspace-session-hub-item-top">
-                            <strong className="workspace-session-hub-item-title flex items-center gap-1.5">
-                              {isMount ? (
+                    <div key={memberKey} className="group relative">
+                      {member ? (
+                        renderSessionItem(member)
+                      ) : isMount ? (
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={isSelected}
+                          className={`workspace-session-hub-item${isSelected ? ' is-selected' : ''}`}
+                          onClick={() => { if (mountId) setSelectedMountedId(mountId); }}
+                        >
+                          <span className="workspace-session-hub-item-body">
+                            <span className="workspace-session-hub-item-top">
+                              <strong className="workspace-session-hub-item-title flex items-center gap-1.5">
                                 <Share2 size={11} className="shrink-0 text-blue-500" aria-hidden="true" />
-                              ) : (
-                                <span
-                                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                                    status === 'running' ? 'animate-pulse bg-amber-500' : status === 'failed' ? 'bg-rose-500' : 'bg-emerald-500'
-                                  }`}
-                                />
-                              )}
-                              <span className="truncate">{label}</span>
-                            </strong>
-                          </span>
-                          {(member?.source || mounted?.publisherLabel) && (
-                            <span className="workspace-session-hub-item-sub">
-                              {member?.source && <span className="workspace-session-hub-runtime">{member.source}</span>}
-                              {mounted?.publisherLabel && <span className="truncate">{t('From {source}', { source: mounted.publisherLabel })}</span>}
+                                <span className="truncate">{mounted?.title ?? mounted?.label ?? mountId?.slice(0, 8) ?? memberKey}</span>
+                              </strong>
                             </span>
-                          )}
-                        </span>
-                      </button>
+                            {mounted?.publisherLabel && (
+                              <span className="workspace-session-hub-item-sub">
+                                <span className="truncate">{t('From {source}', { source: mounted.publisherLabel })}</span>
+                              </span>
+                            )}
+                          </span>
+                        </button>
+                      ) : (
+                        <div className="workspace-session-hub-item opacity-60">
+                          <span className="workspace-session-hub-item-body">
+                            <span className="workspace-session-hub-item-top">
+                              <strong className="workspace-session-hub-item-title">{memberKey.slice(-8)}</strong>
+                            </span>
+                          </span>
+                        </div>
+                      )}
                       <button
                         type="button"
                         aria-label={t('Remove')}
                         title={t('Remove')}
-                        className="shrink-0 rounded p-1 text-slate-400 opacity-60 hover:bg-slate-200/70 hover:text-slate-700 hover:opacity-100 dark:hover:bg-slate-700 dark:hover:text-slate-200"
-                        onClick={() => updateVirtualMembers(prev => prev.filter(k => k !== memberKey))}
+                        className="absolute right-1.5 top-1.5 z-10 rounded p-0.5 text-slate-400 opacity-0 transition-opacity hover:bg-slate-200/80 hover:text-slate-700 group-hover:opacity-100 dark:hover:bg-slate-700 dark:hover:text-slate-200"
+                        onClick={event => {
+                          event.stopPropagation();
+                          updateVirtualMembers(prev => prev.filter(k => k !== memberKey));
+                        }}
                       >
                         <X size={11} aria-hidden="true" />
                       </button>
@@ -1226,14 +1214,14 @@ export default function WorkspaceSessionHub({
               <div
                 data-virtual-picker-popover
                 style={{ top: virtualPickerPos.top, left: virtualPickerPos.left }}
-                className="fixed z-50 w-64 rounded-lg border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+                className="fixed z-50 w-60 rounded-lg border border-slate-200 bg-white p-1.5 text-xs shadow-xl dark:border-slate-700 dark:bg-slate-900"
               >
                 <input
                   type="text"
                   value={virtualPickerQuery}
                   onChange={e => setVirtualPickerQuery(e.target.value)}
                   placeholder={t('Search sessions')}
-                  className="mb-1.5 w-full rounded border border-slate-200 bg-slate-50 px-2 py-1 text-xs outline-none focus:border-blue-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className="mb-1 h-7 w-full rounded-md border border-slate-200 bg-slate-50 px-2 text-xs outline-none focus:border-blue-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 />
                 <div className="max-h-48 space-y-0.5 overflow-y-auto">
                   {sessions
