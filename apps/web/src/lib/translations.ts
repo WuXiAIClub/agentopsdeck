@@ -3949,6 +3949,7 @@ export const chinese = {
   "Copy LAN card": "复制内网直连卡片",
   "Copy HTTPS card": "复制外网 HTTPS 卡片",
   "Pending shares": "待接受的共享",
+  "Unable to accept share. Try again.": "无法接受该共享，请稍后重试。",
   "Hide Claude/GPT": "隐藏 Claude/GPT",
   "Show Claude/GPT": "显示 Claude/GPT",
   "Queued: model settings will apply automatically after the current run finishes.": "已排队：将在当前运行完成后自动应用模型设置。",

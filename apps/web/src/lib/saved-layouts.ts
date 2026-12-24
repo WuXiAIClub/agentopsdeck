@@ -9,11 +9,15 @@ export function layoutFingerprint(workspace: SessionWorkspace, collapsed: Readon
   const floating = new Set(workspace.floating.map(pane => pane.id));
   const rect = (value: { x: number; y: number; width: number; height: number } | undefined) => value ? [value.x, value.y, value.width, value.height] : null;
   const dock = (node: Dock | null): unknown => !node ? null : node.kind === 'empty' ? ['empty'] : node.kind === 'pane' ? ['pane', keys.get(node.id)] : [node.axis, node.ratio, dock(node.first), dock(node.second)];
+  const cardConfigs = workspace.panes
+    .flatMap(p => 'cardConfig' in p && p.cardConfig && Object.keys(p.cardConfig).length ? [[paneKey(p), p.cardConfig] as const] : [])
+    .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
   return JSON.stringify({
     panes: workspace.panes.map(pane => [paneKey(pane), floating.has(pane.id) ? null : rect(pane.dockFrame),
       floating.has(pane.id) || pane.dockFrame || !pane.dockSize ? null : [pane.dockSize.width, pane.dockSize.height]])
       .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
     fileLinks: workspace.panes.filter(p => p.fileLinks?.length).map(p => [paneKey(p), [...p.fileLinks!].sort()]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+    ...(cardConfigs.length ? { cardConfigs } : {}),
     dock: dock(workspace.dock),
     floating: workspace.floating.map(pane => [keys.get(pane.id), rect(pane)]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
     collapsed: workspace.panes.filter(pane => floating.has(pane.id) && collapsed.has(paneKey(pane))).map(paneKey).sort(),

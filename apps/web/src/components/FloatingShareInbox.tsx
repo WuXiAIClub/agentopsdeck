@@ -1,18 +1,41 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Share2, X } from 'lucide-react';
-import { openMountedSessions, recoveryScope } from '../api';
+import { openMountedSessions, recoveryScope, subscribeRecoveryScope } from '../api';
 import type { InboxInvitation } from '../lib/mounted-sessions';
 import { isFederationShareEnabled } from './QuickShareSessionDialog';
 import { useI18n } from '../lib/i18n';
 import { Button } from './ui/button';
+
+const POLL_INTERVAL_MS = 45_000;
 
 export function FloatingShareInbox() {
   const { t } = useI18n();
   const [invitations, setInvitations] = useState<InboxInvitation[]>([]);
   const [open, setOpen] = useState(false);
   const [busyId, setBusyId] = useState<string>();
+  const [acceptError, setAcceptError] = useState<string>();
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
-  const scope = recoveryScope();
+  const [scope, setScope] = useState<string | undefined>(() => recoveryScope());
+  const acceptControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => subscribeRecoveryScope(() => {
+    setScope(recoveryScope());
+    setInvitations([]);
+    setAcceptError(undefined);
+  }), []);
+
+  useEffect(() => () => {
+    acceptControllerRef.current?.abort();
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open]);
 
   useEffect(() => {
     if (!isFederationShareEnabled() || !scope) return;
@@ -21,27 +44,38 @@ export function FloatingShareInbox() {
     const controller = new AbortController();
 
     const poll = async () => {
-      if (!active || document.visibilityState === 'hidden' || recoveryScope() !== scope) {
-        timer = window.setTimeout(() => void poll(), 30_000);
+      if (!active || recoveryScope() !== scope) return;
+      if (document.visibilityState === 'hidden') {
+        timer = window.setTimeout(() => void poll(), POLL_INTERVAL_MS);
         return;
       }
       try {
         const client = await openMountedSessions(true);
         const res = await client.inbox(controller.signal);
-        if (active && !controller.signal.aborted) {
+        if (active && !controller.signal.aborted && recoveryScope() === scope) {
           setInvitations(res.invitations ?? []);
         }
       } catch {
         // Ignore transient offline/unpaired errors.
       }
-      if (active) timer = window.setTimeout(() => void poll(), 30_000);
+      if (active) timer = window.setTimeout(() => void poll(), POLL_INTERVAL_MS);
+    };
+
+    const triggerNow = () => {
+      if (!active || document.visibilityState === 'hidden') return;
+      if (timer !== undefined) window.clearTimeout(timer);
+      void poll();
     };
 
     void poll();
+    document.addEventListener('visibilitychange', triggerNow);
+    window.addEventListener('agentopsdeck:mounted-changed', triggerNow);
     return () => {
       active = false;
       controller.abort();
       if (timer !== undefined) window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', triggerNow);
+      window.removeEventListener('agentopsdeck:mounted-changed', triggerNow);
     };
   }, [scope]);
 
@@ -51,15 +85,23 @@ export function FloatingShareInbox() {
   async function accept(item: InboxInvitation) {
     const key = `${item.binding}:${item.id}`;
     setBusyId(key);
+    setAcceptError(undefined);
+    acceptControllerRef.current?.abort();
+    const controller = new AbortController();
+    acceptControllerRef.current = controller;
     try {
       const client = await openMountedSessions(true);
-      await client.accept(item.binding, item.id, new AbortController().signal);
+      await client.accept(item.binding, item.id, controller.signal);
+      if (controller.signal.aborted) return;
       setInvitations(prev => prev.filter(row => !(row.binding === item.binding && row.id === item.id)));
       window.dispatchEvent(new CustomEvent('agentopsdeck:mounted-changed'));
     } catch {
-      // Keep item visible if accept fails.
+      if (!controller.signal.aborted) {
+        setAcceptError(t('Unable to accept share. Try again.'));
+      }
     } finally {
-      setBusyId(undefined);
+      if (acceptControllerRef.current === controller) acceptControllerRef.current = null;
+      if (!controller.signal.aborted) setBusyId(undefined);
     }
   }
 
@@ -86,6 +128,11 @@ export function FloatingShareInbox() {
               <X size={13} aria-hidden="true" />
             </button>
           </div>
+          {acceptError && (
+            <p role="alert" className="mb-2 rounded-md bg-rose-50 px-2 py-1 text-[11px] text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+              {acceptError}
+            </p>
+          )}
           <div className="max-h-60 space-y-1.5 overflow-y-auto">
             {visible.map(item => {
               const key = `${item.binding}:${item.id}`;

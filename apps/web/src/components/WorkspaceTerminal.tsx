@@ -22,6 +22,7 @@ import {
   type TerminalPreference,
 } from '../lib/terminal-preferences';
 import { TERMINAL_OSC_STATUS_CODE, parseTerminalOsc7501, terminalOscStatusLabelKey, type TerminalOscStatus } from '../lib/terminal-osc-status';
+import { readCardConfig, writeCardConfig, type SyncedCardConfig } from '../lib/card-config-sync';
 
 const tabStorage = () => { try { return window.sessionStorage; } catch { return undefined; } };
 const localPreferenceStorage = () => { try { return window.localStorage; } catch { return undefined; } };
@@ -29,11 +30,23 @@ const localPreferenceStorage = () => { try { return window.localStorage; } catch
 type Live = { connection: string; id: string; controller: AbortController; sequence: number; buffer: string; sending: boolean; timer?: ReturnType<typeof setTimeout> };
 type TerminalError = '' | 'access' | 'catalog' | 'start' | 'stream';
 /** Terminal memory is intentionally outside layout persistence and chat caches. */
-export default function WorkspaceTerminal({ scope, cardId }: { scope: string; cardId: string }) {
+export default function WorkspaceTerminal({
+  scope,
+  cardId,
+  cardConfig,
+  onCardConfigChange,
+}: {
+  scope: string;
+  cardId: string;
+  cardConfig?: Record<string, unknown> | undefined;
+  onCardConfigChange?: ((next: SyncedCardConfig) => void) | undefined;
+}) {
   const api = useScopedApi();
   const { t } = useI18n(), host = useRef<HTMLDivElement>(null), terminal = useRef<XTerminal | undefined>(undefined), fit = useRef<FitAddon | undefined>(undefined), live = useRef<Live | undefined>(undefined);
   const [saved] = useState(() => readTerminalPreference(tabStorage(), scope, cardId));
-  const [connections, setConnections] = useState<HubConnection[]>([]), [connection, setConnection] = useState(saved?.connection ?? '');
+  const syncedConfig = readCardConfig(scope, cardId, cardConfig);
+  const syncedConnectorId = syncedConfig.connectorId;
+  const [connections, setConnections] = useState<HubConnection[]>([]), [connection, setConnection] = useState(() => syncedConnectorId ?? saved?.connection ?? '');
   const [catalogReady, setCatalogReady] = useState(false), [reconnect, setReconnect] = useState(saved?.reconnect ?? true);
   const [fontSize, setFontSize] = useState(() => saved?.fontSize ?? readTerminalFontSize(localPreferenceStorage()));
   const [targets, setTargets] = useState<{ id: string; label: string; kind: string }[]>([]), [target, setTarget] = useState('');
@@ -223,6 +236,12 @@ export default function WorkspaceTerminal({ scope, cardId }: { scope: string; ca
     return () => controller.abort();
   }, [scope, reload]);
   useEffect(() => {
+    if (!syncedConnectorId || !catalogReady || running) return;
+    if (connections.some(c => c.id === syncedConnectorId)) {
+      setConnection(current => current === syncedConnectorId ? current : syncedConnectorId);
+    }
+  }, [syncedConnectorId, catalogReady, running, connections]);
+  useEffect(() => {
     if (!catalogReady) return;
     const controller = new AbortController(); resolvedConnection.current = ''; setBusy(true); setError(''); setTargets([]); setTarget(''); setConnectedBefore(false); setAccessControl(undefined); setEnableError('');
     void (async () => {
@@ -324,7 +343,7 @@ export default function WorkspaceTerminal({ scope, cardId }: { scope: string; ca
   return <section className="workspace-terminal" aria-label={t('Connector terminal')} onContextMenu={handleContextMenu}>
     <ResourceTitle>{selectedConnectionLabel ? `${t('Connector terminal')} · ${selectedConnectionLabel}` : t('Connector terminal')}</ResourceTitle>
     <ResourceToolbar>
-      {!running ? <select name="workspaceterminal-select-1" aria-label={t('Choose a Connector')} value={connection} disabled={busy} onChange={e => { autoResume.current = undefined; resolvedConnection.current = ''; setConnection(e.target.value); }}><option value="">{t('Choose a Connector')}</option>{connections.map(c => <option key={c.id} value={c.id}>{c.environmentLabel || c.label}</option>)}</select>
+      {!running ? <select name="workspaceterminal-select-1" aria-label={t('Choose a Connector')} value={connection} disabled={busy} onChange={e => { const nextConn = e.target.value; autoResume.current = undefined; resolvedConnection.current = ''; setConnection(nextConn); writeCardConfig(scope, cardId, { connectorId: nextConn }, syncedConfig, onCardConfigChange); }}><option value="">{t('Choose a Connector')}</option>{connections.map(c => <option key={c.id} value={c.id}>{c.environmentLabel || c.label}</option>)}</select>
         : <strong title={selected?.label}>{selectedConnectionLabel}</strong>}
       {!running && targets.length > 0 && (targets.length > 1 || targets[0]?.kind !== 'local') && <select name="workspaceterminal-select-2" aria-label={t('Execution location')} value={target} disabled={busy} onChange={e => { autoResume.current = undefined; setTarget(e.target.value); setError(''); }}><option value="">{t('Choose a target')}</option>{targets.map(item => <option key={item.id} value={item.id}>{item.kind === 'local' ? t('On this Connector') : 'SSH'} · {item.label}</option>)}</select>}
       <span role="status">{running ? t('Connected') : busy ? t('Loading…') : error || (connection && !targets.length) ? t('Unavailable') : connectedBefore ? t('Disconnected') : t('Not started')}</span>

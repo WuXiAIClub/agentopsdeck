@@ -4184,6 +4184,7 @@ function MobileApp() {
 
 const LazyMountedSessionsGroup = lazy(() => import('./components/MountedSessionsGroup').then(module => ({ default: module.MountedSessionsGroup })));
 const MountedSessionsGroup = (props: React.ComponentProps<typeof LazyMountedSessionsGroup>) => <Suspense fallback={null}><LazyMountedSessionsGroup {...props} /></Suspense>;
+const LazyFloatingShareInbox = lazy(() => import('./components/FloatingShareInbox').then(module => ({ default: module.FloatingShareInbox })));
 function SessionsPage({ state, agents, gateway, creating, newGroupId, onOpen, onCreate, onRenamed }: { state: HubSessionsState; agents: AgentSummary[]; gateway?: GatewayHealth; creating: boolean; newGroupId: string; onOpen: (session: SessionSummary) => void; onCreate: (target: NewSessionTarget, title: string) => Promise<void>; onRenamed: (session: SessionEdit) => Promise<void> | void }) {
   const { t: tr } = useI18n();
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
@@ -6976,7 +6977,7 @@ function App() {
   // Width alone is unreliable: some phone browsers / embedded containers report desktop-ish CSS width.
   const workspace = remoteMode ? <Suspense fallback={<p role="status">{tr('Loading…')}</p>}><WorkspaceRemote key={recoveryScope()} /></Suspense> : isMobileLikeDevice(width, standalone) ? <MobileApp /> : <DesktopWorkspace viewportWidth={width} />;
   return <>
-    {remoteMode ? workspace : <WorkspacePreferencesProvider key={recoveryScope()} paused={authBlocked}><GlobalNotebookProvider paused={authBlocked}><SharedSessionBoundary paused={authBlocked}><InstantToolbarTooltips /><SessionCompletionPreviews paused={authBlocked} />{workspace}</SharedSessionBoundary></GlobalNotebookProvider></WorkspacePreferencesProvider>}
+    {remoteMode ? workspace : <WorkspacePreferencesProvider key={recoveryScope()} paused={authBlocked}><GlobalNotebookProvider paused={authBlocked}><SharedSessionBoundary paused={authBlocked}><InstantToolbarTooltips /><SessionCompletionPreviews paused={authBlocked} />{!authBlocked && typeof document !== 'undefined' && document.querySelector('meta[name="aod-federation-import"][content="enabled"]') ? <Suspense fallback={null}><LazyFloatingShareInbox /></Suspense> : null}{workspace}</SharedSessionBoundary></GlobalNotebookProvider></WorkspacePreferencesProvider>}
     {authBlocked ? <UnlockScreen message={authMessage} onUnlocked={() => window.location.reload()} /> : null}
   </>;
 }

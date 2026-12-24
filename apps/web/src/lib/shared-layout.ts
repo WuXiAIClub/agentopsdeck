@@ -26,6 +26,9 @@ function extractCardMeta(pane: Pane): SharedCardMeta | undefined {
   if (pane.kind === 'notebook') meta.target = pane.target;
   if (pane.kind === 'card-stack' && pane.stackConfig) meta.config = pane.stackConfig;
   if (pane.kind === 'notebook-group' && pane.groupConfig) meta.config = pane.groupConfig;
+  if ((pane.kind === 'antigravity-quota' || pane.kind === 'session-hub' || pane.kind === 'terminal') && pane.cardConfig) {
+    meta.config = pane.cardConfig;
+  }
   return meta;
 }
 function buildDockSplit(workspace: SessionWorkspace): Split {
@@ -88,6 +91,9 @@ export function importShape(shape: SharedShape, federation?: PaneFederation): Se
       }
       if (kind === 'notebook-group') {
         return { ...base, kind: 'notebook-group', resourceId, ...(config ? { groupConfig: config } : {}), federation: fed } as Pane;
+      }
+      if (kind === 'antigravity-quota' || kind === 'session-hub' || kind === 'terminal') {
+        return { ...base, kind, resourceId, ...(config ? { cardConfig: config } : {}), federation: fed } as Pane;
       }
       return { ...base, kind, resourceId, federation: fed } as Pane;
     }
