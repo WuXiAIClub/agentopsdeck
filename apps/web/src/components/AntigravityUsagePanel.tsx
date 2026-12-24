@@ -85,6 +85,23 @@ export default function AntigravityUsagePanel({ scope, cardId = 'account' }: { s
   const [guardError, setGuardError] = useState(false);
   const [guardSettingsOpen, setGuardSettingsOpen] = useState(false);
   const [motionTipOpen, setMotionTipOpen] = useState(false);
+  const showOtherKey = `aod.antigravity-quota-show-other:${scope || 'default'}:${selectedConnection || 'local'}`;
+  const [showOtherModels, setShowOtherModels] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem(showOtherKey);
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(showOtherKey);
+      setShowOtherModels(saved === null ? true : saved === 'true');
+    } catch {
+      setShowOtherModels(true);
+    }
+  }, [showOtherKey]);
   const lastGoodRef = useRef<Map<string, CachedQuotaEntry>>(new Map());
   const selectionKey = `antigravity-quota:${cardId}`;
 
@@ -242,7 +259,8 @@ export default function AntigravityUsagePanel({ scope, cardId = 'account' }: { s
     }
   };
   const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
-  const sampleGroupIndex = usage ? resolveQuotaSampleGroupIndex(usage.groups) : -1;
+  const visibleGroups = usage ? (showOtherModels ? usage.groups : usage.groups.filter(g => /gemini/i.test(g.name))) : [];
+  const sampleGroupIndex = visibleGroups.length ? resolveQuotaSampleGroupIndex(visibleGroups) : -1;
   const sampledAt = usage ? <div className="antigravity-quota-sample" role="status"><Clock3 size={13} aria-hidden="true" /><span>{t('Quota checked at')} · <time dateTime={new Date(usage.sampledAt).toISOString()}>{new Date(usage.sampledAt).toLocaleString(locale)}</time></span></div> : null;
   const guardStatusLabel = quotaGuard
     ? quotaGuard.status.active
@@ -255,15 +273,6 @@ export default function AntigravityUsagePanel({ scope, cardId = 'account' }: { s
     ? `${t('Antigravity account quota')} · ${activeConnObj.label}`
     : t('Antigravity account quota');
   const reducedMotionNotice = t('System "Reduce motion" (prefers-reduced-motion) is on, so quota flow particles and dial pulse are paused. Re-enable OS animations (see Browser settings → Session completion attention) and refresh.');
-  const showOtherKey = `aod.antigravity-quota-show-other:${scope || 'default'}:${selectedConnection || 'local'}`;
-  const [showOtherModels, setShowOtherModels] = useState<boolean>(() => {
-    try {
-      const saved = window.localStorage.getItem(showOtherKey);
-      return saved === null ? true : saved === 'true';
-    } catch {
-      return true;
-    }
-  });
   const toggleOtherModels = () => {
     setShowOtherModels(prev => {
       const next = !prev;
@@ -271,7 +280,6 @@ export default function AntigravityUsagePanel({ scope, cardId = 'account' }: { s
       return next;
     });
   };
-  const visibleGroups = usage ? (showOtherModels ? usage.groups : usage.groups.filter(g => /gemini/i.test(g.name))) : [];
   const compactBuckets = visibleGroups.flatMap(group => {
     const groupLabel = group.name === 'Gemini Models' ? t('Gemini Models') : group.name === 'Claude and GPT models' ? t('Claude and GPT models') : group.name;
     return group.windows.map(bucket => ({

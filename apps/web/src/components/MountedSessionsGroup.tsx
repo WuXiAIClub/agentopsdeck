@@ -385,9 +385,11 @@ function Sharing({
         if (!raw.publisher) return raw;
         if (mode === 'https-signed') {
           if (!raw.publisher.relayOrigin) {
+            const { relayOrigin: _omitRelay, ...lanPublisher } = raw.publisher;
             return {
               ...raw,
               transport: 'mtls' as const,
+              publisher: lanPublisher,
               __missingRelay: true,
             };
           }
@@ -398,7 +400,12 @@ function Sharing({
           };
         }
         if (mode === 'mtls') {
-          return { ...raw, transport: 'mtls' as const };
+          const { relayOrigin: _omitRelay, ...lanPublisher } = raw.publisher;
+          return {
+            ...raw,
+            transport: 'mtls' as const,
+            publisher: lanPublisher,
+          };
         }
         return raw;
       })();
@@ -470,7 +477,11 @@ function Sharing({
       const obj = JSON.parse(nextText.trim()) as Record<string, unknown>;
       if (!obj || typeof obj !== 'object') return;
       const pub = obj.publisher && typeof obj.publisher === 'object' ? (obj.publisher as Record<string, unknown>) : undefined;
-      if (typeof pub?.relayOrigin === 'string' && pub.relayOrigin.startsWith('https://')) {
+      if (obj.transport === 'mtls') {
+        setPairTransport('mtls');
+      } else if (obj.transport === 'https-signed' && typeof pub?.relayOrigin === 'string' && pub.relayOrigin.startsWith('https://')) {
+        setPairTransport('https-signed');
+      } else if (typeof pub?.relayOrigin === 'string' && pub.relayOrigin.startsWith('https://')) {
         setPairTransport('https-signed');
       } else {
         setPairTransport('mtls');

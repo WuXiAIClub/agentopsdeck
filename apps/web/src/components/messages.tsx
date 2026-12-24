@@ -131,19 +131,22 @@ function countsTowardMessageWindow(message: ChatMessage | undefined) {
   return !!message && classifyMessageForDisplay(message) === 'chat';
 }
 
+function isHarnessSystemWakeup(message: ChatMessage): boolean {
+  if (message.role !== 'user') return false;
+  const text = (message.text ?? '').trim();
+  return text.startsWith('The following is a <SYSTEM_MESSAGE> not actually sent by the user.')
+    || text.startsWith('<SYSTEM_MESSAGE>\n[Message]')
+    || text.startsWith('<SYSTEM_MESSAGE>\r\n[Message]');
+}
+
 // Reuse the same classification across count/window/grouping passes. Preserve
 // the original grouping predicates; this does not cache rendering or content.
 const classifyMessageForDisplay = memoizeMessageClassification(message => {
+  if (isHarnessSystemWakeup(message)) return 'hidden';
   const text = displayMessageText(readableText(assistantDisplayText(message)));
   if (isToolOutputPlaceholder(text) || isHiddenAssistantNoise(message)) return 'hidden';
   return isInternalOutput(message) ? 'tool' : 'chat';
 });
-
-function isHarnessSystemWakeup(message: ChatMessage): boolean {
-  if (message.role !== 'user') return false;
-  const text = (message.text ?? '').trim();
-  return text.startsWith('The following is a <SYSTEM_MESSAGE>') || text.startsWith('<SYSTEM_MESSAGE>');
-}
 
 export function desktopMessageItems(messages: ChatMessage[]): DesktopMessageRenderItem[] {
   const items: DesktopMessageRenderItem[] = [];
@@ -157,7 +160,6 @@ export function desktopMessageItems(messages: ChatMessage[]): DesktopMessageRend
   }
 
   messages.forEach((message, index) => {
-    if (isHarnessSystemWakeup(message)) return;
     const kind = classifyMessageForDisplay(message);
     if (kind === 'hidden') return;
     if (kind === 'tool') {

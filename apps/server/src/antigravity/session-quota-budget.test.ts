@@ -39,21 +39,36 @@ test('AntigravitySessionQuotaBudgetStore tracks Gemini weekly deltas, persists, 
     assert.equal(store.get('s1').usedPercent, 6);
     assert.equal(store.checkBeforeSend('s1', now + 2000).blocked, false);
 
+    // Small resetAt timestamp jitter (+5s) must NOT falsely reset usedPercent.
+    store.beginTurn('s1', makeUsage(74, 10, reset1 + 5_000), now + 2_500);
+    store.finishTurn('s1', makeUsage(72, 10, reset1 + 8_000), now + 2_800);
+    assert.equal(store.get('s1').usedPercent, 8);
+
     // Reload from disk and exceed budget.
     const reloaded = new AntigravitySessionQuotaBudgetStore(file);
-    reloaded.beginTurn('s1', makeUsage(74, 10, reset1), now + 3000);
-    reloaded.finishTurn('s1', makeUsage(69, 10, reset1), now + 4000);
+    reloaded.beginTurn('s1', makeUsage(72, 10, reset1 + 8_000), now + 3000);
+    reloaded.finishTurn('s1', makeUsage(69, 10, reset1 + 8_000), now + 4000);
     assert.equal(reloaded.get('s1').usedPercent, 11);
 
     const check = reloaded.checkBeforeSend('s1', now + 5000);
     assert.equal(check.blocked, true);
     assert.equal(check.waitState?.autoRetry, true);
-    assert.equal(check.waitState?.retryAt, reset1);
+    assert.equal(check.waitState?.retryAt, reset1 + 8_000);
 
-    // New weekly reset window clears accumulated usage.
-    reloaded.beginTurn('s1', makeUsage(100, 100, reset2), reset1 + 1000);
+    // Once the resetAt time passes, checkBeforeSend must unblock IMMEDIATELY (no deadlock).
+    const postResetCheck = reloaded.checkBeforeSend('s1', reset1 + 10_000);
+    assert.equal(postResetCheck.blocked, false);
+    assert.equal(postResetCheck.remainingBudgetPercent, 10);
+
+    // New weekly reset window clears accumulated usage on beginTurn.
+    reloaded.beginTurn('s1', makeUsage(100, 100, reset2), reset1 + 11_000);
     assert.equal(reloaded.get('s1').usedPercent, 0);
-    assert.equal(reloaded.checkBeforeSend('s1', reset1 + 2000).blocked, false);
+    assert.equal(reloaded.checkBeforeSend('s1', reset1 + 12_000).blocked, false);
+
+    // Sessions without a configured budget should not write noise into the store.
+    reloaded.beginTurn('untracked', makeUsage(90, 90, reset2), reset1 + 12_500);
+    reloaded.finishTurn('untracked', makeUsage(85, 90, reset2), reset1 + 13_000);
+    assert.equal(reloaded.get('untracked').usedPercent, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

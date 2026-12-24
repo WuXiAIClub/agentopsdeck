@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Gauge } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
 import { Button } from './ui/button';
@@ -20,6 +20,9 @@ export function SessionQuotaBudgetControl({
 }: SessionQuotaBudgetControlProps) {
   const { t } = useI18n();
   const [draft, setDraft] = useState(String(budgetPercent));
+  useEffect(() => {
+    setDraft(String(budgetPercent));
+  }, [budgetPercent]);
   const clampedPct = budgetPercent > 0 ? Math.min(100, (usedPercent / budgetPercent) * 100) : 0;
   const reached = budgetPercent > 0 && usedPercent >= budgetPercent;
 

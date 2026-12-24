@@ -1,8 +1,9 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import {
   evaluateAntigravitySessionQuotaBudget,
   extractGeminiWeeklyQuota,
+  isNewQuotaResetWindow,
   parseAntigravitySessionQuotaBudgetPolicy,
   recordSessionQuotaDelta,
   type AntigravitySessionQuotaBudgetState,
@@ -57,7 +58,9 @@ export class AntigravitySessionQuotaBudgetStore {
     mkdirSync(dirname(this.filePath), { recursive: true });
     const obj: PersistedBudgets = {};
     for (const [key, state] of this.states.entries()) obj[key] = state;
-    writeFileSync(this.filePath, JSON.stringify(obj, null, 2) + '\n', 'utf8');
+    const tmp = `${this.filePath}.${process.pid}.${Date.now()}.tmp`;
+    writeFileSync(tmp, JSON.stringify(obj, null, 2) + '\n', 'utf8');
+    renameSync(tmp, this.filePath);
   }
 
   get(sessionKey: string): AntigravitySessionQuotaBudgetState {
@@ -84,13 +87,17 @@ export class AntigravitySessionQuotaBudgetStore {
   }
 
   beginTurn(sessionKey: string, usageBefore: AntigravityUsage | undefined, now = Date.now()) {
+    const existing = this.states.get(sessionKey);
+    if (!existing || existing.budgetPercent <= 0) {
+      return existing ?? defaultState(now);
+    }
     const snap = extractGeminiWeeklyQuota(usageBefore);
-    const prev = this.get(sessionKey);
-    const windowReset = snap?.resetAt !== null && snap?.resetAt !== undefined && prev.resetAt !== null && snap.resetAt > prev.resetAt;
+    const windowReset = isNewQuotaResetWindow(existing.resetAt, snap?.resetAt, now)
+      || (existing.resetAt !== null && now >= existing.resetAt);
     const next: AntigravitySessionQuotaBudgetState = {
-      ...prev,
-      usedPercent: windowReset ? 0 : prev.usedPercent,
-      resetAt: snap?.resetAt ?? prev.resetAt,
+      ...existing,
+      usedPercent: windowReset ? 0 : existing.usedPercent,
+      resetAt: snap?.resetAt ?? (windowReset ? null : existing.resetAt),
       lastBeforeRemainingPercent: snap?.remainingPercent ?? null,
       updatedAt: now,
     };
@@ -100,10 +107,13 @@ export class AntigravitySessionQuotaBudgetStore {
   }
 
   finishTurn(sessionKey: string, usageAfter: AntigravityUsage | undefined, now = Date.now()) {
+    const existing = this.states.get(sessionKey);
+    if (!existing || existing.budgetPercent <= 0) {
+      return existing ?? defaultState(now);
+    }
     const snap = extractGeminiWeeklyQuota(usageAfter);
-    if (!snap) return this.get(sessionKey);
-    const prev = this.get(sessionKey);
-    const next = recordSessionQuotaDelta(prev, prev.lastBeforeRemainingPercent, snap.remainingPercent, snap.resetAt, now);
+    if (!snap) return existing;
+    const next = recordSessionQuotaDelta(existing, existing.lastBeforeRemainingPercent, snap.remainingPercent, snap.resetAt, now);
     this.states.set(sessionKey, next);
     this.save();
     return next;

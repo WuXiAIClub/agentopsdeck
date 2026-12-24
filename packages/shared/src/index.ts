@@ -8,6 +8,8 @@ export {
   parseAntigravityWeeklyQuotaGuardPolicy,
   resolveAntigravityQuotaGroupName,
   weeklyQuotaGuardToWaitState,
+  ANTIGRAVITY_QUOTA_RESET_JITTER_TOLERANCE_MS,
+  isNewQuotaResetWindow,
   parseAntigravitySessionQuotaBudgetPolicy,
   extractGeminiWeeklyQuota,
   recordSessionQuotaDelta,

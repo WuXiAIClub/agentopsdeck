@@ -631,11 +631,15 @@ export default function WorkspaceSessionHub({
   const virtualMembersStorage = storageKeyFor(scope, cardId, 'virtual-members');
   const customTitleStorage = storageKeyFor(scope, cardId, 'custom-title');
   const [customTitle, setCustomTitle] = useState(() => readStoredString(customTitleStorage) ?? '');
+  useEffect(() => {
+    setCustomTitle(readStoredString(customTitleStorage) ?? '');
+  }, [customTitleStorage]);
   const renameCard = useCallback(() => {
     editText({
       title: t('Rename card'),
       initial: customTitle,
       maxLength: 80,
+      allowEmpty: true,
       onSave: async (next: string) => {
         const trimmed = next.trim();
         setCustomTitle(trimmed);
@@ -649,6 +653,9 @@ export default function WorkspaceSessionHub({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readStoredString(collapsedStorage) === 'true');
   const [flat, setFlat] = useState(() => readStoredString(flatStorage) === 'true');
   const [virtualMode, setVirtualMode] = useState(() => readStoredString(virtualModeStorage) === 'true');
+  useEffect(() => {
+    setVirtualMode(readStoredString(virtualModeStorage) === 'true');
+  }, [virtualModeStorage]);
   const [virtualMembers, setVirtualMembers] = useState<string[]>(() => {
     try {
       const raw = readStoredString(virtualMembersStorage);
@@ -659,6 +666,16 @@ export default function WorkspaceSessionHub({
       return [];
     }
   });
+  useEffect(() => {
+    try {
+      const raw = readStoredString(virtualMembersStorage);
+      if (!raw) { setVirtualMembers([]); return; }
+      const parsed = JSON.parse(raw);
+      setVirtualMembers(Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : []);
+    } catch {
+      setVirtualMembers([]);
+    }
+  }, [virtualMembersStorage]);
   const [virtualPickerOpen, setVirtualPickerOpen] = useState(false);
   const [virtualPickerQuery, setVirtualPickerQuery] = useState('');
   const virtualPickerButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -668,9 +685,9 @@ export default function WorkspaceSessionHub({
     const updatePos = () => {
       const rect = virtualPickerButtonRef.current?.getBoundingClientRect();
       if (!rect) return;
-      const width = 256;
+      const width = 240;
       const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
-      const top = Math.min(rect.bottom + 4, window.innerHeight - 280);
+      const top = Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - 280));
       setVirtualPickerPos({ top, left });
     };
     updatePos();
@@ -679,13 +696,18 @@ export default function WorkspaceSessionHub({
       if (target?.closest('[data-virtual-picker-popover]') || virtualPickerButtonRef.current?.contains(target)) return;
       setVirtualPickerOpen(false);
     };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setVirtualPickerOpen(false);
+    };
     window.addEventListener('resize', updatePos);
     window.addEventListener('scroll', updatePos, true);
     document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('resize', updatePos);
       window.removeEventListener('scroll', updatePos, true);
       document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
     };
   }, [virtualPickerOpen]);
   const updateVirtualMembers = useCallback((updater: (prev: string[]) => string[]) => {
@@ -1153,6 +1175,7 @@ export default function WorkspaceSessionHub({
           <aside
             className="workspace-session-hub-list"
             aria-label={t('Virtual session group')}
+            onContextMenuCapture={handleSidebarContextMenu}
           >
             <div className="flex items-center justify-between gap-2 border-b border-slate-200/70 px-2.5 py-1.5 text-xs dark:border-slate-700/70">
               <span className="truncate font-semibold text-slate-700 dark:text-slate-200">
@@ -1179,6 +1202,7 @@ export default function WorkspaceSessionHub({
                   const mounted = mountId ? mountedSessions.find(m => m.mountId === mountId) : undefined;
                   const member = !isMount ? sessions.find(s => s.sessionKey === memberKey) : undefined;
                   const isSelected = isMount && activeMounted?.mountId === mountId;
+                  const mountedLabel = mounted?.title ?? mounted?.label ?? mountId?.slice(0, 8) ?? memberKey;
                   return (
                     <div key={memberKey} className="group relative">
                       {member ? (
@@ -1188,14 +1212,16 @@ export default function WorkspaceSessionHub({
                           type="button"
                           role="option"
                           aria-selected={isSelected}
-                          className={`workspace-session-hub-item${isSelected ? ' is-selected' : ''}`}
+                          data-hub-mounted-id={mountId}
+                          data-hub-mounted-label={mountedLabel}
+                          className={`workspace-session-hub-item${isSelected ? ' is-active' : ''}`}
                           onClick={() => { if (mountId) setSelectedMountedId(mountId); }}
                         >
                           <span className="workspace-session-hub-item-body">
                             <span className="workspace-session-hub-item-top">
                               <strong className="workspace-session-hub-item-title flex items-center gap-1.5">
                                 <Share2 size={11} className="shrink-0 text-blue-500" aria-hidden="true" />
-                                <span className="truncate">{mounted?.title ?? mounted?.label ?? mountId?.slice(0, 8) ?? memberKey}</span>
+                                <span className="truncate">{mountedLabel}</span>
                               </strong>
                             </span>
                             {mounted?.publisherLabel && (
@@ -1218,7 +1244,7 @@ export default function WorkspaceSessionHub({
                         type="button"
                         aria-label={t('Remove')}
                         title={t('Remove')}
-                        className="absolute right-1.5 top-1.5 z-10 rounded p-0.5 text-slate-400 opacity-0 transition-opacity hover:bg-slate-200/80 hover:text-slate-700 group-hover:opacity-100 dark:hover:bg-slate-700 dark:hover:text-slate-200"
+                        className="absolute right-1.5 top-1.5 z-10 rounded p-0.5 text-slate-400 opacity-0 transition-opacity hover:bg-slate-200/80 hover:text-slate-700 focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 dark:hover:bg-slate-700 dark:hover:text-slate-200"
                         onClick={event => {
                           event.stopPropagation();
                           updateVirtualMembers(prev => prev.filter(k => k !== memberKey));
@@ -1245,38 +1271,47 @@ export default function WorkspaceSessionHub({
                   className="mb-1 h-7 w-full rounded-md border border-slate-200 bg-slate-50 px-2 text-xs outline-none focus:border-blue-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 />
                 <div className="max-h-48 space-y-0.5 overflow-y-auto">
-                  {sessions
-                    .filter(s => {
-                      const q = virtualPickerQuery.trim().toLowerCase();
+                  {(() => {
+                    const q = virtualPickerQuery.trim().toLowerCase();
+                    const filtered = sessions.filter(s => {
                       if (!q) return true;
                       return displayTitle(s).toLowerCase().includes(q) || s.sessionKey.toLowerCase().includes(q);
-                    })
-                    .slice(0, 30)
-                    .map(s => {
-                      const checked = virtualMembers.includes(s.sessionKey);
-                      return (
-                        <label
-                          key={s.sessionKey}
-                          className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => {
-                              updateVirtualMembers(prev =>
-                                prev.includes(s.sessionKey) ? prev.filter(k => k !== s.sessionKey) : [...prev, s.sessionKey],
-                              );
-                              if (!checked) {
-                                setSelectedMountedId(undefined);
-                                setSelectedKey(s.sessionKey);
-                                writeStoredString(selectedKeyStorage, s.sessionKey);
-                              }
-                            }}
-                          />
-                          <span className="truncate">{displayTitle(s)}</span>
-                        </label>
-                      );
-                    })}
+                    });
+                    return (
+                      <>
+                        {filtered.slice(0, 30).map(s => {
+                          const checked = virtualMembers.includes(s.sessionKey);
+                          return (
+                            <label
+                              key={s.sessionKey}
+                              className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => {
+                                  updateVirtualMembers(prev =>
+                                    prev.includes(s.sessionKey) ? prev.filter(k => k !== s.sessionKey) : [...prev, s.sessionKey],
+                                  );
+                                  if (!checked) {
+                                    setSelectedMountedId(undefined);
+                                    setSelectedKey(s.sessionKey);
+                                    writeStoredString(selectedKeyStorage, s.sessionKey);
+                                  }
+                                }}
+                              />
+                              <span className="truncate">{displayTitle(s)}</span>
+                            </label>
+                          );
+                        })}
+                        {filtered.length > 30 && (
+                          <p className="px-1.5 py-1 text-[10px] text-slate-400 dark:text-slate-500">
+                            {t('Showing first 30 matches; type to search more.')}
+                          </p>
+                        )}
+                      </>
+                    );
+                  })()}
                   {canShowLocalMounted && mountedSessions
                     .filter(m => {
                       const q = virtualPickerQuery.trim().toLowerCase();
