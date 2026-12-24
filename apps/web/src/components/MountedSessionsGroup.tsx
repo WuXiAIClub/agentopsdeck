@@ -380,8 +380,25 @@ function Sharing({
 
   function copyBundle() {
     void change(async (client, signal) => {
-      const bundle = await client.pairingBundle(signal);
-      await navigator.clipboard.writeText(JSON.stringify(bundle, null, 2));
+      const text = JSON.stringify(await client.pairingBundle(signal), null, 2);
+      if (navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(text);
+          return t('Pairing card copied.');
+        } catch {
+          // Fall through to legacy execCommand copy for non-secure or restricted contexts.
+        }
+      }
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      const copied = document.execCommand('copy');
+      area.remove();
+      if (!copied) throw new Error('Clipboard copy failed');
       return t('Pairing card copied.');
     });
   }
@@ -1314,7 +1331,10 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
   useEffect(() => {
     const targetId = matchIds[activeMatchIndex];
     if (!targetId || !scrollRef.current) return;
-    const node = scrollRef.current.querySelector<HTMLElement>(`[data-mounted-msg-id="${CSS.escape(targetId)}"]`);
+    const escaped = typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+      ? CSS.escape(targetId)
+      : targetId.replace(/["\\]/g, '\\$&');
+    const node = scrollRef.current.querySelector<HTMLElement>(`[data-mounted-msg-id="${escaped}"]`);
     node?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [matchIds, activeMatchIndex]);
   const fetchToolDetail = useCallback(async (_sessionKey: string, messageId: string, signal: AbortSignal) => {
