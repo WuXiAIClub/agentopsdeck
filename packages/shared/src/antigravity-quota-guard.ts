@@ -97,9 +97,12 @@ export function evaluateAntigravityWeeklyQuotaGuard(
     options.model,
     usage.groups.map(group => group.name),
   );
-  const candidateGroups = matchedGroupName
-    ? usage.groups.filter(group => group.name === matchedGroupName)
-    : usage.groups;
+  const isGeminiGroup = (name: string) => /gemini/i.test(name);
+  const candidateGroups = (
+    matchedGroupName
+      ? usage.groups.filter(group => group.name === matchedGroupName)
+      : usage.groups
+  ).filter(group => isGeminiGroup(group.name));
 
   type Candidate = {
     groupName: string;
