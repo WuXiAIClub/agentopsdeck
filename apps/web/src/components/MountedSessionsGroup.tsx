@@ -383,7 +383,14 @@ function Sharing({
       const raw = await client.pairingBundle(signal);
       const bundle = (() => {
         if (!raw.publisher) return raw;
-        if (mode === 'https-signed' && raw.publisher.relayOrigin) {
+        if (mode === 'https-signed') {
+          if (!raw.publisher.relayOrigin) {
+            return {
+              ...raw,
+              transport: 'mtls' as const,
+              __missingRelay: true,
+            };
+          }
           return {
             ...raw,
             transport: 'https-signed' as const,
@@ -395,11 +402,21 @@ function Sharing({
         }
         return raw;
       })();
-      const text = JSON.stringify(bundle, null, 2);
+      const missingRelay = '__missingRelay' in bundle && Boolean((bundle as { __missingRelay?: boolean }).__missingRelay);
+      const cleanBundle = missingRelay
+        ? (() => {
+            const { __missingRelay: _ignored, ...rest } = bundle as typeof bundle & { __missingRelay?: boolean };
+            return rest;
+          })()
+        : bundle;
+      const text = JSON.stringify(cleanBundle, null, 2);
+      const copiedMsg = missingRelay
+        ? t('HTTPS relayOrigin is not configured; copied LAN card instead.')
+        : t('Pairing card copied.');
       if (navigator.clipboard?.writeText) {
         try {
           await navigator.clipboard.writeText(text);
-          return t('Pairing card copied.');
+          return copiedMsg;
         } catch {
           // Fall through to legacy execCommand copy for non-secure or restricted contexts.
         }
@@ -414,7 +431,7 @@ function Sharing({
       const copied = document.execCommand('copy');
       area.remove();
       if (!copied) throw new Error('Clipboard copy failed');
-      return t('Pairing card copied.');
+      return copiedMsg;
     });
   }
 

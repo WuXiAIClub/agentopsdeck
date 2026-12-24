@@ -47931,8 +47931,8 @@
     },
     {
       "path": "apps/web/src/components/MountedSessionsGroup.tsx",
-      "size": 94522,
-      "sha256": "abecbada1e6cc52feb245d0df4a7d2f9c256f14d26ad64b81cfbfc239c2103e2",
+      "size": 95162,
+      "sha256": "4a7811d9ab6de71476f196e9b8ff894428e47030b4515ed283aaad52c4c423ef",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -57202,8 +57202,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 348442,
-      "sha256": "2bd4caf9d3ed3de8684b081314fa0677ec04f6f50e1af0fb5b16aff843f4c94a",
+      "size": 348585,
+      "sha256": "068935459bff1a3789481629cb3db935c03b9639e2ff0b191e82b36a9a35a26e",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
