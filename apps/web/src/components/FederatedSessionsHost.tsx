@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, type Rea
 import type { ChatMessage, OrchestrationGroup, OrchestrationGroupSummary, OrchestrationTask, SessionSummary } from '@agentopsdeck/shared';
 import { ArrowDown } from 'lucide-react';
 import { ApiResponseError, recoveryScope, scopedApi } from '../api';
-import { useI18n } from '../lib/i18n';
+import { translate, useI18n } from '../lib/i18n';
 import { DesktopMessageWithTools, ToolDetailFetcherContext, desktopMessageItems } from './messages';
 import { FederatedNativeComposer, type FederatedAttachment } from './FederatedNativeComposer';
 import { SessionHubAutoScrollContext } from './AutoScrollControl';
@@ -17,7 +17,9 @@ export type FederatedSessionsData = {
 };
 
 function RemoteSessionPane({ binding, session }: { binding: string; session: SessionSummary }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
   const hubAutoScroll = useContext(SessionHubAutoScrollContext);
   const autoScrollEnabled = hubAutoScroll ? hubAutoScroll.enabled : true;
   const api = useMemo(() => scopedApi(binding), [binding]);
@@ -30,12 +32,37 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
   const [tick, setTick] = useState(0);
   const [showJumpLatest, setShowJumpLatest] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
   const stickBottomRef = useRef(true);
   const initialScrollRef = useRef(false);
+  const autoScrollRef = useRef(autoScrollEnabled);
+  autoScrollRef.current = autoScrollEnabled;
   const running = session.status === 'running' || session.hasActiveRun === true;
   const runtime = session.agentId || session.sessionKey.split(':')[0] || '';
   const canCompact = runtime === 'claude-code' || runtime === 'ghcp' || runtime === 'antigravity';
   const canAttach = runtime !== 'hermes';
+
+  const syncScrollPosition = useCallback((forceBottom = false) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (forceBottom || !initialScrollRef.current) {
+      el.scrollTop = el.scrollHeight;
+      initialScrollRef.current = true;
+      stickBottomRef.current = true;
+      setShowJumpLatest(false);
+      return;
+    }
+    if (autoScrollRef.current && stickBottomRef.current) {
+      if (window.getSelection()?.isCollapsed !== false) {
+        const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+        if (distance > 1) el.scrollTop = el.scrollHeight;
+        setShowJumpLatest(false);
+        return;
+      }
+    }
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setShowJumpLatest(distance > 120);
+  }, []);
 
   useEffect(() => {
     const ac = new AbortController();
@@ -69,7 +96,7 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
           const authOrMissing = err instanceof ApiResponseError && (err.status === 401 || err.status === 403 || err.status === 404);
           failures += 1;
           if (authOrMissing || failures >= 3) {
-            setError(t('Shared chat unavailable. Refresh to check access.'));
+            setError(translate('Shared chat unavailable. Refresh to check access.', localeRef.current));
           }
         }
       }
@@ -89,26 +116,28 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
       ac.abort();
       window.clearTimeout(timer);
     };
-  }, [api, session.sessionKey, running, tick, t]);
+  }, [api, session.sessionKey, running, tick]);
+
+  const tailMessage = messages[messages.length - 1];
+  const contentSig = `${messages.length}:${messages[0]?.id ?? ''}:${tailMessage?.id ?? ''}:${tailMessage?.text?.length ?? 0}:${tailMessage?.status ?? ''}`;
+
+  useEffect(() => {
+    if (!messages.length) return;
+    syncScrollPosition(false);
+  }, [contentSig, autoScrollEnabled, messages.length, syncScrollPosition]);
 
   useEffect(() => {
     const el = scrollRef.current;
-    if (!el || !messages.length) return;
-    if (!autoScrollEnabled && initialScrollRef.current) {
-      const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
-      setShowJumpLatest(distance > 120);
-      return;
-    }
-    if (window.getSelection()?.isCollapsed === false) return;
-    if (!initialScrollRef.current || stickBottomRef.current) {
-      el.scrollTop = el.scrollHeight;
-      initialScrollRef.current = true;
-      setShowJumpLatest(false);
-    } else {
-      const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
-      setShowJumpLatest(distance > 120);
-    }
-  }, [messages.length, messages[messages.length - 1]?.text.length, autoScrollEnabled]);
+    const content = contentRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (!initialScrollRef.current) return;
+      syncScrollPosition(false);
+    });
+    observer.observe(el);
+    if (content) observer.observe(content);
+    return () => observer.disconnect();
+  }, [syncScrollPosition]);
 
   const handleScroll = () => {
     const el = scrollRef.current;
@@ -116,16 +145,16 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
     const nearBottom = distance < 72;
     stickBottomRef.current = nearBottom;
-    setShowJumpLatest(!nearBottom && distance > 160);
+    setShowJumpLatest(!nearBottom && distance > 120);
   };
 
   const jumpToLatest = () => {
-    const el = scrollRef.current;
-    if (!el) return;
-    el.scrollTop = el.scrollHeight;
-    stickBottomRef.current = true;
-    setShowJumpLatest(false);
+    syncScrollPosition(true);
   };
+
+  const handleMediaLoad = useCallback(() => {
+    syncScrollPosition(false);
+  }, [syncScrollPosition]);
 
   const items = useMemo(() => desktopMessageItems(messages), [messages]);
   const fetchDetail = useCallback(
@@ -190,13 +219,15 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
           </div>
           <span className="truncate text-[11px] text-slate-500 dark:text-slate-400">{binding}</span>
         </div>
-        <div className="relative min-h-0 flex-1 overflow-hidden">
-          <div ref={scrollRef} onScroll={handleScroll} className="message-selection-surface h-full space-y-3 overflow-y-auto px-3 py-3">
-            {items.map((item, idx) =>
-              item.kind === 'message'
-                ? <DesktopMessageWithTools key={item.message.id} message={item.message} attachedTools={item.attachedTools} isRecent={idx >= items.length - 4} onMediaLoad={undefined} remote />
-                : null,
-            )}
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div ref={scrollRef} onScroll={handleScroll} className="message-selection-surface min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3 py-3">
+            <div ref={contentRef} className="flow-root space-y-3">
+              {items.map((item, idx) =>
+                item.kind === 'message'
+                  ? <DesktopMessageWithTools key={item.message.id} message={item.message} attachedTools={item.attachedTools} isRecent={idx >= items.length - 4} onMediaLoad={handleMediaLoad} remote />
+                  : null,
+              )}
+            </div>
           </div>
           {showJumpLatest && (
             <button
@@ -339,7 +370,7 @@ export function FederatedSessionsHost({
   }, [api, refreshTick]);
 
   const renderPane = useCallback((session: SessionSummary) => (
-    <RemoteSessionPane binding={binding} session={session} />
+    <RemoteSessionPane key={`${binding}:${session.sessionKey}`} binding={binding} session={session} />
   ), [binding]);
 
   return <>{children({ sessions, groups, activeGroup, activeGroupTasks, refresh, renderPane })}</>;

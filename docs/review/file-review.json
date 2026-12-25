@@ -47644,8 +47644,8 @@
     },
     {
       "path": "apps/web/src/components/FederatedSessionsHost.tsx",
-      "size": 14357,
-      "sha256": "f76d8d6cca6240974b7e982656574ff852773b6562d2b517db55280a4f8a7ff0",
+      "size": 15607,
+      "sha256": "2e999219a9a0aea6d29a3072723859104be6c724c9894b37ca7783bb18e8b078",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -52420,8 +52420,8 @@
     },
     {
       "path": "apps/web/src/lib/federated-scope.test.ts",
-      "size": 2502,
-      "sha256": "3926095a5c2b36dab1c9d3989d99b68a2c260bfb6518b3864032a8a9afd68d8d",
+      "size": 2901,
+      "sha256": "e07b90ae99514e4e090811494821baa803a21e69fb0d5698a712975f40620786",
       "module": "web",
       "kind": "test",
       "depth": "semantic",
