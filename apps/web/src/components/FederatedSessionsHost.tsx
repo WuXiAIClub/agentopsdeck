@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ChatMessage, OrchestrationGroup, OrchestrationGroupSummary, OrchestrationTask, SessionSummary } from '@agentopsdeck/shared';
 import { ArrowDown } from 'lucide-react';
-import { recoveryScope, scopedApi } from '../api';
+import { ApiResponseError, recoveryScope, scopedApi } from '../api';
 import { useI18n } from '../lib/i18n';
 import { DesktopMessageWithTools, ToolDetailFetcherContext, desktopMessageItems } from './messages';
 import { FederatedNativeComposer, type FederatedAttachment } from './FederatedNativeComposer';
@@ -41,10 +41,11 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
     const ac = new AbortController();
     let timer: number | undefined;
     let lastSig = '';
+    let failures = 0;
     const schedule = () => {
       window.clearTimeout(timer);
       if (ac.signal.aborted || document.hidden) return;
-      const base = running ? 2500 : 8000;
+      const base = failures > 0 ? Math.min(10_000, 1000 * 2 ** Math.min(failures - 1, 4)) : (running ? 2500 : 8000);
       const delay = Math.round(base * (0.85 + Math.random() * 0.3));
       timer = window.setTimeout(() => { void load(); }, delay);
     };
@@ -60,10 +61,17 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
             lastSig = sig;
             setMessages(next);
           }
+          failures = 0;
           setError('');
         }
-      } catch {
-        if (!ac.signal.aborted) setError(t('Shared chat unavailable. Refresh to check access.'));
+      } catch (err) {
+        if (!ac.signal.aborted) {
+          const authOrMissing = err instanceof ApiResponseError && (err.status === 401 || err.status === 403 || err.status === 404);
+          failures += 1;
+          if (authOrMissing || failures >= 3) {
+            setError(t('Shared chat unavailable. Refresh to check access.'));
+          }
+        }
       }
       schedule();
     };

@@ -111,10 +111,13 @@ function ScopedMountedSessions({
   const [failed, fail] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
+    let timer: number | undefined;
+    let retries = 0;
     fail(false);
     setPage(undefined);
     select(undefined);
-    const timer = window.setTimeout(() => {
+    const load = () => {
+      if (controller.signal.aborted) return;
       void openMountedSessions(true).then(async client => {
         let result = await client.directory(controller.signal, query.after, search, hidden);
         for (let n = 1; n < 5 && search.trim() && !result.sessions.length && result.cursor; n++) {
@@ -123,9 +126,27 @@ function ScopedMountedSessions({
         }
         return result;
       })
-      .then(value => { if (!controller.signal.aborted) setPage(value); })
-      .catch(() => { if (!controller.signal.aborted) fail(true); });
-    }, search ? 250 : 0);
+      .then(value => {
+        if (controller.signal.aborted) return;
+        retries = 0;
+        fail(false);
+        setPage(value);
+      })
+      .catch(error => {
+        if (controller.signal.aborted) return;
+        const authOrMissing = error instanceof ApiResponseError && (error.status === 401 || error.status === 403 || error.status === 404);
+        if (authOrMissing) {
+          fail(true);
+          return;
+        }
+        // Transient restart/network/5xx failure: retry with capped backoff instead of getting stuck.
+        retries += 1;
+        if (retries >= 3) fail(true);
+        const delay = Math.round(Math.min(10_000, 1000 * 2 ** Math.min(retries - 1, 4)) * (0.75 + Math.random() * 0.5));
+        timer = window.setTimeout(load, delay);
+      });
+    };
+    timer = window.setTimeout(load, search ? 250 : 0);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [query, search, hidden]);
   const mountedList = (
@@ -2169,12 +2190,12 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
           return;
         }
         // Transient network / timeout / 5xx error: keep the last rendered transcript visible
-        // and keep retrying with capped backoff instead of wiping the screen.
+        // and retry silently for the first couple attempts instead of flashing a permission error.
         lastWriterCheck = 0;
-        if (!hasContent) fail(true);
-        const baseDelay = Math.min(10_000, 1000 * 2 ** Math.min(retries, 4));
-        const delay = Math.round(baseDelay * (0.75 + Math.random() * 0.5));
         retries++;
+        if (!hasContent && retries >= 3) fail(true);
+        const baseDelay = Math.min(10_000, 1000 * 2 ** Math.min(retries - 1, 4));
+        const delay = Math.round(baseDelay * (0.75 + Math.random() * 0.5));
         timer = window.setTimeout(read, delay);
       } finally { if (!signal.aborted) loading(false); }
     }

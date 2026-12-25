@@ -47602,8 +47602,8 @@
     },
     {
       "path": "apps/web/src/components/FederatedSessionsHost.tsx",
-      "size": 13970,
-      "sha256": "7e5dd4d98bea83f203fbab14010996877704a96a35c1dd27af17b70200a706d8",
+      "size": 14357,
+      "sha256": "f76d8d6cca6240974b7e982656574ff852773b6562d2b517db55280a4f8a7ff0",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -47987,8 +47987,8 @@
     },
     {
       "path": "apps/web/src/components/MountedSessionsGroup.tsx",
-      "size": 128987,
-      "sha256": "6ca650818b4d7b05714a58cd42720f519cef418b1354cba183f9ccdd66722618",
+      "size": 129778,
+      "sha256": "2ddb4f8a480d805354cfe7713f51801f93472ddabc93dc50b17663ed8b1ccf32",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
