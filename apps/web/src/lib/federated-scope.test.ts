@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { getActiveFederatedBinding, rewriteFederatedApiPath, withFederatedBinding } from './federated-scope.js';
+
+test('rewriteFederatedApiPath prefixes API paths once and leaves auth/federation paths alone', () => {
+  const once = rewriteFederatedApiPath('/api/hub/v1/sessions/local%3Aabc/messages?limit=160', 'pigclaw-kerosaod');
+  assert.equal(once, '/api/hub/v1/federation/proxy/pigclaw-kerosaod/api/hub/v1/sessions/local%3Aabc/messages?limit=160');
+  assert.equal(rewriteFederatedApiPath(once, 'pigclaw-kerosaod'), once);
+  assert.equal(rewriteFederatedApiPath('/api/auth/login', 'pigclaw-kerosaod'), '/api/auth/login');
+  assert.equal(rewriteFederatedApiPath('/api/hub/v1/federation/mounts', 'pigclaw-kerosaod'), '/api/hub/v1/federation/mounts');
+});
+
+test('withFederatedBinding restores previous binding on return and throw', () => {
+  assert.equal(getActiveFederatedBinding(), undefined);
+  const value = withFederatedBinding('peer-a', () => {
+    assert.equal(getActiveFederatedBinding(), 'peer-a');
+    return withFederatedBinding('peer-b', () => {
+      assert.equal(getActiveFederatedBinding(), 'peer-b');
+      return 42;
+    });
+  });
+  assert.equal(value, 42);
+  assert.equal(getActiveFederatedBinding(), undefined);
+  assert.throws(() => withFederatedBinding('peer-err', () => { throw new Error('boom'); }), /boom/);
+  assert.equal(getActiveFederatedBinding(), undefined);
+});
+
+test('api.ts captures federated binding synchronously across historyReads, readJson, rawResponse, and json', () => {
+  const source = readFileSync('src/api.ts', 'utf8');
+  assert.match(source, /sessionMessages: async[\s\S]{0,450}const federatedBinding = getActiveFederatedBinding\(\);[\s\S]{0,450}const path = rewriteFederatedApiPath\(rawPath, federatedBinding\);/);
+  assert.match(source, /return withFederatedBinding\(federatedBinding, \(\) => readJson<MessagePage>\(path,/);
+  assert.match(source, /async function readJson<T>[\s\S]{0,450}const federatedBinding = getActiveFederatedBinding\(\);/);
+  assert.match(source, /async function rawResponse<T>[\s\S]{0,450}const federatedBinding = getActiveFederatedBinding\(\);/);
+  assert.match(source, /export async function json<T>[\s\S]{0,450}const federatedBinding = getActiveFederatedBinding\(\);/);
+  assert.match(source, /const federated = Boolean\(federatedBinding\) \|\| targetPath\.startsWith\('\/api\/hub\/v1\/federation\/proxy\/'\);/);
+});

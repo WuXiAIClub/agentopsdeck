@@ -316,10 +316,16 @@ export class ApiResponseError extends Error {
 }
 
 async function readJson<T>(path: string, init?: RequestInit & { timeoutMs?: number; conditionalHistory?: boolean; calibration?: boolean; itemPriority?: number }, snapshot = false): Promise<T> {
+  // Capture federated binding synchronously before any coalescer/async boundary.
+  const federatedBinding = getActiveFederatedBinding();
+  const targetPath = rewriteFederatedApiPath(path, federatedBinding);
   // A lifecycle-owned abort must not cancel another consumer's coalesced GET,
   // or make a newly mounted consumer inherit an already aborted request.
-  if (init?.signal) return json<T>(path, init);
-  return readRequestCoalescer.run(`${requestKey(path, init)}${snapshot ? ` snapshot:${snapshotGeneration}:${metadataGeneration}` : ''}`, () => json<T>(path, init));
+  if (init?.signal) return withFederatedBinding(federatedBinding, () => json<T>(targetPath, init));
+  return readRequestCoalescer.run(
+    `${requestKey(targetPath, init)}${snapshot ? ` snapshot:${snapshotGeneration}:${metadataGeneration}` : ''}`,
+    () => withFederatedBinding(federatedBinding, () => json<T>(targetPath, init)),
+  );
 }
 
 /** One owner through headers AND body. Cancellation never authorizes replay.
@@ -329,6 +335,8 @@ async function rawResponse<T>(
   consume: (response: Response, current: () => void, touch: () => void) => Promise<T>,
   init?: RequestInit & { timeoutMs?: number; idleTimeout?: boolean },
 ): Promise<T> {
+  const federatedBinding = getActiveFederatedBinding();
+  const targetPath = rewriteFederatedApiPath(path, federatedBinding);
   const epoch = recoveryGeneration, started = Date.now(), endGovernor = requestGovernor.beginRequest();
   let serverTimingHeader: string | null = null;
   const controller = new AbortController();
@@ -351,7 +359,7 @@ async function rawResponse<T>(
   };
   try {
     current();
-    const response = await fetch(apiUrl(path), {
+    const response = await fetch(apiUrl(targetPath), {
       ...requestInit,
       signal: controller.signal,
       credentials: requestInit.credentials ?? 'include',
@@ -373,7 +381,7 @@ async function rawResponse<T>(
     endGovernor();
     const elapsedMs = Date.now() - started;
     if (epoch === recoveryGeneration) {
-      requestGovernor.record({ path, method: init?.method ?? 'GET', status, elapsedMs, cancelled: Boolean(callerSignal?.aborted), timedOut: Boolean(!callerSignal?.aborted && controller.signal.aborted), serverTiming: serverTimingHeader });
+      requestGovernor.record({ path: targetPath, method: init?.method ?? 'GET', status, elapsedMs, cancelled: Boolean(callerSignal?.aborted), timedOut: Boolean(!callerSignal?.aborted && controller.signal.aborted), serverTiming: serverTimingHeader });
       browserDiagnostics.record(callerSignal?.aborted ? 'request-cancelled'
       : controller.signal.aborted ? 'request-timeout' : status && status >= 400 ? 'request-http'
       : completed ? 'request-ok' : 'request-failed', { status, elapsedMs,
@@ -383,21 +391,23 @@ async function rawResponse<T>(
 }
 
 export async function json<T>(path: string, init?: RequestInit & { timeoutMs?: number; conditionalHistory?: boolean; calibration?: boolean; itemPriority?: number }): Promise<T> {
+  const federatedBinding = getActiveFederatedBinding();
+  const targetPath = rewriteFederatedApiPath(path, federatedBinding);
   const started = Date.now();
   const endGovernor = requestGovernor.beginRequest();
   const scope = activeRecoveryScope;
   const epoch = recoveryGeneration;
-  const scoped = path !== '/api/hub/v1/me' && (path.startsWith('/api/hub/v1/') || path.startsWith('/api/sessions/'));
-  const passkeyManagement = path === '/api/auth/passkeys' || (path.startsWith('/api/auth/passkeys/') && !path.startsWith('/api/auth/passkeys/login/'));
-  const accountBound = scoped || passkeyManagement || path.startsWith('/api/files/') || path === '/api/media-library' || path.startsWith('/api/media-library?');
+  const scoped = targetPath !== '/api/hub/v1/me' && (targetPath.startsWith('/api/hub/v1/') || targetPath.startsWith('/api/sessions/'));
+  const passkeyManagement = targetPath === '/api/auth/passkeys' || (targetPath.startsWith('/api/auth/passkeys/') && !targetPath.startsWith('/api/auth/passkeys/login/'));
+  const accountBound = scoped || passkeyManagement || targetPath.startsWith('/api/files/') || targetPath === '/api/media-library' || targetPath.startsWith('/api/media-library?');
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(new DOMException('Request timed out', 'TimeoutError')), init?.timeoutMs ?? DEFAULT_TIMEOUT_MS);
   const { timeoutMs: _timeoutMs, signal: callerSignal, conditionalHistory, calibration, itemPriority, ...requestInit } = init ?? {};
   const normalizedPriority = itemPriority !== undefined && Number.isFinite(itemPriority) ? Math.max(-10, Math.min(20, Math.trunc(itemPriority))) : undefined;
   const snapshotEpoch = snapshotGeneration;
-  const version = conditionalHistory ? historyVersion(path) : undefined;
-  const baseVersion = conditionalHistory ? conditionalBaseVersion(path) : undefined;
-  const historyKey = conditionalHistory && scope ? `${requestKey(path, init)} base:${baseVersion!.revision}` : undefined;
+  const version = conditionalHistory ? historyVersion(targetPath) : undefined;
+  const baseVersion = conditionalHistory ? conditionalBaseVersion(targetPath) : undefined;
+  const historyKey = conditionalHistory && scope ? `${requestKey(targetPath, init)} base:${baseVersion!.revision}` : undefined;
   const previousHistory = historyKey ? conditionalHistoryCache.get(historyKey) : undefined;
   const abort = () => controller.abort(callerSignal?.reason);
   callerSignal?.addEventListener('abort', abort, { once: true });
@@ -418,28 +428,28 @@ export async function json<T>(path: string, init?: RequestInit & { timeoutMs?: n
     };
     // Only owned latest chat windows participate. Shared grant routes, history
     // pagination and hover previews retain their existing authorization/lifecycle.
-    const federated = Boolean(getActiveFederatedBinding());
+    const federated = Boolean(federatedBinding) || targetPath.startsWith('/api/hub/v1/federation/proxy/');
     const match = !federated && conditionalHistory && scope && workspaceSyncPreference().enabled && !workspaceSyncPreference().unavailable
-      ? /^\/api\/hub\/v1\/sessions\/([^/]+)\/messages\?limit=(\d+)$/.exec(path) : null;
+      ? /^\/api\/hub\/v1\/sessions\/([^/]+)\/messages\?limit=(\d+)$/.exec(targetPath) : null;
     const check = !federated && calibration && scope && previousHistory && !calibrationUnavailable
-      ? /^\/api\/hub\/v1\/sessions\/([^/]+)\/messages\?limit=(\d+)$/.exec(path) : null;
+      ? /^\/api\/hub\/v1\/sessions\/([^/]+)\/messages\?limit=(\d+)$/.exec(targetPath) : null;
     if (check && Number(check[2]) > 8 && Number(check[2]) <= 500) {
       response = await historyCalibrationTransport.read({ sessionKey: decodeURIComponent(check[1]!), limit: Number(check[2]), etag: previousHistory!.etag, ...(normalizedPriority !== undefined ? { priority: normalizedPriority } : {}) },
         { group: `${apiUrl('/api/hub/v1/workspace/check')}:${scope}:${epoch}:${snapshotEpoch}`, url: apiUrl('/api/hub/v1/workspace/check'),
-          headers: { 'x-agentopsdeck-recovery-scope': scope!, [HISTORY_ASYNC_HEADER]: '1' }, signal: controller.signal, legacy: () => fetch(apiUrl(path), fetchInit) });
+          headers: { 'x-agentopsdeck-recovery-scope': scope!, [HISTORY_ASYNC_HEADER]: '1' }, signal: controller.signal, legacy: () => fetch(apiUrl(targetPath), fetchInit) });
       // Only the metadata endpoint marks a changed window. Do not clone/parse a
       // potentially large transcript returned by an older Hub's legacy fallback.
       if (response.status === 200 && response.headers.get('x-agentopsdeck-history-check') === 'changed') {
         void response.body?.cancel().catch(() => {});
         if (epoch !== recoveryEpoch() || snapshotEpoch !== snapshotGeneration || !version?.valid) throw new DOMException('History calibration scope changed', 'AbortError');
-        response = await fetch(apiUrl(path), fetchInit);
+        response = await fetch(apiUrl(targetPath), fetchInit);
       }
     } else response = match && Number(match[2]) > 8 && Number(match[2]) <= 500
       ? await workspaceSyncTransport.read({ sessionKey: decodeURIComponent(match[1]!), limit: Number(match[2]), ...(previousHistory ? { etag: previousHistory.etag } : {}), ...(normalizedPriority !== undefined ? { priority: normalizedPriority } : {}) },
         { group: `${apiUrl('/api/hub/v1/workspace/sync')}:${scope}:${epoch}:${snapshotEpoch}`,
           url: apiUrl('/api/hub/v1/workspace/sync'), headers: { 'x-agentopsdeck-recovery-scope': scope!, [HISTORY_ASYNC_HEADER]: '1' }, signal: controller.signal,
-          legacy: () => fetch(apiUrl(path), fetchInit) })
-      : await fetch(apiUrl(path), fetchInit);
+          legacy: () => fetch(apiUrl(targetPath), fetchInit) })
+      : await fetch(apiUrl(targetPath), fetchInit);
     if (accountBound && epoch !== recoveryGeneration) throw new AuthRequiredError('Authenticated account changed');
     // Keep the deadline and caller cancellation active through the response
     // body, not just response headers (receipt streams can stall after headers).
@@ -921,12 +931,19 @@ export const api = {
     const query = params.toString();
     return readJson<HubSessionsState>(`/api/hub/v1/sessions/state${query ? `?${query}` : ''}`, undefined, true);
   },
-  cachedSessionMessages: (sessionKey: SessionTarget, limit = 200) => recoveryScope()
-    ? navigationHistory.get(historyRequestKey(`${sessionAddress(sessionKey).path}/messages?limit=${limit}`)) : undefined,
+  cachedSessionMessages: (sessionKey: SessionTarget, limit = 200) => {
+    const federatedBinding = getActiveFederatedBinding();
+    const rawPath = `${sessionAddress(sessionKey).path}/messages?limit=${limit}`;
+    return recoveryScope()
+      ? navigationHistory.get(historyRequestKey(rewriteFederatedApiPath(rawPath, federatedBinding))) : undefined;
+  },
   sessionMessages: async (sessionKey: SessionTarget, limit = 200, signal?: AbortSignal, before?: string, calibration = false, schedule?: HistoryReadSchedule) => {
+    const federatedBinding = getActiveFederatedBinding();
     const scope = recoveryScope(), epoch = recoveryEpoch(), previewEpoch = sessionPreviewCache.epoch(), started = Date.now(), address = sessionAddress(sessionKey);
     const navigationEpoch = navigationHistory.epoch(), snapshotEpoch = snapshotGeneration;
-    const path = `${address.path}/messages?limit=${limit}${before === undefined ? '' : `&before=${encodeURIComponent(before)}`}`;
+    const rawPath = `${address.path}/messages?limit=${limit}${before === undefined ? '' : `&before=${encodeURIComponent(before)}`}`;
+    const path = rewriteFederatedApiPath(rawPath, federatedBinding);
+    const addressKey = federatedBinding ? `federated:${federatedBinding}:${address.key}` : address.key;
     const version = historyVersion(path), cacheKey = historyRequestKey(path);
     let result: MessagePage;
     try {
@@ -940,9 +957,9 @@ export const api = {
           // A queued attempt must recheck its authority before network access.
           ownedSignal.throwIfAborted(); check();
           const rawPriority = schedule?.priority?.();
-          return readJson<MessagePage>(path, { timeoutMs: LONG_TIMEOUT_MS, conditionalHistory: true, calibration,
+          return withFederatedBinding(federatedBinding, () => readJson<MessagePage>(path, { timeoutMs: LONG_TIMEOUT_MS, conditionalHistory: true, calibration,
             ...(rawPriority !== undefined ? { itemPriority: rawPriority } : {}),
-            headers: { [HISTORY_ASYNC_HEADER]: '1' }, signal: ownedSignal }, true);
+            headers: { [HISTORY_ASYNC_HEADER]: '1' }, signal: ownedSignal }, true));
         };
         // A negotiated 202 retry delay holds no scheduler slot. One preparing
         // session must not block startup of unrelated panes for two minutes.
@@ -950,14 +967,14 @@ export const api = {
       }, signal, { immediate: !schedule, onImmediateJoin: schedule?.expedite });
     } catch (error) {
       if (!signal?.aborted && !(error instanceof DOMException && error.name === 'AbortError') && epoch === recoveryEpoch())
-        navigationHistory.clear(key => key === address.key);
+        navigationHistory.clear(key => key === addressKey);
       throw error;
     }
     if (result.historyStatus !== 'cached' && before === undefined && limit > 8 && scope && epoch === recoveryEpoch() && !signal?.aborted)
-      navigationHistory.put(cacheKey, address.key, result, navigationEpoch);
+      navigationHistory.put(cacheKey, addressKey, result, navigationEpoch);
     // First-page full chat reads warm previews at no extra transport cost. Older
     // pagination must never replace the cached latest messages.
-    if (result.historyStatus !== 'cached' && before === undefined && limit > 8 && scope && epoch === recoveryEpoch() && previewEpoch === sessionPreviewCache.epoch() && !signal?.aborted)
+    if (!federatedBinding && result.historyStatus !== 'cached' && before === undefined && limit > 8 && scope && epoch === recoveryEpoch() && previewEpoch === sessionPreviewCache.epoch() && !signal?.aborted)
       sessionPreviewCache.seed(previewKey(scope, address.key), result.messages, started);
     return result;
   },

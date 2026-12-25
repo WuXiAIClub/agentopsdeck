@@ -17,12 +17,12 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3933,
+    "totalFiles": 3934,
     "byKind": {
       "config": 64,
       "docs": 71,
       "asset": 8,
-      "test": 1878,
+      "test": 1879,
       "runtime": 1898,
       "generated": 14
     },
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 122,
+      "web": 123,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3879,
+      "semantic": 3880,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3898,
+      "no-finding": 3899,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -47095,8 +47095,8 @@
     },
     {
       "path": "apps/web/src/api.ts",
-      "size": 133550,
-      "sha256": "2b77095e0ab9ae5891872a00a64b749f5144e0ccb6286a8e354b2612f40e78a8",
+      "size": 134755,
+      "sha256": "61e14af6bccc0411720b8b5a13ac517e03a7afe0d3dd2998b9fb263913c87ad9",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -52374,6 +52374,20 @@
         "relevant-callers-and-contracts-inspected-as-noted"
       ],
       "notes": "完整阅读stream生命周期：include credentials、generation拒绝旧帧、cursor编码，stop清timer/cursor；退避上限15秒、健康阈值10秒/watchdog45秒。结合SharedSessionView控制器及17项回归；main全局stream调用未全读。",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/federated-scope.test.ts",
+      "size": 2502,
+      "sha256": "3926095a5c2b36dab1c9d3989d99b68a2c260bfb6518b3864032a8a9afd68d8d",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
