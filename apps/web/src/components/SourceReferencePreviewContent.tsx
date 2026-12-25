@@ -2,6 +2,7 @@ import { useI18n, translate } from '../lib/i18n';
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ChatMessageMedia, SourceReference } from '@agentopsdeck/shared';
 import { apiBaseUrl, recoveryScope, sourcePreviewUrl, sourcePreviewApproval } from '../api';
+import { rewriteFederatedApiPath, useFederatedBinding } from '../lib/federated-scope';
 import { confirmAction } from './ui/confirm';
 import { sourcePreviewCache, sourcePreviewCacheKey } from '../lib/source-preview-cache';
 import { isMarkdownFile, MarkdownFile } from './MarkdownFile';
@@ -14,8 +15,13 @@ export function SourceReferencePreview(props: {
   reference: SourceReference; media?: ChatMessageMedia | undefined; children: React.ReactNode; className: string; deferApproval?: boolean;
 }) {
   const scope = recoveryScope();
-  const key = sourcePreviewCacheKey(window.location.origin, apiBaseUrl(), scope, props.media?.url, props.reference.path, props.reference.line);
-  const url = props.media?.url;
+  const fedBinding = useFederatedBinding();
+  const resolvedUrl = props.media?.url ? rewriteFederatedApiPath(props.media.url, fedBinding) : undefined;
+  const resolvedMedia = props.media && resolvedUrl && resolvedUrl !== props.media.url
+    ? { ...props.media, url: resolvedUrl }
+    : props.media;
+  const key = sourcePreviewCacheKey(window.location.origin, apiBaseUrl(), scope, resolvedMedia?.url, props.reference.path, props.reference.line);
+  const url = resolvedMedia?.url;
   const prewarm = React.useCallback(() => {
     if (!key || !url || scope !== recoveryScope()) return;
     // Own the read only while the trigger is interested. The mounted preview
@@ -24,7 +30,7 @@ export function SourceReferencePreview(props: {
     void sourcePreviewCache.load(key, signal => sourcePreviewUrl(url, signal));
     return release;
   }, [key, url, scope]);
-  return <NarrowSourcePreview path={props.reference.path} line={props.reference.line} prewarm={prewarm}><InlineSourceReferencePreview {...props} /></NarrowSourcePreview>;
+  return <NarrowSourcePreview path={props.reference.path} line={props.reference.line} prewarm={prewarm}><InlineSourceReferencePreview {...props} media={resolvedMedia} /></NarrowSourcePreview>;
 }
 
 function InlineSourceReferencePreview({ reference, media, children, deferApproval = false }: {
@@ -40,7 +46,8 @@ function InlineSourceReferencePreview({ reference, media, children, deferApprova
   const subscribe = React.useCallback((listener: () => void) => sourcePreviewCache.subscribe(key, listener), [key]);
   const entry = useSyncExternalStore(subscribe, () => sourcePreviewCache.peek(key));
   const preview = entry?.preview;
-  const canApprove = !!(entry?.canApprove && media && !media.url.includes('/shared/') && !media.url.includes('/federation/'));
+  const canMutateApproval = !!(media && !media.url.includes('/shared/') && (!media.url.includes('/federation/') || media.url.startsWith('/api/hub/v1/federation/proxy/')));
+  const canApprove = !!(entry?.canApprove && canMutateApproval);
   // Inline line-number gutters participate in tab stops. Keep tabbed sources
   // detailed rather than changing their horizontal geometry during retention.
   const retainDetails = preview?.text.includes('\t') ?? false;
@@ -163,7 +170,7 @@ function InlineSourceReferencePreview({ reference, media, children, deferApprova
     <span className="source-inline-footer">
       <span title={preview && !preview.temporaryApproval ? tr('Preview cached in this tab for up to 5 minutes; refresh to read the current Connector file') : undefined}>{children}{preview ? ` · ${tr(preview.temporaryApproval ? 'Temporary file access' : 'cached preview')}` : ''}</span>
       <span className="source-inline-actions">
-        {preview?.temporaryApproval && media && !media.url.includes('/shared/') && !media.url.includes('/federation/') ? <button type="button" disabled={approving} onClick={() => void approval(false)}>{tr('Revoke access')}</button> : null}
+        {preview?.temporaryApproval && canMutateApproval ? <button type="button" disabled={approving} onClick={() => void approval(false)}>{tr('Revoke access')}</button> : null}
         {preview ? <><button type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{tr(expanded ? 'Collapse' : 'Expand')}</button>
           <button type="button" onClick={() => copy(preview.text)}>{tr(copied || 'Copy')}</button></> : null}
         {media && key ? <button type="button" disabled={entry?.loading} onClick={() => {
