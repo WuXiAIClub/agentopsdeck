@@ -96,7 +96,13 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
           const authOrMissing = err instanceof ApiResponseError && (err.status === 401 || err.status === 403 || err.status === 404);
           failures += 1;
           if (authOrMissing || failures >= 3) {
-            setError(translate('Shared chat unavailable. Refresh to check access.', localeRef.current));
+            const base = translate('Shared chat unavailable. Refresh to check access.', localeRef.current);
+            const detail = err instanceof ApiResponseError
+              ? (err.message && err.message !== `HTTP ${err.status}` ? ` (${err.status}: ${err.message})` : ` (HTTP ${err.status})`)
+              : err instanceof Error && err.message
+                ? ` (${err.message})`
+                : '';
+            setError(`${base}${detail}`);
           }
         }
       }

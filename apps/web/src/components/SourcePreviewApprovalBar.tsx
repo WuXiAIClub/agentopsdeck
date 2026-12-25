@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Lock } from 'lucide-react';
 import type { ChatMessage } from '@agentopsdeck/shared';
 import { apiBaseUrl, recoveryScope, sourcePreviewApproval, sourcePreviewUrl } from '../api';
+import { rewriteFederatedApiPath, useFederatedBinding } from '../lib/federated-scope';
 import { useI18n } from '../lib/i18n';
 import { sourcePreviewCache, sourcePreviewCacheKey } from '../lib/source-preview-cache';
 
@@ -15,6 +16,7 @@ type ApprovalTarget = {
 export function SourcePreviewApprovalBar({ media }: { media: ChatMessage['media'] }) {
   const { t: tr } = useI18n();
   const scope = recoveryScope();
+  const fedBinding = useFederatedBinding();
   const targets = useMemo<ApprovalTarget[]>(() => {
     if (!media?.length) return [];
     const origin = window.location.origin;
@@ -22,15 +24,18 @@ export function SourcePreviewApprovalBar({ media }: { media: ChatMessage['media'
     const byUrl = new Map<string, ApprovalTarget>();
     for (const item of media) {
       const ref = item.sourceReference;
-      if (!ref || !item.url || item.url.includes('/shared/') || item.url.includes('/federation/')) continue;
-      const key = sourcePreviewCacheKey(origin, base, scope, item.url, ref.path, ref.line);
+      if (!ref || !item.url) continue;
+      const resolvedUrl = rewriteFederatedApiPath(item.url, fedBinding);
+      const isProxy = resolvedUrl.startsWith('/api/hub/v1/federation/proxy/');
+      if (!resolvedUrl || resolvedUrl.includes('/shared/') || (resolvedUrl.includes('/federation/') && !isProxy)) continue;
+      const key = sourcePreviewCacheKey(origin, base, scope, resolvedUrl, ref.path, ref.line);
       if (!key) continue;
-      const existing = byUrl.get(item.url);
+      const existing = byUrl.get(resolvedUrl);
       if (existing) {
         if (!existing.keys.includes(key)) existing.keys.push(key);
       } else {
-        byUrl.set(item.url, {
-          url: item.url,
+        byUrl.set(resolvedUrl, {
+          url: resolvedUrl,
           path: ref.path,
           name: ref.path.split(/[\\/]/).at(-1) || item.name || ref.path,
           keys: [key],
@@ -38,7 +43,7 @@ export function SourcePreviewApprovalBar({ media }: { media: ChatMessage['media'
       }
     }
     return [...byUrl.values()];
-  }, [media, scope]);
+  }, [media, scope, fedBinding]);
 
   const [tick, setTick] = useState(0);
   const [expanded, setExpanded] = useState(false);

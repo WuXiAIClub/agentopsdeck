@@ -49,3 +49,24 @@ test('isSourceMediaUrl allows federated proxy media URLs while blocking traversa
   assert.equal(isSourceMediaUrl(`/api/hub/v1/federation/proxy/pigclaw-kerosaod/api/hub/v1/sessions/local%3Aabc/messages/m1/media/${hash}`), true);
   assert.equal(isSourceMediaUrl(`/api/hub/v1/federation/proxy/pigclaw-kerosaod/api/hub/v1/sessions/../messages/m1/media/${hash}`), false);
 });
+
+test('federated source previews, approval bar, and file change record route through proxy binding', () => {
+  const previewSrc = readFileSync('src/components/SourceReferencePreviewContent.tsx', 'utf8');
+  assert.match(previewSrc, /useFederatedBinding/);
+  assert.match(previewSrc, /rewriteFederatedApiPath\(props\.media\.url, fedBinding\)/);
+  assert.match(previewSrc, /media\.url\.startsWith\('\/api\/hub\/v1\/federation\/proxy\/'\)/);
+
+  const barSrc = readFileSync('src/components/SourcePreviewApprovalBar.tsx', 'utf8');
+  assert.match(barSrc, /useFederatedBinding/);
+  assert.match(barSrc, /rewriteFederatedApiPath\(item\.url, fedBinding\)/);
+  assert.match(barSrc, /resolvedUrl\.startsWith\('\/api\/hub\/v1\/federation\/proxy\/'\)/);
+
+  const changeSrc = readFileSync('src/components/FileChangeRecord.tsx', 'utf8');
+  assert.match(changeSrc, /useScopedApi/);
+
+  const hostSrc = readFileSync('src/components/FederatedSessionsHost.tsx', 'utf8');
+  assert.match(hostSrc, /err instanceof ApiResponseError[\s\S]{0,400}\$\{base\}\$\{detail\}/);
+
+  const hubSrc = readFileSync('src/components/WorkspaceSessionHub.tsx', 'utf8');
+  assert.match(hubSrc, /federatedBinding \? \[\] : buildHubSessionGroups/);
+});

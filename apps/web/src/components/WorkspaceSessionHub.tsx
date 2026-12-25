@@ -888,13 +888,13 @@ export default function WorkspaceSessionHub({
   );
 
   const groupedSections = useMemo(
-    () => buildHubSessionGroups(visibleSessions, preferences, {
+    () => federatedBinding ? [] : buildHubSessionGroups(visibleSessions, preferences, {
       flat,
       filter,
       searching: search.trim().length > 0,
       labels: { pinned: t('Pinned sessions'), ungrouped: t('Ungrouped') },
     }),
-    [visibleSessions, preferences, flat, filter, search, t],
+    [federatedBinding, visibleSessions, preferences, flat, filter, search, t],
   );
 
   const activeSession = useMemo(() => {

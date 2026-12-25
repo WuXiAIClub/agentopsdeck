@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { ChatMessage } from '@agentopsdeck/shared';
-import { api } from '../api';
+import { useScopedApi } from '../api';
 import { useI18n } from '../lib/i18n';
 import { recordedFileDiff } from '../lib/session-files';
 
 /** One explicit, message-bound detail read; unmount discards all body data. */
 export function FileChangeRecord({ sessionKey, messageId, path, time }: { sessionKey: string; messageId: string; path: string; time?: number | undefined }) {
   const { t } = useI18n();
+  const api = useScopedApi();
   const [open, setOpen] = useState(false), [message, setMessage] = useState<ChatMessage>();
   const [loading, setLoading] = useState(false), [failed, setFailed] = useState(false);
   const request = useRef<AbortController | undefined>(undefined);
