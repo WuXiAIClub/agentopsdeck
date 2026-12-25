@@ -70,3 +70,12 @@ test('federated source previews, approval bar, and file change record route thro
   const hubSrc = readFileSync('src/components/WorkspaceSessionHub.tsx', 'utf8');
   assert.match(hubSrc, /federatedBinding \? \[\] : buildHubSessionGroups/);
 });
+
+test('remote federated and mounted views render live trailing toolGroup timelines', () => {
+  const hostSrc = readFileSync('src/components/FederatedSessionsHost.tsx', 'utf8');
+  assert.match(hostSrc, /item\.kind === 'toolGroup'[\s\S]{0,160}<DesktopToolTimeline/);
+  assert.match(hostSrc, /function messagesSignature\(/);
+
+  const mountedSrc = readFileSync('src/components/MountedSessionsGroup.tsx', 'utf8');
+  assert.match(mountedSrc, /item\.kind === 'toolGroup'[\s\S]{0,160}<DesktopToolTimeline/);
+});

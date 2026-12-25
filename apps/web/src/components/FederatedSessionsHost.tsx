@@ -3,7 +3,18 @@ import type { ChatMessage, OrchestrationGroup, OrchestrationGroupSummary, Orches
 import { ArrowDown } from 'lucide-react';
 import { ApiResponseError, recoveryScope, scopedApi } from '../api';
 import { translate, useI18n } from '../lib/i18n';
-import { DesktopMessageWithTools, ToolDetailFetcherContext, desktopMessageItems } from './messages';
+import { DesktopMessageWithTools, DesktopToolTimeline, ToolDetailFetcherContext, desktopMessageItems } from './messages';
+
+function messagesSignature(messages: readonly ChatMessage[]): string {
+  if (!messages.length) return '0';
+  const start = Math.max(0, messages.length - 8);
+  const parts = [`${messages.length}:${messages[0]?.id ?? ''}`];
+  for (let i = start; i < messages.length; i++) {
+    const m = messages[i]!;
+    parts.push(`${m.id}|${m.status ?? ''}|${m.text?.length ?? 0}|${m.toolPhase ?? ''}|${m.toolName ?? ''}|${m.toolDetailAvailable ? 1 : 0}|${m.toolPreview?.length ?? 0}`);
+  }
+  return parts.join(';');
+}
 import { FederatedNativeComposer, type FederatedAttachment } from './FederatedNativeComposer';
 import { AutoScrollControl, SessionHubAutoScrollContext } from './AutoScrollControl';
 
@@ -72,7 +83,7 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
     const schedule = () => {
       window.clearTimeout(timer);
       if (ac.signal.aborted || document.hidden) return;
-      const base = failures > 0 ? Math.min(10_000, 1000 * 2 ** Math.min(failures - 1, 4)) : (running ? 2500 : 8000);
+      const base = failures > 0 ? Math.min(10_000, 1000 * 2 ** Math.min(failures - 1, 4)) : (running ? 1500 : 8000);
       const delay = Math.round(base * (0.85 + Math.random() * 0.3));
       timer = window.setTimeout(() => { void load(); }, delay);
     };
@@ -82,8 +93,7 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
         const res = await api.sessionMessages(session.sessionKey, 160, ac.signal);
         if (!ac.signal.aborted) {
           const next = res.messages ?? [];
-          const tail = next[next.length - 1];
-          const sig = `${next.length}:${next[0]?.id ?? ''}:${tail?.id ?? ''}:${tail?.text?.length ?? 0}:${tail?.status ?? ''}`;
+          const sig = messagesSignature(next);
           if (sig !== lastSig) {
             lastSig = sig;
             setMessages(next);
@@ -124,8 +134,7 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
     };
   }, [api, session.sessionKey, running, tick]);
 
-  const tailMessage = messages[messages.length - 1];
-  const contentSig = `${messages.length}:${messages[0]?.id ?? ''}:${tailMessage?.id ?? ''}:${tailMessage?.text?.length ?? 0}:${tailMessage?.status ?? ''}`;
+  const contentSig = useMemo(() => messagesSignature(messages), [messages]);
 
   useEffect(() => {
     if (!messages.length) return;
@@ -254,9 +263,9 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
           <div ref={scrollRef} onScroll={handleScroll} className="message-selection-surface min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3 py-3">
             <div ref={contentRef} className="flow-root space-y-3">
               {items.map((item, idx) =>
-                item.kind === 'message'
-                  ? <DesktopMessageWithTools key={item.message.id} message={item.message} attachedTools={item.attachedTools} isRecent={idx >= items.length - 4} onMediaLoad={handleMediaLoad} remote />
-                  : null,
+                item.kind === 'toolGroup'
+                  ? <DesktopToolTimeline key={`tool-group-${item.messages[0]?.toolCallId ?? item.messages[0]?.id ?? item.startIndex}`} messages={item.messages} />
+                  : <DesktopMessageWithTools key={item.message.id} message={item.message} attachedTools={item.attachedTools} isRecent={idx >= items.length - 4} onMediaLoad={handleMediaLoad} remote />,
               )}
             </div>
           </div>

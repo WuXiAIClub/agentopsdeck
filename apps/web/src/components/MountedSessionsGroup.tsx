@@ -6,7 +6,7 @@ import { useI18n } from '../lib/i18n';
 import type { InboxCreationOffer, InboxInvitation, LocalShareableSession, MountMeta, MountedSession, SharePreview } from '../lib/mounted-sessions';
 import { isPermanentShare } from '../lib/mounted-sessions';
 import { mountedReads } from '../lib/mounted-reads';
-import { DesktopMessageWithTools, MarkdownText, MessageReadingActions, ToolDetailFetcherContext, desktopMessageItems } from './messages';
+import { DesktopMessageWithTools, DesktopToolTimeline, MarkdownText, MessageReadingActions, ToolDetailFetcherContext, desktopMessageItems } from './messages';
 import { FederatedNativeComposer, type FederatedAttachment } from './FederatedNativeComposer';
 import { MountedSessionControls } from './MountedSessionControls';
 import { SessionHubAutoScrollContext } from './AutoScrollControl';
@@ -2292,7 +2292,14 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
         >
           {snapshot
             ? renderedItems.map((item, idx) => {
-                if (item.kind !== 'message') return null;
+                if (item.kind === 'toolGroup') {
+                  return (
+                    <DesktopToolTimeline
+                      key={`tool-group-${item.messages[0]?.toolCallId ?? item.messages[0]?.id ?? item.startIndex}`}
+                      messages={item.messages}
+                    />
+                  );
+                }
                 const matchIdx = matchIds.indexOf(item.message.id);
                 const isMatch = matchIdx !== -1;
                 const isActiveMatch = isMatch && matchIdx === activeMatchIndex;
