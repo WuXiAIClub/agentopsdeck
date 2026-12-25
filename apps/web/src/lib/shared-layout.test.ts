@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { buildPaneFromSharedSlot, exportRawShape, exportShape, importShape, sharedCardMetaInfo } from './shared-layout.js';
 import { openResourcePane, paneKey, paneSessionKey, presetWorkspace, restoreWorkspace } from './workspace-layout.js';
@@ -120,4 +121,11 @@ test('buildPaneFromSharedSlot extracts a single virtual session-hub card and pan
   assert.notEqual(paneKey(localPane), paneKey(remotePane));
   const combined = openResourcePane(presetWorkspace([localPane], 'single'), remotePane, 1440, 900);
   assert.equal(combined.panes.length, 2);
+});
+
+test('AddFederatedCardDialog loadCatalog does not depend on unstable t() or swallow aborts into empty lists', () => {
+  const source = readFileSync(new URL('src/components/AddFederatedCardDialog.tsx', `file://${process.cwd()}/`), 'utf8');
+  assert.match(source, /const loadCatalog = useCallback\([\s\S]*?\}, \[scope\]\);/);
+  assert.doesNotMatch(source, /catch\(\(\) => \(\{ incoming: \[\] \}\)\)/);
+  assert.match(source, /Promise\.allSettled/);
 });
