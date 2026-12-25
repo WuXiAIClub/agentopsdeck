@@ -47644,8 +47644,8 @@
     },
     {
       "path": "apps/web/src/components/FederatedSessionsHost.tsx",
-      "size": 17161,
-      "sha256": "b315a26df6fd43ab33048980be92f3c1fed1b4984a5eda955dd42aa4fc5c2a85",
+      "size": 17568,
+      "sha256": "5ac614a4d89e6a4150cbe4ac868a7d59007668d2ddb980f74302c7cf8c27c1f6",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -48029,8 +48029,8 @@
     },
     {
       "path": "apps/web/src/components/MountedSessionsGroup.tsx",
-      "size": 129778,
-      "sha256": "2ddb4f8a480d805354cfe7713f51801f93472ddabc93dc50b17663ed8b1ccf32",
+      "size": 130083,
+      "sha256": "57f72a2966dd3ea7aa6494e6257079256156eea962340ba5ff2f2b0f47994029",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -52420,8 +52420,8 @@
     },
     {
       "path": "apps/web/src/lib/federated-scope.test.ts",
-      "size": 4578,
-      "sha256": "6864370478476a9e2fd29d93cbc66bcd2625e9e7ae90d75b1a4dc10105c89404",
+      "size": 5082,
+      "sha256": "45f8f678eaeb79777f2089963987b787bb5672d00fdacfeeaf4c761f9774bb3a",
       "module": "web",
       "kind": "test",
       "depth": "semantic",
