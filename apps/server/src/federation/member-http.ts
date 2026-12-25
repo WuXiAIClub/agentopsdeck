@@ -98,6 +98,7 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
   // Body limits can replace the raw Request after authentication.
   const checks = new WeakMap<object, () => Promise<unknown>>();
   const admins = new WeakSet<Request>();
+  const scopedAdmins = new WeakSet<object>();
   const scoped = new WeakMap<object, Principal>();
   app.use('*', async (c, next) => {
     const request = c.req.raw;
@@ -109,7 +110,10 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
       actors.set(request, { issuer, subject: identifier(authority.principal.userId) });
       scoped.set(c.req, actors.get(request)!);
       checks.set(c.req, authority.check);
-      if (authority.principal.admin) admins.add(request);
+      if (authority.principal.admin) {
+        admins.add(request);
+        scopedAdmins.add(c.req);
+      }
       await next();
       await authority.check();
     } catch (error) {
@@ -120,6 +124,7 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
       checks.delete(c.req);
       scoped.delete(c.req);
       admins.delete(request);
+      scopedAdmins.delete(c.req);
     }
   });
   app.get('/sharing', c => {
@@ -599,7 +604,7 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     return c.json({ state });
   });
   app.get('/audit', c => {
-    if (!admins.has(c.req.raw)) return c.body(null, 403);
+    if (!scopedAdmins.has(c.req) && !admins.has(c.req.raw)) return c.body(null, 403);
     const rawLimit = Number(c.req.query('limit') ?? '50');
     const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(200, Math.trunc(rawLimit))) : 50;
     const sessionKey = c.req.query('sessionKey') || undefined;
@@ -635,7 +640,7 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     if (!/^[a-zA-Z0-9_-][a-zA-Z0-9_.:-]{0,255}$/.test(binding)) return c.body(null, 400);
     const actor = scoped.get(c.req) ?? actors.get(c.req.raw);
     if (!actor) return c.body(null, 401);
-    if (!admins.has(c.req.raw)) return c.body(null, 403);
+    if (!scopedAdmins.has(c.req) && !admins.has(c.req.raw)) return c.body(null, 403);
     if (method !== 'GET' && method !== 'HEAD') {
       if (!c.req.header('x-agentopsdeck-recovery-scope')) return c.body(null, 409);
       await checks.get(c.req)?.();

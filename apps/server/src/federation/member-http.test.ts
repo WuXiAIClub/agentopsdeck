@@ -106,3 +106,41 @@ test('member routes pin the original account through delivery and never read his
   owner.revoke(binding, 'g');
   assert.deepEqual(await (await app.request('/mounts')).json(), { sessions: [], cursor: id });
 });
+
+test('federation /proxy allows admin POST with body through bodyLimit and still blocks non-admins', async t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const mounts = new MountStore(db, 'B');
+  const actor = { issuer: 'B', subject: 'owner' };
+  const binding = { hubId: 'B', bindingId: 'pair-a', nodeId: 'node_00000000-0000-4000-8000-000000000001' };
+  const scope = 'c'.repeat(64);
+  let isAdmin = true;
+  const requests = new AsyncHubMemberRequests({ command: async () => ({
+    principal: { userId: 'owner', admin: isAdmin }, recoveryScope: scope,
+  }) } as Pick<AsyncHubMemberOwner, 'command'>);
+  t.after(() => requests.close());
+  let forwarded = 0;
+  const app = memberHttp('B', requests, mounts, async () => assert.fail(), [{
+    recipient: { binding, actor },
+    dispatch: async (_target, route, _signal, payload) => {
+      assert.equal(route, '/hub-proxy');
+      assert.equal((payload as { method: string }).method, 'POST');
+      forwarded += 1;
+      return Response.json({ ok: true });
+    },
+  }]);
+  const url = '/proxy/pair-a/api/hub/v1/sessions/local%3Aabc/messages';
+  const send = () => app.request(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-agentopsdeck-recovery-scope': scope },
+    body: JSON.stringify({ message: 'hello' }),
+  });
+  const ok = await send();
+  assert.equal(ok.status, 200);
+  assert.deepEqual(await ok.json(), { ok: true });
+  assert.equal(forwarded, 1);
+  isAdmin = false;
+  const denied = await send();
+  assert.equal(denied.status, 403);
+  assert.equal(forwarded, 1);
+});
