@@ -1,12 +1,13 @@
 import { constants } from 'node:fs';
 import { open, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { normalizeSourceFiles, parseSourceReference, sourceReferences, type ChatMessage, type ChatMessageMedia, type SourcePreview, type SourceReference } from '@agentopsdeck/shared';
+import { deliverableArtifactReferences, normalizeSourceFiles, parseDeliverableArtifactPath, parseSourceReference, sourceReferences, type ChatMessage, type ChatMessageMedia, type SourcePreview, type SourceReference } from '@agentopsdeck/shared';
 import { mediaResourceId } from './media-resource.js';
+import { mimeTypeFor } from '../utils/mime.js';
 
 export type ApprovedSourceFile = { root?: string; exactFile?: boolean; file: string; dev: number; ino: number };
 export type SourcePreviewConfig = { allowedDirs: string[]; approvalDirs?: string[]; approvedFile?: ApprovedSourceFile };
-export type SourceApprovalOptions = { roots: string[]; allowAdminExactFile?: boolean };
+export type SourceApprovalOptions = { roots: string[]; allowAdminExactFile?: boolean; kind?: 'source' | 'artifact'; maxBytes?: number };
 export type SourcePreviewFailure = 'outside-roots' | 'missing' | 'unsafe-file' | 'too-large' | 'changed' | 'unsupported-text' | 'line-missing';
 const MAX_BYTES = 1024 * 1024;
 const SENSITIVE_SYSTEM_ROOTS = new Set(['etc', 'proc', 'sys', 'dev', 'boot', 'run']);
@@ -21,6 +22,24 @@ export function sourceReferenceMedia(message: ChatMessage): ChatMessageMedia[] {
       ? normalizeSourceFiles(message.sourceFiles).filter(file => file.kind !== 'deleted').map(file => parseSourceReference(file.path)!) : [];
   return references.map(reference => ({ type: 'file', name: reference.path.split(/[\\/]/).at(-1)!,
     url: `/api/source-previews/${mediaResourceId(reference.href)}`, mimeType: 'application/json', sourceReference: reference }));
+}
+
+export function artifactCandidateMedia(message: ChatMessage): ChatMessageMedia[] {
+  if (message.role !== 'assistant' || typeof message.text !== 'string' || !message.text) return [];
+  const existingNames = new Set(
+    (message.media ?? [])
+      .filter(item => !item.sourceReference && !item.artifactReference)
+      .map(item => item.name.toLowerCase()),
+  );
+  return deliverableArtifactReferences(message.text)
+    .filter(ref => !existingNames.has(ref.name.toLowerCase()) && !isSensitiveSourcePath(ref.path))
+    .map(ref => ({
+      type: 'file',
+      name: ref.name,
+      url: `/api/artifact-candidates/${mediaResourceId(ref.href)}`,
+      mimeType: mimeTypeFor(ref.name),
+      artifactReference: { href: ref.href, path: ref.path },
+    }));
 }
 
 function inside(root: string, file: string) {
@@ -58,14 +77,29 @@ export async function sourceApprovalRoot(reference: SourceReference, roots: stri
 }
 /** Explicit Connector-admin exact-file approval when outside configured roots.
  * Rejects symlinks, hardlinks, sensitive paths/names, and non-source extensions. */
-export async function sourceApprovalTarget(reference: SourceReference, options: SourceApprovalOptions, authorize: () => void | Promise<void>): Promise<ApprovedSourceFile | undefined> {
-  const rooted = await sourceApprovalRoot(reference, options.roots, authorize);
+export async function sourceApprovalTarget(reference: SourceReference | { path: string; href?: string }, options: SourceApprovalOptions, authorize: () => void | Promise<void>): Promise<ApprovedSourceFile | undefined> {
+  if (options.kind === 'artifact') {
+    if (!options.allowAdminExactFile) return undefined;
+    const maxBytes = options.maxBytes ?? 512 * 1024 * 1024;
+    await authorize();
+    if (!path.isAbsolute(reference.path) || !parseDeliverableArtifactPath(reference.path) || isSensitiveSourcePath(reference.path)) return undefined;
+    const lexical = path.resolve(reference.path);
+    const file = await realpath(reference.path).catch(() => undefined);
+    await authorize();
+    if (!file || file !== lexical || !parseDeliverableArtifactPath(file) || isSensitiveSourcePath(file)) return undefined;
+    const info = await stat(file).catch(() => undefined);
+    await authorize();
+    if (info?.isFile() && info.nlink === 1 && info.size > 0 && info.size <= maxBytes) return { exactFile: true, file, dev: info.dev, ino: info.ino };
+    return undefined;
+  }
+  const sourceRef = reference as SourceReference;
+  const rooted = await sourceApprovalRoot(sourceRef, options.roots, authorize);
   if (rooted) return rooted;
   if (!options.allowAdminExactFile) return undefined;
   await authorize();
-  if (!path.isAbsolute(reference.path) || !parseSourceReference(reference.path) || isSensitiveSourcePath(reference.path)) return undefined;
-  const lexical = path.resolve(reference.path);
-  const file = await realpath(reference.path).catch(() => undefined);
+  if (!path.isAbsolute(sourceRef.path) || !parseSourceReference(sourceRef.path) || isSensitiveSourcePath(sourceRef.path)) return undefined;
+  const lexical = path.resolve(sourceRef.path);
+  const file = await realpath(sourceRef.path).catch(() => undefined);
   await authorize();
   if (!file || file !== lexical || !parseSourceReference(file) || isSensitiveSourcePath(file)) return undefined;
   const info = await stat(file).catch(() => undefined);

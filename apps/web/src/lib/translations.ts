@@ -4131,6 +4131,11 @@ export const chinese = {
   "Accepting invitation…": "正在接受邀请…",
   "Could not add this shared card.": "未能添加该共享卡片。",
   "Focus": "定位",
+  "Approve & download": "授权并下载",
+  "Approve & download all": "全部授权并下载",
+  "{count} files ready to approve & download": "{count} 个文件可授权下载",
+  "Temporary download access, up to 1 hour.": "临时下载授权，最多 1 小时。",
+  "Could not approve download. Check file exists and is non-sensitive.": "无法授权下载，请确认文件存在且非敏感文件。",
 } as const;
 
 export type TranslationKey = keyof typeof chinese;

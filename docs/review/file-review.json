@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3935,
+    "totalFiles": 3938,
     "byKind": {
       "config": 64,
       "docs": 71,
       "asset": 8,
-      "test": 1879,
-      "runtime": 1899,
+      "test": 1880,
+      "runtime": 1901,
       "generated": 14
     },
     "byModule": {
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 142,
+      "server": 143,
       "antigravity": 17,
       "execution": 470,
       "api-auth": 392,
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 124,
+      "web": 125,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -52,18 +52,18 @@
       "docs": 14,
       "final-docs": 3,
       "integration": 1,
-      "shared": 17,
+      "shared": 18,
       "scripts": 33,
       "web-css-fixture": 1,
       "external": 2
     },
     "byDepth": {
-      "semantic": 3881,
+      "semantic": 3884,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3900,
+      "no-finding": 3903,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -18239,8 +18239,8 @@
     },
     {
       "path": "apps/server/src/connector/connector-session-media-domain.ts",
-      "size": 9846,
-      "sha256": "57c8f72ab6e972b27116769a7416a706a03d62687e7486a109da624d78d2be10",
+      "size": 10352,
+      "sha256": "1e874531cfffe0305022b50751857989e538de42e124592d7ccbd0e610796450",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -21218,8 +21218,8 @@
     },
     {
       "path": "apps/server/src/connector/session-media-http.ts",
-      "size": 13460,
-      "sha256": "1b3a8fba138042a1b6060d48b0e3f9a42453845d4bf92023c839d09547ed4278",
+      "size": 16337,
+      "sha256": "544f1b6e9dc09ef00cd2d4d6617753c204fcf33bfd177d7d090638bb847519b1",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -32824,8 +32824,8 @@
     },
     {
       "path": "apps/server/src/hub/message-projection.ts",
-      "size": 2644,
-      "sha256": "a14034de838d523a5249dde612cd85a3cd80399026426ca53ab1b861b00393ea",
+      "size": 2704,
+      "sha256": "82d78c62b85dda720558599688e2ed6aa93ee744469f2daff07deb9204c37d01",
       "module": "hub",
       "kind": "runtime",
       "depth": "semantic",
@@ -37818,6 +37818,20 @@
       "findings": []
     },
     {
+      "path": "apps/server/src/messages/artifact-temp-approval.test.ts",
+      "size": 3842,
+      "sha256": "08db35adaa3993dd37b561a7c2e6855d36079a9136503c9ae803a7e7a2e2e5e9",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/server/src/messages/async-artifact-registry.test.ts",
       "size": 4580,
       "sha256": "73da5ee6cfa8b676dc77aa8049443a24828758f3c6b769ef55d11bda15195869",
@@ -38496,8 +38510,8 @@
     },
     {
       "path": "apps/server/src/messages/source-approval.ts",
-      "size": 3296,
-      "sha256": "9ba8b16bca01a59349eddc1d1687d4d095cd0d1c50faa29c5fd0a915ac7d69a3",
+      "size": 3380,
+      "sha256": "945186c2086582b8b2f32a682b28eacb5118a6297a3a7ece5e1a2e080d2ba907",
       "module": "storage",
       "kind": "runtime",
       "depth": "semantic",
@@ -38532,8 +38546,8 @@
     },
     {
       "path": "apps/server/src/messages/source-preview.ts",
-      "size": 10908,
-      "sha256": "76b576abbdebfe77653db7b2f2fec69d3de11d8fb44ce6f64bc0b5768dabc615",
+      "size": 12758,
+      "sha256": "925d01bc49f9a2e457f9da20e5486a67549effb32fbc210ea95792251a758fac",
       "module": "storage",
       "kind": "runtime",
       "depth": "semantic",
@@ -46676,8 +46690,8 @@
     },
     {
       "path": "apps/server/src/utils/mime.ts",
-      "size": 967,
-      "sha256": "18590e06362c4ba34947537aad84d5f3526308a51ad131f6b2459f9e6737f6d0",
+      "size": 1695,
+      "sha256": "949e29dd942cea008c5c7239377e4a6e70f23a3a4d5cd93ed78325d97d9ca208",
       "module": "storage",
       "kind": "runtime",
       "depth": "semantic",
@@ -47324,6 +47338,20 @@
         "manual-i18n-non-jsx-and-ui-semantics-review"
       ],
       "notes": "[\"全文区分编译 build 与 viewer clock，按 props 提供标签；追 Desktop 两个调用的 Version/Build number 经过 t；不显示私有部署 receipts。\",\"只审该显示组件和两个调用片段；完整构建注入/产物 provenance 与 Desktop 主文件未审完。\"]",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/components/ArtifactDownloadBar.tsx",
+      "size": 4518,
+      "sha256": "a6d42832a2c89fba81a7f361a14aac92a56c01314df40e551a1b953f75e27699",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -50411,8 +50439,8 @@
     },
     {
       "path": "apps/web/src/components/messages.tsx",
-      "size": 94818,
-      "sha256": "f59433d3474423d7ab2013f5c809494ae3d17c37c489e39277f897be1e9e104b",
+      "size": 95516,
+      "sha256": "07c2650dcbc6c0359255519c789c174901f61421f40007922754b687cee6a988",
       "lineCount": 1281,
       "module": "web-ui",
       "kind": "runtime",
@@ -54003,8 +54031,8 @@
     },
     {
       "path": "apps/web/src/lib/message-video.ts",
-      "size": 597,
-      "sha256": "2b0b8e73580a36b9dda384a243adfcd539d71ea17d5d831f154e768c54980ccb",
+      "size": 648,
+      "sha256": "aaf793ffeec574e08e67425114e44b68137664b5fd48efdb504c00a95f041708",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -57370,8 +57398,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 354903,
-      "sha256": "b5f0609dc2972098e27ee84679d5796664a58469b1aca06326e3ed5d53d53deb",
+      "size": 355311,
+      "sha256": "e2a6144548a99ea483b322419880b6cb97377fd67770cf0ae32e7baf869ca769",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -59060,8 +59088,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "78d8b15f04cb1717286cd1a2c40cb75f9edd870b1c385d5f0ef7f32c2eae3202",
-      "size": 682089,
+      "sha256": "c284819140aaa5da80c2cf6916e382e277aa3fe084850756f6238ab5e1fe15e8",
+      "size": 685259,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"
@@ -66156,6 +66184,20 @@
       }
     },
     {
+      "path": "packages/shared/src/deliverable-artifact.ts",
+      "size": 3345,
+      "sha256": "8727521088c1f992cd73731227c4350ede4f79e8b80885c2944c37da80a68d75",
+      "module": "shared",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "packages/shared/src/error-codes.ts",
       "size": 1004,
       "sha256": "ff1d289919b499c6a9cfccbaa6509c95342670e5452fc3996775ef66cfea5e88",
@@ -66232,8 +66274,8 @@
     },
     {
       "path": "packages/shared/src/index.ts",
-      "size": 21562,
-      "sha256": "214500f5a5475e02ae7c60bcc985b4db3a3a657926fb6db4927097a0f3166959",
+      "size": 21800,
+      "sha256": "9f52c81c3a6a29c0b9e901233ac524836fe77f497f620c5282075d36811bea21",
       "module": "governance",
       "kind": "runtime",
       "depth": "structural",

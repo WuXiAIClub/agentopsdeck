@@ -61,6 +61,8 @@ import { isVideoAttachment } from '../lib/message-video';
 import { sourceLink } from '../lib/source-preview';
 import { SourceReferencePreview } from './SourceReferencePreview';
 const LazySourcePreviewApprovalBar = lazy(() => import('./SourcePreviewApprovalBar').then(module => ({ default: module.SourcePreviewApprovalBar })));
+const LazyArtifactDownloadBar = lazy(() => import('./ArtifactDownloadBar').then(module => ({ default: module.ArtifactDownloadBar })));
+import { rewriteFederatedApiPath, useFederatedBinding } from '../lib/federated-scope';
 import { LongTextReference } from './LongTextReference';
 import { MessageDelivery, QueueMessageBody } from './MessageDelivery';
 import { RenderRecoveryBoundary } from './RenderRecoveryBoundary';
@@ -1076,7 +1078,7 @@ function ChatImage({ item, className, onLoad }: { item: NonNullable<ChatMessage[
 }
 
 function DesktopMessageMedia({ media: allMedia, onLoad }: { media: ChatMessage['media']; onLoad: (() => void) | undefined }) {
-  const media = allMedia?.filter(item => !item.sourceReference);
+  const media = allMedia?.filter(item => !item.sourceReference && !item.artifactReference);
   if (!media?.length) return null;
   return <div className="grid max-w-full gap-2">
     {media.map((item) => item.type === 'image'
@@ -1088,16 +1090,18 @@ function DesktopMessageMedia({ media: allMedia, onLoad }: { media: ChatMessage['
 
 function FileAttachmentCard({ item, variant = 'default' }: { item: NonNullable<ChatMessage['media']>[number]; variant?: 'default' | 'desktop' }) {
   const { t: tr } = useI18n();
+  const fedBinding = useFederatedBinding();
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState<string>();
 
   async function downloadAttachment() {
     if (downloading) return;
-    if (triggerNativeDownload(item.url, item.name, item.mimeType)) return;
+    const resolvedUrl = rewriteFederatedApiPath(item.url, fedBinding);
+    if (triggerNativeDownload(resolvedUrl, item.name, item.mimeType)) return;
     setDownloading(true);
     setError(undefined);
     try {
-      const blob = await downloadMediaUrl(item.url);
+      const blob = await downloadMediaUrl(resolvedUrl);
       const objectUrl = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = objectUrl;
@@ -1339,14 +1343,16 @@ const MarkdownTextContent = React.memo(function MarkdownTextContent({ text, tone
     return element;
   }, [text, tone, components, remote]);
   const hasApprovableSources = !isUser && !remote && !!media?.some(item => item.sourceReference && item.url && !item.url.includes('/shared/') && !item.url.includes('/federation/'));
+  const hasArtifactCandidates = !isUser && !remote && !!media?.some(item => item.artifactReference && item.url && !item.url.includes('/shared/') && !item.url.includes('/federation/'));
   return <MarkdownMedia.Provider value={media}><div className={cn('markdown-body min-w-0 max-w-full break-words text-[12px] leading-[1.5] [overflow-wrap:anywhere] [&_*]:max-w-full', isUser ? 'text-white' : 'text-slate-800', className)}>
     {renderedMarkdown}
     {hasApprovableSources ? <Suspense fallback={null}><LazySourcePreviewApprovalBar media={media} /></Suspense> : null}
+    {hasArtifactCandidates ? <Suspense fallback={null}><LazyArtifactDownloadBar media={media} /></Suspense> : null}
   </div></MarkdownMedia.Provider>;
 });
 
 function MessageMedia({ media: allMedia, onLoad }: { media: ChatMessage['media']; onLoad: (() => void) | undefined }) {
-  const media = allMedia?.filter(item => !item.sourceReference);
+  const media = allMedia?.filter(item => !item.sourceReference && !item.artifactReference);
   if (!media?.length) return null;
   return <div className="message-media">
     {media.map((item) => item.type === 'image'

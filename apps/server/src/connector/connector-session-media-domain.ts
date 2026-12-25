@@ -1,8 +1,8 @@
-import { parseSourceReference, sessionRuntimeId, type ChatMessageMedia } from '@agentopsdeck/shared';
+import { parseDeliverableArtifactPath, parseSourceReference, sessionRuntimeId, type ChatMessageMedia } from '@agentopsdeck/shared';
 import type { ConnectorScope, ConnectorTokenStore } from '../auth/connector-token.js';
 import { claudeChatMessages, claudeMessageAnchor } from '../claude/session-view.js';
 import { mediaResourceId } from '../messages/media-resource.js';
-import { sourceReferenceMedia } from '../messages/source-preview.js';
+import { artifactCandidateMedia, sourceReferenceMedia } from '../messages/source-preview.js';
 import type { ConnectorUserStore } from './connector-user-store.js';
 import { SDK_ATTACHMENT_CHUNK_BYTES } from './sdk-attachment-store.js';
 import { SDK_ATTACHMENT_MAX_BYTES } from './sdk-attachment-input.js';
@@ -34,14 +34,22 @@ const identity = (v: unknown): v is SessionMediaIdentity => fields(v, ['readerId
 const chunk = (v: Record<string, unknown>) => Number.isSafeInteger(v.size) && Number(v.size) > 0 && Number(v.size) <= SDK_ATTACHMENT_MAX_BYTES
   && Number.isSafeInteger(v.offset) && Number(v.offset) >= 0 && Number(v.offset) < Number(v.size) && Number(v.offset) % SDK_ATTACHMENT_CHUNK_BYTES === 0;
 export function validSessionMediaResource(v: unknown): v is ChatMessageMedia {
-  if (!fields(v, ['type', 'url', 'name'], ['mimeType', 'size', 'sourceReference']) || !['image', 'file'].includes(String(v.type))
+  if (!fields(v, ['type', 'url', 'name'], ['mimeType', 'size', 'sourceReference', 'artifactReference']) || !['image', 'file'].includes(String(v.type))
     || !text(v.url, 8192) || !text(v.name, 4096) || v.mimeType !== undefined && !text(v.mimeType, 128)
     || v.size !== undefined && (!Number.isSafeInteger(v.size) || Number(v.size) < 0 || Number(v.size) > SDK_ATTACHMENT_MAX_BYTES)) return false;
-  if (v.sourceReference === undefined) return true;
-  const r = v.sourceReference;
-  if (!fields(r, ['href', 'path', 'line'], ['endLine']) || !text(r.href, 8192) || !text(r.path, 8192)) return false;
-  const parsed = parseSourceReference(r.href);
-  return !!parsed && parsed.path === r.path && parsed.line === r.line && parsed.endLine === r.endLine;
+  if (v.sourceReference !== undefined) {
+    const r = v.sourceReference;
+    if (!fields(r, ['href', 'path', 'line'], ['endLine']) || !text(r.href, 8192) || !text(r.path, 8192)) return false;
+    const parsed = parseSourceReference(r.href);
+    if (!parsed || parsed.path !== r.path || parsed.line !== r.line || parsed.endLine !== r.endLine) return false;
+  }
+  if (v.artifactReference !== undefined) {
+    const r = v.artifactReference;
+    if (!fields(r, ['href', 'path']) || !text(r.href, 8192) || !text(r.path, 8192)) return false;
+    const parsed = parseDeliverableArtifactPath(r.href);
+    if (!parsed || parsed.path !== r.path) return false;
+  }
+  return true;
 }
 export function validConnectorSessionMediaInput(kind: ConnectorSessionMediaKind, v: unknown): boolean {
   return fields(v, ['authorization', 'key', 'messageId', 'resourceId', 'approval', ...(kind === 'sessionMediaChunk' ? ['expected', 'offset', 'size'] : [])],
@@ -57,7 +65,7 @@ export function validConnectorSessionMediaOutput(kind: ConnectorSessionMediaKind
     || typeof v.resourceId !== 'string' || !/^[a-f0-9]{64}$/.test(v.resourceId)
     || !identity({ readerId: v.readerId, nativeSessionId: v.nativeSessionId }) || typeof v.durable !== 'boolean'
     || typeof v.mayApprove !== 'boolean' || typeof v.mayApproveAdmin !== 'boolean' || v.mayApproveAdmin && !v.mayApprove
-    || v.source !== null && (!validSessionMediaResource(v.source) || !v.source.sourceReference || mediaResourceId(v.source.url) !== v.resourceId)
+    || v.source !== null && (!validSessionMediaResource(v.source) || (!v.source.sourceReference && !v.source.artifactReference) || mediaResourceId(v.source.url) !== v.resourceId)
     || v.attachment !== null && (!validSessionMediaResource(v.attachment) || !v.attachment.url.startsWith('/api/sdk-attachments/')
       || !v.attachment.mimeType || !v.attachment.size || mediaResourceId(v.attachment.url) !== v.resourceId)) return false;
   if (kind === 'sessionMediaObserve') return true;
@@ -85,11 +93,11 @@ export function executeConnectorSessionMedia<K extends ConnectorSessionMediaKind
   if (runtime === 'ghcp') {
     const message = owner.copilotTranscript.message(input.key, input.messageId);
     if (message?.id === input.messageId && message.sessionKey === input.key)
-      source = sourceReferenceMedia(message).find(m => mediaResourceId(m.url) === input.resourceId) ?? null;
+      source = [...sourceReferenceMedia(message), ...artifactCandidateMedia(message)].find(m => mediaResourceId(m.url) === input.resourceId) ?? null;
   } else if (runtime === 'claude-code') {
     const anchor = claudeMessageAnchor(input.key, input.messageId), message = anchor && owner.claudeTranscript.message(input.key, anchor);
     const row = message && claudeChatMessages(input.key, [message]).find(m => m.id === input.messageId && m.sessionKey === input.key);
-    if (row) source = sourceReferenceMedia(row).find(m => mediaResourceId(m.url) === input.resourceId) ?? null;
+    if (row) source = [...sourceReferenceMedia(row), ...artifactCandidateMedia(row)].find(m => mediaResourceId(m.url) === input.resourceId) ?? null;
   }
   const attachment = durable ? owner.sdkAttachments.media(input.key, input.messageId).find(m => mediaResourceId(m.url) === input.resourceId) ?? null : null;
   const observation: SessionMediaObservation = { key: input.key, messageId: input.messageId, resourceId: input.resourceId,
