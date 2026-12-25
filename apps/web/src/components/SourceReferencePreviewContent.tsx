@@ -86,28 +86,56 @@ function InlineSourceReferencePreview({ reference, media, children }: {
       <span className="source-inline-number" aria-hidden="true">{number}</span>{line || ' '}
     </span>;
   })}</code></span> : null;
-  // Unavailable local references are not broken web links or cached snippets.
-  // Keep their identity/actions useful without filling the chat with error panels.
-  if (error) return <span ref={root} className="source-reference-unavailable" role="region" aria-label={tr('File reference {path}:{line}', reference)}>
-    <span className="source-reference-summary">
-      <span className="source-reference-label" title={reference.path}>{children}</span>
-      <span className="source-reference-status" role="status">{tr(canApprove ? 'Preview permission required' : 'Preview unavailable')}</span>
-      <span className="source-reference-actions">
-        {canApprove ? <button type="button" className="source-reference-approve" disabled={approving || entry?.loading} onClick={() => void approval(true)}>{tr(approving ? 'Allowing preview…' : 'Allow preview')}</button> : null}
-        <button type="button" aria-expanded={details} onClick={() => setDetails(value => !value)}>{tr(details ? 'Hide details' : 'Details')}</button>
-        <button type="button" onClick={() => copy(reference.path)}>{tr(copied || 'Copy path')}</button>
-        {media && key && !canApprove ? <button type="button" disabled={approving || entry?.loading} onClick={() => {
-          void sourcePreviewCache.load(key, signal => sourcePreviewUrl(media.url, signal), true);
-        }}>{tr("Retry")}</button> : null}
+  // Unavailable local references render as compact inline chips so prose stays
+  // readable instead of breaking into repeated error bars; details/actions expand on click.
+  if (error) {
+    const expandedCard = details || canApprove || Boolean(approvalError);
+    const statusLabel = tr(canApprove ? 'Preview permission required' : 'Preview unavailable');
+    return <span
+      ref={root}
+      className={`source-reference-unavailable${expandedCard ? ' is-expanded' : ''}${canApprove ? ' is-approvable' : ''}`}
+      role="region"
+      aria-label={tr('File reference {path}:{line}', reference)}
+    >
+      <span className="source-reference-summary">
+        <button
+          type="button"
+          className="source-reference-toggle"
+          aria-expanded={details}
+          aria-label={tr(details ? 'Hide details' : 'Details')}
+          title={`${reference.path}:${reference.line} — ${statusLabel}`}
+          onClick={() => setDetails(value => !value)}
+        >
+          <span className="source-reference-dot" aria-hidden="true" />
+          <span className="source-reference-label">{children}</span>
+          <span className="source-reference-chevron" aria-hidden="true">{details ? '▴' : '▾'}</span>
+        </button>
+        <span className={expandedCard ? 'source-reference-status' : 'sr-only'} role="status">{statusLabel}</span>
+        {canApprove ? (
+          <button
+            type="button"
+            className="source-reference-approve"
+            disabled={approving || entry?.loading}
+            onClick={() => void approval(true)}
+          >
+            {tr(approving ? 'Allowing preview…' : 'Allow preview')}
+          </button>
+        ) : null}
       </span>
-    </span>
-    {canApprove ? <span className="source-reference-grant-note">{tr('Read-only access to this file for up to one hour.')}</span> : null}
-    {details ? <span className="source-reference-details">
-      <span className="source-reference-file">{reference.path}:{reference.line}</span>
-      <span>{translate(error)} {!canApprove ? tr('For generated reports, ask for a download attachment instead of a local file link.') : null}</span>
-    </span> : null}
-    {approvalError ? <span role="alert">{translate(approvalError)}</span> : null}
-  </span>;
+      {canApprove ? <span className="source-reference-grant-note">{tr('Read-only access to this file for up to one hour.')}</span> : null}
+      {details ? <span className="source-reference-details">
+        <span className="source-reference-file">{reference.path}:{reference.line}</span>
+        <span className="source-reference-message">{translate(error)} {!canApprove ? tr('For generated reports, ask for a download attachment instead of a local file link.') : null}</span>
+        <span className="source-reference-actions">
+          <button type="button" onClick={() => copy(reference.path)}>{tr(copied || 'Copy path')}</button>
+          {media && key && !canApprove ? <button type="button" disabled={approving || entry?.loading} onClick={() => {
+            void sourcePreviewCache.load(key, signal => sourcePreviewUrl(media.url, signal), true);
+          }}>{tr("Retry")}</button> : null}
+        </span>
+      </span> : null}
+      {approvalError ? <span className="source-reference-alert" role="alert">{translate(approvalError)}</span> : null}
+    </span>;
+  }
   return <span ref={root} className="source-inline-card" role="region" aria-label={tr('Source preview {path}:{line}', reference)}>
     <span className="source-inline-header">
       <span className="source-inline-icon" aria-hidden="true">&lt;/&gt;</span>
