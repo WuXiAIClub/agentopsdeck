@@ -77,6 +77,7 @@ const WorkspaceNativeDrawio = lazy(() => import('./WorkspaceNativeDrawio'));
 const WorkspaceWebsite = lazy(() => import('./WorkspaceWebsite'));
 const WorkspaceResearch = lazy(() => import('./WorkspaceResearch'));
 const QuickChatPanel = lazy(() => import('./QuickChatPanel'));
+const LazyAddFederatedCardDialog = lazy(() => import('./AddFederatedCardDialog').then(module => ({ default: module.AddFederatedCardDialog })));
 const WorkspaceGitTree = lazy(() => import('./WorkspaceGitTree'));
 const WorkspaceIssues = lazy(() => import('./WorkspaceIssues'));
 const WorkspaceTerminal = lazy(() => import('./WorkspaceTerminal'));
@@ -123,6 +124,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
   const [quickSwitchHost, setQuickSwitchHost] = useState<HTMLDivElement | null>(null);
   const closeContextMenu = useCallback(() => setContextPoint(undefined), []);
   const [quickChatOpen, setQuickChatOpen] = useState(false);
+  const [federatedPickerOpen, setFederatedPickerOpen] = useState(false);
   const [presetMenuOpen, setPresetMenuOpen] = useState(false);
   const presetSummaryRef = useRef<HTMLElement | null>(null);
   const presetMenuRef = useRef<HTMLDivElement | null>(null);
@@ -1615,6 +1617,12 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
           if (menu) { menu.open = false; presetSummaryRef.current?.focus(); }
           closeContextMenu();
         }}><CardKindIcon kind="session-hub" /><span className="aod-ctx-item-label">{t('Multi-session switcher')}</span>{renderNewBadge('multi-session-switcher')}</button>
+        {typeof document !== 'undefined' && document.querySelector('meta[name="aod-federation-import"][content="enabled"]') && <button type="button" disabled={!scope} onClick={event => {
+          setFederatedPickerOpen(true);
+          const menu = event.currentTarget.closest('details');
+          if (menu) { menu.open = false; presetSummaryRef.current?.focus(); }
+          closeContextMenu();
+        }}><Link2 size={15} /><span className="aod-ctx-item-label">{t('Add shared Hub card')}</span></button>}
         {onCreateSession && <button type="button" onClick={event => { onCreateSession(); event.currentTarget.closest('details')?.removeAttribute('open'); }}><CardKindIcon kind="session" />{t('New session')}</button>}
         <label className="workspace-add-session">{t('Add session card')}<select name="sessionworkspaceview-select-1" aria-label={t('Add session card')} value="" onChange={event => {
           const key = event.target.value;
@@ -1695,6 +1703,22 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
   return <WorkspaceFileLinksProvider panes={current.panes} toggle={(a, b) => setLayout(value => ({ ...value, panes: toggleFileLink(value.panes, a, b) }))}><div className="session-workspace" data-session-workspace data-ui-mode={uiMode}>
     {uiMode !== 'os-desktop' && <div className="saved-layouts-strip-host" ref={setQuickSwitchHost} />}
     {scope && quickChatOpen && <Suspense fallback={null}><QuickChatPanel close={closeQuickChat} /></Suspense>}
+    {scope && federatedPickerOpen && (
+      <Suspense fallback={null}>
+        <LazyAddFederatedCardDialog
+          scope={scope}
+          existingPanes={current.panes}
+          capacityFull={resourceCapacityFull}
+          onAddPane={pane => {
+            const exists = current.panes.some(item => paneKey(item) === paneKey(pane));
+            if (!exists && resourceCapacityFull) return false;
+            setLayout(value => openResourcePane(value, pane, size.width, size.height));
+            return true;
+          }}
+          onClose={() => setFederatedPickerOpen(false)}
+        />
+      </Suspense>
+    )}
     {layoutNotice && <div className="workspace-layout-notice" role="status">{layoutNotice.message}<button type="button" aria-label={t('Close')} onClick={() => setLayoutNotice('')}><X size={12} /></button></div>}
     {uiMode !== 'os-desktop' && contextPoint && <WorkspaceContextMenu point={contextPoint} close={closeContextMenu}>
       <button type="button" disabled={!scope} onClick={() => { setQuickChatOpen(true); closeContextMenu(); }}><Bot size={15} />{t('Quick question')}</button>

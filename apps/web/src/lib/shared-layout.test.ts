@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { exportRawShape, exportShape, importShape } from './shared-layout.js';
-import { openResourcePane, paneSessionKey, presetWorkspace, restoreWorkspace } from './workspace-layout.js';
+import { buildPaneFromSharedSlot, exportRawShape, exportShape, importShape, sharedCardMetaInfo } from './shared-layout.js';
+import { openResourcePane, paneKey, paneSessionKey, presetWorkspace, restoreWorkspace } from './workspace-layout.js';
 import { parseSavedLayouts, restoreSavedLayout, validWorkspace } from './saved-layouts.js';
 import { fileCardPaneResource } from './workspace-file-card-pane.js';
 
@@ -91,4 +91,33 @@ test('exportRawShape and importShape preserve all non-session card kinds with fe
   // Without federation context, legacy v1 import turns card slots into empty shared slots.
   const legacy = importShape(raw);
   assert.ok(legacy.panes.every(p => p.kind === 'shared-slot'));
+});
+
+test('buildPaneFromSharedSlot extracts a single virtual session-hub card and paneKey namespaces by federation binding', () => {
+  const resourceId = crypto.randomUUID();
+  const slot = {
+    ref: null,
+    floating: null,
+    frame: { x: 0, y: 0, width: 0.5, height: 0.5 },
+    card: {
+      kind: 'session-hub' as const,
+      resourceId,
+      config: { customTitle: 'xiaoma播放器', virtualMode: true, virtualMembers: ['s1', 's2'] },
+    },
+  };
+  assert.deepEqual(sharedCardMetaInfo(slot.card), {
+    title: 'xiaoma播放器',
+    isVirtualGroup: true,
+    memberCount: 2,
+  });
+  const remotePane = buildPaneFromSharedSlot(slot, { binding: 'pigclaw-kerosaod', publisherLabel: 'Keros AOD (.58)' }, { includeFrame: false });
+  assert.equal(remotePane.kind, 'session-hub');
+  assert.equal(remotePane.dockFrame, undefined);
+  assert.deepEqual(remotePane.federation, { binding: 'pigclaw-kerosaod', publisherLabel: 'Keros AOD (.58)' });
+  assert.deepEqual(remotePane.kind === 'session-hub' ? remotePane.cardConfig : undefined, slot.card.config);
+
+  const localPane = { id: 'local-1', kind: 'session-hub' as const, resourceId };
+  assert.notEqual(paneKey(localPane), paneKey(remotePane));
+  const combined = openResourcePane(presetWorkspace([localPane], 'single'), remotePane, 1440, 900);
+  assert.equal(combined.panes.length, 2);
 });

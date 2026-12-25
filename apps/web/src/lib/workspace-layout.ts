@@ -52,7 +52,13 @@ export type Pane = (SessionPane | MountedPane | DashboardPane | AntigravityQuota
 export const isSessionPane = (pane: Pane): pane is SessionPane => pane.kind === undefined || pane.kind === 'session';
 /** Non-session identities must never enter the message transport. The reserved
  * control prefix also keeps existing session collapse keys backward-compatible. */
-export const paneKey = (pane: Pane): string => isSessionPane(pane) ? pane.sessionKey : pane.kind === 'notebook' ? `\u0000notebook:${JSON.stringify([pane.target, pane.resourceId])}` : `\u0000${pane.kind}:${pane.resourceId}`;
+export const paneKey = (pane: Pane): string => {
+  if (isSessionPane(pane)) return pane.sessionKey;
+  const fed = pane.federation?.binding ? `fed:${pane.federation.binding}:` : '';
+  return pane.kind === 'notebook'
+    ? `\u0000${fed}notebook:${JSON.stringify([pane.target, pane.resourceId])}`
+    : `\u0000${fed}${pane.kind}:${pane.resourceId}`;
+};
 export const paneSessionKey = (pane: Pane): string | undefined => isSessionPane(pane) ? pane.sessionKey : pane.kind === 'notebook' && pane.target === 'session' ? pane.resourceId : undefined;
 export function validPane(value: unknown): value is Pane {
   if (!value || typeof value !== 'object') return false;

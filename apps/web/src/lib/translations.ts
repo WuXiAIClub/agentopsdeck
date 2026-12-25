@@ -4116,6 +4116,21 @@ export const chinese = {
   "Show files": "查看文件",
   "Hide files": "收起文件",
   "Allow": "允许",
+  "Add shared Hub card": "添加其他 Hub 共享卡片",
+  "Add a single card from a paired Hub without copying its full layout.": "从已配对 Hub 单独添加一张卡片到当前桌面，无需复制整套布局。",
+  "No shared cards available from paired Hubs yet.": "暂无来自已配对 Hub 的可添加共享卡片。",
+  "Search shared cards…": "搜索共享卡片…",
+  "Virtual group": "虚拟会话组",
+  "Mounted chat": "挂载会话",
+  "Accept & add": "接受并添加",
+  "Pending acceptance": "待接受",
+  "From layout: {name}": "来自布局：{name}",
+  "Already on desktop": "已在桌面",
+  "Workspace card limit reached.": "当前桌面卡片数量已达上限。",
+  "Could not load shared cards. Try refreshing.": "无法加载共享卡片，请尝试刷新。",
+  "Accepting invitation…": "正在接受邀请…",
+  "Could not add this shared card.": "未能添加该共享卡片。",
+  "Focus": "定位",
 } as const;
 
 export type TranslationKey = keyof typeof chinese;

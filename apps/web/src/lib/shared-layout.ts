@@ -67,38 +67,58 @@ export function exportRawShape(workspace: SessionWorkspace, includedSessionKeys?
   return { slots, dock: buildDockSplit(workspace) };
 }
 
+export function buildPaneFromSharedSlot(
+  slot: SharedShape['slots'][number],
+  federation?: PaneFederation,
+  options?: { includeFrame?: boolean },
+): Pane {
+  const base = {
+    id: 'pane:' + crypto.randomUUID(),
+    ...(options?.includeFrame !== false && slot.frame ? { dockFrame: rect(slot.frame)! } : {}),
+  };
+  if (slot.ref) {
+    return { ...base, kind: 'mounted-chat' as const, resourceId: slot.ref };
+  }
+  if (slot.card && federation) {
+    const { kind, resourceId, target, config } = slot.card;
+    const fed: PaneFederation = {
+      binding: federation.binding,
+      ...(federation.publisherLabel ? { publisherLabel: federation.publisherLabel } : {}),
+    };
+    if (kind === 'notebook') {
+      return { ...base, kind: 'notebook', target: target ?? 'hub', resourceId, federation: fed } as Pane;
+    }
+    if (kind === 'card-stack') {
+      return { ...base, kind: 'card-stack', resourceId, ...(config ? { stackConfig: config } : {}), federation: fed } as Pane;
+    }
+    if (kind === 'notebook-group') {
+      return { ...base, kind: 'notebook-group', resourceId, ...(config ? { groupConfig: config } : {}), federation: fed } as Pane;
+    }
+    if (kind === 'antigravity-quota' || kind === 'session-hub' || kind === 'terminal') {
+      return { ...base, kind, resourceId, ...(config ? { cardConfig: config } : {}), federation: fed } as Pane;
+    }
+    return { ...base, kind, resourceId, federation: fed } as Pane;
+  }
+  return { ...base, kind: 'shared-slot' as const, resourceId: crypto.randomUUID() };
+}
+
+export function sharedCardMetaInfo(card: SharedCardMeta): {
+  title?: string;
+  isVirtualGroup: boolean;
+  memberCount: number;
+} {
+  const cfg = card.config && typeof card.config === 'object' ? card.config : undefined;
+  const customTitle = typeof cfg?.customTitle === 'string' && cfg.customTitle.trim() ? cfg.customTitle.trim() : undefined;
+  const fallbackTitle = typeof cfg?.title === 'string' && cfg.title.trim() ? cfg.title.trim() : undefined;
+  const title = customTitle ?? fallbackTitle;
+  const isVirtualGroup = card.kind === 'session-hub' && cfg?.virtualMode === true;
+  const memberCount = Array.isArray(cfg?.virtualMembers) ? cfg.virtualMembers.filter(item => typeof item === 'string').length : 0;
+  return { ...(title ? { title } : {}), isVirtualGroup, memberCount };
+}
+
 export function importShape(shape: SharedShape, federation?: PaneFederation): SessionWorkspace {
   if (!Array.isArray(shape.slots) || shape.slots.length < 1 || shape.slots.length > 16) throw Error('Invalid slots');
-  const panes: Pane[] = shape.slots.map(slot => {
-    const base = {
-      id: 'pane:' + crypto.randomUUID(),
-      ...(slot.frame ? { dockFrame: rect(slot.frame)! } : {}),
-    };
-    if (slot.ref) {
-      return { ...base, kind: 'mounted-chat' as const, resourceId: slot.ref };
-    }
-    if (slot.card && federation) {
-      const { kind, resourceId, target, config } = slot.card;
-      const fed: PaneFederation = {
-        binding: federation.binding,
-        ...(federation.publisherLabel ? { publisherLabel: federation.publisherLabel } : {}),
-      };
-      if (kind === 'notebook') {
-        return { ...base, kind: 'notebook', target: target ?? 'hub', resourceId, federation: fed } as Pane;
-      }
-      if (kind === 'card-stack') {
-        return { ...base, kind: 'card-stack', resourceId, ...(config ? { stackConfig: config } : {}), federation: fed } as Pane;
-      }
-      if (kind === 'notebook-group') {
-        return { ...base, kind: 'notebook-group', resourceId, ...(config ? { groupConfig: config } : {}), federation: fed } as Pane;
-      }
-      if (kind === 'antigravity-quota' || kind === 'session-hub' || kind === 'terminal') {
-        return { ...base, kind, resourceId, ...(config ? { cardConfig: config } : {}), federation: fed } as Pane;
-      }
-      return { ...base, kind, resourceId, federation: fed } as Pane;
-    }
-    return { ...base, kind: 'shared-slot' as const, resourceId: crypto.randomUUID() };
-  });
+  const panes: Pane[] = shape.slots.map(slot => buildPaneFromSharedSlot(slot, federation));
   function dock(node: Split, depth: number): Dock | null {
     if (depth > 16) throw Error('Invalid tree');
     if (node === null) return null;

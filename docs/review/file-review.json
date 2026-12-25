@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3934,
+    "totalFiles": 3935,
     "byKind": {
       "config": 64,
       "docs": 71,
       "asset": 8,
       "test": 1879,
-      "runtime": 1898,
+      "runtime": 1899,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 123,
+      "web": 124,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3880,
+      "semantic": 3881,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3899,
+      "no-finding": 3900,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -47148,6 +47148,20 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/components/AddFederatedCardDialog.tsx",
+      "size": 18174,
+      "sha256": "ee52955e5386f46a15e6d6f8d55a9ff3a6915a4e7be8b5d5320f69786f8972eb",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/components/AdmissionHistoryNotice.tsx",
       "size": 711,
       "sha256": "2973202da83d0e537bc27c0b559d5c74f17b72d306b9efa9fa53601dd28aa578",
@@ -48922,8 +48936,8 @@
     },
     {
       "path": "apps/web/src/components/SessionWorkspaceView.tsx",
-      "size": 158236,
-      "sha256": "7cf58b2fef843354c9ca2711a1514c619d8b6f04a9c28225d07c04aeb96349d3",
+      "size": 159580,
+      "sha256": "0ee852e363843f803d3e5ff076b9a2dd79269e0cb7d0c05d280cc285507e9fe0",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -56560,8 +56574,8 @@
     },
     {
       "path": "apps/web/src/lib/shared-layout.test.ts",
-      "size": 5737,
-      "sha256": "5c162f17297009b4a94f282fb6ce129dc80b10c2e1398f99e06757909d64f83b",
+      "size": 7127,
+      "sha256": "a60fc75626a45d9752fd927c7b173e4c04ebbc653b552678a0985961b452b47c",
       "module": "web",
       "kind": "test",
       "depth": "semantic",
@@ -56574,8 +56588,8 @@
     },
     {
       "path": "apps/web/src/lib/shared-layout.ts",
-      "size": 5370,
-      "sha256": "6fbbd4f3a8234c2676ede8a28b1ec9c0bd58ed3effdd397b5a43ccd08b295f44",
+      "size": 6332,
+      "sha256": "103ff887c2af8c04674d3e81a12ae845b08642558cb4c052b9e512f9eef1e8ea",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -57356,8 +57370,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 353959,
-      "sha256": "41da89896aecccee3b92eb70402992b467cd2ff0f3e83212deec885d100c5978",
+      "size": 354903,
+      "sha256": "b5f0609dc2972098e27ee84679d5796664a58469b1aca06326e3ed5d53d53deb",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -58620,8 +58634,8 @@
     },
     {
       "path": "apps/web/src/lib/workspace-layout.ts",
-      "size": 61445,
-      "sha256": "b76eee3aeed87463e68a8415f577d6caebde00933b1e7361859a9e420b7d766b",
+      "size": 61571,
+      "sha256": "620b8324f9ff205e48e1b56d2c8ed2685e9ea1e446de67c7a17a38bb28134886",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
