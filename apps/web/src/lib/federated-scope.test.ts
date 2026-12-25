@@ -35,3 +35,10 @@ test('api.ts captures federated binding synchronously across historyReads, readJ
   assert.match(source, /export async function json<T>[\s\S]{0,450}const federatedBinding = getActiveFederatedBinding\(\);/);
   assert.match(source, /const federated = Boolean\(federatedBinding\) \|\| targetPath\.startsWith\('\/api\/hub\/v1\/federation\/proxy\/'\);/);
 });
+
+test('FederatedSessionsHost avoids unstable t() polling loop and keeps ResizeObserver scroll sync', () => {
+  const source = readFileSync('src/components/FederatedSessionsHost.tsx', 'utf8');
+  assert.match(source, /\}, \[api, session\.sessionKey, running, tick\]\);/);
+  assert.match(source, /new ResizeObserver\(/);
+  assert.match(source, /key=\{`\$\{binding\}:\$\{session\.sessionKey\}`\}/);
+});
