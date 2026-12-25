@@ -1,9 +1,18 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ChatMessage, OrchestrationGroup, OrchestrationGroupSummary, OrchestrationTask, SessionSummary } from '@agentopsdeck/shared';
 import { ArrowDown } from 'lucide-react';
 import { ApiResponseError, recoveryScope, scopedApi } from '../api';
 import { translate, useI18n } from '../lib/i18n';
+import { useChatAutoScroll } from '../lib/use-chat-auto-scroll';
 import { DesktopMessageWithTools, DesktopToolTimeline, ToolDetailFetcherContext, desktopMessageItems } from './messages';
+
+function hasTextSelectionInside(container: HTMLElement | null): boolean {
+  if (!container) return false;
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed) return false;
+  return (Boolean(sel.anchorNode) && container.contains(sel.anchorNode))
+    || (Boolean(sel.focusNode) && container.contains(sel.focusNode));
+}
 
 function messagesSignature(messages: readonly ChatMessage[]): string {
   if (!messages.length) return '0';
@@ -43,37 +52,22 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
   const [tick, setTick] = useState(0);
   const [showJumpLatest, setShowJumpLatest] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const contentRef = useRef<HTMLDivElement | null>(null);
   const stickBottomRef = useRef(true);
   const initialScrollRef = useRef(false);
-  const autoScrollRef = useRef(autoScrollEnabled);
-  autoScrollRef.current = autoScrollEnabled;
+  const prevAutoScrollRef = useRef(autoScrollEnabled);
   const running = session.status === 'running' || session.hasActiveRun === true;
   const runtime = session.agentId || session.sessionKey.split(':')[0] || '';
   const canCompact = runtime === 'claude-code' || runtime === 'ghcp' || runtime === 'antigravity';
   const canAttach = runtime !== 'hermes';
 
-  const syncScrollPosition = useCallback((forceBottom = false) => {
-    const el = scrollRef.current;
-    if (!el) return;
-    if (forceBottom || !initialScrollRef.current) {
-      el.scrollTop = el.scrollHeight;
-      initialScrollRef.current = true;
-      stickBottomRef.current = true;
-      setShowJumpLatest(false);
-      return;
-    }
-    if (autoScrollRef.current && stickBottomRef.current) {
-      if (window.getSelection()?.isCollapsed !== false) {
-        const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
-        if (distance > 1) el.scrollTop = el.scrollHeight;
-        setShowJumpLatest(false);
-        return;
-      }
-    }
-    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
-    setShowJumpLatest(distance > 120);
-  }, []);
+  const isSelectionActive = useCallback(() => hasTextSelectionInside(scrollRef.current), []);
+  const { contentRef, scrollToBottom, handleScroll } = useChatAutoScroll({
+    containerRef: scrollRef,
+    followingRef: stickBottomRef,
+    enabled: autoScrollEnabled,
+    selectionActive: isSelectionActive,
+    onMessagesBelowChange: setShowJumpLatest,
+  });
 
   useEffect(() => {
     const ac = new AbortController();
@@ -136,40 +130,33 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
 
   const contentSig = useMemo(() => messagesSignature(messages), [messages]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const wasEnabled = prevAutoScrollRef.current;
+    prevAutoScrollRef.current = autoScrollEnabled;
     if (!messages.length) return;
-    syncScrollPosition(false);
-  }, [contentSig, autoScrollEnabled, messages.length, syncScrollPosition]);
-
-  useEffect(() => {
-    const el = scrollRef.current;
-    const content = contentRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => {
-      if (!initialScrollRef.current) return;
-      syncScrollPosition(false);
-    });
-    observer.observe(el);
-    if (content) observer.observe(content);
-    return () => observer.disconnect();
-  }, [syncScrollPosition]);
-
-  const handleScroll = () => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
-    const nearBottom = distance < 72;
-    stickBottomRef.current = nearBottom;
-    setShowJumpLatest(!nearBottom && distance > 120);
-  };
+    if (!initialScrollRef.current) {
+      initialScrollRef.current = true;
+      scrollToBottom('auto', true);
+      return;
+    }
+    if (!wasEnabled && autoScrollEnabled) {
+      scrollToBottom('auto', true);
+      return;
+    }
+    if (autoScrollEnabled && stickBottomRef.current) {
+      scrollToBottom('auto', false);
+    }
+  }, [contentSig, autoScrollEnabled, messages.length, scrollToBottom]);
 
   const jumpToLatest = () => {
-    syncScrollPosition(true);
+    scrollToBottom('auto', true);
   };
 
   const handleMediaLoad = useCallback(() => {
-    syncScrollPosition(false);
-  }, [syncScrollPosition]);
+    if (autoScrollEnabled && stickBottomRef.current) {
+      scrollToBottom('auto', false);
+    }
+  }, [autoScrollEnabled, scrollToBottom]);
 
   const items = useMemo(() => desktopMessageItems(messages), [messages]);
   const fetchDetail = useCallback(
@@ -223,7 +210,7 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
         );
         setDraft('');
         setAttachments([]);
-        stickBottomRef.current = true;
+        scrollToBottom('auto', true);
       }
       setTick(n => n + 1);
       window.clearTimeout(followUpTimerRef.current);
