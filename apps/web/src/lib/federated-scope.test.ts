@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { getActiveFederatedBinding, rewriteFederatedApiPath, withFederatedBinding } from './federated-scope.js';
+import { isSourceMediaUrl } from './source-preview.js';
 
 test('rewriteFederatedApiPath prefixes API paths once and leaves auth/federation paths alone', () => {
   const once = rewriteFederatedApiPath('/api/hub/v1/sessions/local%3Aabc/messages?limit=160', 'pigclaw-kerosaod');
@@ -41,4 +42,10 @@ test('FederatedSessionsHost avoids unstable t() polling loop and keeps ResizeObs
   assert.match(source, /\}, \[api, session\.sessionKey, running, tick\]\);/);
   assert.match(source, /new ResizeObserver\(/);
   assert.match(source, /key=\{`\$\{binding\}:\$\{session\.sessionKey\}`\}/);
+});
+
+test('isSourceMediaUrl allows federated proxy media URLs while blocking traversal', () => {
+  const hash = 'a'.repeat(64);
+  assert.equal(isSourceMediaUrl(`/api/hub/v1/federation/proxy/pigclaw-kerosaod/api/hub/v1/sessions/local%3Aabc/messages/m1/media/${hash}`), true);
+  assert.equal(isSourceMediaUrl(`/api/hub/v1/federation/proxy/pigclaw-kerosaod/api/hub/v1/sessions/../messages/m1/media/${hash}`), false);
 });

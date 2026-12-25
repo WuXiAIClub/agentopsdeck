@@ -107,10 +107,19 @@ export type HubProxyRequest = {
   signal: AbortSignal;
 };
 
+export const SAFE_PROXY_RESPONSE_HEADERS = [
+  'content-disposition',
+  'content-length',
+  'x-agentopsdeck-artifact-approval',
+  'x-agentopsdeck-source-approval',
+  'x-agentopsdeck-source-error',
+] as const;
+
 export type HubProxyResponse = {
   status: number;
   contentType: string;
   body: Uint8Array;
+  headers?: Record<string, string>;
 };
 
 export function createPublicationHandler(peers: readonly PeerRoute[] | PeerRouteRegistry, owner: ReadAuthority,
@@ -156,9 +165,18 @@ export function createPublicationHandler(peers: readonly PeerRoute[] | PeerRoute
           ...(senderLabel ? { senderLabel } : {}),
           signal: req.signal,
         });
+        const resHeaders: Record<string, string> = { 'content-type': result.contentType || 'application/octet-stream' };
+        if (result.headers) {
+          for (const key of SAFE_PROXY_RESPONSE_HEADERS) {
+            const val = result.headers[key];
+            if (typeof val === 'string' && val.length > 0 && val.length <= 1024 && !/[\r\n\0]/.test(val)) {
+              resHeaders[key] = val;
+            }
+          }
+        }
         return new Response(result.status === 204 || data.method === 'HEAD' ? null : new Uint8Array(result.body), {
           status: result.status,
-          headers: { 'content-type': result.contentType || 'application/octet-stream' },
+          headers: resHeaders,
         });
       });
     }

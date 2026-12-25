@@ -13,7 +13,7 @@ import type { LocalPublication, HubProxyHandler } from './runtime.js';
 import { createDefaultTrafficGuard, trafficGuardResponse, trafficGuardSubject } from '../auth/traffic-guard.js';
 
 const MAX_FORWARDED_BODY_BYTES = 8 * 1024 * 1024;
-const PENDING_HTTP_TIMEOUT_MS = 45_000;
+const PENDING_HTTP_TIMEOUT_MS = 90_000;
 const STREAM_BACKPRESS_DROP_THRESHOLD = -64;
 const SKIP_FORWARD_HEADERS = new Set([
   'host',

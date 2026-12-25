@@ -38,7 +38,7 @@ export type HubProxyHandler = (input: {
   contentType?: string;
   body?: Uint8Array;
   signal: AbortSignal;
-}) => Promise<{ status: number; contentType: string; body: Uint8Array }>;
+}) => Promise<{ status: number; contentType: string; body: Uint8Array; headers?: Record<string, string> }>;
 
 export type LocalPublication = {
   nodeId: string;

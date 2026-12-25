@@ -41,7 +41,8 @@ export function isSourcePreview(value: unknown): value is SourcePreview {
 export function isSourceMediaUrl(url: string) {
   // Do not let metadata turn a credential-bearing request into an arbitrary fetch.
   const direct = /^\/api\/hub\/v1\/(?:sessions\/[^/?#]+|shared\/[^/?#]+\/sessions\/[^/?#]+)\/messages\/[^/?#]+\/media\/[a-f0-9]{64}$/;
+  const proxy = /^\/api\/hub\/v1\/federation\/proxy\/[a-zA-Z0-9_-][a-zA-Z0-9_.:-]{0,255}\/api\/hub\/v1\/sessions\/[^/?#]+\/messages\/[^/?#]+\/media\/[a-f0-9]{64}$/;
   const federated = /^\/api\/hub\/v1\/federation\/mounts\/[a-f0-9-]{36}\/media\/[^/?#]+\/[a-f0-9]{64}$/;
-  if (!direct.test(url) && !federated.test(url)) return false;
+  if (!direct.test(url) && !proxy.test(url) && !federated.test(url)) return false;
   try { return !url.split('/').some(part => ['.', '..'].includes(decodeURIComponent(part))); } catch { return false; }
 }

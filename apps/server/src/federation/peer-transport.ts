@@ -284,6 +284,14 @@ async function decompressPeerBody(body: Buffer, encoding: string | undefined, li
 export type PeerIdentity = { cert: Buffer; key: Buffer; ca: Buffer };
 export type PeerRoute = { recipient: Recipient; certificate: Buffer };
 const maxBytes = 8 * 1024 * 1024;
+const maxProxyResponseBytes = 64 * 1024 * 1024;
+const PROXY_PASSTHROUGH_HEADERS = [
+  'content-disposition',
+  'content-length',
+  'x-agentopsdeck-artifact-approval',
+  'x-agentopsdeck-source-approval',
+  'x-agentopsdeck-source-error',
+] as const;
 function method(path: string) {
   if (path === '/invitations/pending') return 'GET';
   if (path === '/hub-proxy') return 'POST';
@@ -446,10 +454,17 @@ export function peerServer(identity: PeerIdentity, routes: readonly PeerRoute[] 
           return;
         }
         const rawBody = response.status === 304 ? Buffer.alloc(0) : Buffer.from(await response.arrayBuffer());
-        if (rawBody.length > maxBytes) throw new Error();
+        const responseLimit = path === '/hub-proxy' ? maxProxyResponseBytes : maxBytes;
+        if (rawBody.length > responseLimit) throw new Error();
         let outBody: Buffer = rawBody;
         const etag = response.headers.get('etag');
         if (etag) res.setHeader('ETag', etag);
+        if (path === '/hub-proxy') {
+          for (const name of PROXY_PASSTHROUGH_HEADERS) {
+            const val = response.headers.get(name);
+            if (val && val.length <= 1024 && !/[\r\n\0]/.test(val)) res.setHeader(name, val);
+          }
+        }
         if (response.status === 304) {
           res.writeHead(304).end();
           return;
@@ -683,7 +698,7 @@ export function httpsSignedDispatch(
     const expectsBody = path.endsWith('/submit') || path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write') || path === '/hub-proxy';
     if (expectsBody !== !!submission) throw new Error('Invalid peer payload');
     const bodyBuf = submission ? Buffer.from(JSON.stringify(submission), 'utf8') : Buffer.alloc(0);
-    const timeoutMs = path === '/hub-proxy' ? 20000
+    const timeoutMs = path === '/hub-proxy' ? 60000
       : (path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write')) ? 15000
       : path.includes('/snapshot') ? 12000
       : 8000;
@@ -731,22 +746,29 @@ export function httpsSignedDispatch(
           return;
         }
         const contentEncoding = typeof incoming.headers['content-encoding'] === 'string' ? incoming.headers['content-encoding'] : undefined;
+        const responseLimit = path === '/hub-proxy' ? maxProxyResponseBytes : maxBytes;
         const chunks: Buffer[] = [];
         let size = 0;
         incoming.on('error', reject);
         incoming.on('data', (chunk: Buffer) => {
           size += chunk.length;
-          if (size > maxBytes) incoming.destroy(new Error('Peer response too large'));
+          if (size > responseLimit) incoming.destroy(new Error('Peer response too large'));
           else chunks.push(chunk);
         });
         incoming.on('end', () => {
           void (async () => {
             try {
               const raw = status === 204 ? Buffer.alloc(0) : Buffer.concat(chunks);
-              const decoded = status === 204 ? raw : await decompressPeerBody(raw, contentEncoding, maxBytes);
+              const decoded = status === 204 ? raw : await decompressPeerBody(raw, contentEncoding, responseLimit);
               const headers: Record<string, string> = {};
               if (typeof contentType === 'string' && contentType) headers['content-type'] = contentType;
               if (responseEtag) headers.etag = responseEtag;
+              if (path === '/hub-proxy') {
+                for (const name of PROXY_PASSTHROUGH_HEADERS) {
+                  const val = incoming.headers[name];
+                  if (typeof val === 'string' && val && val.length <= 1024 && !/[\r\n\0]/.test(val)) headers[name] = val;
+                }
+              }
               resolve(new Response(status === 204 ? null : new Uint8Array(decoded), { status, ...(Object.keys(headers).length ? { headers } : {}) }));
             } catch (err) {
               reject(err);
@@ -795,7 +817,7 @@ export function peerDispatch(origin: string, identity: PeerIdentity, route: Peer
     const isMedia = path.includes('/media/');
     const expectsBody = path.endsWith('/submit') || path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write') || path === '/hub-proxy';
     if (expectsBody !== !!submission) throw new Error('Invalid peer payload');
-    const timeoutMs = path === '/hub-proxy' ? 20000
+    const timeoutMs = path === '/hub-proxy' ? 60000
       : (path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write')) ? 15000
       : path.includes('/snapshot') ? 12000
       : 8000;
@@ -838,22 +860,29 @@ export function peerDispatch(origin: string, identity: PeerIdentity, route: Peer
           return;
         }
         const contentEncoding = typeof incoming.headers['content-encoding'] === 'string' ? incoming.headers['content-encoding'] : undefined;
+        const responseLimit = path === '/hub-proxy' ? maxProxyResponseBytes : maxBytes;
         const chunks: Buffer[] = [];
         let size = 0;
         incoming.on('error', reject);
         incoming.on('data', (chunk: Buffer) => {
           size += chunk.length;
-          if (size > maxBytes) incoming.destroy(new Error('Peer response too large'));
+          if (size > responseLimit) incoming.destroy(new Error('Peer response too large'));
           else chunks.push(chunk);
         });
         incoming.on('end', () => {
           void (async () => {
             try {
               const raw = status === 204 ? Buffer.alloc(0) : Buffer.concat(chunks);
-              const decoded = status === 204 ? raw : await decompressPeerBody(raw, contentEncoding, maxBytes);
+              const decoded = status === 204 ? raw : await decompressPeerBody(raw, contentEncoding, responseLimit);
               const headers: Record<string, string> = {};
               if (typeof contentType === 'string' && contentType) headers['content-type'] = contentType;
               if (responseEtag) headers.etag = responseEtag;
+              if (path === '/hub-proxy') {
+                for (const name of PROXY_PASSTHROUGH_HEADERS) {
+                  const val = incoming.headers[name];
+                  if (typeof val === 'string' && val && val.length <= 1024 && !/[\r\n\0]/.test(val)) headers[name] = val;
+                }
+              }
               resolve(new Response(status === 204 ? null : new Uint8Array(decoded), { status, ...(Object.keys(headers).length ? { headers } : {}) }));
             } catch (err) {
               reject(err);

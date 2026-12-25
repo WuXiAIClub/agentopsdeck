@@ -5,7 +5,7 @@ import { ApiResponseError, recoveryScope, scopedApi } from '../api';
 import { translate, useI18n } from '../lib/i18n';
 import { DesktopMessageWithTools, ToolDetailFetcherContext, desktopMessageItems } from './messages';
 import { FederatedNativeComposer, type FederatedAttachment } from './FederatedNativeComposer';
-import { SessionHubAutoScrollContext } from './AutoScrollControl';
+import { AutoScrollControl, SessionHubAutoScrollContext } from './AutoScrollControl';
 
 export type FederatedSessionsData = {
   sessions: SessionSummary[];
@@ -162,6 +162,20 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
     [api],
   );
 
+  const followUpTimerRef = useRef<number | undefined>(undefined);
+  const noticeTimerRef = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => {
+    window.clearTimeout(followUpTimerRef.current);
+    window.clearTimeout(noticeTimerRef.current);
+  }, []);
+
+  const flashNotice = useCallback((text: string) => {
+    setNotice(text);
+    window.clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = window.setTimeout(() => setNotice(''), 3000);
+  }, []);
+
   const sendAction = async (action: 'send' | 'stop' | 'compact') => {
     if (busy) return;
     if (action === 'send' && !draft.trim() && !attachments.length) return;
@@ -173,10 +187,10 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
       const idempotencyKey = crypto.randomUUID();
       if (action === 'compact') {
         await api.compactSession(session.sessionKey, false, idempotencyKey, scope);
-        setNotice(t('Compact session'));
+        flashNotice(t('Compact session'));
       } else if (action === 'stop') {
         await api.sendMessage(session.sessionKey, '/stop', 'web-only', [], idempotencyKey, scope);
-        setNotice(t('Stop current run'));
+        flashNotice(t('Stop current run'));
       } else {
         await api.sendMessage(
           session.sessionKey,
@@ -194,10 +208,18 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
         );
         setDraft('');
         setAttachments([]);
+        stickBottomRef.current = true;
       }
       setTick(n => n + 1);
-    } catch {
-      setError(t('Could not confirm the change. Check sharing status before trying again.'));
+      window.clearTimeout(followUpTimerRef.current);
+      followUpTimerRef.current = window.setTimeout(() => setTick(n => n + 1), 800);
+    } catch (err) {
+      if (err instanceof ApiResponseError) {
+        const detail = err.message && err.message !== `HTTP ${err.status}` ? ` (${err.status}: ${err.message})` : ` (HTTP ${err.status})`;
+        setError(`${t('Could not confirm the change. Check sharing status before trying again.')}${detail}`);
+      } else {
+        setError(t('Could not confirm the change. Check sharing status before trying again.'));
+      }
     } finally {
       setBusy(false);
     }
@@ -217,7 +239,10 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
               </span>
             )}
           </div>
-          <span className="truncate text-[11px] text-slate-500 dark:text-slate-400">{binding}</span>
+          <div className="flex shrink-0 items-center gap-2">
+            {hubAutoScroll ? <AutoScrollControl enabled={hubAutoScroll.enabled} onChange={hubAutoScroll.toggle} /> : null}
+            <span className="truncate text-[11px] text-slate-500 dark:text-slate-400">{binding}</span>
+          </div>
         </div>
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
           <div ref={scrollRef} onScroll={handleScroll} className="message-selection-surface min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3 py-3">

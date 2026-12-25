@@ -1167,13 +1167,15 @@ export default function WorkspaceSessionHub({
             <Plus size={15} />
           </ResourceAction>
         )}
-        <ResourceAction
-          label={t('New group')}
-          disabled={!prefsReady || prefsSaving || preferences.groups.length >= 100}
-          onClick={() => nameGroup()}
-        >
-          <FolderPlus size={14} />
-        </ResourceAction>
+        {!federatedBinding && (
+          <ResourceAction
+            label={t('New group')}
+            disabled={!prefsReady || prefsSaving || preferences.groups.length >= 100}
+            onClick={() => nameGroup()}
+          >
+            <FolderPlus size={14} />
+          </ResourceAction>
+        )}
         {activeSession && onOpenStandalone && (
           <ResourceAction
             label={t('Pop out to standalone card')}

@@ -144,3 +144,35 @@ test('federation /proxy allows admin POST with body through bodyLimit and still 
   assert.equal(denied.status, 403);
   assert.equal(forwarded, 1);
 });
+
+test('federation /proxy forwards safe download filename, length, and approval headers', async t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const mounts = new MountStore(db, 'B');
+  const actor = { issuer: 'B', subject: 'owner' };
+  const binding = { hubId: 'B', bindingId: 'pair-dl', nodeId: 'node_00000000-0000-4000-8000-000000000001' };
+  const scope = 'd'.repeat(64);
+  const requests = new AsyncHubMemberRequests({ command: async () => ({
+    principal: { userId: 'owner', admin: true }, recoveryScope: scope,
+  }) } as Pick<AsyncHubMemberOwner, 'command'>);
+  t.after(() => requests.close());
+  const app = memberHttp('B', requests, mounts, async () => assert.fail(), [{
+    recipient: { binding, actor },
+    dispatch: async () => new Response(new Uint8Array([1, 2, 3, 4]), {
+      status: 200,
+      headers: {
+        'content-type': 'application/vnd.android.package-archive',
+        'content-disposition': 'attachment; filename="xiaoma-player-debug.apk"',
+        'content-length': '4',
+        'x-agentopsdeck-artifact-approval': 'available',
+      },
+    }),
+  }]);
+  const res = await app.request('/proxy/pair-dl/api/hub/v1/sessions/local%3Aabc/messages/m1/media/' + 'a'.repeat(64));
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-disposition'), 'attachment; filename="xiaoma-player-debug.apk"');
+  assert.equal(res.headers.get('content-length'), '4');
+  assert.equal(res.headers.get('x-agentopsdeck-artifact-approval'), 'available');
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(res.headers.get('content-security-policy'), 'sandbox');
+});

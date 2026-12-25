@@ -1047,9 +1047,10 @@ export function MessageTimestamp({ createdAt, isUser, variant = 'legacy' }: { cr
 }
 
 function ChatImage({ item, className, onLoad }: { item: NonNullable<ChatMessage['media']>[number]; className?: string; onLoad: (() => void) | undefined }) {
+  const fedBinding = useFederatedBinding();
   const [failed, setFailed] = useState(false);
   const [focused, setFocused] = useState(false);
-  const resolvedUrl = mediaUrl(item.url);
+  const resolvedUrl = mediaUrl(rewriteFederatedApiPath(item.url, fedBinding));
   useEffect(() => { setFailed(false); }, [resolvedUrl]);
   if (failed) {
     return <span className="flex min-h-24 items-center justify-center gap-2 p-3" title={item.name}><ImageOff size={20} aria-hidden="true" /><span className="min-w-0 break-all">{item.name}</span></span>;
@@ -1078,11 +1079,12 @@ function ChatImage({ item, className, onLoad }: { item: NonNullable<ChatMessage[
 }
 
 function DesktopMessageMedia({ media: allMedia, onLoad }: { media: ChatMessage['media']; onLoad: (() => void) | undefined }) {
+  const fedBinding = useFederatedBinding();
   const media = allMedia?.filter(item => !item.sourceReference && !item.artifactReference);
   if (!media?.length) return null;
   return <div className="grid max-w-full gap-2">
     {media.map((item) => item.type === 'image'
-      ? <a className="chat-image-trigger block max-w-full overflow-hidden rounded-2xl border border-white/50 bg-white/20" href={mediaUrl(item.url)} target="_blank" rel="noreferrer" key={item.url}><ChatImage item={item} className="max-h-80 w-full object-contain" onLoad={onLoad} /></a>
+      ? <a className="chat-image-trigger block max-w-full overflow-hidden rounded-2xl border border-white/50 bg-white/20" href={mediaUrl(rewriteFederatedApiPath(item.url, fedBinding))} target="_blank" rel="noreferrer" key={item.url}><ChatImage item={item} className="max-h-80 w-full object-contain" onLoad={onLoad} /></a>
       : isVideoAttachment(item) ? <MessageVideoPreview item={item} key={item.url} />
       : <FileAttachmentCard item={item} variant="desktop" key={item.url} />)}
   </div>;
@@ -1342,8 +1344,9 @@ const MarkdownTextContent = React.memo(function MarkdownTextContent({ text, tone
     </Suspense>;
     return element;
   }, [text, tone, components, remote]);
+  const fedBinding = useFederatedBinding();
   const hasApprovableSources = !isUser && !remote && !!media?.some(item => item.sourceReference && item.url && !item.url.includes('/shared/') && !item.url.includes('/federation/'));
-  const hasArtifactCandidates = !isUser && !remote && !!media?.some(item => item.artifactReference && item.url && !item.url.includes('/shared/') && !item.url.includes('/federation/'));
+  const hasArtifactCandidates = !isUser && (!remote || !!fedBinding) && !!media?.some(item => item.artifactReference && item.url && !item.url.includes('/shared/') && (!item.url.includes('/federation/') || item.url.startsWith('/api/hub/v1/federation/proxy/')));
   return <MarkdownMedia.Provider value={media}><div className={cn('markdown-body min-w-0 max-w-full break-words text-[12px] leading-[1.5] [overflow-wrap:anywhere] [&_*]:max-w-full', isUser ? 'text-white' : 'text-slate-800', className)}>
     {renderedMarkdown}
     {hasApprovableSources ? <Suspense fallback={null}><LazySourcePreviewApprovalBar media={media} /></Suspense> : null}
@@ -1352,11 +1355,12 @@ const MarkdownTextContent = React.memo(function MarkdownTextContent({ text, tone
 });
 
 function MessageMedia({ media: allMedia, onLoad }: { media: ChatMessage['media']; onLoad: (() => void) | undefined }) {
+  const fedBinding = useFederatedBinding();
   const media = allMedia?.filter(item => !item.sourceReference && !item.artifactReference);
   if (!media?.length) return null;
   return <div className="message-media">
     {media.map((item) => item.type === 'image'
-      ? <a href={mediaUrl(item.url)} target="_blank" rel="noreferrer" key={item.url}><ChatImage item={item} onLoad={onLoad} /></a>
+      ? <a href={mediaUrl(rewriteFederatedApiPath(item.url, fedBinding))} target="_blank" rel="noreferrer" key={item.url}><ChatImage item={item} onLoad={onLoad} /></a>
       : isVideoAttachment(item) ? <MessageVideoPreview item={item} key={item.url} />
       : <FileAttachmentCard item={item} key={item.url} />)}
   </div>;

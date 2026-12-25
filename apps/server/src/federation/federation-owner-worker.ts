@@ -188,7 +188,7 @@ if (init.publication) {
     deck: metadataDeck,
     ready: (key: string) => sessionMap.has(key),
     remoteDeck,
-    hubProxy: input => callMain<{ status: number; contentType: string; body: Uint8Array }>({
+    hubProxy: input => callMain<{ status: number; contentType: string; body: Uint8Array; headers?: Record<string, string> }>({
       method: 'hubProxy',
       input: {
         method: input.method,
