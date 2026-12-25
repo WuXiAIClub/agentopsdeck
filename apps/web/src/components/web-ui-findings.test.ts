@@ -283,6 +283,7 @@ test('WEB-PENDING-003 identical Markdown does not reuse another message attachme
     React: { memo: (component: unknown) => component, useMemo: (create: () => unknown) => create() },
     MarkdownMedia: { Provider: 'media-context' }, LazyMessageRichMarkdown: 'rich-markdown', RichMarkdownLoadingFallback: 'loading-fallback', loadedMessageRichMarkdown: undefined, Suspense: 'suspense',
     MarkdownImage, MarkdownLink: 'markdown-link', cn: (...values: unknown[]) => values.filter(Boolean).join(' '),
+    useFederatedBinding: () => undefined,
     sourceLink: () => undefined, isPlainTextMarkdown: () => false, markdownElementCache: cache(320),
   });
   const url = 'https://images.example/attachment.png';
@@ -307,6 +308,8 @@ test('ChatImage opens floating focus lightbox on click and closes when clicking 
   const ChatImageLightbox = 'chat-image-lightbox';
   const render = evaluate<(props: Record<string, unknown>) => Tree>(declaration(messages, 'ChatImage'), 'ChatImage', {
     mediaUrl,
+    useFederatedBinding: () => undefined,
+    rewriteFederatedApiPath: (url: string) => url,
     cn: (...values: unknown[]) => values.filter(Boolean).join(' '),
     ChatImageLightbox,
     ImageOff: 'image-off',

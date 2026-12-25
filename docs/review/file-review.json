@@ -50758,8 +50758,8 @@
     },
     {
       "path": "apps/web/src/components/web-ui-findings.test.ts",
-      "size": 55326,
-      "sha256": "f44d3207e601e89a204cd74afa92007de2a248ad42e6cb2f18a97f1f40c8ca7e",
+      "size": 55461,
+      "sha256": "56902715dcfd756bcccbca48fb2ecbd77859922c2e50f8b52d9c6f7228c8e751",
       "module": "main-integration",
       "kind": "test",
       "depth": "semantic",
