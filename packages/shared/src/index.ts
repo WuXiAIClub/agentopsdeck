@@ -256,6 +256,8 @@ export type SharedGrantPage = { grants: SharedGrantSummary[]; nextCursor: string
 
 export { parseSourceReference, sourceReferences } from './source-reference.js';
 export type { SourceReference, SourcePreview } from './source-reference.js';
+export { parseDeliverableArtifactPath, deliverableArtifactReferences } from './deliverable-artifact.js';
+export type { DeliverableArtifactReference } from './deliverable-artifact.js';
 export { normalizeSourceFiles } from './source-files.js';
 export type { SourceFileChange } from './source-files.js';
 
@@ -266,6 +268,7 @@ export type ChatMessageMedia = {
   mimeType?: string;
   size?: number;
   sourceReference?: import('./source-reference.js').SourceReference;
+  artifactReference?: { href: string; path: string };
 };
 
 export type ChatMessage = {

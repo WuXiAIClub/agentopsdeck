@@ -2,7 +2,7 @@ import { realpath, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
-import { readSourcePreview, sourceReferenceMedia, sourceApprovalTarget, type SourcePreviewConfig, type SourcePreviewFailure } from '../messages/source-preview.js';
+import { artifactCandidateMedia, readSourcePreview, sourceReferenceMedia, sourceApprovalTarget, type SourcePreviewConfig, type SourcePreviewFailure } from '../messages/source-preview.js';
 import { SourceApprovals } from '../messages/source-approval.js';
 import type { ConnectorTokenStore } from '../auth/connector-token.js';
 import type { ArtifactReceiverConfig, ArtifactRegistryAccess } from '../messages/artifact-receiver.js';
@@ -57,7 +57,7 @@ export function registerSessionMediaRoutes(app: Hono, deps: {
       expected ??= { readerId: observation.readerId, nativeSessionId: observation.nativeSessionId };
       if (!deps.access || !observation.durable) {
         const message = messageFor(key, messageId);
-        observation = { ...observation, source: message && sourceReferenceMedia(message).find(row => mediaResourceId(row.url) === resourceId) || null };
+        observation = { ...observation, source: message && [...sourceReferenceMedia(message), ...artifactCandidateMedia(message)].find(row => mediaResourceId(row.url) === resourceId) || null };
       }
       return observation;
     };
@@ -70,20 +70,28 @@ export function registerSessionMediaRoutes(app: Hono, deps: {
       || c.req.param('messageId')!.length > 4096) return c.json({ error: 'Media not found' }, 404);
     const sessionKey = c.req.param('sessionKey')!;
     const access = open(c.req.raw, sessionKey, c.req.param('messageId')!, c.req.param('resourceId')!);
-    const initial = await access.read(true), source = initial.source?.sourceReference;
+    const initial = await access.read(true);
+    const source = initial.source?.sourceReference;
+    const artifact = initial.source?.artifactReference;
+    const targetRef = source ?? artifact;
     const guard = async () => {
       const current = await access.read(true);
-      if (!source || current.source?.sourceReference?.href !== source.href) throw new HTTPException(404, { message: 'Source reference unavailable' });
+      const currentRef = current.source?.sourceReference ?? current.source?.artifactReference;
+      if (!targetRef || currentRef?.href !== targetRef.href) throw new HTTPException(404, { message: 'Source reference unavailable' });
     };
     await guard();
-    if (method === 'DELETE') { approvals.revoke(initial.readerId, sessionKey, source!); return c.json({ ok: true }); }
+    if (method === 'DELETE') { approvals.revoke(initial.readerId, sessionKey, targetRef!); return c.json({ ok: true }); }
     const current = await access.read(true);
-    const approved = await approvals.approve(initial.readerId, sessionKey, source!,
-      { roots: deps.sourcePreview?.approvalDirs ?? [], allowAdminExactFile: current.mayApproveAdmin }, async () => {
-        const fresh = await access.read(true);
-        if (!source || fresh.source?.sourceReference?.href !== source.href) throw new HTTPException(404, { message: 'Source reference unavailable' });
-        if (current.mayApproveAdmin && !fresh.mayApproveAdmin) throw new HTTPException(403, { message: 'Source approval authority changed' });
-      });
+    const maxArtifactBytes = Math.max(64 * 1024 * 1024, deps.artifactConfig.maxBytes);
+    const approvalOptions = artifact
+      ? { roots: [], allowAdminExactFile: current.mayApproveAdmin, kind: 'artifact' as const, maxBytes: maxArtifactBytes }
+      : { roots: deps.sourcePreview?.approvalDirs ?? [], allowAdminExactFile: current.mayApproveAdmin };
+    const approved = await approvals.approve(initial.readerId, sessionKey, targetRef!, approvalOptions, async () => {
+      const fresh = await access.read(true);
+      const freshRef = fresh.source?.sourceReference ?? fresh.source?.artifactReference;
+      if (!targetRef || freshRef?.href !== targetRef.href) throw new HTTPException(404, { message: 'Source reference unavailable' });
+      if (current.mayApproveAdmin && !fresh.mayApproveAdmin) throw new HTTPException(403, { message: 'Source approval authority changed' });
+    });
     return c.json({ ok: approved }, approved ? 200 : 409);
   }));
   app.get(mediaBase, c => run(c.req.raw, async () => {
@@ -114,6 +122,41 @@ export function registerSessionMediaRoutes(app: Hono, deps: {
     }
     if (!initial.durable) await deps.refreshMessages(sessionKey, { maxAgeMs: 1_500 }).catch(() => undefined);
     const source = (await access.read()).source;
+    if (source?.artifactReference) {
+      const artifactRef = source.artifactReference;
+      const guard = async () => {
+        if ((await access.read()).source?.artifactReference?.href !== artifactRef.href) throw new HTTPException(403, { message: 'Artifact reference membership changed' });
+      };
+      try {
+        const approvalState = await access.read();
+        const maxArtifactBytes = Math.max(64 * 1024 * 1024, deps.artifactConfig.maxBytes);
+        if (!approvalState.mayApprove) return c.json({ error: 'Artifact download approval required' }, 404);
+        const grantGuard = async () => {
+          await guard();
+          const fresh = await access.read(true);
+          if (approvalState.mayApproveAdmin && !fresh.mayApproveAdmin) throw new HTTPException(403, { message: 'Source approval authority changed' });
+        };
+        const approvalOptions = { roots: [], allowAdminExactFile: approvalState.mayApproveAdmin, kind: 'artifact' as const, maxBytes: maxArtifactBytes };
+        const grant = await approvals.resolve(initial.readerId, sessionKey, artifactRef, approvalOptions, grantGuard);
+        if (!grant) {
+          if (await sourceApprovalTarget(artifactRef, approvalOptions, grantGuard))
+            c.header('X-AgentOpsDeck-Artifact-Approval', 'available');
+          return c.json({ error: 'Artifact download approval required' }, 404);
+        }
+        const activeGrantGuard = async () => {
+          await grantGuard();
+          if (!approvals.active(initial.readerId, sessionKey, artifactRef, grant)) throw new HTTPException(403, { message: 'Artifact approval expired or revoked' });
+        };
+        const info = await stat(grant.file);
+        await activeGrantGuard();
+        if (!info.isFile() || info.nlink !== 1 || info.dev !== grant.dev || info.ino !== grant.ino || info.size <= 0 || info.size > maxArtifactBytes)
+          return c.json({ error: 'Artifact unavailable' }, 404);
+        return await verifiedFileResponse({ filePath: grant.file, info, size: info.size, name: source.name, mimeType: mimeTypeFor(source.name), request: c.req.raw, authorize: activeGrantGuard });
+      } catch (error) {
+        if (error instanceof HTTPException) throw error;
+        return c.json({ error: 'Artifact unavailable' }, 404);
+      }
+    }
     if (source?.sourceReference) {
       const guard = async () => {
         if ((await access.read()).source?.sourceReference?.href !== source.sourceReference!.href) throw new HTTPException(403, { message: 'Source reference membership changed' });
