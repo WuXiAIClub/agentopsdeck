@@ -24513,8 +24513,8 @@
     },
     {
       "path": "apps/server/src/federation/member-http.test.ts",
-      "size": 5639,
-      "sha256": "e2f94d16c739fdc3e474a0ff4f4e0aaa7aedaf8ccdfb7e45c140a7fd1129de80",
+      "size": 7230,
+      "sha256": "5928f03ae7b396377bfa570d90029a1c3be752ede160257f3c760b841aa47415",
       "module": "server",
       "kind": "test",
       "depth": "semantic",
@@ -24527,8 +24527,8 @@
     },
     {
       "path": "apps/server/src/federation/member-http.ts",
-      "size": 62496,
-      "sha256": "4276e7dcc2d007a2aa8ee2d78ce851270f3379aa0da26b364553559b818f3d09",
+      "size": 62683,
+      "sha256": "255ed904463caffa79eb1be3bf3b51a6ae37aef2e304cef9048d5c5144f9ba78",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
