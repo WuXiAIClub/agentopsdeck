@@ -4109,6 +4109,13 @@ export const chinese = {
   "Show all": "显示全部",
   "Open in Hub & System": "在 Hub 与系统中查看",
   "{count} models": "{count} 个模型",
+  "{count} files need preview permission": "{count} 个文件需要预览授权",
+  "Read-only access, up to 1 hour.": "仅只读预览，最多 1 小时。",
+  "Allow all previews": "全部允许预览",
+  "Allowing ({done}/{total})…": "正在授权 ({done}/{total})…",
+  "Show files": "查看文件",
+  "Hide files": "收起文件",
+  "Allow": "允许",
 } as const;
 
 export type TranslationKey = keyof typeof chinese;

@@ -60,6 +60,7 @@ const MessageVideoPreview = (props: React.ComponentProps<typeof LazyMessageVideo
 import { isVideoAttachment } from '../lib/message-video';
 import { sourceLink } from '../lib/source-preview';
 import { SourceReferencePreview } from './SourceReferencePreview';
+const LazySourcePreviewApprovalBar = lazy(() => import('./SourcePreviewApprovalBar').then(module => ({ default: module.SourcePreviewApprovalBar })));
 import { LongTextReference } from './LongTextReference';
 import { MessageDelivery, QueueMessageBody } from './MessageDelivery';
 import { RenderRecoveryBoundary } from './RenderRecoveryBoundary';
@@ -1161,7 +1162,7 @@ function MarkdownLink({ children, href, isUser, remote = false }: { children?: R
     }
     return <span className={cn('font-medium break-words', isUser ? 'text-white/90' : 'text-slate-700')}>{children}</span>;
   }
-  return reference ? <SourceReferencePreview reference={reference} media={item} className={style}>{children}</SourceReferencePreview>
+  return reference ? <SourceReferencePreview reference={reference} media={item} className={style} deferApproval>{children}</SourceReferencePreview>
     : <a className={style} href={href ? mediaUrl(href) : href} target="_blank" rel="noreferrer">{children}</a>;
 }
 
@@ -1337,8 +1338,10 @@ const MarkdownTextContent = React.memo(function MarkdownTextContent({ text, tone
     </Suspense>;
     return element;
   }, [text, tone, components, remote]);
+  const hasApprovableSources = !isUser && !remote && !!media?.some(item => item.sourceReference && item.url && !item.url.includes('/shared/') && !item.url.includes('/federation/'));
   return <MarkdownMedia.Provider value={media}><div className={cn('markdown-body min-w-0 max-w-full break-words text-[12px] leading-[1.5] [overflow-wrap:anywhere] [&_*]:max-w-full', isUser ? 'text-white' : 'text-slate-800', className)}>
     {renderedMarkdown}
+    {hasApprovableSources ? <Suspense fallback={null}><LazySourcePreviewApprovalBar media={media} /></Suspense> : null}
   </div></MarkdownMedia.Provider>;
 });
 
