@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Layers, Link2, MessageSquare, RefreshCw, Search, X } from 'lucide-react';
 import { json, openMountedSessions, recoveryScope } from '../api';
-import { useI18n, type TranslationKey } from '../lib/i18n';
+import { translate, useI18n, type TranslationKey } from '../lib/i18n';
+import type { MountedSession } from '../lib/mounted-sessions';
 import { buildPaneFromSharedSlot, sharedCardMetaInfo, type SharedCardMeta, type SharedShape } from '../lib/shared-layout';
 import { paneKey, type Pane, type PaneFederation, type SessionPane } from '../lib/workspace-layout';
 import { Button } from './ui/button';
@@ -17,6 +18,10 @@ type IncomingLayout = {
 };
 type DirectoryResponse = {
   incoming: { binding: string; label?: string; offline?: boolean; layouts: IncomingLayout[] }[];
+};
+type RawCatalog = {
+  incoming: DirectoryResponse['incoming'];
+  mounts: MountedSession[];
 };
 
 type CatalogEntry = {
@@ -67,13 +72,15 @@ export function AddFederatedCardDialog({
   onAddPane: (pane: Exclude<Pane, SessionPane>) => boolean;
   onClose: () => void;
 }) {
-  const { t } = useI18n();
-  const [entries, setEntries] = useState<CatalogEntry[]>([]);
+  const { locale, t } = useI18n();
+  const [catalog, setCatalog] = useState<RawCatalog | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
 
   const existingKeys = useMemo(() => new Set(existingPanes.map(paneKey)), [existingPanes]);
 
@@ -81,115 +88,132 @@ export function AddFederatedCardDialog({
     setLoading(true);
     setError('');
     try {
-      const [layoutsRes, mountsRes] = await Promise.all([
-        json<DirectoryResponse>(`${FED_BASE}/layouts`, { signal, cache: 'no-store', timeoutMs: 8000 }).catch(() => ({ incoming: [] })),
-        openMountedSessions(true)
-          .then(client => client.directory(signal, undefined, '', false))
-          .catch(() => ({ sessions: [] })),
+      const [layoutsResult, mountsResult] = await Promise.allSettled([
+        json<DirectoryResponse>(`${FED_BASE}/layouts`, { signal, cache: 'no-store', timeoutMs: 8000 }),
+        openMountedSessions(true).then(client => client.directory(signal, undefined, '', false)),
       ]);
       if (signal.aborted || recoveryScope() !== scope) return;
 
-      const collected = new Map<string, CatalogEntry>();
+      const layoutsOk = layoutsResult.status === 'fulfilled';
+      const mountsOk = mountsResult.status === 'fulfilled';
+      if (!layoutsOk && !mountsOk) {
+        setError(translate('Could not load shared cards. Try refreshing.', localeRef.current));
+        setCatalog(prev => prev ?? { incoming: [], mounts: [] });
+        return;
+      }
 
-      for (const source of layoutsRes.incoming ?? []) {
-        const fed: PaneFederation = {
-          binding: source.binding,
-          ...(source.label ? { publisherLabel: source.label } : {}),
-        };
-        const publisherLabel = source.label || source.binding;
-        for (const layout of source.layouts ?? []) {
-          const layoutName = layout.name || undefined;
-          const pendingInvitations = Array.isArray(layout.pendingInvitations) ? layout.pendingInvitations : [];
-          for (const slot of layout.content?.slots ?? []) {
-            if (slot.card) {
-              const card: SharedCardMeta = slot.card;
-              const info = sharedCardMetaInfo(card);
-              const kindKey = KIND_LABELS[card.kind];
-              const kindLabel = kindKey ? t(kindKey) : card.kind;
-              const title = info.title || kindLabel;
-              const dedupeKey = `card:${source.binding}:${card.kind}:${card.target ?? ''}:${card.resourceId}`;
-              const candidateKey = card.kind === 'notebook'
-                ? `\u0000fed:${source.binding}:notebook:${JSON.stringify([card.target ?? 'hub', card.resourceId])}`
-                : `\u0000fed:${source.binding}:${card.kind}:${card.resourceId}`;
-              if (!collected.has(dedupeKey)) {
-                collected.set(dedupeKey, {
-                  key: `${dedupeKey}:${layout.id}`,
-                  dedupeKey,
-                  binding: source.binding,
-                  publisherLabel,
-                  ...(layoutName ? { layoutName } : {}),
-                  layoutId: layout.id,
-                  title,
-                  kindLabel,
-                  isVirtualGroup: info.isVirtualGroup,
-                  memberCount: info.memberCount,
-                  pendingInvitations: [],
-                  slot,
-                  federation: fed,
-                  existingPaneKey: candidateKey,
-                  isMountedChat: false,
-                });
-              }
-            } else if (slot.ref) {
-              const dedupeKey = `mount:${slot.ref}`;
-              const candidateKey = `\u0000mounted-chat:${slot.ref}`;
-              if (!collected.has(dedupeKey)) {
-                collected.set(dedupeKey, {
-                  key: `${dedupeKey}:${layout.id}`,
-                  dedupeKey,
-                  binding: source.binding,
-                  publisherLabel,
-                  ...(layoutName ? { layoutName } : {}),
-                  layoutId: layout.id,
-                  title: layoutName || t('Mounted chat'),
-                  kindLabel: t('Mounted chat'),
-                  isVirtualGroup: false,
-                  memberCount: 0,
-                  pendingInvitations,
-                  slot,
-                  federation: fed,
-                  existingPaneKey: candidateKey,
-                  isMountedChat: true,
-                });
-              }
+      setCatalog(prev => ({
+        incoming: layoutsOk ? (layoutsResult.value.incoming ?? []) : (prev?.incoming ?? []),
+        mounts: mountsOk ? (mountsResult.value.sessions ?? []) : (prev?.mounts ?? []),
+      }));
+    } catch {
+      if (!signal.aborted && recoveryScope() === scope) {
+        setError(translate('Could not load shared cards. Try refreshing.', localeRef.current));
+      }
+    } finally {
+      if (!signal.aborted && recoveryScope() === scope) setLoading(false);
+    }
+  }, [scope]);
+
+  const entries = useMemo<CatalogEntry[]>(() => {
+    if (!catalog) return [];
+    const collected = new Map<string, CatalogEntry>();
+    const tr = (key: TranslationKey, params?: Record<string, string | number>) => translate(key, locale, params);
+
+    for (const source of catalog.incoming) {
+      const fed: PaneFederation = {
+        binding: source.binding,
+        ...(source.label ? { publisherLabel: source.label } : {}),
+      };
+      const publisherLabel = source.label || source.binding;
+      for (const layout of source.layouts ?? []) {
+        const layoutName = layout.name || undefined;
+        const pendingInvitations = Array.isArray(layout.pendingInvitations) ? layout.pendingInvitations : [];
+        for (const slot of layout.content?.slots ?? []) {
+          if (slot.card) {
+            const card: SharedCardMeta = slot.card;
+            const info = sharedCardMetaInfo(card);
+            const kindKey = KIND_LABELS[card.kind];
+            const kindLabel = kindKey ? tr(kindKey) : card.kind;
+            const title = info.title || kindLabel;
+            const dedupeKey = `card:${source.binding}:${card.kind}:${card.target ?? ''}:${card.resourceId}`;
+            const candidateKey = card.kind === 'notebook'
+              ? `\u0000fed:${source.binding}:notebook:${JSON.stringify([card.target ?? 'hub', card.resourceId])}`
+              : `\u0000fed:${source.binding}:${card.kind}:${card.resourceId}`;
+            if (!collected.has(dedupeKey)) {
+              collected.set(dedupeKey, {
+                key: `${dedupeKey}:${layout.id}`,
+                dedupeKey,
+                binding: source.binding,
+                publisherLabel,
+                ...(layoutName ? { layoutName } : {}),
+                layoutId: layout.id,
+                title,
+                kindLabel,
+                isVirtualGroup: info.isVirtualGroup,
+                memberCount: info.memberCount,
+                pendingInvitations: [],
+                slot,
+                federation: fed,
+                existingPaneKey: candidateKey,
+                isMountedChat: false,
+              });
+            }
+          } else if (slot.ref) {
+            const dedupeKey = `mount:${slot.ref}`;
+            const candidateKey = `\u0000mounted-chat:${slot.ref}`;
+            if (!collected.has(dedupeKey)) {
+              collected.set(dedupeKey, {
+                key: `${dedupeKey}:${layout.id}`,
+                dedupeKey,
+                binding: source.binding,
+                publisherLabel,
+                ...(layoutName ? { layoutName } : {}),
+                layoutId: layout.id,
+                title: layoutName || tr('Mounted chat'),
+                kindLabel: tr('Mounted chat'),
+                isVirtualGroup: false,
+                memberCount: 0,
+                pendingInvitations,
+                slot,
+                federation: fed,
+                existingPaneKey: candidateKey,
+                isMountedChat: true,
+              });
             }
           }
         }
       }
-
-      for (const session of mountsRes.sessions ?? []) {
-        const dedupeKey = `mount:${session.mountId}`;
-        const existing = collected.get(dedupeKey);
-        const title = session.title || session.label || t('Mounted chat');
-        if (existing) {
-          existing.title = title;
-          existing.pendingInvitations = [];
-        } else {
-          collected.set(dedupeKey, {
-            key: dedupeKey,
-            dedupeKey,
-            binding: session.publisherLabel || 'mounted',
-            publisherLabel: session.publisherLabel || t('Mounted chat'),
-            title,
-            kindLabel: session.runtime ? `${t('Mounted chat')} · ${session.runtime}` : t('Mounted chat'),
-            isVirtualGroup: false,
-            memberCount: 0,
-            pendingInvitations: [],
-            slot: { ref: session.mountId, floating: null, frame: null },
-            federation: { binding: session.publisherLabel || 'mounted' },
-            existingPaneKey: `\u0000mounted-chat:${session.mountId}`,
-            isMountedChat: true,
-          });
-        }
-      }
-
-      setEntries([...collected.values()]);
-    } catch {
-      if (!signal.aborted) setError(t('Could not load shared cards. Try refreshing.'));
-    } finally {
-      if (!signal.aborted) setLoading(false);
     }
-  }, [scope, t]);
+
+    for (const session of catalog.mounts) {
+      const dedupeKey = `mount:${session.mountId}`;
+      const existing = collected.get(dedupeKey);
+      const title = session.title || session.label || tr('Mounted chat');
+      if (existing) {
+        existing.title = title;
+        existing.pendingInvitations = [];
+      } else {
+        collected.set(dedupeKey, {
+          key: dedupeKey,
+          dedupeKey,
+          binding: session.publisherLabel || 'mounted',
+          publisherLabel: session.publisherLabel || tr('Mounted chat'),
+          title,
+          kindLabel: session.runtime ? `${tr('Mounted chat')} · ${session.runtime}` : tr('Mounted chat'),
+          isVirtualGroup: false,
+          memberCount: 0,
+          pendingInvitations: [],
+          slot: { ref: session.mountId, floating: null, frame: null },
+          federation: { binding: session.publisherLabel || 'mounted' },
+          existingPaneKey: `\u0000mounted-chat:${session.mountId}`,
+          isMountedChat: true,
+        });
+      }
+    }
+
+    return [...collected.values()];
+  }, [catalog, locale]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -334,7 +358,7 @@ export function AddFederatedCardDialog({
             </p>
           ) : null}
 
-          {loading ? (
+          {loading && catalog === null ? (
             <p role="status" className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
               {t('Loading…')}
             </p>
