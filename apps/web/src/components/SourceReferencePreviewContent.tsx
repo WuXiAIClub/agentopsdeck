@@ -11,7 +11,7 @@ import { NarrowSourcePreview } from './NarrowSourcePreview';
 
 /** Phrasing elements keep cards valid inside Markdown paragraphs/list items. */
 export function SourceReferencePreview(props: {
-  reference: SourceReference; media?: ChatMessageMedia | undefined; children: React.ReactNode; className: string;
+  reference: SourceReference; media?: ChatMessageMedia | undefined; children: React.ReactNode; className: string; deferApproval?: boolean;
 }) {
   const scope = recoveryScope();
   const key = sourcePreviewCacheKey(window.location.origin, apiBaseUrl(), scope, props.media?.url, props.reference.path, props.reference.line);
@@ -27,8 +27,8 @@ export function SourceReferencePreview(props: {
   return <NarrowSourcePreview path={props.reference.path} line={props.reference.line} prewarm={prewarm}><InlineSourceReferencePreview {...props} /></NarrowSourcePreview>;
 }
 
-function InlineSourceReferencePreview({ reference, media, children }: {
-  reference: SourceReference; media?: ChatMessageMedia | undefined; children: React.ReactNode; className: string;
+function InlineSourceReferencePreview({ reference, media, children, deferApproval = false }: {
+  reference: SourceReference; media?: ChatMessageMedia | undefined; children: React.ReactNode; className: string; deferApproval?: boolean;
 }) {
   const { t: tr } = useI18n();
   const root = useRef<HTMLSpanElement>(null);
@@ -88,8 +88,11 @@ function InlineSourceReferencePreview({ reference, media, children }: {
   })}</code></span> : null;
   // Unavailable local references render as compact inline chips so prose stays
   // readable instead of breaking into repeated error bars; details/actions expand on click.
+  // In chat messages (deferApproval=true), approval prompts are consolidated into one bar
+  // below the message instead of repeating on every inline reference.
   if (error) {
-    const expandedCard = details || canApprove || Boolean(approvalError);
+    const showInlineApproval = canApprove && !deferApproval;
+    const expandedCard = details || showInlineApproval || Boolean(approvalError);
     const statusLabel = tr(canApprove ? 'Preview permission required' : 'Preview unavailable');
     return <span
       ref={root}
@@ -111,7 +114,7 @@ function InlineSourceReferencePreview({ reference, media, children }: {
           <span className="source-reference-chevron" aria-hidden="true">{details ? '▴' : '▾'}</span>
         </button>
         <span className={expandedCard ? 'source-reference-status' : 'sr-only'} role="status">{statusLabel}</span>
-        {canApprove ? (
+        {showInlineApproval ? (
           <button
             type="button"
             className="source-reference-approve"
@@ -122,11 +125,21 @@ function InlineSourceReferencePreview({ reference, media, children }: {
           </button>
         ) : null}
       </span>
-      {canApprove ? <span className="source-reference-grant-note">{tr('Read-only access to this file for up to one hour.')}</span> : null}
+      {showInlineApproval ? <span className="source-reference-grant-note">{tr('Read-only access to this file for up to one hour.')}</span> : null}
       {details ? <span className="source-reference-details">
         <span className="source-reference-file">{reference.path}:{reference.line}</span>
-        <span className="source-reference-message">{translate(error)} {!canApprove ? tr('For generated reports, ask for a download attachment instead of a local file link.') : null}</span>
+        <span className="source-reference-message">{translate(error)} {!canApprove ? tr('For generated reports, ask for a download attachment instead of a local file link.') : tr('Read-only access to this file for up to one hour.')}</span>
         <span className="source-reference-actions">
+          {canApprove && deferApproval ? (
+            <button
+              type="button"
+              className="source-reference-approve-inline"
+              disabled={approving || entry?.loading}
+              onClick={() => void approval(true)}
+            >
+              {tr(approving ? 'Allowing preview…' : 'Allow preview')}
+            </button>
+          ) : null}
           <button type="button" onClick={() => copy(reference.path)}>{tr(copied || 'Copy path')}</button>
           {media && key && !canApprove ? <button type="button" disabled={approving || entry?.loading} onClick={() => {
             void sourcePreviewCache.load(key, signal => sourcePreviewUrl(media.url, signal), true);
