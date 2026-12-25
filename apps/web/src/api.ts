@@ -735,7 +735,8 @@ async function readSourcePreviewResponse(url: string, signal: AbortSignal) {
 }
 
 export async function sourcePreviewApproval(url: string, approve: boolean) {
-  if (!isSourceMediaUrl(url) || url.includes('/shared/') || url.includes('/federation/')) throw new Error('Source approval requires the Connector owner.');
+  const isProxy = url.startsWith('/api/hub/v1/federation/proxy/');
+  if (!isSourceMediaUrl(url) || url.includes('/shared/') || (url.includes('/federation/') && !isProxy)) throw new Error('Source approval requires the Connector owner.');
   const result = await json<{ ok: boolean }>(`${url}/approval`, { method: approve ? 'POST' : 'DELETE' });
   if (result?.ok !== true) throw new Error('Source approval was not confirmed.');
   // Exact-file approval/revocation can affect multiple references. Never leave

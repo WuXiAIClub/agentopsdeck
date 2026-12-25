@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Download, Package } from 'lucide-react';
 import type { ChatMessage } from '@agentopsdeck/shared';
-import { recoveryScope, sourcePreviewApproval, triggerNativeDownload } from '../api';
+import { downloadMediaUrl, recoveryScope, sourcePreviewApproval, triggerNativeDownload } from '../api';
+import { rewriteFederatedApiPath, useFederatedBinding } from '../lib/federated-scope';
 import { useI18n } from '../lib/i18n';
 
 type ArtifactTarget = {
@@ -13,19 +14,21 @@ type ArtifactTarget = {
 
 export function ArtifactDownloadBar({ media }: { media: ChatMessage['media'] }) {
   const { t: tr } = useI18n();
+  const fedBinding = useFederatedBinding();
   const targets = useMemo<ArtifactTarget[]>(() => {
     if (!media?.length) return [];
     const seen = new Set<string>();
     const items: ArtifactTarget[] = [];
     for (const item of media) {
       const ref = item.artifactReference;
-      if (!ref || !item.url || item.url.includes('/shared/') || item.url.includes('/federation/')) continue;
+      if (!ref || !item.url || item.url.includes('/shared/')) continue;
+      if (item.url.includes('/federation/') && !item.url.startsWith('/api/hub/v1/federation/proxy/')) continue;
       if (seen.has(ref.path)) continue;
       seen.add(ref.path);
-      items.push({ url: item.url, path: ref.path, name: item.name, mimeType: item.mimeType });
+      items.push({ url: rewriteFederatedApiPath(item.url, fedBinding), path: ref.path, name: item.name, mimeType: item.mimeType });
     }
     return items;
-  }, [media]);
+  }, [media, fedBinding]);
 
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -43,7 +46,18 @@ export function ArtifactDownloadBar({ media }: { media: ChatMessage['media'] }) 
         try {
           await sourcePreviewApproval(target.url, true);
           if (scope !== recoveryScope()) return;
-          triggerNativeDownload(target.url, target.name, target.mimeType);
+          if (!triggerNativeDownload(target.url, target.name, target.mimeType)) {
+            const blob = await downloadMediaUrl(target.url);
+            if (scope !== recoveryScope()) return;
+            const objectUrl = URL.createObjectURL(blob);
+            const anchor = document.createElement('a');
+            anchor.href = objectUrl;
+            anchor.download = target.name || 'download';
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+            window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+          }
         } catch (err) {
           lastError = err instanceof Error && err.message
             ? err.message

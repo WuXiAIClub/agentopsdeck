@@ -247,7 +247,7 @@ async function assembleAsyncHub(config: ServerConfig, link?: LocalHubLink, optio
                   signal: input.signal,
                   ...(hasBody ? { body: Buffer.from(input.body!) } : {}),
                 }));
-                const maxResponseBytes = 8 * 1024 * 1024;
+                const maxResponseBytes = 64 * 1024 * 1024;
                 const rawLen = Number(res.headers.get('content-length'));
                 if (Number.isFinite(rawLen) && rawLen > maxResponseBytes) {
                   await res.body?.cancel();
@@ -278,7 +278,12 @@ async function assembleAsyncHub(config: ServerConfig, link?: LocalHubLink, optio
                     reader.releaseLock();
                   }
                 }
-                return { status: res.status, contentType: res.headers.get('content-type') || 'application/octet-stream', body: buf };
+                const safeHeaders: Record<string, string> = {};
+                for (const key of ['content-disposition', 'content-length', 'x-agentopsdeck-artifact-approval', 'x-agentopsdeck-source-approval', 'x-agentopsdeck-source-error']) {
+                  const val = res.headers.get(key);
+                  if (val && val.length <= 1024 && !/[\r\n\0]/.test(val)) safeHeaders[key] = val;
+                }
+                return { status: res.status, contentType: res.headers.get('content-type') || 'application/octet-stream', body: buf, ...(Object.keys(safeHeaders).length ? { headers: safeHeaders } : {}) };
               }
             : undefined;
           const service = await startAsyncFederation(config.federation!, hubId, options.publication, {

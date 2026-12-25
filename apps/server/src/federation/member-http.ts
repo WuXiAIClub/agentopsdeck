@@ -661,7 +661,7 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
       const buf = new Uint8Array(await c.req.arrayBuffer());
       if (buf.byteLength > 0) bodyBase64 = Buffer.from(buf).toString('base64');
     }
-    const reply = await peer.dispatch(peer.recipient, '/hub-proxy', AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(20000)]), {
+    const reply = await peer.dispatch(peer.recipient, '/hub-proxy', AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(60000)]), {
       method,
       path: targetPath,
       sender: { label: actor.subject },
@@ -669,9 +669,24 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
       ...(bodyBase64 ? { bodyBase64 } : {}),
     });
     const resBytes = reply.status === 204 || method === 'HEAD' ? null : new Uint8Array(await reply.arrayBuffer());
+    const outHeaders = safePeerResponseHeaders(reply.headers.get('content-type'), 'private, no-store');
+    const disposition = reply.headers.get('content-disposition');
+    if (disposition && disposition.length <= 512 && !/[\r\n\0]/.test(disposition)) {
+      if (outHeaders['content-disposition'] === 'attachment' && /^attachment\b/i.test(disposition)) {
+        outHeaders['content-disposition'] = disposition;
+      } else if (!outHeaders['content-disposition'] && /^(attachment|inline)\b/i.test(disposition)) {
+        outHeaders['content-disposition'] = disposition;
+      }
+    }
+    const contentLength = reply.headers.get('content-length');
+    if (contentLength && /^\d+$/.test(contentLength)) outHeaders['content-length'] = contentLength;
+    for (const h of ['x-agentopsdeck-artifact-approval', 'x-agentopsdeck-source-approval', 'x-agentopsdeck-source-error']) {
+      const val = reply.headers.get(h);
+      if (val && val.length <= 128 && !/[\r\n\0]/.test(val)) outHeaders[h] = val;
+    }
     return new Response(resBytes, {
       status: reply.status,
-      headers: safePeerResponseHeaders(reply.headers.get('content-type'), 'private, no-store'),
+      headers: outHeaders,
     });
   });
   const rewriteSnapshotMessages = (mount: string, messages: Array<Record<string, unknown>>) =>
