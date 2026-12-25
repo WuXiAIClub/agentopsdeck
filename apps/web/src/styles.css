@@ -3100,19 +3100,42 @@ textarea {
 .source-inline-card button:focus-visible, .source-inline-code:focus-visible { outline: 2px solid #0284c7; outline-offset: -2px; }
 .source-inline-notice { display: block; padding: 12px; color: #475569; font: 12px/1.6 system-ui, sans-serif; }
 .source-inline-skeleton { display: block; width: 70%; height: 38px; margin-top: 10px; background: repeating-linear-gradient(to bottom, #cbd5e1 0 6px, transparent 6px 16px); }
-.source-reference-unavailable { display: block; margin: 8px 0; padding: 9px 12px; max-width: 100%; min-width: 0; border: 1px solid #94a3b83d; border-radius: 10px; background: #94a3b80d; font: 12px/1.5 system-ui, sans-serif; }
-.source-reference-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 12px; }
+.source-reference-unavailable { display: inline-flex; align-items: center; vertical-align: baseline; max-width: 100%; min-width: 0; margin: 0 2px; border: 1px solid #94a3b84d; border-radius: 6px; background: #94a3b814; color: inherit; font: 0.88em/1.35 system-ui, sans-serif; transition: border-color .15s ease, background-color .15s ease; }
+.source-reference-unavailable:hover { border-color: #64748b80; background: #94a3b824; }
+.source-reference-unavailable.is-expanded { display: block; margin: 6px 0; padding: 8px 11px; border-radius: 10px; background: #94a3b812; font-size: 12px; line-height: 1.5; }
+.source-reference-summary { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-width: 0; max-width: 100%; }
+.source-reference-unavailable.is-expanded .source-reference-summary { display: flex; }
+.source-reference-toggle { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-width: 0; padding: 1px 6px; border: 0; border-radius: 5px; background: transparent; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.source-reference-unavailable.is-expanded .source-reference-toggle { padding: 0; }
+.source-reference-toggle:focus-visible { outline: 2px solid #0284c7; outline-offset: 1px; }
+.source-reference-dot { width: 5px; height: 5px; flex-shrink: 0; border-radius: 999px; background: #94a3b8; }
+.source-reference-unavailable.is-approvable .source-reference-dot { background: #d97706; }
 .source-reference-label { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
-.source-reference-status { opacity: .65; font-size: 11px; }
-.source-reference-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-left: auto; font-size: 11px; }
-.source-reference-actions button { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
-.source-reference-actions .source-reference-approve { min-height: 28px; padding: 4px 8px; border: 1px solid #0369a1; border-radius: 6px; background: #0369a1; color: white; font-weight: 650; text-decoration: none; }
-.source-reference-actions .source-reference-approve:hover:not(:disabled) { background: #075985; }
+.source-reference-chevron { flex-shrink: 0; font-size: 10px; line-height: 1; opacity: .5; transition: opacity .15s ease; }
+.source-reference-toggle:hover .source-reference-chevron,
+.source-reference-unavailable.is-expanded .source-reference-chevron { opacity: .85; }
+.source-reference-status { padding: 1px 6px; border-radius: 999px; background: #94a3b81f; font-size: 10.5px; font-weight: 600; opacity: .82; }
+.source-reference-unavailable.is-approvable .source-reference-status { background: #f59e0b24; color: #92400e; opacity: 1; }
+.source-reference-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 2px; font-size: 11px; }
+.source-reference-actions button { cursor: pointer; color: #0369a1; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.source-reference-actions button:hover:not(:disabled) { color: #0c4a6e; }
+.source-reference-actions button:disabled { opacity: .5; cursor: wait; }
+.source-reference-approve { min-height: 26px; padding: 3px 9px; margin-left: auto; border: 1px solid #0369a1; border-radius: 6px; background: #0369a1; color: #fff; font-size: 11px; font-weight: 650; text-decoration: none; cursor: pointer; }
+.source-reference-approve:hover:not(:disabled) { background: #075985; }
 .source-reference-approve:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
-.source-reference-actions .source-reference-approve:disabled { cursor: wait; }
+.source-reference-approve:disabled { cursor: wait; opacity: .7; }
 .source-reference-grant-note { display: block; margin-top: 4px; font-size: 11px; opacity: .8; }
-.source-reference-details { display: grid; gap: 6px; padding-top: 8px; opacity: .8; }
-.source-reference-file { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+.source-reference-details { display: grid; gap: 6px; margin-top: 7px; padding-top: 7px; border-top: 1px solid #94a3b833; opacity: .9; }
+.source-reference-file { font-family: ui-monospace, monospace; font-size: 11px; overflow-wrap: anywhere; opacity: .85; }
+.source-reference-message { font-size: 11.5px; opacity: .85; }
+.source-reference-alert { display: block; margin-top: 6px; font-size: 11.5px; color: #b91c1c; }
+:is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) .source-reference-unavailable { border-color: #94a3b847; background: #33415566; }
+:is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) .source-reference-unavailable:hover { border-color: #94a3b880; background: #33415599; }
+:is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) .source-reference-unavailable.is-expanded { background: #1e293b99; }
+:is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) .source-reference-unavailable.is-approvable .source-reference-status { background: #f59e0b33; color: #fcd34d; }
+:is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) .source-reference-actions button { color: #38bdf8; }
+:is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) .source-reference-actions button:hover:not(:disabled) { color: #7dd3fc; }
+:is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) .source-reference-alert { color: #fca5a5; }
 .queue-card-list { display: grid; gap: 8px; min-width: 0; }
 .queue-card { min-width: 0; }
 .queue-card-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
