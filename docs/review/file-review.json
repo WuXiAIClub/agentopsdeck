@@ -47275,8 +47275,8 @@
     },
     {
       "path": "apps/web/src/components/AntigravityUsagePanel.tsx",
-      "size": 29556,
-      "sha256": "2545670cbf42d95fe21c442ebf8bb9b757d327321f273398a0bb7465f120418d",
+      "size": 29623,
+      "sha256": "c01bdec7767b75d4847f5f214216e3dab260166a37ef0f67cbea6848cc261574",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -50260,8 +50260,8 @@
     },
     {
       "path": "apps/web/src/components/antigravity-quota-card.css",
-      "size": 13813,
-      "sha256": "e0d659b4bef9e027f995c61ecac33ce46d81a595fac81af2ed17ac7ff86470a3",
+      "size": 14922,
+      "sha256": "09e14b92d6ee9f8651b1158036e80c4f86f7dcda29980baffb9d46507cf65da2",
       "module": "web",
       "kind": "runtime",
       "depth": "structural",
@@ -50986,8 +50986,8 @@
     },
     {
       "path": "apps/web/src/lib/antigravity-quota.test.ts",
-      "size": 1789,
-      "sha256": "529496126771eb1e58050c9bc864c2865c63ad922f118080f2f85ed0cfdbbecc",
+      "size": 2439,
+      "sha256": "519cca6a99f9700de1ba3d67334bab204e4e5f855cb287417d64cb7088529551",
       "module": "web",
       "kind": "test",
       "depth": "semantic",
