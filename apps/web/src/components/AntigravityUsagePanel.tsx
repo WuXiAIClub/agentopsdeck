@@ -394,7 +394,7 @@ export default function AntigravityUsagePanel({
       </ResourceAction>
       <ResourceAction label={t('Refresh')} disabled={busy} onClick={() => setGeneration(value => value + 1)}><RefreshCw size={15} className={busy ? 'antigravity-quota-refreshing' : undefined} /></ResourceAction>
     </ResourceToolbar>
-    <div className="antigravity-quota-body">
+    <div className="antigravity-quota-body" data-single-group={visibleGroups.length <= 1 ? 'true' : undefined}>
       {busy && usage === undefined && <p role="status">{t('Loading…')}</p>}
       {!busy && unsupported && <p role="alert">{t('This connector does not report Antigravity quota yet. Update the connector to enable it.')}</p>}
       {!busy && !unsupported && usage === undefined && <p role="alert">{t('Antigravity quota unavailable. Try refreshing.')}</p>}
