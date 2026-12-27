@@ -51,6 +51,21 @@ export function parseAntigravityWeeklyQuotaGuardPolicy(input: unknown): Antigrav
   return { reservePercent: rawReserve, action: rawAction };
 }
 
+export function isAntigravityGeminiModel(model?: string): boolean {
+  const normalized = model?.trim().toLowerCase();
+  if (!normalized || normalized === 'default') return true;
+  if (normalized.includes('gemini')) return true;
+  if (
+    normalized.includes('claude')
+    || normalized.includes('gpt')
+    || normalized.includes('openai')
+    || /^o[134](?:[-_.]|$)/.test(normalized)
+  ) {
+    return false;
+  }
+  return true;
+}
+
 export function resolveAntigravityQuotaGroupName(
   model: string | undefined,
   groupNames: readonly string[],

@@ -212,3 +212,44 @@ test('session media refuses traversal, external sources and symlink escapes with
     assert.equal(localMediaResource('/api/media/inbound/.'), undefined);
   } finally { await f.close(); }
 });
+
+test('deliverable artifact approval requires admin exact-file scope and delegated grants never approve or read exact-file grants', async () => {
+  const f = await fixture('local');
+  try {
+    const apk = join(f.dir, 'demo-release.apk');
+    writeFileSync(apk, Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x01, 0x02]));
+    const { artifactCandidateMedia } = await import('../messages/source-preview.js');
+    const message: ChatMessage = {
+      ...f.message,
+      media: [],
+      text: `Build output:\n\`\`\`bash\nadb install -r ${apk}\n\`\`\``,
+    };
+    f.store.addMessage(message);
+    const candidate = artifactCandidateMedia(message)[0]!;
+    assert.ok(candidate?.artifactReference);
+    const url = f.path(undefined, undefined, candidate.url);
+    const admin = f.tokens.create({ label: 'admin', scopes: ['messages:read', 'media:read', 'source:approve:admin'] });
+
+    // Unapproved owner read hints X-AgentOpsDeck-Artifact-Approval: available
+    const before = await f.request(url, admin.token);
+    assert.equal(before.status, 404);
+    assert.equal(before.headers.get('X-AgentOpsDeck-Artifact-Approval'), 'available');
+
+    // Delegated shared grant cannot approve or receive approval hints
+    assert.equal((await f.request(url + '/approval', admin.token, { 'x-agentopsdeck-delegated-grant': '1' }, 'POST')).status, 403);
+    const delegatedBefore = await f.request(url, admin.token, { 'x-agentopsdeck-delegated-grant': '1' });
+    assert.equal(delegatedBefore.status, 404);
+    assert.equal(delegatedBefore.headers.get('X-AgentOpsDeck-Artifact-Approval'), null);
+
+    // Owner approves and downloads; delegated grant STILL cannot read approved exact file
+    assert.equal((await f.request(url + '/approval', admin.token, {}, 'POST')).status, 200);
+    const ok = await f.request(url, admin.token);
+    assert.equal(ok.status, 200);
+    assert.equal((await ok.arrayBuffer()).byteLength, 6);
+    assert.equal((await f.request(url, admin.token, { 'x-agentopsdeck-delegated-grant': '1' })).status, 404);
+
+    // Revoking immediately closes access
+    assert.equal((await f.request(url + '/approval', admin.token, {}, 'DELETE')).status, 200);
+    assert.equal((await f.request(url, admin.token)).status, 404);
+  } finally { await f.close(); }
+});

@@ -25,7 +25,12 @@ export class HistoryPreparing extends Error {
 }
 
 export class ConnectorClientError extends Error {
-  constructor(readonly status: number, message: string, readonly source?: { reason: string; canApprove: boolean }) { super(message); }
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly source?: { reason: string; canApprove: boolean },
+    readonly artifactCanApprove?: boolean,
+  ) { super(message); }
 }
 
 export type MessagesPage = {
@@ -53,7 +58,7 @@ export class ConnectorClient {
     private readonly dispatch: Dispatch | undefined = undefined,
     private readonly deadlineMs = 10_000,
     private readonly maxResponseBytes = 8 * 1024 * 1024,
-    private readonly access: { authorize?: ConnectorAuthorization; request?: (path: string, method: string) => void | Promise<void>; domain?: string; nodeId?: string } = {},
+    private readonly access: { authorize?: ConnectorAuthorization; request?: (path: string, method: string) => void | Promise<void>; domain?: string; nodeId?: string; delegatedGrant?: boolean } = {},
     private readonly historyCache = createConditionalHistoryCache(),
   ) {}
 
@@ -229,7 +234,9 @@ export class ConnectorClient {
     headers.set(CONNECTOR_PROTOCOL_HEADER, String(CONNECTOR_PROTOCOL.max));
     // Callers cannot override the trusted expected target.
     headers.delete(EXPECTED_NODE_HEADER);
+    headers.delete('x-agentopsdeck-delegated-grant');
     if (this.access.nodeId) headers.set(EXPECTED_NODE_HEADER, this.access.nodeId);
+    if (this.access.delegatedGrant) headers.set('x-agentopsdeck-delegated-grant', '1');
     const method = (requestInit.method ?? 'GET').toUpperCase();
     await this.checkAuthority(this.access.request ? () => this.access.request!(path, method) : undefined, scope);
     await this.checkAuthority(this.access.authorize, scope);
@@ -289,9 +296,13 @@ export class ConnectorClient {
     if (!response.ok) {
       await response.body?.cancel();
       const reason = response.headers.get('x-agentopsdeck-source-error');
-      if (response.status === 404 && /^\/sessions\/[^/]+\/messages\/[^/]+\/media\/[a-f0-9]{64}$/.test(path)
+      const isSessionMediaPath = /^\/sessions\/[^/]+\/messages\/[^/]+\/media\/[a-f0-9]{64}$/.test(path);
+      if (response.status === 404 && isSessionMediaPath
         && reason && ['outside-roots', 'missing', 'unsafe-file', 'too-large', 'changed', 'unsupported-text', 'line-missing'].includes(reason)) {
         throw new ConnectorClientError(404, 'Source preview unavailable', { reason, canApprove: reason === 'outside-roots' && response.headers.get('x-agentopsdeck-source-approval') === 'available' });
+      }
+      if (response.status === 404 && isSessionMediaPath && response.headers.get('x-agentopsdeck-artifact-approval') === 'available') {
+        throw new ConnectorClientError(404, 'Artifact download approval required', undefined, true);
       }
       // Do not relay arbitrary upstream errors (which may contain credentials).
       if (path.startsWith('/files/')) {
@@ -545,7 +556,7 @@ export function createConnectorClientResolver(hubStore: HubStore, local?: { conn
         throw new ConnectorClientError(403, 'Connector authorization changed');
       }
     };
-    const access = { authorize: guard, ...(connection.nodeId ? { nodeId: connection.nodeId } : {}), domain: JSON.stringify([ownerUserId, version, connection.nodeId, grant?.grantId, grant?.version]),
+    const access = { authorize: guard, ...(connection.nodeId ? { nodeId: connection.nodeId } : {}), ...(grant ? { delegatedGrant: true } : {}), domain: JSON.stringify([ownerUserId, version, connection.nodeId, grant?.grantId, grant?.version]),
       ...(boardBindingsOnly ? { request: boardBindingsOnly === 'file-boards' ? authorizeFileBoardRequest
         : boardBindingsOnly === 'card-files' ? authorizeCardFileRequest
         : boardBindingsOnly === 'content-replicas' ? authorizeContentReplicaRequest : authorizeBoardBindingRequest }

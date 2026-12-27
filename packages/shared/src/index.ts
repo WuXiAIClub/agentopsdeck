@@ -5,6 +5,7 @@ export {
   ANTIGRAVITY_WEEKLY_QUOTA_MIN_REMAINING_MS,
   DEFAULT_ANTIGRAVITY_WEEKLY_QUOTA_GUARD_ACTION,
   evaluateAntigravityWeeklyQuotaGuard,
+  isAntigravityGeminiModel,
   parseAntigravityWeeklyQuotaGuardPolicy,
   resolveAntigravityQuotaGroupName,
   weeklyQuotaGuardToWaitState,

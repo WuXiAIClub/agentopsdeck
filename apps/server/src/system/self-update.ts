@@ -452,6 +452,7 @@ export class AodSelfUpdateService {
   private forceRestartRequested = false;
   private drainWakeup: (() => void) | undefined;
   private pendingPersist: Promise<void> = Promise.resolve();
+  private readonly closeAbort = new AbortController();
   private closed = false;
 
   constructor(deps: SelfUpdateDependencies) {
@@ -843,12 +844,13 @@ export class AodSelfUpdateService {
   }
 
   private async git(repoDir: string, args: string[], timeoutMs = DEFAULT_GIT_TIMEOUT_MS, signal?: AbortSignal): Promise<SelfUpdateCommandResult> {
+    const effectiveSignal = signal ? AbortSignal.any([signal, this.closeAbort.signal]) : this.closeAbort.signal;
     return this.runCommand({
       file: 'git',
       args: ['-c', 'core.hooksPath=/dev/null', ...args],
       cwd: repoDir,
       timeoutMs,
-      signal,
+      signal: effectiveSignal,
     });
   }
 
@@ -1065,10 +1067,13 @@ export class AodSelfUpdateService {
   private async executeUpdate(repoDir: string, branch: string, options: AodSelfUpdateApplyRequest): Promise<void> {
     const remote = this.config.remote;
     try {
+      if (this.closed) return;
       this.state.phase = 'fetching';
       this.persistState();
       await this.git(repoDir, ['fetch', '--prune', remote, branch]);
+      if (this.closed) return;
       const statusOut = await this.git(repoDir, ['status', '--porcelain']);
+      if (this.closed) return;
       const dirty = statusOut.stdout.trim().length > 0;
       this.state.workingTreeDirty = dirty;
       if (dirty) {
@@ -1079,6 +1084,7 @@ export class AodSelfUpdateService {
       this.appendLog(`Fast-forwarding ${branch} from ${remote}/${branch}…`);
       this.persistState();
       const currentBranchOut = await this.git(repoDir, ['rev-parse', '--abbrev-ref', 'HEAD']);
+      if (this.closed) return;
       if (currentBranchOut.stdout.trim() !== branch) {
         try {
           await this.git(repoDir, ['checkout', branch]);
@@ -1086,8 +1092,11 @@ export class AodSelfUpdateService {
           await this.git(repoDir, ['checkout', '-B', branch, `${remote}/${branch}`]);
         }
       }
+      if (this.closed) return;
       await this.git(repoDir, ['merge', '--ff-only', `${remote}/${branch}`]);
+      if (this.closed) return;
       const newHeadOut = await this.git(repoDir, ['rev-parse', 'HEAD']);
+      if (this.closed) return;
       const targetCommit = newHeadOut.stdout.trim();
       this.state.targetCommit = targetCommit;
       this.state.localCommit = targetCommit;
@@ -1102,6 +1111,7 @@ export class AodSelfUpdateService {
       this.persistState();
 
       if (!options.skipInstall) {
+        if (this.closed) return;
         this.state.phase = 'installing';
         this.appendLog('Installing workspace dependencies with pnpm…');
         this.persistState();
@@ -1113,8 +1123,10 @@ export class AodSelfUpdateService {
             args: installArgs,
             cwd: repoDir,
             timeoutMs: DEFAULT_BUILD_TIMEOUT_MS,
+            signal: this.closeAbort.signal,
           });
         } catch (installErr) {
+          if (this.closed) return;
           if (!this.config.ignoreScripts && isMissingNativeBuildToolError(installErr)) {
             this.appendLog('Native build tool unavailable during pnpm install; retrying with --ignore-scripts…');
             this.persistState();
@@ -1123,6 +1135,7 @@ export class AodSelfUpdateService {
               args: ['install', '--frozen-lockfile', '--prod=false', '--ignore-scripts'],
               cwd: repoDir,
               timeoutMs: DEFAULT_BUILD_TIMEOUT_MS,
+              signal: this.closeAbort.signal,
             });
           } else {
             throw installErr;
@@ -1130,6 +1143,7 @@ export class AodSelfUpdateService {
         }
       }
 
+      if (this.closed) return;
       this.state.phase = 'building';
       this.appendLog('Building shared, server, and web workspaces…');
       this.persistState();
@@ -1142,8 +1156,10 @@ export class AodSelfUpdateService {
         cwd: repoDir,
         timeoutMs: DEFAULT_BUILD_TIMEOUT_MS,
         envOverrides: buildEnvOverrides,
+        signal: this.closeAbort.signal,
       });
 
+      if (this.closed) return;
       if (this.config.releasesDir && this.config.currentSymlink && !options.dryRun) {
         this.state.phase = 'staging';
         const safeBranch = branch.replace(/[^A-Za-z0-9._-]/g, '-');
@@ -1151,14 +1167,17 @@ export class AodSelfUpdateService {
         this.appendLog(`Staging candidate release at ${destination}…`);
         this.persistState();
         const staged = await this.stageRelease({ repoDir, destination });
+        if (this.closed) return;
         this.state.stagedReleaseDir = staged.destination;
         this.swapSymlink(staged.destination, this.config.currentSymlink);
         this.appendLog(`Switched current release symlink to ${staged.destination}.`);
         this.persistState();
       }
 
+      if (this.closed) return;
       if (this.config.systemdUnit && options.restart !== false && !options.dryRun) {
         const remainingActive = await this.waitForGracefulDrain(options);
+        if (this.closed) return;
         if (remainingActive.length > 0 && options.autoResumeOnTimeout !== false) {
           const interruptedAt = this.now();
           const ledgerEntries: RestartResumeLedgerEntry[] = remainingActive.map(session => ({
@@ -1193,6 +1212,7 @@ export class AodSelfUpdateService {
         : `Update completed at ${targetCommit.slice(0, 7)}.`);
       this.persistState();
     } catch (error) {
+      if (this.closed) return;
       const message = extractCommandFailureMessage(error);
       this.state.phase = 'failed';
       this.state.finishedAt = this.now();
@@ -1335,6 +1355,7 @@ export class AodSelfUpdateService {
 
   close(): void {
     this.closed = true;
+    this.closeAbort.abort();
     this.drainWakeup?.();
     if (this.autoCheckInitialTimer) {
       clearTimeout(this.autoCheckInitialTimer);

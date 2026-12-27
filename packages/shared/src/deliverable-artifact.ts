@@ -7,7 +7,7 @@ export type DeliverableArtifactReference = {
 const DELIVERABLE_EXT_PATTERN = '(?:apk|aab|ipa|zip|tar\\.gz|tgz|tar\\.bz2|tar\\.xz|tar|gz|7z|dmg|pkg|exe|msi|deb|rpm|appimage|pdf|docx|xlsx|pptx|csv|epub|mp3|wav|mp4|mov|webm)';
 const DELIVERABLE_EXT_RE = new RegExp(`\\.${DELIVERABLE_EXT_PATTERN}$`, 'i');
 const FENCED_PATH_RE = new RegExp(
-  `(?:^|[\\s"'=])((?:file://(?:localhost)?)?(?:/(?!/)[^\\s"'<>|;()\\x00-\\x1f\\x7f]+?|[A-Za-z]:[\\\\/][^\\s"'<>|;()\\x00-\\x1f\\x7f]+?)\\.${DELIVERABLE_EXT_PATTERN})(?=[\\s"'<>|;),]|$)`,
+  `(?:^|[\\s"'=])((?:file://(?:localhost)?)?(?:/(?!/)[^\\s"'<>|;()=\\x00-\\x1f\\x7f]{1,4096}?|[A-Za-z]:[\\\\/][^\\s"'<>|;()=\\x00-\\x1f\\x7f]{1,4096}?)\\.${DELIVERABLE_EXT_PATTERN})(?=[\\s"'<>|;),]|$)`,
   'gim',
 );
 const MAX_DELIVERABLE_REFS = 16;

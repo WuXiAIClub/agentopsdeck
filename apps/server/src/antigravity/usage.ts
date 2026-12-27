@@ -47,11 +47,16 @@ export function createAntigravityUsageReader(config: AntigravityConfig, now: () 
   let inflight: Promise<AntigravityUsage> | undefined;
   let cached: { expiresAt: number; value: AntigravityUsage } | undefined;
   let retryAfter = 0;
-  return async (): Promise<AntigravityUsage> => {
-    if (inflight) return inflight;
+  return async (options?: { forceRefresh?: boolean }): Promise<AntigravityUsage> => {
+    const forceRefresh = options?.forceRefresh === true;
+    if (inflight) {
+      const currentInflight = inflight;
+      if (!forceRefresh) return currentInflight;
+      try { await currentInflight; } catch { /* Start a fresh forced read after prior inflight settles. */ }
+    }
     const current = now();
-    if (cached && current < cached.expiresAt) return cached.value;
-    if (current < retryAfter) {
+    if (!forceRefresh && cached && current < cached.expiresAt) return cached.value;
+    if (!forceRefresh && current < retryAfter) {
       if (cached) return cached.value;
       throw unavailable();
     }

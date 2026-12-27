@@ -27,7 +27,7 @@ export type AntigravityWeeklyQuotaGuardListener = {
 
 export type AntigravityWeeklyQuotaGuardOptions = {
   config: AntigravityConfig;
-  readUsage?: () => Promise<AntigravityUsage>;
+  readUsage?: (options?: { forceRefresh?: boolean }) => Promise<AntigravityUsage>;
   now?: () => number;
   pollIntervalMs?: number;
   persist?: boolean;
@@ -66,7 +66,7 @@ async function writePersistedPolicy(filePath: string, policy: AntigravityWeeklyQ
  * until the weekly window reaches <= 24h remaining (or quota resets / policy lowers). */
 export class AntigravityWeeklyQuotaGuard {
   private readonly config: AntigravityConfig;
-  private readonly readUsageFn: () => Promise<AntigravityUsage>;
+  private readonly readUsageFn: (options?: { forceRefresh?: boolean }) => Promise<AntigravityUsage>;
   private readonly nowFn: () => number;
   private readonly pollIntervalMs: number;
   private readonly persist: boolean;
@@ -144,20 +144,23 @@ export class AntigravityWeeklyQuotaGuard {
         /* Keep last known usage snapshot if /usage fails transiently. */
       }
     }
-    const status = this.reconcileStatus();
+    const status = this.reconcileStatus(undefined, true);
     return { policy: this.getPolicy(), status };
   }
 
-  async readUsage(): Promise<AntigravityUsage> {
+  async readUsage(options?: { forceRefresh?: boolean }): Promise<AntigravityUsage> {
     this.ensureLoaded();
-    const usage = await this.readUsageFn();
+    const usage = await this.readUsageFn(options);
     this.lastUsage = usage;
     this.reconcileStatus();
     return usage;
   }
 
-  async readUsageAndSnapshot(model?: string): Promise<{ usage: AntigravityUsage; quotaGuard: AntigravityQuotaGuardSnapshot }> {
-    const usage = await this.readUsage();
+  async readUsageAndSnapshot(
+    model?: string,
+    options?: { forceRefresh?: boolean },
+  ): Promise<{ usage: AntigravityUsage; quotaGuard: AntigravityQuotaGuardSnapshot }> {
+    const usage = await this.readUsage(options);
     return {
       usage,
       quotaGuard: {
@@ -184,7 +187,8 @@ export class AntigravityWeeklyQuotaGuard {
     const now = this.nowFn();
     const status = this.cachedStatus(model);
     if (!status.active || !status.resumeAt || status.resumeAt <= now) return undefined;
-    if (this.waitAnchorAt === undefined || this.waitAnchorResumeAt !== status.resumeAt) {
+    if (this.waitAnchorAt === undefined || this.waitAnchorResumeAt === undefined
+      || Math.abs(this.waitAnchorResumeAt - status.resumeAt) > 60_000) {
       this.waitAnchorAt = now;
       this.waitAnchorResumeAt = status.resumeAt;
     }
@@ -225,12 +229,13 @@ export class AntigravityWeeklyQuotaGuard {
     this.listeners.clear();
   }
 
-  private reconcileStatus(model?: string): AntigravityWeeklyQuotaGuardStatus {
+  private reconcileStatus(model?: string, forceNotify = false): AntigravityWeeklyQuotaGuardStatus {
     const overall = evaluateAntigravityWeeklyQuotaGuard(this.lastUsage, this.policy, this.nowFn());
     const previouslyActive = this.wasActive;
     this.wasActive = overall.active;
     if (overall.active && overall.resumeAt) {
-      if (this.waitAnchorAt === undefined || this.waitAnchorResumeAt !== overall.resumeAt) {
+      if (this.waitAnchorAt === undefined || this.waitAnchorResumeAt === undefined
+        || Math.abs(this.waitAnchorResumeAt - overall.resumeAt) > 60_000) {
         this.waitAnchorAt = this.nowFn();
         this.waitAnchorResumeAt = overall.resumeAt;
       }
@@ -250,7 +255,7 @@ export class AntigravityWeeklyQuotaGuard {
           try { listener.onLift?.(); } catch { /* ignore observer errors */ }
         }
       }
-      if (overall.active !== previouslyActive) {
+      if (overall.active !== previouslyActive || forceNotify) {
         for (const listener of this.listeners) {
           try { listener.onStateChange?.(overall); } catch { /* ignore observer errors */ }
         }

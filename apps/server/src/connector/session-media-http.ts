@@ -55,6 +55,10 @@ export function registerSessionMediaRoutes(app: Hono, deps: {
       request.signal.throwIfAborted();
       if (expected && (expected.readerId !== observation.readerId || expected.nativeSessionId !== observation.nativeSessionId)) throw new HTTPException(403);
       expected ??= { readerId: observation.readerId, nativeSessionId: observation.nativeSessionId };
+      if (request.headers.get('x-agentopsdeck-delegated-grant') === '1') {
+        if (approval) throw new HTTPException(403, { message: 'Delegated grants cannot approve host files' });
+        observation = { ...observation, mayApprove: false, mayApproveAdmin: false };
+      }
       if (!deps.access || !observation.durable) {
         const message = messageFor(key, messageId);
         observation = { ...observation, source: message && [...sourceReferenceMedia(message), ...artifactCandidateMedia(message)].find(row => mediaResourceId(row.url) === resourceId) || null };
