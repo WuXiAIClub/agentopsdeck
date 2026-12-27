@@ -28,6 +28,7 @@ export function registerApplicationAuthorization(app: Hono, deps: {
   diagnostics?: PerformanceDiagnostics;
   readWaitMs?: number;
   trafficGuard?: TrafficGuard;
+  internalRequests?: WeakSet<Request>;
 }) {
   const persistence = new AuthRoutePersistence(deps.diagnostics);
   const reads = new AuthRouteReadWait(persistence, deps.diagnostics, deps.readWaitMs);
@@ -44,7 +45,8 @@ export function registerApplicationAuthorization(app: Hono, deps: {
     const isPeer = deps.hasHub && isFederatedPeerRequest(c.req.raw);
     const isConnector = path.startsWith('/api/connector/v1/');
     const isHealth = path === '/api/health' || path === '/api/health/ready';
-    const trackTraffic = c.req.method !== 'OPTIONS' && !isHealth && !isConnector && !isPeer;
+    const isInternal = deps.internalRequests?.has(c.req.raw) === true;
+    const trackTraffic = c.req.method !== 'OPTIONS' && !isHealth && !isConnector && !isPeer && !isInternal;
     const subject = trackTraffic ? trafficGuardSubject(c.req.raw) : '';
     if (trackTraffic) {
       const gate = trafficGuard.check(subject);

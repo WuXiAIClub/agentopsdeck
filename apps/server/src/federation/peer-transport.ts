@@ -230,7 +230,8 @@ export function createPeerSignatureVerifier(
       bucket = new Map();
       seenByPeer.set(colonFp, bucket);
     }
-    bucket.set(nonce, now + maxSkewMs + 30_000);
+    const ts = Number(tsRaw);
+    bucket.set(nonce, Math.max(ts, now) + maxSkewMs + 30_000);
     totalNonces++;
     return { ok: true, recipient: structuredClone(peer) };
   };
@@ -287,7 +288,6 @@ const maxBytes = 8 * 1024 * 1024;
 const maxProxyResponseBytes = 64 * 1024 * 1024;
 const PROXY_PASSTHROUGH_HEADERS = [
   'content-disposition',
-  'content-length',
   'x-agentopsdeck-artifact-approval',
   'x-agentopsdeck-source-approval',
   'x-agentopsdeck-source-error',
@@ -409,6 +409,7 @@ export function peerServer(identity: PeerIdentity, routes: readonly PeerRoute[] 
             if (size > limit) { res.writeHead(413).end(); return; }
             chunks.push(chunk);
           }
+          req.setTimeout(0);
           payload = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
         }
         const isStream = /^\/sessions\/[a-f0-9-]{36}\/stream(?:\?|$)/.test(path);
@@ -416,7 +417,7 @@ export function peerServer(identity: PeerIdentity, routes: readonly PeerRoute[] 
         res.once('close', () => disconnected.abort());
         const requestSignal = isStream
           ? disconnected.signal
-          : AbortSignal.any([disconnected.signal, AbortSignal.timeout(path === '/hub-proxy' ? 20000 : isCommand ? 15000 : 5000)]);
+          : AbortSignal.any([disconnected.signal, AbortSignal.timeout(path === '/hub-proxy' ? 60000 : isCommand ? 15000 : 5000)]);
         const response = await handle(structuredClone(peer), new Request('https://peer.invalid' + path,
           { method: req.method!, ...(payload !== undefined ? { body: payload } : {}), signal: requestSignal }));
         const contentType = response.headers.get('content-type') || 'application/json';
@@ -470,6 +471,7 @@ export function peerServer(identity: PeerIdentity, routes: readonly PeerRoute[] 
           return;
         }
         res.setHeader('Content-Type', contentType);
+        let compressedUsed = false;
         const compressible = (req.method === 'GET' || path === '/hub-proxy')
           && response.status === 200
           && JSON_CONTENT_TYPE_RE.test(contentType);
@@ -482,9 +484,16 @@ export function peerServer(identity: PeerIdentity, routes: readonly PeerRoute[] 
               const compressed = await compressPeerBody(rawBody, encoding);
               if (compressed.length < rawBody.length) {
                 outBody = compressed;
+                compressedUsed = true;
                 res.setHeader('Content-Encoding', encoding);
               }
             }
+          }
+        }
+        if (path === '/hub-proxy' && !compressedUsed) {
+          const upstreamLen = response.headers.get('content-length');
+          if (upstreamLen && /^\d+$/.test(upstreamLen) && (outBody.length === 0 || Number(upstreamLen) === outBody.length)) {
+            res.setHeader('content-length', upstreamLen);
           }
         }
         res.writeHead(response.status).end(outBody);
@@ -493,6 +502,8 @@ export function peerServer(identity: PeerIdentity, routes: readonly PeerRoute[] 
         else if (!res.writableEnded && !res.destroyed) res.end();
       }
     });
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 70_000;
   const unsubscribe = registry.subscribe(() => {
     server.setSecureContext({
       cert: identity.cert,
@@ -553,7 +564,7 @@ export async function handleSignedPeerHttp(
   try {
     const requestSignal = isStream
       ? req.signal
-      : AbortSignal.any([req.signal, AbortSignal.timeout(path === '/hub-proxy' ? 20000 : isCommand ? 15000 : 5000)]);
+      : AbortSignal.any([req.signal, AbortSignal.timeout(path === '/hub-proxy' ? 60000 : isCommand ? 15000 : 5000)]);
     const response = await handle(verified.recipient, new Request('https://peer.invalid' + path, {
       method: verb,
       ...(payload !== undefined ? { body: payload } : {}),
@@ -573,10 +584,18 @@ export async function handleSignedPeerHttp(
     const headers = new Headers({ 'cache-control': 'private, no-store' });
     const etag = response.headers.get('etag');
     if (etag) headers.set('etag', etag);
+    if (path === '/hub-proxy') {
+      for (const name of PROXY_PASSTHROUGH_HEADERS) {
+        const val = response.headers.get(name);
+        if (val && val.length <= 1024 && !/[\r\n\0]/.test(val)) headers.set(name, val);
+      }
+    }
     if (response.status === 304) return new Response(null, { status: 304, headers });
     const body = Buffer.from(await response.arrayBuffer());
-    if (body.length > maxBytes) return new Response(null, { status: 503, headers: { 'cache-control': 'private, no-store' } });
+    const responseLimit = path === '/hub-proxy' ? maxProxyResponseBytes : maxBytes;
+    if (body.length > responseLimit) return new Response(null, { status: 503, headers: { 'cache-control': 'private, no-store' } });
     let outBody: Buffer = body;
+    let compressedUsed = false;
     headers.set('content-type', contentType);
     const compressible = (verb === 'GET' || path === '/hub-proxy')
       && response.status === 200
@@ -589,9 +608,16 @@ export async function handleSignedPeerHttp(
           const compressed = await compressPeerBody(body, encoding);
           if (compressed.length < body.length) {
             outBody = compressed;
+            compressedUsed = true;
             headers.set('content-encoding', encoding);
           }
         }
+      }
+    }
+    if (path === '/hub-proxy' && !compressedUsed) {
+      const upstreamLen = response.headers.get('content-length');
+      if (upstreamLen && /^\d+$/.test(upstreamLen) && (outBody.length === 0 || Number(upstreamLen) === outBody.length)) {
+        headers.set('content-length', upstreamLen);
       }
     }
     return new Response(response.status === 204 ? null : new Uint8Array(outBody), { status: response.status, headers });
@@ -768,6 +794,11 @@ export function httpsSignedDispatch(
                   const val = incoming.headers[name];
                   if (typeof val === 'string' && val && val.length <= 1024 && !/[\r\n\0]/.test(val)) headers[name] = val;
                 }
+                const upstreamLen = incoming.headers['content-length'];
+                if (!contentEncoding && typeof upstreamLen === 'string' && /^\d+$/.test(upstreamLen)
+                  && (decoded.length === 0 || Number(upstreamLen) === decoded.length)) {
+                  headers['content-length'] = upstreamLen;
+                }
               }
               resolve(new Response(status === 204 ? null : new Uint8Array(decoded), { status, ...(Object.keys(headers).length ? { headers } : {}) }));
             } catch (err) {
@@ -777,7 +808,9 @@ export function httpsSignedDispatch(
         });
       });
       req.on('error', err => {
-        if (!responded && !isStream && allowReuse && req.reusedSocket && verb === 'GET' && !signal.aborted) {
+        const canRetryIdempotent = verb === 'GET'
+          || (path === '/hub-proxy' && (submission?.method === 'GET' || submission?.method === 'HEAD'));
+        if (!responded && !isStream && allowReuse && req.reusedSocket && canRetryIdempotent && !signal.aborted) {
           sendOnce(false).then(resolve, reject);
           return;
         }
@@ -882,6 +915,11 @@ export function peerDispatch(origin: string, identity: PeerIdentity, route: Peer
                   const val = incoming.headers[name];
                   if (typeof val === 'string' && val && val.length <= 1024 && !/[\r\n\0]/.test(val)) headers[name] = val;
                 }
+                const upstreamLen = incoming.headers['content-length'];
+                if (!contentEncoding && typeof upstreamLen === 'string' && /^\d+$/.test(upstreamLen)
+                  && (decoded.length === 0 || Number(upstreamLen) === decoded.length)) {
+                  headers['content-length'] = upstreamLen;
+                }
               }
               resolve(new Response(status === 204 ? null : new Uint8Array(decoded), { status, ...(Object.keys(headers).length ? { headers } : {}) }));
             } catch (err) {
@@ -891,7 +929,9 @@ export function peerDispatch(origin: string, identity: PeerIdentity, route: Peer
         });
       });
       req.on('error', err => {
-        if (!responded && !isStream && allowReuse && req.reusedSocket && verb === 'GET' && !signal.aborted) {
+        const canRetryIdempotent = verb === 'GET'
+          || (path === '/hub-proxy' && (submission?.method === 'GET' || submission?.method === 'HEAD'));
+        if (!responded && !isStream && allowReuse && req.reusedSocket && canRetryIdempotent && !signal.aborted) {
           sendOnce(false).then(resolve, reject);
           return;
         }

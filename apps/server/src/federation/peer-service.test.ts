@@ -788,7 +788,7 @@ test('tunnel hardening: per-peer nonce isolation, pre-auth body skip, hub-proxy 
   writeFileSync(pubCfg, JSON.stringify({
     publication: {
       cert: edgeCertFile, key: edgeKeyFile, ca: peerBFile, host: '127.0.0.1', port: mTlsPort,
-      recipients: [{ hubId: 'hub-b', bindingId: 'pair-b', subject: 'bob', certificate: peerBFile, sessions: {} }],
+      recipients: [{ hubId: 'hub-b', bindingId: 'pair-b', subject: 'bob', certificate: peerBFile, sessions: {}, allowFullProxy: true }],
       offers: [],
     },
   }));
@@ -814,4 +814,99 @@ test('tunnel hardening: per-peer nonce isolation, pre-auth body skip, hub-proxy 
   });
   assert.equal(ipcRes.status, 200);
   assert.equal(ipcRes.headers.get('content-encoding'), 'br');
+  assert.equal(ipcRes.headers.get('content-length'), null);
+});
+
+test('PR1 hardening: handleSignedPeerHttp 64MiB + passthrough headers + compression framing, scoped hub-proxy, and future nonce replay', async t => {
+  const {
+    createPeerRouteRegistry,
+    createPeerSignatureVerifier,
+    handleSignedPeerHttp,
+    PEER_RELAY_PREFIX,
+    signPeerRequest,
+  } = await import('./peer-transport.js');
+  const dir = mkdtempSync(join(tmpdir(), 'aod-fed-pr1-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  function makeCert(name: string) {
+    const key = join(dir, name + '.key'), cert = join(dir, name + '.crt');
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256',
+      '-nodes', '-days', '1', '-subj', '/CN=' + name, '-addext', 'subjectAltName=IP:127.0.0.1',
+      '-keyout', key, '-out', cert], { stdio: 'ignore' });
+    return { key: readFileSync(key), cert: readFileSync(cert) };
+  }
+  const peerB = makeCert('peer-b-pr1');
+  const nodeId = 'node_00000000-0000-4000-8000-0000000000b9';
+  const recB = { binding: { nodeId, hubId: 'hub-b', bindingId: 'pair-b' }, actor: { issuer: 'hub-b', subject: 'bob' } };
+  const registry = createPeerRouteRegistry([{ recipient: recB, certificate: peerB.cert }]);
+  let fakeNow = 1_700_000_000_000;
+  const verifier = createPeerSignatureVerifier(registry, { maxSkewMs: 120_000, now: () => fakeNow });
+
+  // 1. Future-dated nonce stays blocked until ts + maxSkewMs + 30_000 (not merely now + maxSkewMs + 30_000)
+  const futureTs = fakeNow + 100_000;
+  const signed = signPeerRequest(peerB, 'GET', '/invitations/pending', Buffer.alloc(0), futureTs);
+  assert.equal(verifier({ method: 'GET', path: '/invitations/pending', headers: new Headers(signed), body: Buffer.alloc(0) }).ok, true);
+  // Advance past original now + 120_000 + 30_000, while still inside futureTs + 120_000!
+  fakeNow = 1_700_000_000_000 + 160_000;
+  const replay = verifier({ method: 'GET', path: '/invitations/pending', headers: new Headers(signed), body: Buffer.alloc(0) });
+  assert.deepEqual(replay, { ok: false, status: 401 });
+
+  // 2. handleSignedPeerHttp forwards passthrough headers and > 8MiB binary downloads on /hub-proxy
+  const proxyPayload = Buffer.from(JSON.stringify({ method: 'GET', path: '/api/hub/v1/sessions/local%3As1/messages/m1/media/' + 'a'.repeat(64) }));
+  const bigBin = new Uint8Array(9 * 1024 * 1024);
+  bigBin[0] = 0x50;
+  bigBin[1] = 0x4b;
+  const dlHeaders = {
+    'content-type': 'application/json',
+    ...signPeerRequest(peerB, 'POST', '/hub-proxy', proxyPayload, fakeNow),
+  };
+  const dlRes = await handleSignedPeerHttp(
+    new Request(`https://peer.local${PEER_RELAY_PREFIX}/hub-proxy`, { method: 'POST', headers: dlHeaders, body: proxyPayload }),
+    verifier,
+    () => new Response(bigBin, {
+      status: 200,
+      headers: {
+        'content-type': 'application/vnd.android.package-archive',
+        'content-disposition': 'attachment; filename="demo.apk"',
+        'content-length': String(bigBin.byteLength),
+        'x-agentopsdeck-artifact-approval': 'available',
+      },
+    }),
+  );
+  assert.equal(dlRes.status, 200);
+  assert.equal(dlRes.headers.get('content-disposition'), 'attachment; filename="demo.apk"');
+  assert.equal(dlRes.headers.get('x-agentopsdeck-artifact-approval'), 'available');
+  assert.equal(dlRes.headers.get('content-length'), String(bigBin.byteLength));
+  assert.equal((await dlRes.arrayBuffer()).byteLength, bigBin.byteLength);
+
+  // 3. Compressed JSON response through handleSignedPeerHttp strips uncompressed Content-Length
+  const jsonPayload = Buffer.from(JSON.stringify({ method: 'GET', path: '/api/hub/v1/sessions/state' }));
+  const largeJsonBytes = Buffer.from(JSON.stringify({ items: Array.from({ length: 150 }, (_, i) => ({ i, text: 'compress me '.repeat(4) })) }));
+  const compHeaders = {
+    'content-type': 'application/json',
+    'accept-encoding': 'br',
+    ...signPeerRequest(peerB, 'POST', '/hub-proxy', jsonPayload, fakeNow),
+  };
+  const compRes = await handleSignedPeerHttp(
+    new Request(`https://peer.local${PEER_RELAY_PREFIX}/hub-proxy`, { method: 'POST', headers: compHeaders, body: jsonPayload }),
+    verifier,
+    () => new Response(largeJsonBytes, {
+      status: 200,
+      headers: { 'content-type': 'application/json', 'content-length': String(largeJsonBytes.byteLength) },
+    }),
+  );
+  assert.equal(compRes.status, 200);
+  assert.equal(compRes.headers.get('content-encoding'), 'br');
+  assert.equal(compRes.headers.get('content-length'), null);
+
+  // 4. Default scoped hub-proxy allowlist blocks arbitrary routes and permits only granted session reads
+  const { normalizeScopedHubProxyPath } = await import('./hub-proxy-path.js');
+  const allowed = new Set(['local:s1', 'codex:s1']);
+  assert.equal(normalizeScopedHubProxyPath('/api/files/read?path=/etc/passwd', 'GET', allowed), undefined);
+  assert.equal(normalizeScopedHubProxyPath('/api/hub/v1/sessions/state', 'GET', allowed), undefined);
+  assert.equal(normalizeScopedHubProxyPath('/api/hub/v1/sessions/local%3As2/messages/m1/media/' + 'a'.repeat(64), 'GET', allowed), undefined);
+  assert.equal(normalizeScopedHubProxyPath('/api/hub/v1/sessions/local%3As1/messages/m1/media/' + 'a'.repeat(64) + '/approval', 'POST', allowed), undefined);
+  assert.equal(
+    normalizeScopedHubProxyPath('/api/hub/v1/sessions/local%3As1/messages/m1/media/' + 'a'.repeat(64), 'GET', allowed),
+    '/api/hub/v1/sessions/local%3As1/messages/m1/media/' + 'a'.repeat(64),
+  );
 });

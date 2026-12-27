@@ -116,7 +116,17 @@ function callMain<T>(payload: WorkerToMainRpcPayload, signal?: AbortSignal): Pro
         reject(err);
       },
     });
-    port.postMessage({ kind: 'rpc', id, ...payload });
+    const transfer: ArrayBuffer[] = [];
+    if (payload.method === 'hubProxy' && payload.input.body instanceof Uint8Array && payload.input.body.byteLength > 0) {
+      const tight = payload.input.body.byteOffset === 0
+        && payload.input.body.byteLength === payload.input.body.buffer.byteLength
+        && payload.input.body.buffer instanceof ArrayBuffer
+        ? payload.input.body
+        : new Uint8Array(payload.input.body);
+      payload.input.body = tight;
+      if (tight.buffer instanceof ArrayBuffer) transfer.push(tight.buffer);
+    }
+    port.postMessage({ kind: 'rpc', id, ...payload }, transfer);
   });
 }
 

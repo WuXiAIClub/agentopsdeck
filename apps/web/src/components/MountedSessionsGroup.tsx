@@ -238,6 +238,7 @@ function Sharing({
   const [pairBindingId, setPairBindingId] = useState('');
   const [pairLabel, setPairLabel] = useState('');
   const [pairTransport, setPairTransport] = useState<'https-signed' | 'mtls'>('mtls');
+  const [pairAllowFullProxy, setPairAllowFullProxy] = useState(false);
 
   const [revision, reload] = useState(0);
   const [before, setBefore] = useState(0);
@@ -571,7 +572,14 @@ function Sharing({
 
     if (mode === 'both') {
       void change(async (client, signal) => {
-        await client.addRecipientPairing({ bindingId, hubId, subject, certificatePem: clientCertificatePem, label: pairLabel }, signal);
+        await client.addRecipientPairing({
+          bindingId,
+          hubId,
+          subject,
+          certificatePem: clientCertificatePem,
+          label: pairLabel,
+          allowFullProxy: pairAllowFullProxy,
+        }, signal);
         await client.addImportPairing({
           bindingId,
           nodeId,
@@ -585,6 +593,7 @@ function Sharing({
           setPairBindingId('');
           setPairLabel('');
           setPairTransport('mtls');
+          setPairAllowFullProxy(false);
           if (layout === 'management') setPairingOpen(false);
         }
         return t('Bidirectional pairing added.');
@@ -594,11 +603,19 @@ function Sharing({
 
     if (mode === 'recipient') {
       void change(async (client, signal) => {
-        await client.addRecipientPairing({ bindingId, hubId, subject, certificatePem: clientCertificatePem, label: pairLabel }, signal);
+        await client.addRecipientPairing({
+          bindingId,
+          hubId,
+          subject,
+          certificatePem: clientCertificatePem,
+          label: pairLabel,
+          allowFullProxy: pairAllowFullProxy,
+        }, signal);
         if (!signal.aborted) {
           setPairJson('');
           setPairBindingId('');
           setPairLabel('');
+          setPairAllowFullProxy(false);
           if (layout === 'management') setPairingOpen(false);
         }
         return t('Recipient pairing added.');
@@ -1039,6 +1056,21 @@ function Sharing({
               </select>
             </label>
           )}
+          {settings.canAddRecipient && (
+            <label className="flex items-start gap-2 rounded-md border border-slate-200/80 px-2 py-1.5 text-[11px] dark:border-slate-700/70">
+              <input
+                type="checkbox"
+                name="pairAllowFullProxy"
+                className="mt-0.5"
+                checked={pairAllowFullProxy}
+                onChange={e => setPairAllowFullProxy(e.target.checked)}
+              />
+              <span>
+                <span className="font-medium text-slate-700 dark:text-slate-200">{t('Allow full Hub proxy (owned Hubs only)')}</span>
+                <span className="block text-[10px] text-slate-500">{t('Default: shared resources only. Enable only for Hubs you own.')}</span>
+              </span>
+            </label>
+          )}
           <div className="flex flex-wrap gap-1.5">
             {settings.canAddRecipient && <Button size="sm" type="button" disabled={busy || !pairBindingId.trim() || !pairJson.trim() || (parsedPairCard?.valid === true && !parsedPairCard.hasRecipient)}
               onClick={() => submitPairing('recipient')}>{t('Add recipient pairing')}</Button>}
@@ -1138,8 +1170,32 @@ function Sharing({
     {settings?.recipients.map(peer => <details key={peer.binding} className="rounded-lg border border-slate-200/80 p-2 dark:border-slate-700/70">
       <summary className="cursor-pointer font-medium">
         {peer.label ? `${peer.label} (${peer.binding})` : peer.binding} · {peer.shares.length}
+        <span className={peer.allowFullProxy
+          ? 'ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+          : 'ml-1.5 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300'}>
+          {peer.allowFullProxy ? t('Full proxy') : t('Shared only')}
+        </span>
       </summary>
       <p className="mt-1 break-all text-xs text-slate-500">{peer.subject} · {peer.hub}</p>
+      {peer.dynamic && (
+        <label className="mt-1.5 flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
+          <input
+            type="checkbox"
+            name={`allowFullProxy-${peer.binding}`}
+            checked={peer.allowFullProxy}
+            disabled={busy}
+            onChange={e => {
+              const next = e.target.checked;
+              if (next && !window.confirm(t('Enable full Hub proxy for this recipient? Only enable for Hubs you own.'))) return;
+              void change(async (client, signal) => {
+                await client.setRecipientFullProxy(peer.binding, next, signal);
+                return next ? t('Full Hub proxy enabled.') : t('Full Hub proxy disabled.');
+              });
+            }}
+          />
+          <span>{t('Allow full Hub proxy (owned Hubs only)')}</span>
+        </label>
+      )}
       {peer.dynamic && <Button size="sm" variant="ghost" disabled={busy} onClick={() => {
         if (!window.confirm(t('Permanently disconnect these pairings? Chat access, layouts and creation will stop. Reconnecting requires new pairing IDs.'))) return;
         void change(async (client, signal) => {
@@ -1277,6 +1333,21 @@ function Sharing({
             <div className="mt-1 text-slate-500">{t('Excludes attachments, tools, and approvals.')}</div>
           </div>
         )}
+        {settings.canAddRecipient && (
+          <label className="flex items-start gap-2 rounded-lg border border-slate-200/80 px-2.5 py-2 text-xs dark:border-slate-700/70">
+            <input
+              type="checkbox"
+              name="pairAllowFullProxyModal"
+              className="mt-0.5"
+              checked={pairAllowFullProxy}
+              onChange={e => setPairAllowFullProxy(e.target.checked)}
+            />
+            <span>
+              <span className="font-semibold text-slate-700 dark:text-slate-200">{t('Allow full Hub proxy (owned Hubs only)')}</span>
+              <span className="block text-[11px] font-normal text-slate-500">{t('Default: shared resources only. Enable only for Hubs you own.')}</span>
+            </span>
+          </label>
+        )}
         <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200/70 pt-3 dark:border-slate-700/70">
           <Button size="sm" variant="secondary" type="button" disabled={busy || !shareBinding || !shareSessionKey} onClick={() => void runPreview()}>
             {t('Preview what recipient sees')}
@@ -1356,6 +1427,21 @@ function Sharing({
               <option value="https-signed">{t('HTTPS Tunnel')} · {parsedPairCard.relayOrigin}</option>
               {parsedPairCard.origin && <option value="mtls">{t('Direct mTLS')} · {parsedPairCard.origin}</option>}
             </select>
+          </label>
+        )}
+        {settings.canAddRecipient && (
+          <label className="flex items-start gap-2 rounded-lg border border-slate-200/80 px-2.5 py-2 text-xs dark:border-slate-700/70">
+            <input
+              type="checkbox"
+              name="pairAllowFullProxyModal"
+              className="mt-0.5"
+              checked={pairAllowFullProxy}
+              onChange={e => setPairAllowFullProxy(e.target.checked)}
+            />
+            <span>
+              <span className="font-semibold text-slate-700 dark:text-slate-200">{t('Allow full Hub proxy (owned Hubs only)')}</span>
+              <span className="block text-[11px] font-normal text-slate-500">{t('Default: shared resources only. Enable only for Hubs you own.')}</span>
+            </span>
           </label>
         )}
         <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200/70 pt-3 dark:border-slate-700/70">
@@ -1482,8 +1568,32 @@ function Sharing({
               <details key={peer.binding} className="rounded-xl border border-slate-200/80 bg-white/70 p-2.5 text-xs dark:border-slate-700/70 dark:bg-slate-900/50">
                 <summary className="cursor-pointer font-bold text-slate-800 dark:text-slate-100">
                   {peer.label ? `${peer.label} (${peer.binding})` : peer.binding} · {peer.shares.length}
+                  <span className={peer.allowFullProxy
+                    ? 'ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                    : 'ml-1.5 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300'}>
+                    {peer.allowFullProxy ? t('Full proxy') : t('Shared only')}
+                  </span>
                 </summary>
                 <p className="mt-1 break-all text-xs text-slate-500">{peer.subject} · {peer.hub}</p>
+                {peer.dynamic && (
+                  <label className="mt-1.5 flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
+                    <input
+                      type="checkbox"
+                      name={`allowFullProxyMgmt-${peer.binding}`}
+                      checked={peer.allowFullProxy}
+                      disabled={busy}
+                      onChange={e => {
+                        const next = e.target.checked;
+                        if (next && !window.confirm(t('Enable full Hub proxy for this recipient? Only enable for Hubs you own.'))) return;
+                        void change(async (client, signal) => {
+                          await client.setRecipientFullProxy(peer.binding, next, signal);
+                          return next ? t('Full Hub proxy enabled.') : t('Full Hub proxy disabled.');
+                        });
+                      }}
+                    />
+                    <span>{t('Allow full Hub proxy (owned Hubs only)')}</span>
+                  </label>
+                )}
                 {peer.dynamic && <Button size="sm" variant="ghost" disabled={busy} onClick={() => {
                   if (!window.confirm(t('Permanently disconnect these pairings? Chat access, layouts and creation will stop. Reconnecting requires new pairing IDs.'))) return;
                   void change(async (client, signal) => {

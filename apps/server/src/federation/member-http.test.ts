@@ -176,3 +176,65 @@ test('federation /proxy forwards safe download filename, length, and approval he
   assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(res.headers.get('content-security-policy'), 'sandbox');
 });
+
+test('federation memberHttp enforces admin on pairing/imports & bundle, sandboxes PDF/resource HTML, and handles colon bindings', async t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const mounts = new MountStore(db, 'B');
+  const nodeId = 'node_00000000-0000-4000-8000-000000000001';
+  const actor = { issuer: 'B', subject: 'alice' };
+  const binding = { hubId: 'B', bindingId: 'hub:pair', nodeId };
+  const mountId = mounts.attach(actor, binding, '00000000-0000-4000-8000-000000000009', { kind: 'session', nodeId, alias: 's' });
+  const scope = 'e'.repeat(64);
+  let isAdmin = false;
+  const requests = new AsyncHubMemberRequests({ command: async () => ({
+    principal: { userId: 'alice', admin: isAdmin }, recoveryScope: scope,
+  }) } as Pick<AsyncHubMemberOwner, 'command'>);
+  t.after(() => requests.close());
+  let seenProxyPath = '';
+  const app = memberHttp('B', requests, mounts, async () => assert.fail(), [{
+    recipient: { binding, actor },
+    dispatch: async (_target, route, _signal, payload) => {
+      if (route === '/hub-proxy') {
+        seenProxyPath = String((payload as { path: string }).path);
+        return new Response(new Uint8Array([37, 80, 68, 70]), { status: 200, headers: { 'content-type': 'application/pdf' } });
+      }
+      return new Response('<script>alert(1)</script>', { status: 200, headers: { 'content-type': 'text/html' } });
+    },
+  }], undefined, undefined, {
+    canAddImport: () => true,
+    clientCertificatePem: () => 'CLIENT-CERT-PEM',
+    addImport: () => ({ binding: 'x', nodeId, origin: 'https://peer.example.com' }),
+    removeImport: () => true,
+  });
+
+  // Non-admin cannot read clientCertificatePem or mutate /pairing/imports
+  const bundleNonAdmin = await (await app.request('/pairing/bundle')).json() as { clientCertificatePem?: string };
+  assert.equal(bundleNonAdmin.clientCertificatePem, undefined);
+  assert.equal((await app.request('/pairing/imports', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-agentopsdeck-recovery-scope': scope },
+    body: JSON.stringify({ bindingId: 'x', nodeId, origin: 'https://peer.example.com', transport: 'https-signed' }),
+  })).status, 403);
+  assert.equal((await app.request('/pairing/imports/x', {
+    method: 'DELETE',
+    headers: { 'x-agentopsdeck-recovery-scope': scope },
+  })).status, 403);
+
+  // /mounts/:mount/resource/:kind downgrades text/html to attachment + sandbox + nosniff
+  const xssRes = await app.request(`/mounts/${mountId}/resource/files`);
+  assert.equal(xssRes.status, 200);
+  assert.equal(xssRes.headers.get('content-type'), 'application/octet-stream');
+  assert.equal(xssRes.headers.get('content-security-policy'), 'sandbox');
+  assert.equal(xssRes.headers.get('x-content-type-options'), 'nosniff');
+
+  // Admin receives clientCertificatePem, colon binding strips cleanly, and PDF gets CSP sandbox
+  isAdmin = true;
+  const bundleAdmin = await (await app.request('/pairing/bundle')).json() as { clientCertificatePem?: string };
+  assert.equal(bundleAdmin.clientCertificatePem, 'CLIENT-CERT-PEM');
+  const pdfRes = await app.request('/proxy/hub:pair/api/hub/v1/sessions/local%3A1/messages/m1/media/' + 'b'.repeat(64));
+  assert.equal(pdfRes.status, 200);
+  assert.equal(seenProxyPath, '/api/hub/v1/sessions/local%3A1/messages/m1/media/' + 'b'.repeat(64));
+  assert.equal(pdfRes.headers.get('content-security-policy'), 'sandbox');
+  assert.equal(pdfRes.headers.get('x-content-type-options'), 'nosniff');
+});

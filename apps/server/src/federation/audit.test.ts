@@ -61,5 +61,28 @@ test('FederationAuditLog records Hub/sender provenance and attaches origins to u
   assert.equal(enriched[2]?.federationOrigin, undefined);
   assert.equal(sanitizeSenderLabel('  bob\x00  '), 'bob');
   assert.equal(sanitizeSenderLabel('   '), undefined);
+
+  // Duplicate commandId never overwrites prior audit row, and failed sends are excluded from origins
+  const firstId = all[1]!.id;
+  log.record({
+    id: 'cmd-1',
+    ts: now + 2000,
+    event: 'remote_command',
+    bindingId: 'pigclaw-kerosaod',
+    hubId: 'hub-85',
+    actorSubject: 'alice',
+    sessionKey: 'codex:s1',
+    action: 'send',
+    textChars: 6,
+    mediaCount: 0,
+    textPreview: 'failed',
+    status: 403,
+  });
+  const after = log.recent({ limit: 10 });
+  assert.equal(after.length, 3);
+  assert.ok(after.some(e => e.id === firstId && e.status === 202));
+  const origins = log.originsForSession('codex:s1');
+  assert.equal(origins.length, 1);
+  assert.equal(origins[0]?.status, 202);
   db.close();
 });

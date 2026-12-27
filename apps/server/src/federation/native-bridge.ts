@@ -212,6 +212,11 @@ export function createSurfaceNativeBridge(surface: {
         }
         return { ok: true as const, commandId: input.commandId, status: 'interrupt_requested' };
       }
+      if (isBlockedControlCommand(input.text ?? '')) {
+        const err = new Error('Control slash commands are not permitted for federated participants') as Error & { status?: number };
+        err.status = 403;
+        throw err;
+      }
       const res = await surface.app.fetch(new Request(
         `http://local.invalid/api/connector/v1/sessions/${encodeURIComponent(sessionKey)}/messages`,
         {

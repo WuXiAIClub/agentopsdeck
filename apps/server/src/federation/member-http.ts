@@ -61,7 +61,7 @@ export type Management = {
     grants: Array<{ id: string; alias: string; sessionKey: string; state: 'pending' | 'accepted' }>;
   } | undefined;
   list(owner: string): { binding: string; hub: string; subject: string; aliases: string[]; group?: string;
-    dynamic?: boolean; label?: string;
+    dynamic?: boolean; label?: string; allowFullProxy?: boolean;
     shares: { id: string; alias: string; expires: number; state: string; requested?: boolean;
       title?: string; runtime?: string; autoParticipate?: boolean }[] }[];
   localSessions?(): Array<{ sessionKey: string; title: string; runtime: string; updatedAt?: number }>;
@@ -80,8 +80,9 @@ export type Management = {
   offer(binding: string, alias: string, hours: number): string | undefined;
   revoke(binding: string, id: string): boolean;
   addRecipientPairing?(input: {
-    bindingId: string; hubId: string; subject: string; certificatePem: string; label?: string;
-  }): { binding: string; hub: string; subject: string; label?: string };
+    bindingId: string; hubId: string; subject: string; certificatePem: string; label?: string; allowFullProxy?: boolean;
+  }): { binding: string; hub: string; subject: string; label?: string; allowFullProxy?: boolean };
+  setRecipientFullProxy?(binding: string, allowFullProxy: boolean): boolean;
   removeRecipientPairing?(binding: string): boolean;
   pairingBundle?(): { nodeId: string; origin: string; relayOrigin?: string; certificatePem: string };
   audit?(options: { limit?: number; sessionKey?: string }): import('./audit.js').FederationAuditEntry[];
@@ -144,7 +145,7 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
       hub: issuer,
       subject: actor.subject,
       node: admin ? localNode : undefined,
-      canAddImport: importManagement?.canAddImport() ?? false,
+      canAddImport: admin && (importManagement?.canAddImport() ?? false),
       canAddRecipient: admin && !!management?.addRecipientPairing,
       imports,
       recipients: admin && management ? management.list(JSON.stringify([issuer, actor.subject])) : [],
@@ -154,7 +155,7 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     const actor = actors.get(c.req.raw)!;
     const admin = admins.has(c.req.raw);
     const pub = admin ? management?.pairingBundle?.() : undefined;
-    const clientCert = importManagement?.clientCertificatePem();
+    const clientCert = admin ? importManagement?.clientCertificatePem() : undefined;
     return c.json({
       hubId: issuer,
       subject: actor.subject,
@@ -163,6 +164,7 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     });
   });
   app.post('/pairing/imports', bodyLimit({ maxSize: 65536 }), async c => {
+    if (!scopedAdmins.has(c.req) && !admins.has(c.req.raw)) return c.body(null, 403);
     if (!importManagement?.canAddImport()) return c.notFound();
     if (!c.req.header('x-agentopsdeck-recovery-scope')) return c.body(null, 409);
     const actor = scoped.get(c.req)!;
@@ -190,6 +192,7 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     }
   });
   app.delete('/pairing/imports/:binding', async c => {
+    if (!scopedAdmins.has(c.req) && !admins.has(c.req.raw)) return c.body(null, 403);
     if (!importManagement) return c.notFound();
     if (!c.req.header('x-agentopsdeck-recovery-scope')) return c.body(null, 409);
     const actor = scoped.get(c.req)!;
@@ -447,12 +450,24 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
         hubId: data.hubId,
         subject: data.subject,
         certificatePem: data.certificatePem,
+        allowFullProxy: data.allowFullProxy === true,
         ...(typeof data.label === 'string' ? { label: data.label } : {}),
       });
       return c.json(added, 201);
     } catch (error) {
       return c.json({ error: error instanceof Error ? error.message : 'Invalid recipient pairing' }, 400);
     }
+  });
+  app.patch('/sharing/pairing/recipients/:binding/proxy', bodyLimit({ maxSize: 4096 }), async c => {
+    if (!management!.setRecipientFullProxy) return c.notFound();
+    const data = await c.req.json().catch(() => null);
+    if (!data || typeof data.allowFullProxy !== 'boolean') return c.body(null, 400);
+    await checks.get(c.req)!();
+    c.req.raw.signal.throwIfAborted();
+    const binding = c.req.param('binding');
+    return management!.setRecipientFullProxy(binding, data.allowFullProxy)
+      ? c.json({ binding, allowFullProxy: data.allowFullProxy })
+      : c.notFound();
   });
   app.delete('/sharing/pairing/recipients/:binding', async c => {
     if (!management!.removeRecipientPairing) return c.notFound();
@@ -621,6 +636,7 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     if (safeInline.has(normalized)) {
       return {
         'content-type': rawType || normalized,
+        ...(normalized === 'application/pdf' ? { 'content-security-policy': 'sandbox' } : {}),
         'x-content-type-options': 'nosniff',
         'cache-control': cacheControl,
       };
@@ -650,9 +666,7 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
       && principalKey(p.recipient.actor) === principalKey(actor));
     if (!peer) return c.notFound();
     const url = new URL(c.req.url);
-    const prefix = `/proxy/${encodeURIComponent(binding)}`;
-    const rawIdx = url.pathname.indexOf(prefix);
-    const rawTail = rawIdx >= 0 ? url.pathname.slice(rawIdx + prefix.length) : url.pathname.replace(/^\/proxy\/[^/]+/, '');
+    const rawTail = url.pathname.replace(/^\/proxy\/[^/]+/, '');
     const targetPath = (rawTail.startsWith('/') ? rawTail : '/' + rawTail) + url.search;
     if (!targetPath.startsWith('/api/')) return c.body(null, 403);
     const contentType = c.req.header('content-type');
@@ -678,8 +692,12 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
         outHeaders['content-disposition'] = disposition;
       }
     }
-    const contentLength = reply.headers.get('content-length');
-    if (contentLength && /^\d+$/.test(contentLength)) outHeaders['content-length'] = contentLength;
+    if (resBytes !== null) {
+      outHeaders['content-length'] = String(resBytes.byteLength);
+    } else if (method === 'HEAD') {
+      const contentLength = reply.headers.get('content-length');
+      if (contentLength && /^\d+$/.test(contentLength)) outHeaders['content-length'] = contentLength;
+    }
     for (const h of ['x-agentopsdeck-artifact-approval', 'x-agentopsdeck-source-approval', 'x-agentopsdeck-source-error']) {
       const val = reply.headers.get(h);
       if (val && val.length <= 128 && !/[\r\n\0]/.test(val)) outHeaders[h] = val;
@@ -1019,9 +1037,11 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
       payload: data.payload,
       sender: { label: actor.subject },
     });
-    const contentType = reply.headers.get('content-type') || 'application/json';
     const bytes = new Uint8Array(await reply.arrayBuffer());
-    return new Response(bytes, { status: reply.status, headers: { 'content-type': contentType } });
+    return new Response(bytes, {
+      status: reply.status,
+      headers: safePeerResponseHeaders(reply.headers.get('content-type') || 'application/json', 'private, no-store'),
+    });
   });
   app.get('/mounts/:mount/resource/:kind', async c => {
     const actor = actors.get(c.req.raw)!;
@@ -1037,10 +1057,12 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
       if (!peer) continue;
       try {
         const reply = await peer.dispatch(peer.recipient, `/sessions/${target.grantId}/resource/${kind}${safeSearch}`, signal);
-        const contentType = reply.headers.get('content-type') || 'application/json';
         const bytes = new Uint8Array(await reply.arrayBuffer());
         if (reply.status === 404) continue;
-        return new Response(bytes, { status: reply.status, headers: { 'content-type': contentType } });
+        return new Response(bytes, {
+          status: reply.status,
+          headers: safePeerResponseHeaders(reply.headers.get('content-type') || 'application/json', 'private, no-store'),
+        });
       } catch { /* Try next source. */ }
     }
     return c.notFound();
@@ -1073,9 +1095,11 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
       payload: data.payload ?? {},
       sender: { label: actor.subject },
     });
-    const contentType = reply.headers.get('content-type') || 'application/json';
     const bytes = new Uint8Array(await reply.arrayBuffer());
-    return new Response(bytes, { status: reply.status, headers: { 'content-type': contentType } });
+    return new Response(bytes, {
+      status: reply.status,
+      headers: safePeerResponseHeaders(reply.headers.get('content-type') || 'application/json', 'private, no-store'),
+    });
   });
   app.post('/mounts/:mount/command', bodyLimit({ maxSize: 8 * 1024 * 1024 }), async c => {
     if (!c.req.header('x-agentopsdeck-recovery-scope')) return c.body(null, 409);

@@ -236,7 +236,23 @@ export async function startAsyncFederation(
       } else {
         throw new Error('Unknown federation RPC');
       }
-      if (!closed) worker.postMessage({ kind: 'rpcResult', id: msg.id, ok: true, value });
+      if (!closed) {
+        const transfer: ArrayBuffer[] = [];
+        if (value && typeof value === 'object') {
+          const rec = value as { body?: unknown; bytes?: unknown };
+          for (const field of ['body', 'bytes'] as const) {
+            const view = rec[field];
+            if (view instanceof Uint8Array && view.byteLength > 0) {
+              const tight = view.byteOffset === 0 && view.byteLength === view.buffer.byteLength && view.buffer instanceof ArrayBuffer
+                ? view
+                : new Uint8Array(view);
+              rec[field] = tight;
+              if (tight.buffer instanceof ArrayBuffer) transfer.push(tight.buffer);
+            }
+          }
+        }
+        worker.postMessage({ kind: 'rpcResult', id: msg.id, ok: true, value }, transfer);
+      }
     } catch (err) {
       if (!closed) {
         const errorStatus = err instanceof HubMemberRequestError ? err.status : undefined;
@@ -449,13 +465,12 @@ export async function startAsyncFederation(
 
         let body: Uint8Array | undefined;
         if (request.method !== 'GET' && request.method !== 'HEAD') {
-          const contentLen = Number(request.headers.get('content-length') ?? '0');
-          if (Number.isFinite(contentLen) && contentLen > MAX_FORWARDED_BODY_BYTES) {
-            return c.body(null, 413);
-          }
-          const buf = new Uint8Array(await request.arrayBuffer());
-          if (buf.byteLength > MAX_FORWARDED_BODY_BYTES) return c.body(null, 413);
-          body = buf;
+          const read = await readBoundedPeerBody(request, MAX_FORWARDED_BODY_BYTES, 20_000);
+          if (!read.ok) return c.body(null, read.status);
+          body = new Uint8Array(read.body);
+        }
+        if (request.signal.aborted) {
+          return new Response(null, { status: 499, headers: { 'cache-control': 'private, no-store' } });
         }
 
         const reqId = ++reqSeq;
@@ -566,6 +581,9 @@ export async function startAsyncFederation(
           // Copy into a standalone tight ArrayBuffer so worker transfer never
           // touches Node's shared Buffer slab pool.
           body = new Uint8Array(read.body);
+        }
+        if (request.signal.aborted) {
+          return new Response(null, { status: 499, headers: { 'cache-control': 'private, no-store' } });
         }
         const reqId = ++reqSeq;
         const onAbort = () => {

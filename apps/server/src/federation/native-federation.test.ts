@@ -112,12 +112,25 @@ test('DynamicPairingStore persists and validates recipients and imports', t => {
   const r = store.addRecipient({ bindingId: 'alice-pair', hubId: 'hub-b', subject: 'alice', certificatePem: pem, label: 'Alice' });
   assert.equal(r.bindingId, 'alice-pair');
   assert.equal(store.listRecipients().length, 1);
+  const validNodeId = 'node_00000000-0000-4000-8000-000000000001';
   assert.throws(() => store.addImport({
-    bindingId: 'bad', nodeId: 'node-1', subject: 'alice', origin: 'http://127.0.0.1:9443', certificatePem: pem,
+    bindingId: 'bad-node', nodeId: 'node-1', subject: 'alice', origin: 'https://127.0.0.1:9443', certificatePem: pem,
+  }), /Invalid federation node/);
+  assert.throws(() => store.addImport({
+    bindingId: 'bad', nodeId: validNodeId, subject: 'alice', origin: 'http://127.0.0.1:9443', certificatePem: pem,
   }), /HTTPS/);
+  assert.throws(() => store.addImport({
+    bindingId: 'ssrf-meta', nodeId: validNodeId, subject: 'alice', origin: 'https://169.254.169.254', transport: 'https-signed',
+  }), /not allowed/);
+  assert.throws(() => store.addImport({
+    bindingId: 'ssrf-loop', nodeId: validNodeId, subject: 'alice', origin: 'https://127.0.0.1:8443', transport: 'https-signed',
+  }), /not allowed/);
   const imp = store.addImport({
-    bindingId: 'from-a', nodeId: 'node-1', subject: 'alice', origin: 'https://127.0.0.1:9443', certificatePem: pem, label: 'Keros Mac',
+    bindingId: 'from-a', nodeId: validNodeId, subject: 'alice', origin: 'https://127.0.0.1:9443', certificatePem: pem, label: 'Keros Mac',
   });
+  assert.equal(r.allowFullProxy, false);
+  assert.equal(store.setRecipientFullProxy('alice-pair', true), true);
+  assert.equal(store.listRecipients()[0]?.allowFullProxy, true);
   assert.equal(imp.bindingId, 'from-a');
   assert.equal(store.listImports().length, 1);
   assert.equal(store.removeRecipient('alice-pair'), true);
@@ -202,7 +215,7 @@ test('end-to-end dynamic pairing, preview, dynamic share, inbox pull, native col
     command: async () => ({ principal: { userId: 'keros', admin: true }, recoveryScope: 'a'.repeat(64) }),
   } as Pick<AsyncHubMemberOwner, 'command'>);
   const reqAuthB = new AsyncHubMemberRequests({
-    command: async () => ({ principal: { userId: 'alice', admin: false }, recoveryScope: 'b'.repeat(64) }),
+    command: async () => ({ principal: { userId: 'alice', admin: true }, recoveryScope: 'b'.repeat(64) }),
   } as Pick<AsyncHubMemberOwner, 'command'>);
   t.after(() => Promise.all([reqAuthA.close(), reqAuthB.close()]));
   const appA = memberHttp(hubA, reqAuthA, pubService.mounts, pubService.dispatch,
@@ -395,7 +408,7 @@ test('hot-paired self-signed Hubs complete mTLS without pre-shared CA, enrich /m
     command: async () => ({ principal: { userId: 'owner', admin: true }, recoveryScope: 'a'.repeat(64) }),
   } as Pick<AsyncHubMemberOwner, 'command'>);
   const reqAuthB = new AsyncHubMemberRequests({
-    command: async () => ({ principal: { userId: 'bob', admin: false }, recoveryScope: 'b'.repeat(64) }),
+    command: async () => ({ principal: { userId: 'bob', admin: true }, recoveryScope: 'b'.repeat(64) }),
   } as Pick<AsyncHubMemberOwner, 'command'>);
   t.after(() => Promise.all([reqAuthA.close(), reqAuthB.close()]));
 
@@ -570,7 +583,7 @@ test('permanent sharing (hours: 0) and 1-click share-deck bundle sessions, colla
     command: async () => ({ principal: { userId: 'alice', admin: true }, recoveryScope: 'a'.repeat(64) }),
   } as Pick<AsyncHubMemberOwner, 'command'>);
   const reqAuthB = new AsyncHubMemberRequests({
-    command: async () => ({ principal: { userId: 'bob', admin: false }, recoveryScope: 'b'.repeat(64) }),
+    command: async () => ({ principal: { userId: 'bob', admin: true }, recoveryScope: 'b'.repeat(64) }),
   } as Pick<AsyncHubMemberOwner, 'command'>);
   t.after(() => Promise.all([reqAuthA.close(), reqAuthB.close()]));
 

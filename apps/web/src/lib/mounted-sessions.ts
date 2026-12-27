@@ -318,15 +318,19 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
       };
     },
     async addRecipientPairing(input: {
-      bindingId: string; hubId: string; subject: string; certificatePem: string; label?: string;
+      bindingId: string; hubId: string; subject: string; certificatePem: string; label?: string; allowFullProxy?: boolean;
     }, signal: AbortSignal) {
       return send('/sharing/pairing/recipients', signal, {
         bindingId: label(input.bindingId),
         hubId: label(input.hubId),
         subject: label(input.subject),
         certificatePem: input.certificatePem,
+        allowFullProxy: input.allowFullProxy === true,
         ...(input.label?.trim() ? { label: input.label.trim() } : {}),
       });
+    },
+    async setRecipientFullProxy(binding: string, allowFullProxy: boolean, signal: AbortSignal) {
+      return send('/sharing/pairing/recipients/' + label(binding) + '/proxy', signal, { allowFullProxy }, 'PATCH');
     },
     async removeRecipientPairing(binding: string, signal: AbortSignal) {
       const res = await send('/sharing/pairing/recipients/' + label(binding), signal, undefined, 'DELETE');
@@ -421,6 +425,7 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
           group: typeof item.group === 'string' ? item.group : '',
           ...(item.dynamic === true ? { dynamic: true } : {}),
           ...(typeof item.label === 'string' && item.label ? { label: item.label } : {}),
+          allowFullProxy: item.allowFullProxy === true,
           aliases: item.aliases.map(label), shares: item.shares.map((row: unknown) => {
             record(row);
             mountId(row.id);
