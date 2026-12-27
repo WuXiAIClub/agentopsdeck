@@ -1,5 +1,7 @@
 import { X509Certificate } from 'node:crypto';
+import { isIP } from 'node:net';
 import type { DatabaseSync } from 'node:sqlite';
+import { isNodeId } from '../connector/node-identity.js';
 import { bindingKey, identifier, type Binding, type Principal } from './foundation.js';
 import type { Recipient } from './invitations.js';
 
@@ -9,6 +11,7 @@ export type DynamicRecipientRow = {
   subject: string;
   certificatePem: string;
   label?: string;
+  allowFullProxy: boolean;
   createdAt: number;
 };
 
@@ -26,6 +29,8 @@ export type DynamicImportRow = {
 };
 
 const LABEL_RE = /^[a-zA-Z0-9_-][a-zA-Z0-9_.:-]{0,127}$/;
+const MAX_DYNAMIC_RECIPIENTS = 128;
+const MAX_DYNAMIC_IMPORTS = 64;
 
 function validateLabel(value: string, field: string): string {
   const clean = identifier(value);
@@ -41,10 +46,44 @@ function validateCertificatePem(pem: string): { pem: string; fingerprint256: str
   return { pem: cert.toString(), fingerprint256: cert.fingerprint256 };
 }
 
-function validateOrigin(origin: string): string {
+function isBlockedImportHost(hostname: string, transport: PeerTransportMode, allowLoopback = false): boolean {
+  const raw = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (!raw) return true;
+  if (raw === 'metadata.google.internal' || raw === 'metadata.goog' || raw === '0.0.0.0' || raw === '::') {
+    return true;
+  }
+  const ipVer = isIP(raw);
+  if (ipVer === 4) {
+    const parts = raw.split('.').map(Number);
+    const [a = 0, b = 0] = parts;
+    // Always block 0.0.0.0/8 and link-local / cloud metadata 169.254.0.0/16.
+    if (a === 0 || (a === 169 && b === 254)) return true;
+    if (a === 127 && transport === 'https-signed' && !allowLoopback) return true;
+    return false;
+  }
+  if (ipVer === 6) {
+    if (raw === '::' || raw.startsWith('fe8') || raw.startsWith('fe9') || raw.startsWith('fea') || raw.startsWith('feb')
+      || raw === 'fd00:ec2::254' || raw.startsWith('::ffff:169.254.') || raw.startsWith('::ffff:0.')) {
+      return true;
+    }
+    if ((raw === '::1' || raw.startsWith('::ffff:127.')) && transport === 'https-signed' && !allowLoopback) {
+      return true;
+    }
+    return false;
+  }
+  if (transport === 'https-signed' && !allowLoopback && (raw === 'localhost' || raw.endsWith('.localhost'))) {
+    return true;
+  }
+  return false;
+}
+
+function validateOrigin(origin: string, transport: PeerTransportMode, allowLoopback = false): string {
   const parsed = new URL(origin);
-  if (parsed.protocol !== 'https:' || parsed.origin !== origin) {
+  if (parsed.protocol !== 'https:' || parsed.origin !== origin || parsed.username || parsed.password) {
     throw new Error('Expected HTTPS origin without path');
+  }
+  if (isBlockedImportHost(parsed.hostname, transport, allowLoopback)) {
+    throw new Error('Import origin host is not allowed');
   }
   return origin;
 }
@@ -63,6 +102,7 @@ export class DynamicPairingStore {
         certificate_pem TEXT NOT NULL,
         fingerprint TEXT NOT NULL UNIQUE,
         label TEXT,
+        allow_full_proxy INTEGER NOT NULL DEFAULT 0,
         created_at INTEGER NOT NULL
       );
       CREATE TABLE IF NOT EXISTS federation_dynamic_imports (
@@ -82,6 +122,11 @@ export class DynamicPairingStore {
     } catch {
       // Column already exists on newer databases.
     }
+    try {
+      db.exec('ALTER TABLE federation_dynamic_recipients ADD COLUMN allow_full_proxy INTEGER NOT NULL DEFAULT 0');
+    } catch {
+      // Column already exists on newer databases.
+    }
   }
 
   addRecipient(input: {
@@ -90,18 +135,27 @@ export class DynamicPairingStore {
     subject: string;
     certificatePem: string;
     label?: string;
+    allowFullProxy?: boolean;
   }, now = Date.now()): DynamicRecipientRow {
+    const count = Number(this.db.prepare('SELECT COUNT(*) AS n FROM federation_dynamic_recipients').get()?.n ?? 0);
+    if (count >= MAX_DYNAMIC_RECIPIENTS) throw new Error('Maximum dynamic recipient pairings reached');
     const bindingId = validateLabel(input.bindingId, 'bindingId');
     const hubId = identifier(input.hubId);
     const subject = identifier(input.subject);
     const { pem, fingerprint256 } = validateCertificatePem(input.certificatePem);
     const label = typeof input.label === 'string' && input.label.trim() ? input.label.trim().slice(0, 128) : undefined;
+    const allowFullProxy = input.allowFullProxy === true;
     this.db.prepare(`
       INSERT INTO federation_dynamic_recipients
-        (binding_id, hub_id, subject, certificate_pem, fingerprint, label, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(bindingId, hubId, subject, pem, fingerprint256, label ?? null, now);
-    return { bindingId, hubId, subject, certificatePem: pem, ...(label ? { label } : {}), createdAt: now };
+        (binding_id, hub_id, subject, certificate_pem, fingerprint, label, allow_full_proxy, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(bindingId, hubId, subject, pem, fingerprint256, label ?? null, allowFullProxy ? 1 : 0, now);
+    return { bindingId, hubId, subject, certificatePem: pem, ...(label ? { label } : {}), allowFullProxy, createdAt: now };
+  }
+
+  setRecipientFullProxy(bindingId: string, allowFullProxy: boolean): boolean {
+    return this.db.prepare('UPDATE federation_dynamic_recipients SET allow_full_proxy=? WHERE binding_id=?')
+      .run(allowFullProxy ? 1 : 0, validateLabel(bindingId, 'bindingId')).changes === 1;
   }
 
   removeRecipient(bindingId: string): boolean {
@@ -111,7 +165,7 @@ export class DynamicPairingStore {
 
   listRecipients(): DynamicRecipientRow[] {
     return this.db.prepare(`
-      SELECT binding_id, hub_id, subject, certificate_pem, label, created_at
+      SELECT binding_id, hub_id, subject, certificate_pem, label, allow_full_proxy, created_at
       FROM federation_dynamic_recipients ORDER BY created_at, binding_id
     `).all().map(row => ({
       bindingId: String(row.binding_id),
@@ -119,6 +173,7 @@ export class DynamicPairingStore {
       subject: String(row.subject),
       certificatePem: String(row.certificate_pem),
       ...(typeof row.label === 'string' && row.label ? { label: row.label } : {}),
+      allowFullProxy: Number(row.allow_full_proxy) === 1,
       createdAt: Number(row.created_at),
     }));
   }
@@ -131,12 +186,16 @@ export class DynamicPairingStore {
     certificatePem?: string;
     transport?: PeerTransportMode;
     label?: string;
+    allowLoopback?: boolean;
   }, now = Date.now()): DynamicImportRow {
+    const count = Number(this.db.prepare('SELECT COUNT(*) AS n FROM federation_dynamic_imports').get()?.n ?? 0);
+    if (count >= MAX_DYNAMIC_IMPORTS) throw new Error('Maximum dynamic import pairings reached');
     const bindingId = validateLabel(input.bindingId, 'bindingId');
     const nodeId = identifier(input.nodeId);
+    if (!isNodeId(nodeId)) throw new Error('Invalid federation node');
     const subject = identifier(input.subject);
-    const origin = validateOrigin(input.origin);
     const transport: PeerTransportMode = input.transport === 'https-signed' ? 'https-signed' : 'mtls';
+    const origin = validateOrigin(input.origin, transport, input.allowLoopback === true);
     let pem = '';
     let fingerprint256 = '';
     if (transport === 'https-signed' && (!input.certificatePem || !input.certificatePem.trim())) {

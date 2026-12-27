@@ -44,3 +44,33 @@ export function normalizeAllowedHubProxyPath(rawPath: string): string | undefine
 export function isAllowedHubProxyPath(rawPath: string): boolean {
   return normalizeAllowedHubProxyPath(rawPath) !== undefined;
 }
+
+const SCOPED_SESSION_READ_RE =
+  /^\/api\/hub\/v1\/sessions\/([^/]+)\/(?:messages(?:\/[^/]+(?:\/media\/[a-f0-9]{64})?)?|token-usage|files|skills|goal|guidance|interactions|automation)$/;
+
+/**
+ * Default restricted allowlist for recipients without `allowFullProxy`.
+ * Only permits read-only GET/HEAD requests targeting sessions explicitly
+ * shared (accepted and unexpired) with this peer.
+ */
+export function normalizeScopedHubProxyPath(
+  rawPath: string,
+  method: string,
+  allowedSessionKeys: ReadonlySet<string>,
+): string | undefined {
+  const upperMethod = method.toUpperCase();
+  if (upperMethod !== 'GET' && upperMethod !== 'HEAD') return undefined;
+  const normalized = normalizeAllowedHubProxyPath(rawPath);
+  if (!normalized) return undefined;
+  const pathname = normalized.split('?', 1)[0] ?? '';
+  const match = SCOPED_SESSION_READ_RE.exec(pathname);
+  if (!match?.[1]) return undefined;
+  let sessionId: string;
+  try {
+    sessionId = decodeURIComponent(match[1]);
+  } catch {
+    return undefined;
+  }
+  if (!allowedSessionKeys.has(sessionId)) return undefined;
+  return normalized;
+}

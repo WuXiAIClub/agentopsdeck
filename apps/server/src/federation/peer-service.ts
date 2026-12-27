@@ -169,9 +169,9 @@ export function createPublicationHandler(peers: readonly PeerRoute[] | PeerRoute
         if (result.headers) {
           for (const key of SAFE_PROXY_RESPONSE_HEADERS) {
             const val = result.headers[key];
-            if (typeof val === 'string' && val.length > 0 && val.length <= 1024 && !/[\r\n\0]/.test(val)) {
-              resHeaders[key] = val;
-            }
+            if (typeof val !== 'string' || val.length === 0 || val.length > 1024 || /[\r\n\0]/.test(val)) continue;
+            if (key === 'content-length' && data.method !== 'HEAD' && Number(val) !== result.body.byteLength) continue;
+            resHeaders[key] = val;
           }
         }
         return new Response(result.status === 204 || data.method === 'HEAD' ? null : new Uint8Array(result.body), {
@@ -389,8 +389,8 @@ export function createPublicationHandler(peers: readonly PeerRoute[] | PeerRoute
         const version = submissions.permission(target);
         if (!version || version !== data.version || !allowed()) return new Response(null, { status: 404 });
         if (data.action === 'send') {
-          const budget = submissions.budget(target);
-          if (budget && budget.remaining <= 0) return new Response(null, { status: 429 });
+          const charged = submissions.chargeCommandBudget(target, data.requestId);
+          if (charged === 'limit') return new Response(null, { status: 429 });
         }
         try {
           const senderLabel = data.sender && typeof data.sender === 'object' && typeof data.sender.label === 'string'

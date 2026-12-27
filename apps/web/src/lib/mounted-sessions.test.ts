@@ -213,7 +213,8 @@ test('inbox, mount metadata, dynamic session share, preview, and pairing endpoin
         };
       }
       if (path.endsWith('/offer-session')) return { id, alias: 'hermes-main' };
-      if (path.includes('/pairing/recipients') && method === 'POST') return { binding: 'alice' };
+      if (path.includes('/pairing/recipients') && method === 'POST') return { binding: 'alice', allowFullProxy: false };
+      if (path.includes('/pairing/recipients') && method === 'PATCH') return { binding: 'alice', allowFullProxy: true };
       if (path.includes('/pairing/recipients') && method === 'DELETE') return { removed: true };
       if (path.includes('/pairing/imports') && method === 'POST') return { binding: 'from-a' };
       if (path.includes('/pairing/imports') && method === 'DELETE') return { removed: true };
@@ -241,10 +242,12 @@ test('inbox, mount metadata, dynamic session share, preview, and pairing endpoin
   const bundle = await client.pairingBundle(signal);
   assert.equal(bundle.publisher?.nodeId, 'node-1');
 
-  await client.addRecipientPairing({ bindingId: 'alice', hubId: 'hub-b', subject: 'alice', certificatePem: 'PEM' }, signal);
+  await client.addRecipientPairing({ bindingId: 'alice', hubId: 'hub-b', subject: 'alice', certificatePem: 'PEM', allowFullProxy: false }, signal);
+  await client.setRecipientFullProxy('alice', true, signal);
   await client.removeRecipientPairing('alice', signal);
   await client.addImportPairing({ bindingId: 'from-a', nodeId: 'node-1', origin: 'https://127.0.0.1:9443', certificatePem: 'PEM' }, signal);
   await client.removeImportPairing('from-a', signal);
+  assert.ok(calls.some(c => c.method === 'PATCH' && c.path.endsWith('/pairing/recipients/alice/proxy')));
   assert.ok(calls.some(c => c.method === 'DELETE' && c.path.endsWith('/pairing/recipients/alice')));
   assert.ok(calls.some(c => c.method === 'DELETE' && c.path.endsWith('/pairing/imports/from-a')));
 });

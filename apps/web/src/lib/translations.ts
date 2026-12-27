@@ -4136,6 +4136,13 @@ export const chinese = {
   "{count} files ready to approve & download": "{count} 个文件可授权下载",
   "Temporary download access, up to 1 hour.": "临时下载授权，最多 1 小时。",
   "Could not approve download. Check file exists and is non-sensitive.": "无法授权下载，请确认文件存在且非敏感文件。",
+  "Allow full Hub proxy (owned Hubs only)": "允许完整代理（仅限自有 Hub）",
+  "Default: shared resources only. Enable only for Hubs you own.": "默认仅开放共享资源白名单；仅对自己拥有的 Hub 开启。",
+  "Full proxy": "完整代理",
+  "Shared only": "仅共享资源",
+  "Enable full Hub proxy for this recipient? Only enable for Hubs you own.": "确认要为此接收端开启完整 Hub 代理吗？仅建议对自己拥有的 Hub 开启。",
+  "Full Hub proxy enabled.": "已开启完整 Hub 代理。",
+  "Full Hub proxy disabled.": "已关闭完整 Hub 代理。",
 } as const;
 
 export type TranslationKey = keyof typeof chinese;
