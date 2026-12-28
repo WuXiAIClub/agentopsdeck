@@ -29,7 +29,7 @@ export type AsyncSdkOwnedOptions<R extends SdkAgentId, C extends Config, D exten
   owner: Owner; runtime: R; config: C; diagnostics?: PerformanceDiagnostics;
   projection?: Pick<DeckStore, 'upsertSession' | 'replaceMessages' | 'removeSession'> & Partial<Pick<DeckStore, 'maintainMessageResidency'>>;
   changed?: (key: string) => void;
-  getQuotaWait?: (key: string) => AntigravityQuotaWaitState | undefined;
+  getQuotaWait?: (key: string, model?: string) => AntigravityQuotaWaitState | undefined;
   hasNativeBinding?: (config: C, nativeSessionId: string) => boolean;
   autoRecoverUnknown?: boolean;
   check: (config: C) => SdkPreflight;
@@ -58,6 +58,7 @@ export class AsyncSdkOwnedRuntime<R extends SdkAgentId, C extends Config, D exte
   private readonly reads = new Map<string, { generation: number; history: boolean; work: Promise<void> }>();
   private generation = 0;
   private readonly fingerprints = new Map<string, string>();
+  private readonly lastModels = new Map<string, string | undefined>();
   private projectionRefresh: Promise<void> | undefined;
   private projectionGeneration = 0;
   private readonly deletions = new Set<Promise<SdkDeletionAdmission | { error: 401 | 403 | 409 | 503 }>>();
@@ -232,15 +233,34 @@ export class AsyncSdkOwnedRuntime<R extends SdkAgentId, C extends Config, D exte
         this.fingerprints.delete(key); target?.removeSession(key); return;
       }
       const session = { ...snapshot.session, ...(snapshot.deletion ? { nativeState: 'unknown' as const } : {}) };
-      const quotaWait = this.options.getQuotaWait?.(key);
+      const resolvedModel = session.model ?? this.config.model;
+      const prevModel = this.lastModels.get(key);
+      this.lastModels.set(key, resolvedModel);
+      const quotaWait = this.options.getQuotaWait?.(key, resolvedModel);
       const summary = sdkSessionView(this.id, session, snapshot.execution ?? undefined, this.startupState === 'ready' && this.canExecute(), {
         ...(messageCount !== undefined ? { messageCount } : {}),
         ...(lastActivityAt !== undefined ? { lastActivityAt } : {}),
         ...(quotaWait ? { quotaWait } : {}),
       });
-      const resolvedModel = session.model ?? this.config.model;
       if (resolvedModel !== undefined) summary.model = resolvedModel;
-      const fingerprint = JSON.stringify(summary);
+      if (prevModel !== undefined && prevModel !== resolvedModel && !quotaWait) {
+        void this.driver.wake(key);
+      }
+      // Ignore volatile wall-clock countdown fields in quotaWait when fingerprinting so
+      // read-only directory/projection refreshes never emit spurious session.updated storms.
+      const fingerprintSummary = summary.quotaWait
+        ? {
+            ...summary,
+            quotaWait: {
+              kind: summary.quotaWait.kind,
+              retryAt: summary.quotaWait.retryAt,
+              reason: summary.quotaWait.reason,
+              autoRetry: summary.quotaWait.autoRetry,
+              rawDuration: summary.quotaWait.rawDuration,
+            },
+          }
+        : summary;
+      const fingerprint = JSON.stringify(fingerprintSummary);
       if (this.fingerprints.get(key) !== fingerprint) target?.upsertSession(summary);
       this.fingerprints.set(key, fingerprint);
       if (includeHistory && page) { target?.replaceMessages(key, page.messages, { authoritative: true }); this.historyReady.add(key); }

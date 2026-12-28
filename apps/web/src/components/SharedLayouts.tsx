@@ -62,7 +62,9 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
     if (colon > 0) {
       try {
         const b64 = sessionKey.slice(colon + 1).replace(/-/g, '+').replace(/_/g, '/');
-        const decoded = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
+        const bin = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
+        const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+        const decoded = new TextDecoder().decode(bytes);
         if (sessionTitles[decoded]) return sessionTitles[decoded]!;
         return decoded;
       } catch { /* ignore */ }
@@ -90,6 +92,7 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
         const result = await json<Directory>(base + '/layouts', { signal, cache: 'no-store', timeoutMs: 7000 });
         if (!signal.aborted && recoveryScope() === scope) {
           setCatalog(result);
+          setError(false);
           if (result.outgoing.length && !selectedBinding) {
             setSelectedBinding(result.outgoing[0]!.binding);
           }
@@ -114,7 +117,7 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
     setNotice('');
     try {
       const res = await json<{
-        id: string; revision: number; name?: string; grantedCount: number; reusedCount: number;
+        id: string; revision: number; name?: string; grantedCount: number; reusedCount: number; skippedRefs?: string[];
       }>(base + '/sharing/' + encodeURIComponent(peer.binding) + '/share-deck', {
         method: 'POST',
         body: JSON.stringify({
@@ -127,11 +130,19 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
         timeoutMs: 10000,
       });
       setComposerOpen(false);
-      setNotice(t('Shared "{name}" ({granted} new, {reused} reused)', {
-        name: res.name || trimmedName,
-        granted: String(res.grantedCount),
-        reused: String(res.reusedCount),
-      }));
+      const skippedCount = res.skippedRefs?.length ?? 0;
+      setNotice(skippedCount > 0
+        ? t('Shared "{name}" ({granted} new, {reused} reused, {skipped} skipped non-local)', {
+          name: res.name || trimmedName,
+          granted: String(res.grantedCount),
+          reused: String(res.reusedCount),
+          skipped: String(skippedCount),
+        })
+        : t('Shared "{name}" ({granted} new, {reused} reused)', {
+          name: res.name || trimmedName,
+          granted: String(res.grantedCount),
+          reused: String(res.reusedCount),
+        }));
     } catch {
       setError(true);
     } finally {
@@ -243,6 +254,7 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
         <label className="grid gap-1">
           <span className="font-medium text-slate-700 dark:text-slate-200">{t('Deck name')}</span>
           <input
+            name="shared-deck-name"
             className={fieldCls}
             maxLength={80}
             value={deckName}
@@ -254,6 +266,7 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
           <label className="grid gap-1">
             <span className="font-medium text-slate-700 dark:text-slate-200">{t('Share with')}</span>
             <select
+              name="shared-deck-target"
               className={fieldCls}
               value={targetPeer.binding}
               onChange={e => setSelectedBinding(e.target.value)}
@@ -279,6 +292,7 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
                   <label key={pane.id} className="flex cursor-pointer items-center gap-1.5 truncate">
                     <input
                       type="checkbox"
+                      name={`shared-deck-card-${pane.id}`}
                       checked={checked}
                       onChange={e => {
                         const next = new Set(excludedKeys);
@@ -298,6 +312,7 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
           <label className="grid gap-1">
             <span className="font-medium text-slate-700 dark:text-slate-200">{t('Sharing duration')}</span>
             <select
+              name="shared-deck-hours"
               className={fieldCls}
               value={shareHours}
               onChange={e => setShareHours(Number(e.target.value) as 0 | 1 | 24 | 168 | 720)}
@@ -312,6 +327,7 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
           <label className="flex cursor-pointer items-center gap-2 py-0.5">
             <input
               type="checkbox"
+              name="shared-deck-collab"
               checked={allowCollab}
               onChange={e => setAllowCollab(e.target.checked)}
             />
@@ -331,7 +347,7 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
         const sourceLabel = source.label || source.binding;
         const title = row.name || `${sourceLabel} · ${row.id.slice(0, 8)}`;
         const pendingCount = row.pendingInvitations?.length ?? 0;
-        const activeCount = row.content.slots.filter(s => !!s.ref).length + pendingCount;
+        const activeCount = row.content.slots.filter(s => !!s.ref || !!s.card).length + pendingCount;
         const emptyCount = Math.max(0, row.content.slots.length - activeCount);
         return <div key={key} className="grid gap-1 rounded-md border border-slate-200/80 bg-white/70 p-2 text-xs dark:border-slate-700/70 dark:bg-slate-900/50">
           <div className="flex items-center justify-between gap-1">

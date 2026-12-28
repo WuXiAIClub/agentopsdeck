@@ -46,17 +46,19 @@ const LazyGatewayStatus = lazy(() => import('./components/GatewayStatus').then(m
 const GatewayStatus = (props: React.ComponentProps<typeof LazyGatewayStatus>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyGatewayStatus {...props} /></Suspense>;
 import { createPortal } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
-import { Archive, ArchiveRestore, ArrowLeft, BookOpen, Bot, Check, ChevronDown, Clock3, Eye, EyeOff, Film, LayoutDashboard, LogOut, MessageSquareText, Mic, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, Pin, PinOff, Plus, Radio, RefreshCcw, RotateCcw, Search, Send, Server, Settings, Share2, SlidersHorizontal, Sparkles, Square, Sun, Trash2, Users, Wifi, X } from 'lucide-react';
+import { AlertTriangle, Archive, ArchiveRestore, ArrowLeft, BookOpen, Bot, Check, CheckCircle2, ChevronDown, Clock3, Eye, EyeOff, Film, LayoutDashboard, LogOut, MessageSquareText, Mic, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Paperclip, Pencil, Pin, PinOff, Plus, Radio, RefreshCcw, RotateCcw, Search, Send, Server, Settings, Share2, SlidersHorizontal, Sparkles, Square, Sun, Trash2, Users, Wifi, X } from 'lucide-react';
 import { COLOR_MODE_CHANGE_EVENT, readWorkspaceColorMode, toggleWorkspaceColorMode, type WorkspaceColorMode } from './lib/desktop-os-mode';
 import { handleContextMenuKeyDown, useContextMenuPosition } from './lib/context-menu-position';
 import type { AgentSummary, ChatMessage, GatewayHealth, SessionHistoryStatus, SendDeliveryMode, SendMessageUpload, SessionSummary } from '@agentopsdeck/shared';
-import { api, eventStreamUrl, invalidateMetadataReads, invalidateSnapshotReads, invalidateStreamSnapshotReads, invalidateNavigationHistory, recoveryScope, recoveryEpoch, setRecoveryScope, subscribeRecoveryScope, type ConnectorUsersByConnection, type HubConnection, type HubDeckEvent as DeckEvent, type HubSessionsState, type HubUser } from './api';
+import { api, useScopedApi, eventStreamUrl, invalidateMetadataReads, invalidateSnapshotReads, invalidateStreamSnapshotReads, invalidateNavigationHistory, recoveryScope, recoveryEpoch, setRecoveryScope, subscribeRecoveryScope, type ConnectorUsersByConnection, type HubConnection, type HubDeckEvent as DeckEvent, type HubSessionsState, type HubUser } from './api';
 import { lockDeck } from './lib/lock-deck';
 import type { StartupAuthStatus } from './lib/startup-auth';
-const StartupAuth = lazy(() => import('./components/StartupAuth'));
+const startupAuthChunk = () => import('./components/StartupAuth');
+const StartupAuth = lazy(startupAuthChunk);
 const LazyUnlockScreen = lazy(() => import('./components/auth').then(module => ({ default: module.UnlockScreen })));
 const UnlockScreen = (props: React.ComponentProps<typeof LazyUnlockScreen>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyUnlockScreen {...props} /></Suspense>;
 import { DesktopComposerDock } from './components/DesktopComposerDock';
+import { ScheduledMessageButton, ScheduledMessagesBar, useSessionScheduledMessages } from './components/ScheduledMessageControls';
 import { QuickShareSessionDialog, isFederationShareEnabled } from './components/QuickShareSessionDialog';
 import { confirmAction } from './components/ui/confirm';
 import { editText } from './components/ui/edit-text';
@@ -114,20 +116,25 @@ function detectInitialOsDesktopBoot(scope?: string): boolean {
   }
   return active;
 }
-let osDesktopBootPreload: Promise<unknown> | undefined;
-function preloadOsDesktopChunks(scope?: string): Promise<unknown> | undefined {
-  if (!detectInitialOsDesktopBoot(scope)) return undefined;
-  if (!osDesktopBootPreload) {
-    osDesktopBootPreload = Promise.all([
+let workspaceBootPreload: Promise<unknown> | undefined;
+function preloadWorkspaceBootChunks(scope?: string): Promise<unknown> {
+  if (!workspaceBootPreload) {
+    const imports: Promise<unknown>[] = [
+      startupAuthChunk(),
+      import('./components/auth'),
       import('./components/SessionWorkspaceView'),
-      import('./components/WorkspaceOsDesktop'),
+      import('./components/WorkspaceSessionHub'),
       preloadMessageRichMarkdown(),
-    ]).catch(() => undefined);
+    ];
+    if (detectInitialOsDesktopBoot(scope)) {
+      imports.push(import('./components/WorkspaceOsDesktop'));
+    }
+    workspaceBootPreload = Promise.all(imports).catch(() => undefined);
   }
-  return osDesktopBootPreload;
+  return workspaceBootPreload;
 }
 if (typeof document !== 'undefined') {
-  void preloadOsDesktopChunks();
+  void preloadWorkspaceBootChunks();
 }
 const LazySessionWorkspaceView = lazy(() => import('./components/SessionWorkspaceView').then(module => ({ default: module.SessionWorkspaceView })));
 function OsPowerBootFallback({ progress = '38%', stage = '01', subtitleKey = 'Checking AgentOpsDeck auth…' }: { progress?: string; stage?: string; subtitleKey?: string }) {
@@ -191,9 +198,7 @@ import { navigationRailWidth } from './lib/session-rail';
 import { useHoverReveal } from './lib/use-hover-reveal';
 const LazyQuickSessionMessage = lazy(() => import('./components/QuickSessionMessage').then(module => ({ default: module.QuickSessionMessage })));
 const QuickSessionMessage = (props: React.ComponentProps<typeof LazyQuickSessionMessage>) => <Suspense fallback={null}><LazyQuickSessionMessage {...props} /></Suspense>;
-import { SessionHubAutoScrollContext } from './components/AutoScrollControl';
-const LazyAutoScrollControl = lazy(() => import('./components/AutoScrollControl').then(module => ({ default: module.AutoScrollControl })));
-const AutoScrollControl = (props: React.ComponentProps<typeof LazyAutoScrollControl>) => <Suspense fallback={null}><LazyAutoScrollControl {...props} /></Suspense>;
+import { AutoScrollControl, SessionHubAutoScrollContext } from './components/AutoScrollControl';
 import { SessionIdentityRow } from './components/ConnectorMark';
 const LazyBrowserSettings = lazy(() => import('./components/BrowserSettings').then(module => ({ default: module.BrowserSettings })));
 const BrowserSettings = () => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyBrowserSettings /></Suspense>;
@@ -222,6 +227,7 @@ import { Input } from './components/ui/input';
 import { cn } from './lib/cn';
 import { sessionTone } from './lib/session-tone';
 import { SessionColorMark } from './components/SessionColorMark';
+import { SessionQuotaBudgetControl } from './components/SessionQuotaBudgetControl';
 import { RenderRecoveryBoundary } from './components/RenderRecoveryBoundary';
 import { useChatAutoScroll } from './lib/use-chat-auto-scroll';
 import { mayRestoreComposerFocus } from './lib/composer-focus';
@@ -543,7 +549,7 @@ import { shouldUseMobileShell } from './lib/device-layout';
 import { sessionListPrimaryStatusLabel } from './lib/session-list-status';
 import { sortPinnedSessions, updatePinnedSessionList } from './lib/session-pin';
 import { sessionRuntimeDraft, reconcileRuntimeDraft, applySessionEdit, type SessionEdit } from './lib/session-runtime-overrides';
-import { agentRank, compactKey, contextUsageValues, dashboardMetrics, defaultDeliveryMode, displayModelName, displayTitle, effectiveSessionStatus, formatAgo, formatCompactNumber, formatCompactionCount, formatContextUsage, formatNumber, formatTokenValue, getSpeechRecognitionConstructor, getVoiceUnavailableReason, hasMatchingRealMessage, matchesSessionSearch, mergeMessages, navLabel, readDeliveryMode, readHashRoute, readStructuredSessionStatus, sessionMetrics, sessionStatusLabel, shortAgent, titleCase, writeHashRoute, type SpeechRecognitionLike, type Tab } from './lib/session-utils';
+import { agentRank, compactKey, contextUsageValues, dashboardMetrics, defaultDeliveryMode, displayModelName, displayTitle, effectiveSessionStatus, formatAgo, formatCompactNumber, formatCompactionCount, formatContextUsage, formatNumber, formatTokenValue, getSpeechRecognitionConstructor, getVoiceUnavailableReason, hasMatchingRealMessage, matchesSessionSearch, mergeMessages, navLabel, normalizeManagementSection, readDeliveryMode, readHashRoute, readStructuredSessionStatus, sessionMetrics, sessionStatusLabel, shortAgent, titleCase, writeHashRoute, type SpeechRecognitionLike, type Tab } from './lib/session-utils';
 import { contextUsageDescription, contextUsageLabel } from './lib/context-usage';
 import { computeViewportKeyboardMetrics, isTextEntryElement } from './lib/viewport-keyboard';
 import './styles.css';
@@ -1200,7 +1206,7 @@ const DesktopSessionPane = memo(function DesktopSessionPane({ session, active, r
       if (messageStateRef.current.sessionKey === selectedKey && messageStateRef.current.loading && messageStateRef.current.items.length === 0) {
         void refreshSelectedMessagesNow(selectedKey).catch(() => undefined);
       }
-    }, 450);
+    }, 80);
     return () => window.clearTimeout(timer);
   }, [selectedKey]);
 
@@ -1746,6 +1752,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
       void refresh();
     };
     window.addEventListener('hashchange', onHashChange);
+    window.addEventListener('agentopsdeck:route-changed', onHashChange);
     const initialRoute = readHashRoute();
     if (initialRoute.sessionKey) {
       writeHashRoute({ tab: 'sessions' });
@@ -1755,8 +1762,31 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
       unsubscribeCatchup();
       events?.close();
       window.removeEventListener('hashchange', onHashChange);
+      window.removeEventListener('agentopsdeck:route-changed', onHashChange);
     };
   }, [showHiddenSessions, showArchivedSessions]);
+
+  useEffect(() => {
+    let rerouteTimer: number | undefined;
+    const onOpenMounted = (event: Event) => {
+      const detail = (event as CustomEvent<{ scope?: string; id?: string; label?: string; _routed?: boolean }>).detail;
+      if (!detail || detail._routed) return;
+      if (tab !== 'sessions') {
+        setSettingsOverlayOpen(false);
+        setTabState('sessions');
+        writeHashRoute({ tab: 'sessions' });
+        window.clearTimeout(rerouteTimer);
+        rerouteTimer = window.setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('aod:open-mounted', { detail: { ...detail, _routed: true } }));
+        }, 80);
+      }
+    };
+    window.addEventListener('aod:open-mounted', onOpenMounted);
+    return () => {
+      window.clearTimeout(rerouteTimer);
+      window.removeEventListener('aod:open-mounted', onOpenMounted);
+    };
+  }, [tab]);
 
 
   const openClawEnabled = gateway?.enabled === true;
@@ -1800,7 +1830,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
       <div className="h-px w-6 bg-slate-200/80" aria-hidden="true" />
       <nav className="grid w-full gap-2 xl:gap-2.5" aria-label={tr("Sections")}>
         {navItems.map((item) => {
-          const active = tab === item.id || (item.id === 'gateway' && (tab === 'users' || tab === 'media'));
+          const active = tab === item.id || (item.id === 'gateway' && tab === 'users');
           return <Button
             variant="ghost"
             size="icon"
@@ -2050,17 +2080,17 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
         {tab === 'notebooks' ? <NotebooksPage sessions={allSessions} onOpenSession={selectSession} /> : null}
         {tab === 'agents' ? <AgentsPage agents={agents} sessions={sessionsState} selectedAgentId={selectedAgentId} onSelectAgent={setSelectedAgentId} onOpenSession={selectSession} /> : null}
         {tab === 'channels' ? <ChannelsPage sessions={sessionsState} onOpenSession={selectSession} /> : null}
-        {(tab === 'gateway' || tab === 'users' || tab === 'media') ? (
+        {(tab === 'gateway' || tab === 'users') ? (
           <AodManagementPage
-            initialSection={tab === 'users' ? 'users' : tab === 'media' ? 'media' : 'connectors'}
+            initialSection={tab === 'users' ? 'access' : normalizeManagementSection(readHashRoute().section)}
             gateway={gateway}
             hubConnections={sessionsState.connections ?? []}
             environmentHealth={(sessionsState.connections?.length ?? 0) > 0 ? <EnvironmentHealthSummary connections={sessionsState.connections ?? []} /> : null}
             recoveryScope={recoveryScope() ?? ''}
             usersPanel={<UsersAccessPage embedded connections={sessionsState.connections ?? []} />}
-            settingsPanel={<SettingsPage embedded onSignOut={() => void confirmSignOut()} />}
           />
         ) : null}
+        {tab === 'media' ? <MediaLibrary /> : null}
         {tab === 'settings' ? <SettingsPage onSignOut={() => void confirmSignOut()} /> : null}
       </div> : null}
       </div>
@@ -2372,8 +2402,32 @@ function RunProgressNotice({ session, messages, syncError, refreshing = false, o
   useEffect(() => {
     if (!needsLiveClock) return;
     setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 1_000);
-    return () => window.clearInterval(timer);
+    let timer: number | undefined;
+    const start = () => {
+      if (timer === undefined && !document.hidden) {
+        timer = window.setInterval(() => setNow(Date.now()), 1_000);
+      }
+    };
+    const stop = () => {
+      if (timer !== undefined) {
+        window.clearInterval(timer);
+        timer = undefined;
+      }
+    };
+    const onVisibility = () => {
+      if (document.hidden) {
+        stop();
+      } else {
+        setNow(Date.now());
+        start();
+      }
+    };
+    start();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [needsLiveClock]);
   const notice = runSyncNotice(session, now, !!syncError);
   const outcome = sessionRunOutcome(session);
@@ -3049,6 +3103,7 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
   const mergedMessages = useMemo(() => mergeMessages(messages, optimisticMessages), [messages, optimisticMessages]);
   const renderedMessages = useQueueObservation(session.sessionKey, mergedMessages);
   const queueActive = hasQueueBlockingRun(session);
+  const scheduledMessages = useSessionScheduledMessages(session.sessionKey, !sessionAddress(session.sessionKey).shared);
   const [queueDraft, setQueueDraft] = useQueueDraft(session.sessionKey);
   const conversationMessages = renderedMessages;
 
@@ -3570,6 +3625,7 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
           <div data-cod145="desktop-session-model-selector" className="min-w-0 max-w-full shrink">
             <SessionModelOverrideControl session={session} onUpdated={onRenamed} active={open} />
           </div>
+          {session.source === 'antigravity' ? <div className="mt-3"><AntigravitySessionQuotaBudgetSection session={session} /></div> : null}
         </>}
       </CaptionPanel>
       {['codex', 'claude-code', 'ghcp', 'antigravity'].includes(session.agentId ?? '') ? <SessionTokenUsage caption sessionKey={session.sessionKey} /> : null}
@@ -3620,6 +3676,14 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
       onDropFiles={files => { void uploads.add(files); }}
       topSlot={queueDraft && !renderedMessages.some(message => message.id === queueDraft.id && hasQueuedMessageControls(message, queueActive)) ? <QueuedMessageActions maxMessageChars={COMPOSER_MAX_MESSAGE_CHARS} messages={[]} sessionKey={session.sessionKey} onSent={onSent} draft={queueDraft} setDraft={setQueueDraft} /> : null}
       bannerSlot={<>
+        <ScheduledMessagesBar
+          messages={scheduledMessages.messages}
+          onCancel={scheduledMessages.cancel}
+          onSendNow={async id => {
+            await scheduledMessages.sendNow(id);
+            onSent();
+          }}
+        />
         <CommandRecoveryNotice sessionKey={session.sessionKey} onRecovered={onSent} />
         {sendError ? <div className="mb-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">{sendError}</div> : null}
         {historyDelayed ? <AdmissionHistoryNotice /> : null}
@@ -3646,9 +3710,20 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
       statusText={pendingMedia.length ? tr('{count}/{max} attachments · {size}', { count: pendingMedia.length, max: COMPOSER_MAX_MEDIA_ITEMS, size: formatBytes(pendingMedia.reduce((sum, item) => sum + (item.size ?? estimateDataUrlBytes(item.dataUrl)), 0)) }) : tr('Enter to send · Shift+Enter newline')}
       charCount={`${formatNumber(text.length)}/${formatNumber(COMPOSER_MAX_MESSAGE_CHARS)}`}
       charCountError={messageTooLong}
-      toolbarActions={
+      toolbarActions={<>
+        <ScheduledMessageButton
+          session={displaySession}
+          draft={text}
+          deliveryMode={deliveryMode}
+          disabled={sending}
+          onSchedule={scheduledMessages.schedule}
+          onScheduled={() => {
+            setText('');
+            setSendError(undefined);
+          }}
+        />
         <Button variant="ghost" size="icon" className="composer-action" data-listening={voiceState === 'listening'} type="button" disabled={sending} onClick={toggleVoiceInput} aria-pressed={voiceState === 'listening'} aria-label={tr(voiceState === 'listening' ? 'Stop voice input' : 'Start voice input')} title={translate(voiceState === 'unsupported' ? (getVoiceUnavailableReason() ?? 'Voice input unavailable') : 'Dictate editable text')}><Mic size={18} /></Button>
-      }
+      </>}
       attachDisabled={sending || !sessionRuntimeUi(session).attachments}
       attachLabel={tr("Attach file")}
       attachTitle={tr(!sessionRuntimeUi(session).attachments ? 'This Agent accepts text only' : sessionRuntimeUi(session).sdk ? sdkAttachmentHint : 'Attach file (max 12MB)')}
@@ -4020,7 +4095,12 @@ function MobileApp() {
     });
     const onHashChange = () => {
       const route = readHashRoute();
-      if (route.tab) setTabState(route.tab);
+      if (route.tab === 'settings') {
+        setSettingsOverlayOpen(true);
+      } else if (route.tab) {
+        setSettingsOverlayOpen(false);
+        setTabState(route.tab);
+      }
       if (route.sessionKey) {
         selectedKeyRef.current = route.sessionKey;
         writeSavedMobileSessionKey(route.sessionKey);
@@ -4036,11 +4116,13 @@ function MobileApp() {
       void refresh();
     };
     window.addEventListener('hashchange', onHashChange);
+    window.addEventListener('agentopsdeck:route-changed', onHashChange);
     return () => {
       sessionRequests.invalidate();
       unsubscribeCatchup();
       events?.close();
       window.removeEventListener('hashchange', onHashChange);
+      window.removeEventListener('agentopsdeck:route-changed', onHashChange);
     };
   }, []);
 
@@ -4154,17 +4236,17 @@ function MobileApp() {
           }} /> : null}
           {tab === 'agents' ? <AgentsPage agents={agents} sessions={sessionsState} creating={creatingSession} onOpenSession={setSelected} onCreateSession={(agentId, title) => void createSessionForAgent(agentId, title)} /> : null}
           {tab === 'channels' ? <ChannelsPage sessions={sessionsState} onOpenSession={setSelected} /> : null}
-          {(tab === 'gateway' || tab === 'users' || tab === 'media') ? (
+          {(tab === 'gateway' || tab === 'users') ? (
             <AodManagementPage
-              initialSection={tab === 'users' ? 'users' : tab === 'media' ? 'media' : 'connectors'}
+              initialSection={tab === 'users' ? 'access' : normalizeManagementSection(readHashRoute().section)}
               gateway={gateway}
               hubConnections={sessionsState.connections ?? []}
               environmentHealth={(sessionsState.connections?.length ?? 0) > 0 ? <EnvironmentHealthSummary connections={sessionsState.connections ?? []} /> : null}
               recoveryScope={recoveryScope() ?? ''}
-            usersPanel={<UsersAccessPage embedded connections={sessionsState.connections ?? []} />}
-            settingsPanel={<SettingsPage embedded onSignOut={() => void confirmSignOut()} />}
+              usersPanel={<UsersAccessPage embedded connections={sessionsState.connections ?? []} />}
             />
           ) : null}
+          {tab === 'media' ? <MediaLibrary /> : null}
           {tab === 'settings' ? <SettingsPage onSignOut={() => void confirmSignOut()} /> : null}
         </section>
       </main>
@@ -4184,6 +4266,7 @@ function MobileApp() {
 
 const LazyMountedSessionsGroup = lazy(() => import('./components/MountedSessionsGroup').then(module => ({ default: module.MountedSessionsGroup })));
 const MountedSessionsGroup = (props: React.ComponentProps<typeof LazyMountedSessionsGroup>) => <Suspense fallback={null}><LazyMountedSessionsGroup {...props} /></Suspense>;
+const LazyFloatingShareInbox = lazy(() => import('./components/FloatingShareInbox').then(module => ({ default: module.FloatingShareInbox })));
 function SessionsPage({ state, agents, gateway, creating, newGroupId, onOpen, onCreate, onRenamed }: { state: HubSessionsState; agents: AgentSummary[]; gateway?: GatewayHealth; creating: boolean; newGroupId: string; onOpen: (session: SessionSummary) => void; onCreate: (target: NewSessionTarget, title: string) => Promise<void>; onRenamed: (session: SessionEdit) => Promise<void> | void }) {
   const { t: tr } = useI18n();
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
@@ -5446,6 +5529,7 @@ function SessionContextPanel({ session, messages, deliveryMode, compact = false,
       {!compact ? <SessionModelOverrideControl session={session} onUpdated={onModelUpdated} /> : null}
       <span className="min-w-0 flex-1 truncate font-mono text-[0.62rem] text-slate-400">{session.sessionKey}</span>
     </section>
+    {!compact && session.source === 'antigravity' ? <div className="mt-2"><AntigravitySessionQuotaBudgetSection session={session} /></div> : null}
   </details>;
 }
 
@@ -5478,7 +5562,83 @@ function SessionModelDialog({ session, onClose, onUpdated }: { session: SessionS
       <Button type="button" size="sm" variant="ghost" onClick={onClose} aria-label={t('Close')}><X size={16} /></Button></div>
     <p className="mb-4 break-words text-sm text-slate-500">{displayTitle(session)}</p>
     <SessionModelOverrideControl session={session} onUpdated={onUpdated} />
+    {session.source === 'antigravity' ? <div className="mt-3"><AntigravitySessionQuotaBudgetSection session={session} /></div> : null}
   </dialog>;
+}
+
+function AntigravitySessionQuotaBudgetSection({ session }: { session: SessionSummary }) {
+  const { t: tr } = useI18n();
+  const scoped = useScopedApi();
+  const [budget, setBudget] = useState<import('@agentopsdeck/shared').AntigravitySessionQuotaBudgetState | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string>();
+  const connectionId = (session as SessionSummary & { envConnectionId?: string }).envConnectionId
+    ?? (session.sessionKey.includes(':') && !session.sessionKey.startsWith('antigravity:')
+      ? session.sessionKey.slice(0, session.sessionKey.indexOf(':'))
+      : undefined);
+
+  useEffect(() => {
+    if (session.source !== 'antigravity') return;
+    const controller = new AbortController();
+    setError(undefined);
+    const req = connectionId
+      ? scoped.connectionAntigravitySessionQuotaBudget(connectionId, session.sessionKey, controller.signal)
+      : scoped.antigravitySessionQuotaBudget(session.sessionKey, controller.signal);
+    void req
+      .then(res => {
+        if (!controller.signal.aborted) setBudget(res.budget ?? { budgetPercent: 0, usedPercent: 0, resetAt: null, lastBeforeRemainingPercent: null, updatedAt: Date.now() });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setBudget(null);
+      });
+    return () => controller.abort();
+  }, [session.sessionKey, session.source, connectionId, scoped]);
+
+  if (session.source !== 'antigravity' || !budget) return null;
+
+  async function handleSave(nextPercent: number) {
+    setSaving(true);
+    setError(undefined);
+    try {
+      const res = connectionId
+        ? await scoped.updateConnectionAntigravitySessionQuotaBudget(connectionId, session.sessionKey, nextPercent)
+        : await scoped.updateAntigravitySessionQuotaBudget(session.sessionKey, nextPercent);
+      setBudget(res.budget);
+    } catch {
+      setError(tr('Failed to update session weekly quota cap.'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="space-y-1">
+      <SessionQuotaBudgetControl
+        budgetPercent={budget.budgetPercent}
+        usedPercent={budget.usedPercent}
+        resetAt={budget.resetAt}
+        saving={saving}
+        onSave={handleSave}
+      />
+      {error && <p role="alert" className="text-[11px] text-rose-600 dark:text-rose-400">{error}</p>}
+    </div>
+  );
+}
+
+type DeferredSessionSettings = {
+  model: string | null;
+  thinking?: string | null;
+  isReset?: boolean;
+};
+const deferredSessionSettingsMap = new Map<string, DeferredSessionSettings>();
+const deferredSettingsListeners = new Set<() => void>();
+function setDeferredSessionSetting(sessionKey: string, value: DeferredSessionSettings | null) {
+  if (value === null) {
+    if (!deferredSessionSettingsMap.delete(sessionKey)) return;
+  } else {
+    deferredSessionSettingsMap.set(sessionKey, value);
+  }
+  for (const listener of deferredSettingsListeners) listener();
 }
 
 function SessionModelOverrideControl({ session, onUpdated, active = true }: { session: SessionSummary; onUpdated?: ((session: SessionEdit) => void | Promise<void>) | undefined; active?: boolean }) {
@@ -5518,6 +5678,15 @@ function SessionModelOverrideControl({ session, onUpdated, active = true }: { se
     settingsEpoch.current++;
   }
   useEffect(() => () => { settingsEpoch.current++; }, []);
+  const [deferredSettings, setDeferredSettings] = useState<DeferredSessionSettings | null>(
+    () => deferredSessionSettingsMap.get(session.sessionKey) ?? null,
+  );
+  useEffect(() => {
+    const sync = () => setDeferredSettings(deferredSessionSettingsMap.get(session.sessionKey) ?? null);
+    sync();
+    deferredSettingsListeners.add(sync);
+    return () => { deferredSettingsListeners.delete(sync); };
+  }, [session.sessionKey]);
 
   useEffect(() => {
     const previous = previousRuntime.current;
@@ -5531,15 +5700,43 @@ function SessionModelOverrideControl({ session, onUpdated, active = true }: { se
     previousRuntime.current = { key: session.sessionKey, ...current };
   }, [session.sessionKey, currentModel, currentThinking]);
 
+  useEffect(() => {
+    if (!deferredSettings || session.status === 'running' || saving) return;
+    const payload = deferredSettings;
+    setDeferredSessionSetting(session.sessionKey, null);
+    setSaving(true);
+    const epoch = ++settingsEpoch.current;
+    const { isReset, ...requestBody } = payload;
+    void updateSettingsWithRecovery(session.sessionKey, requestBody)
+      .then(async updatedSession => {
+        if (settingsEpoch.current !== epoch) return;
+        setMessage(tr(isReset ? 'Settings reset accepted; refreshing current view.' : 'Settings change accepted; refreshing current view.'));
+        await onUpdated?.(updatedSession);
+      })
+      .catch(error => {
+        if (settingsEpoch.current === epoch) setMessage(tr(isReset ? 'Reset unavailable: {error}' : 'Update unavailable: {error}', { error: error instanceof Error ? error.message : String(error) }));
+      })
+      .finally(() => {
+        if (settingsEpoch.current === epoch) setSaving(false);
+      });
+  }, [deferredSettings, onUpdated, saving, session.sessionKey, session.status]);
+
   async function applyChanges() {
     const model = modelDraft.trim();
     const thinking = thinkingDraft.trim();
     if (saving || (model === currentModel && thinking === currentThinking)) return;
+    const payload: DeferredSessionSettings = { model: model || null, ...(!sessionRuntimeUi(session).sdk ? { thinking: thinking || null } : {}) };
+    if (session.status === 'running') {
+      setDeferredSessionSetting(session.sessionKey, payload);
+      setMessage(tr('Queued: model settings will apply automatically after the current run finishes.'));
+      return;
+    }
+    setDeferredSessionSetting(session.sessionKey, null);
     setSaving(true);
     setMessage(undefined);
     const epoch = ++settingsEpoch.current;
     try {
-      const updatedSession = await updateSettingsWithRecovery(session.sessionKey, { model: model || null, ...(!sessionRuntimeUi(session).sdk ? { thinking: thinking || null } : {}) });
+      const updatedSession = await updateSettingsWithRecovery(session.sessionKey, payload);
       if (settingsEpoch.current !== epoch) return;
       setMessage(tr('Settings change accepted; refreshing current view.'));
       await onUpdated?.(updatedSession);
@@ -5552,6 +5749,13 @@ function SessionModelOverrideControl({ session, onUpdated, active = true }: { se
 
   async function resetDefaults() {
     if ((!currentModel && !currentThinking) || saving) return;
+    const payload: DeferredSessionSettings = { model: null, ...(!sessionRuntimeUi(session).sdk ? { thinking: null } : {}), isReset: true };
+    if (session.status === 'running') {
+      setDeferredSessionSetting(session.sessionKey, payload);
+      setMessage(tr('Queued: model reset will apply automatically after the current run finishes.'));
+      return;
+    }
+    setDeferredSessionSetting(session.sessionKey, null);
     setSaving(true);
     setMessage(undefined);
     const epoch = ++settingsEpoch.current;
@@ -5588,6 +5792,7 @@ function SessionModelOverrideControl({ session, onUpdated, active = true }: { se
     </select> : null}
     {hasChanges ? <Button type="button" variant="primary" size="sm" className="desktop-chat-toolbar-control h-8 shrink-0 rounded-xl px-3 shadow-sm shadow-blue-200 transition-all" disabled={saving} onClick={() => void applyChanges()}>{saving ? tr("Applying…") : tr("Apply")}</Button> : null}
     {hasOverrides ? <Button type="button" variant="secondary" size="sm" className="h-8 shrink-0 rounded-xl border-slate-200/80 bg-white/75 text-slate-500" disabled={saving} onClick={() => void resetDefaults()} aria-label={sessionRuntimeUi(session).sdk ? tr('Reset model default') : tr('Reset model and thinking defaults')} title={sessionRuntimeUi(session).sdk ? tr('Reset model default') : tr('Reset model and thinking defaults')}><RotateCcw size={14} />{tr("Reset defaults")}</Button> : null}
+    {deferredSettings ? <Button type="button" variant="ghost" size="sm" className="h-8 shrink-0 rounded-xl px-2 text-xs text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/40" disabled={saving} onClick={() => { setDeferredSessionSetting(session.sessionKey, null); setMessage(undefined); }}>{tr("Cancel queued change")}</Button> : null}
     {message ? <span className="absolute right-0 top-full z-30 mt-2 max-w-sm rounded-xl border border-slate-200 bg-white p-3 text-xs font-normal text-slate-700 shadow-lg" role="status">{message}<button type="button" className="ml-2 underline" onClick={() => setMessage(undefined)}>{tr("Dismiss")}</button></span> : null}
   </div>;
 }
@@ -6112,26 +6317,27 @@ function EnvironmentHealthSummary({ connections }: { connections: HubConnection[
       className={cn(
         'aod-env-health-banner rounded-2xl border px-4 py-3',
         hasDegraded
-          ? 'is-degraded border-red-200 bg-red-50'
-          : 'is-healthy border-emerald-200 bg-emerald-50',
+          ? 'is-degraded border-red-200 bg-red-50 dark:border-red-500/35 dark:bg-red-950/35'
+          : 'is-healthy border-emerald-200 bg-emerald-50 dark:border-emerald-500/35 dark:bg-emerald-950/35',
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className={cn('text-sm font-black', hasDegraded ? 'text-red-700' : 'text-emerald-800')}>
-            {hasDegraded ? tr('⚠️ Environment Health Issue') : tr('✅ Environments Healthy')}
+          <span className={cn('inline-flex items-center gap-1.5 text-sm font-black', hasDegraded ? 'text-red-700 dark:text-red-300' : 'text-emerald-800 dark:text-emerald-300')}>
+            {hasDegraded ? <AlertTriangle size={15} aria-hidden="true" /> : <CheckCircle2 size={15} aria-hidden="true" />}
+            {hasDegraded ? tr('Environment Health Issue') : tr('Environments Healthy')}
           </span>
           <ConnectionHealthPill connections={connections} />
         </div>
-        <span className="text-xs text-slate-500">
+        <span className="text-xs text-slate-500 dark:text-slate-400">
           {tr('{healthy} healthy · {degraded} degraded · {disabled} disabled of {total}', { healthy: summary.enabled, degraded: summary.degraded, disabled: summary.disabled, total: summary.total })}
         </span>
       </div>
       {hasDegraded && (
         <ul className="mt-2 space-y-1">
           {connections.filter((c) => c.status === 'degraded').map((c) => (
-            <li key={c.id} className="flex min-w-0 items-start gap-2 text-xs text-red-700">
-              <span className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-red-500" aria-hidden="true" />
+            <li key={c.id} className="flex min-w-0 items-start gap-2 text-xs text-red-700 dark:text-red-300">
+              <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-red-500" aria-hidden="true" />
               <span><strong>{c.environmentLabel ?? c.label ?? c.id}</strong>{c.error ? <span className="ml-1 font-normal opacity-80">— {c.error}</span> : null}</span>
             </li>
           ))}
@@ -6249,33 +6455,6 @@ function UsersAccessPage({ connections, embedded = false }: { connections: HubCo
       onCreateConnectorUser={(connectionId, label) => directoryWrite(() => createConnectorUser(connectionId, label))}
       onRenameConnectorUser={(connectionId, id, label) => directoryWrite(() => renameConnectorUser(connectionId, id, label))}
     />
-  </div>;
-}
-
-function GatewayPage({ gateway, hubConnections }: { gateway: GatewayHealth | undefined; hubConnections?: HubConnection[] }) {
-  const { t: tr } = useI18n();
-  const openClawEnabled = gateway?.enabled === true;
-  const summary = connectionHealthSummary(hubConnections ?? []);
-  return <div className="min-w-0 space-y-4">
-    <Card className="overflow-hidden border-white/70 bg-white/75 p-4 shadow-sm sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[0.68rem] font-black uppercase tracking-[0.18em] text-blue-600">{tr("Environments & Connectors")}</p>
-          <h2 className="mt-1 text-2xl font-black tracking-[-0.045em] text-slate-950">{tr("Connectors & system status")}</h2>
-          <p className="mt-1 text-xs font-medium text-slate-500">{tr("Manage local and remote Connector nodes, inspect environment health, and keep AgentOpsDeck up to date.")}</p>
-        </div>
-        {summary.total > 0 ? <ConnectionHealthPill connections={hubConnections ?? []} /> : null}
-      </div>
-    </Card>
-    {openClawEnabled ? <GatewayStatus gateway={gateway} /> : null}
-    <Suspense fallback={null}><LazyAodSelfUpdatePanel mode="card" /></Suspense>
-    {hubConnections && hubConnections.length > 0 ? <EnvironmentHealthSummary connections={hubConnections} /> : null}
-    <HubConnectionsPanel {...(hubConnections ? { initialConnections: hubConnections } : {})} />
-    {openClawEnabled ? <FileBrowser
-      title={tr("Gateway OpenClaw browser")}
-      description={tr("Rooted at the server's configured OpenClaw home. Sensitive items are hidden/blocked; openclaw.json files are read-only and not downloadable.")}
-      mode="gateway"
-    /> : null}
   </div>;
 }
 
@@ -6850,28 +7029,20 @@ function App() {
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [authMessage, setAuthMessage] = useState<string>();
   const [remoteMode, setRemoteMode] = useState(() => location.hash === '#/remote');
-  useEffect(() => { const change = () => setRemoteMode(location.hash === '#/remote'); window.addEventListener('hashchange', change); return () => window.removeEventListener('hashchange', change); }, []);
+  useEffect(() => {
+    const change = () => setRemoteMode(location.hash === '#/remote');
+    window.addEventListener('hashchange', change);
+    window.addEventListener('agentopsdeck:route-changed', change);
+    return () => {
+      window.removeEventListener('hashchange', change);
+      window.removeEventListener('agentopsdeck:route-changed', change);
+    };
+  }, []);
 
   const authChecked = useCallback((status: StartupAuthStatus) => {
     if (status.authenticated) {
       setRecoveryScope(status.recoveryScope);
-      const preload = preloadOsDesktopChunks(status.recoveryScope);
-      if (preload) {
-        let settled = false;
-        const finish = () => {
-          if (settled) return;
-          settled = true;
-          setUnlocked(true);
-          setAuthBlocked(false);
-          setCheckingAuth(false);
-        };
-        const timer = window.setTimeout(finish, 600);
-        void preload.finally(() => {
-          window.clearTimeout(timer);
-          finish();
-        });
-        return;
-      }
+      void preloadWorkspaceBootChunks(status.recoveryScope);
       setUnlocked(true);
       setAuthBlocked(false);
     }
@@ -6915,7 +7086,7 @@ function App() {
   // Width alone is unreliable: some phone browsers / embedded containers report desktop-ish CSS width.
   const workspace = remoteMode ? <Suspense fallback={<p role="status">{tr('Loading…')}</p>}><WorkspaceRemote key={recoveryScope()} /></Suspense> : isMobileLikeDevice(width, standalone) ? <MobileApp /> : <DesktopWorkspace viewportWidth={width} />;
   return <>
-    {remoteMode ? workspace : <WorkspacePreferencesProvider key={recoveryScope()} paused={authBlocked}><GlobalNotebookProvider paused={authBlocked}><SharedSessionBoundary paused={authBlocked}><InstantToolbarTooltips /><SessionCompletionPreviews paused={authBlocked} />{workspace}</SharedSessionBoundary></GlobalNotebookProvider></WorkspacePreferencesProvider>}
+    {remoteMode ? workspace : <WorkspacePreferencesProvider key={recoveryScope()} paused={authBlocked}><GlobalNotebookProvider paused={authBlocked}><SharedSessionBoundary paused={authBlocked}><InstantToolbarTooltips /><SessionCompletionPreviews paused={authBlocked} />{!authBlocked && typeof document !== 'undefined' && document.querySelector('meta[name="aod-federation-import"][content="enabled"]') ? <Suspense fallback={null}><LazyFloatingShareInbox /></Suspense> : null}{workspace}</SharedSessionBoundary></GlobalNotebookProvider></WorkspacePreferencesProvider>}
     {authBlocked ? <UnlockScreen message={authMessage} onUnlocked={() => window.location.reload()} /> : null}
   </>;
 }

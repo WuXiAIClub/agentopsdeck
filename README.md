@@ -3,7 +3,7 @@
 **English · [简体中文](README.zh-CN.md)**
 
 A bilingual, self-hosted operations deck for multi-agent, multi-host sessions.
-Current target release: **v1.0.8** (weekly release train — see
+Current target release: **v1.0.9** (weekly release train — see
 [CHANGELOG.md](CHANGELOG.md) and [license status](LICENSE-STATUS.md)).
 
 **Cross-Hub audit & release notes:** see [CHANGELOG.md](CHANGELOG.md) and
@@ -22,7 +22,8 @@ review context and remaining items.
 ## Included
 
 - **Multi-Hub & Multi-Connector Architecture**: Hub / Connector / `all` server roles, a responsive React PWA (lazy-loaded feature chunks), and English / Simplified Chinese UI.
-- **Cross-Hub Resource Federation & Hot Pairing** ([guide](docs/federation.md)): opt-in session sharing across independent Hubs via **direct mTLS** or **HTTPS application-layer signed peer transport** (`/api/federation/peer/v1/*`, works natively behind TLS-terminating HTTP tunnels such as Cloudflare Tunnel), zero-restart pairing cards (dynamic mTLS trusted leaf refresh & strict fingerprint pinning), permanent sharing default (`hours: 0`), 1-click deck sharing across all 26 card kinds, native composer/tool/media/settings parity, incoming invitations inbox, bounded native collaboration with Hub/sender provenance audit logs, multi-source failover, and read-only publisher-proxied file previews.
+- **Cross-Hub Resource Federation & Hot Pairing** ([guide](docs/federation.md)): opt-in session sharing across independent Hubs via **direct mTLS** or **HTTPS application-layer signed peer transport** (`/api/federation/peer/v1/*`, works natively behind TLS-terminating HTTP tunnels such as Cloudflare Tunnel), dual LAN/HTTPS pairing cards, explicit per-recipient full-proxy opt-in (defaulting to shared resources only), permanent sharing default (`hours: 0`), single-card and full-deck sharing across all 26 card kinds, floating share inbox, native composer/tool/media/download/approval parity, bounded native collaboration with Hub/sender provenance audit logs, and multi-source failover.
+- **Control Plane 2.0, Scheduled Auto-Update & Scheduled Message Send**: unified 4-tab Hub/Connector/Federation workbench and redesigned Dashboard, scheduled idle auto-update for Hub and Connectors (`main`/`dev`), Hub-persisted delayed/scheduled message send with Antigravity quota reset presets, persistent virtual session groups, cross-agent session handoff, and per-session Antigravity Gemini weekly quota budgets.
 - **Built-in Traffic Protection**: memory-bounded `TrafficGuard` sliding-window rate limiting (IPv6 `/64` bucketing, overflow bucket protection) and escalating temporary bans across regular Auth/Hub, Hub-to-Hub federation, and Hub-to-Connector boundaries.
 - **Session Operations & Recovery**: session history, messages and tool timelines, queues, workspace boards, TipTap `3.35` Markdown notes, files (including local `file://` URI previews), Antigravity image attachments, WebAuthn Passkeys (`@simplewebauthn` v14), and permissions; execution-identity recovery, cold-load stopped-recovery proofs, and `outcome_unknown` queue protections.
 - **Autonomous Multi-Agent Orchestration** ([guide](docs/orchestration.md)): event-driven Connector SSE directive harvesting, Moderator / Worker / Reviewer / Observer roles, live Orchestration Stage, Card Stack, and Notebook Group workspace cards with HiDPI compact-screen ergonomics.

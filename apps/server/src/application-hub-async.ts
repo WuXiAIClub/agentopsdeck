@@ -196,9 +196,11 @@ async function assembleAsyncHub(config: ServerConfig, link?: LocalHubLink, optio
       if (!active || frozen) return c.json({ error: 'server_not_ready' }, 503);
       return next();
     });
+    const internalHubProxyRequests = new WeakSet<Request>();
     const authorization = registerApplicationAuthorization(app, { hasHub: true, principal,
       authorize: observations.observeAuthorization, recordActivity: request => administrative.activity.recordActivity(request),
-      audit: administrative.audit, signedStream: options.signedStream ?? (() => false), allowedBrowserOrigin });
+      audit: administrative.audit, signedStream: options.signedStream ?? (() => false), allowedBrowserOrigin,
+      internalRequests: internalHubProxyRequests });
     drains.push(() => authorization.close());
     registerWorkspaceAgentRoutes(app, administrative.boardMachine);
     const authRoutes = registerAuthRoutes(app, {
@@ -225,60 +227,91 @@ async function assembleAsyncHub(config: ServerConfig, link?: LocalHubLink, optio
         } else {
           const { startAsyncFederation } = await import('./federation/async-federation-owner.js');
           const { normalizeAllowedHubProxyPath } = await import('./federation/hub-proxy-path.js');
+          const MAX_CONCURRENT_HUB_PROXY = 8;
+          const MAX_INFLIGHT_HUB_PROXY_BYTES = 128 * 1024 * 1024;
+          let activeHubProxyRequests = 0;
+          let inflightHubProxyBytes = 0;
           const hubProxy = config.accessKey
             ? async (input: { method: string; path: string; contentType?: string; body?: Uint8Array; signal: AbortSignal }) => {
                 const safePath = normalizeAllowedHubProxyPath(input.path);
                 if (!safePath) {
                   return { status: 403, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Path not allowed"}')) };
                 }
-                const authHeader = `Bearer ${config.accessKey}`;
-                const headers: Record<string, string> = { authorization: authHeader };
-                if (input.contentType) headers['content-type'] = input.contentType;
-                const scopeReq = new Request('http://local.hub/api/auth/status', { headers: { authorization: authHeader } });
-                const actor = await administrative.authIdentity.requestPrincipal(scopeReq);
-                if (actor) {
-                  const recScope = await administrative.authIdentity.recoveryScope(scopeReq, actor);
-                  if (recScope) headers['x-agentopsdeck-recovery-scope'] = recScope;
+                if (activeHubProxyRequests >= MAX_CONCURRENT_HUB_PROXY || inflightHubProxyBytes >= MAX_INFLIGHT_HUB_PROXY_BYTES) {
+                  return { status: 429, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Too many concurrent hub proxy requests"}')) };
                 }
-                const hasBody = input.body && input.body.byteLength > 0 && input.method !== 'GET' && input.method !== 'HEAD';
-                const res = await app.fetch(new Request('http://local.hub' + safePath, {
-                  method: input.method,
-                  headers,
-                  signal: input.signal,
-                  ...(hasBody ? { body: Buffer.from(input.body!) } : {}),
-                }));
-                const maxResponseBytes = 8 * 1024 * 1024;
-                const rawLen = Number(res.headers.get('content-length'));
-                if (Number.isFinite(rawLen) && rawLen > maxResponseBytes) {
-                  await res.body?.cancel();
-                  return { status: 413, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Response too large"}')) };
-                }
-                let buf: Uint8Array;
-                if (!res.body) {
-                  buf = new Uint8Array(0);
-                } else {
-                  const reader = res.body.getReader();
-                  const chunks: Buffer[] = [];
-                  let total = 0;
-                  try {
-                    for (;;) {
-                      const { done, value } = await reader.read();
-                      if (done) break;
-                      if (value && value.byteLength > 0) {
-                        total += value.byteLength;
-                        if (total > maxResponseBytes) {
-                          await reader.cancel().catch(() => undefined);
-                          return { status: 413, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Response too large"}')) };
-                        }
-                        chunks.push(Buffer.from(value.buffer, value.byteOffset, value.byteLength));
-                      }
-                    }
-                    buf = total === 0 ? new Uint8Array(0) : new Uint8Array(Buffer.concat(chunks, total));
-                  } finally {
-                    reader.releaseLock();
+                activeHubProxyRequests++;
+                let reservedBytes = 0;
+                try {
+                  const authHeader = `Bearer ${config.accessKey}`;
+                  const headers: Record<string, string> = { authorization: authHeader };
+                  if (input.contentType) headers['content-type'] = input.contentType;
+                  const scopeReq = new Request('http://local.hub/api/auth/status', { headers: { authorization: authHeader } });
+                  const actor = await administrative.authIdentity.requestPrincipal(scopeReq);
+                  if (actor) {
+                    const recScope = await administrative.authIdentity.recoveryScope(scopeReq, actor);
+                    if (recScope) headers['x-agentopsdeck-recovery-scope'] = recScope;
                   }
+                  const hasBody = input.body && input.body.byteLength > 0 && input.method !== 'GET' && input.method !== 'HEAD';
+                  const internalReq = new Request('http://local.hub' + safePath, {
+                    method: input.method,
+                    headers,
+                    signal: input.signal,
+                    ...(hasBody ? { body: Buffer.from(input.body!) } : {}),
+                  });
+                  internalHubProxyRequests.add(internalReq);
+                  const res = await app.fetch(internalReq);
+                  const maxResponseBytes = 64 * 1024 * 1024;
+                  const rawLen = Number(res.headers.get('content-length'));
+                  if (Number.isFinite(rawLen) && rawLen > maxResponseBytes) {
+                    await res.body?.cancel();
+                    return { status: 413, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Response too large"}')) };
+                  }
+                  if (Number.isFinite(rawLen) && inflightHubProxyBytes + rawLen > MAX_INFLIGHT_HUB_PROXY_BYTES) {
+                    await res.body?.cancel();
+                    return { status: 503, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Proxy memory budget exceeded"}')) };
+                  }
+                  let buf: Uint8Array;
+                  if (!res.body) {
+                    buf = new Uint8Array(0);
+                  } else {
+                    const reader = res.body.getReader();
+                    const chunks: Buffer[] = [];
+                    let total = 0;
+                    try {
+                      for (;;) {
+                        const { done, value } = await reader.read();
+                        if (done) break;
+                        if (value && value.byteLength > 0) {
+                          total += value.byteLength;
+                          if (total > maxResponseBytes) {
+                            await reader.cancel().catch(() => undefined);
+                            return { status: 413, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Response too large"}')) };
+                          }
+                          if (inflightHubProxyBytes + value.byteLength > MAX_INFLIGHT_HUB_PROXY_BYTES) {
+                            await reader.cancel().catch(() => undefined);
+                            return { status: 503, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Proxy memory budget exceeded"}')) };
+                          }
+                          inflightHubProxyBytes += value.byteLength;
+                          reservedBytes += value.byteLength;
+                          chunks.push(Buffer.from(value.buffer, value.byteOffset, value.byteLength));
+                        }
+                      }
+                      buf = total === 0 ? new Uint8Array(0) : new Uint8Array(Buffer.concat(chunks, total));
+                    } finally {
+                      reader.releaseLock();
+                    }
+                  }
+                  const safeHeaders: Record<string, string> = {};
+                  for (const key of ['content-disposition', 'content-length', 'x-agentopsdeck-artifact-approval', 'x-agentopsdeck-source-approval', 'x-agentopsdeck-source-error']) {
+                    const val = res.headers.get(key);
+                    if (val && val.length <= 1024 && !/[\r\n\0]/.test(val)) safeHeaders[key] = val;
+                  }
+                  return { status: res.status, contentType: res.headers.get('content-type') || 'application/octet-stream', body: buf, ...(Object.keys(safeHeaders).length ? { headers: safeHeaders } : {}) };
+                } finally {
+                  activeHubProxyRequests = Math.max(0, activeHubProxyRequests - 1);
+                  inflightHubProxyBytes = Math.max(0, inflightHubProxyBytes - reservedBytes);
                 }
-                return { status: res.status, contentType: res.headers.get('content-type') || 'application/octet-stream', body: buf };
               }
             : undefined;
           const service = await startAsyncFederation(config.federation!, hubId, options.publication, {

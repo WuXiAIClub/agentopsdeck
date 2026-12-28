@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 
 export type FederationAuditEntry = {
   id: string;
+  commandId?: string;
   ts: number;
   event: 'remote_command' | 'remote_submit' | 'hub_proxy';
   bindingId: string;
@@ -28,6 +29,9 @@ export type MessageFederationOrigin = {
   receivedAt: number;
 };
 
+const MAX_AUDIT_ROWS = 10_000;
+const PRUNE_EVERY_WRITES = 100;
+
 export function sanitizeSenderLabel(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const cleaned = value.replace(/[\p{Cc}\p{Cf}]/gu, '').trim().slice(0, 128);
@@ -35,9 +39,12 @@ export function sanitizeSenderLabel(value: unknown): string | undefined {
 }
 
 export class FederationAuditLog {
+  private writesSincePrune = 0;
+
   constructor(private readonly db: DatabaseSync) {
     db.exec(`CREATE TABLE IF NOT EXISTS federation_message_audit (
       id TEXT PRIMARY KEY,
+      command_id TEXT,
       ts INTEGER NOT NULL,
       event TEXT NOT NULL,
       binding_id TEXT NOT NULL,
@@ -55,13 +62,22 @@ export class FederationAuditLog {
     );
     CREATE INDEX IF NOT EXISTS federation_message_audit_ts ON federation_message_audit(ts DESC);
     CREATE INDEX IF NOT EXISTS federation_message_audit_session ON federation_message_audit(session_key, ts DESC)`);
+    try {
+      db.exec('ALTER TABLE federation_message_audit ADD COLUMN command_id TEXT');
+    } catch {
+      // Column already exists on newer databases.
+    }
   }
 
   record(input: Omit<FederationAuditEntry, 'id' | 'ts'> & { id?: string; ts?: number }): FederationAuditEntry {
     const hubLabel = sanitizeSenderLabel(input.hubLabel);
     const senderLabel = sanitizeSenderLabel(input.senderLabel);
+    const commandId = sanitizeSenderLabel(input.commandId ?? input.id);
     const entry: FederationAuditEntry = {
-      id: input.id || randomUUID(),
+      // Always generate a server-side primary key so peer-supplied requestIds
+      // cannot collide with or overwrite prior audit rows.
+      id: randomUUID(),
+      ...(commandId ? { commandId } : {}),
       ts: input.ts ?? Date.now(),
       event: input.event,
       bindingId: input.bindingId,
@@ -77,11 +93,12 @@ export class FederationAuditLog {
       ...(input.textPreview ? { textPreview: input.textPreview.slice(0, 120) } : {}),
       ...(typeof input.status === 'number' ? { status: input.status } : {}),
     };
-    this.db.prepare(`INSERT OR REPLACE INTO federation_message_audit
-      (id, ts, event, binding_id, hub_id, hub_label, actor_subject, sender_label, grant_id, session_key, action, text_chars, media_count, text_preview, status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    this.db.prepare(`INSERT INTO federation_message_audit
+      (id, command_id, ts, event, binding_id, hub_id, hub_label, actor_subject, sender_label, grant_id, session_key, action, text_chars, media_count, text_preview, status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(
         entry.id,
+        entry.commandId ?? null,
         entry.ts,
         entry.event,
         entry.bindingId,
@@ -97,19 +114,29 @@ export class FederationAuditLog {
         entry.textPreview ?? null,
         entry.status ?? null,
       );
-    console.info(JSON.stringify({ component: 'federation-audit', ...entry }));
+    this.writesSincePrune++;
+    if (this.writesSincePrune >= PRUNE_EVERY_WRITES) {
+      this.writesSincePrune = 0;
+      this.db.prepare(`DELETE FROM federation_message_audit WHERE id NOT IN (
+        SELECT id FROM federation_message_audit ORDER BY ts DESC, rowid DESC LIMIT ?
+      )`).run(MAX_AUDIT_ROWS);
+    }
+    // Never emit prompt textPreview to process stdout/journald logs.
+    const { textPreview: _omitted, ...logEntry } = entry;
+    console.info(JSON.stringify({ component: 'federation-audit', ...logEntry }));
     return entry;
   }
 
   recent(options: { limit?: number; sessionKey?: string } = {}): FederationAuditEntry[] {
     const limit = Math.max(1, Math.min(200, Math.trunc(options.limit ?? 50)));
     const rows = options.sessionKey
-      ? this.db.prepare('SELECT * FROM federation_message_audit WHERE session_key=? ORDER BY ts DESC LIMIT ?')
+      ? this.db.prepare('SELECT * FROM federation_message_audit WHERE session_key=? ORDER BY ts DESC, rowid DESC LIMIT ?')
           .all(options.sessionKey, limit)
-      : this.db.prepare('SELECT * FROM federation_message_audit ORDER BY ts DESC LIMIT ?')
+      : this.db.prepare('SELECT * FROM federation_message_audit ORDER BY ts DESC, rowid DESC LIMIT ?')
           .all(limit);
     return rows.map(row => ({
       id: String(row.id),
+      ...(typeof row.command_id === 'string' && row.command_id ? { commandId: row.command_id } : {}),
       ts: Number(row.ts),
       event: String(row.event) as FederationAuditEntry['event'],
       bindingId: String(row.binding_id),
@@ -128,7 +155,8 @@ export class FederationAuditLog {
   }
 
   originsForSession(sessionKey: string): FederationAuditEntry[] {
-    return this.recent({ limit: 160, sessionKey }).filter(entry => entry.action === 'send');
+    return this.recent({ limit: 160, sessionKey })
+      .filter(entry => entry.action === 'send' && (entry.status === 202 || entry.status === 200));
   }
 }
 
@@ -137,7 +165,11 @@ export function attachFederationOrigins<T extends { id?: unknown; role?: unknown
   auditEntries: readonly FederationAuditEntry[],
 ): Array<T & { federationOrigin?: MessageFederationOrigin }> {
   if (!auditEntries.length) return [...messages];
-  const byId = new Map(auditEntries.map(entry => [entry.id, entry]));
+  const byId = new Map<string, FederationAuditEntry>();
+  for (const entry of auditEntries) {
+    byId.set(entry.id, entry);
+    if (entry.commandId) byId.set(entry.commandId, entry);
+  }
   return messages.map(msg => {
     if (msg.role !== 'user') return msg;
     const msgId = typeof msg.id === 'string' ? msg.id : '';

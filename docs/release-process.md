@@ -24,6 +24,7 @@ AgentOpsDeck uses a predictable **weekly release train** built on Semantic Versi
 
 - **Stable releases**: immutable annotated tags matching `vMAJOR.MINOR.PATCH` (for example `v1.0.1`, `v1.0.2`, `v1.1.0`), created strictly on `main`.
 - **Major pre-releases**: optional `vMAJOR.MINOR.PATCH-rc.N` (for example `v2.0.0-rc.1`), published as GitHub Pre-releases.
+- **Preview channel tags**: optional `vMAJOR.MINOR.PATCH-preview.*` or 4-segment `vMAJOR.MINOR.PATCH.BUILD` (for example `v1.0.7.001`), published as GitHub Pre-releases by `.github/workflows/release.yml` for early field testing on `dev`.
 - All `refs/tags/v*` tags are protected by the repository `tag-release-protection` ruleset and must never be deleted or moved after publication.
 
 ## 3. Bilingual Changelog Policy

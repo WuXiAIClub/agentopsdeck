@@ -47,6 +47,38 @@ export class Submissions {
     return { ...budget, remaining: Math.max(0, budget.turnsPerDay - used), day };
   }
 
+  /**
+   * Atomically reserves one daily turn budget slot for a rich `/command` send.
+   * Uses a scoped key derived from the peer binding + commandId so retries with
+   * the same requestId remain idempotent without double-charging.
+   */
+  chargeCommandBudget(target: ReadTarget, commandId: string): 'ok' | 'limit' | 'duplicate' {
+    const budget = this.resolve(target)?.budget;
+    if (!budget) return 'ok';
+    const budgetKey = `cmd:${bindingKey(target.binding)}:${identifier(commandId)}`;
+    const day = Math.floor(Date.now() / 86400000);
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const existing = this.db.prepare('SELECT 1 FROM federation_turn_budget WHERE command=?').get(budgetKey);
+      if (existing) {
+        this.db.exec('COMMIT');
+        return 'duplicate';
+      }
+      const used = Number(this.db.prepare('SELECT COUNT(*) AS n FROM federation_turn_budget WHERE payer=? AND utc_day=?')
+        .get(budget.payer, day)?.n ?? 0);
+      if (used >= budget.turnsPerDay) {
+        this.db.exec('COMMIT');
+        return 'limit';
+      }
+      this.db.prepare('INSERT INTO federation_turn_budget VALUES(?,?,?)').run(budgetKey, budget.payer, day);
+      this.db.exec('COMMIT');
+      return 'ok';
+    } catch (error) {
+      if (this.db.isTransaction) this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
   receipt(target: ReadTarget, request: string) {
     const row = this.db.prepare(`SELECT s.command,s.message,s.version,q.state,w.confirmed,b.blocked_at
       FROM federation_submissions s LEFT JOIN connector_turns q ON q.id=s.command AND q.sequence=s.position

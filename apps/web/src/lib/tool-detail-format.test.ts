@@ -151,7 +151,7 @@ test('buildToolHoverPreviewData strips markdown/tool boilerplate and extracts st
     'Process exited with code 0',
     'Original token count: 158',
     'Output:',
-    'Verified .58 release imports cleanly',
+    'Verified staging release imports cleanly',
   ].join('\n');
 
   const hover = buildToolHoverPreviewData({ label: 'write_stdin', preview: writeStdinPreview });
@@ -162,7 +162,7 @@ test('buildToolHoverPreviewData strips markdown/tool boilerplate and extracts st
   assert.equal(hover.summary.includes('[tool write_stdin]'), false);
   assert.equal(hover.summary.includes('Tool input:'), false);
   assert.equal(hover.summary.includes('```json'), false);
-  assert.ok(hover.outputSummary?.includes('Verified .58 release imports cleanly'));
+  assert.ok(hover.outputSummary?.includes('Verified staging release imports cleanly'));
 
   const execPreview = [
     '[tool exec_command]',
@@ -170,7 +170,7 @@ test('buildToolHoverPreviewData strips markdown/tool boilerplate and extracts st
     '```json',
     '{',
     '  "cmd": "npm --workspace @agentopsdeck/web run build",',
-    '  "workdir": "/home/keros/repos/agentopsdeck"',
+    '  "workdir": "/workspace/agentopsdeck"',
     '}',
     '```',
   ].join('\n');

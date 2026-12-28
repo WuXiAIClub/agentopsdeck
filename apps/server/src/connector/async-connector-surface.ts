@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto';
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { dirname, join } from 'node:path';
-import { AGENTOPSDECK_BUILD, AOD_MODEL_SET_ID, CONNECTOR_PROTOCOL, MAX_MESSAGE_CHARS, parseAntigravityWeeklyQuotaGuardPolicy, parseAodSelfUpdateApplyRequest, type AgentSummary, type ConnectorCapabilities } from '@agentopsdeck/shared';
+import { AGENTOPSDECK_BUILD, AOD_MODEL_SET_ID, CONNECTOR_PROTOCOL, MAX_MESSAGE_CHARS, parseAntigravitySessionQuotaBudgetPolicy, parseAntigravityWeeklyQuotaGuardPolicy, parseAodAutoUpdateSchedulePolicy, parseAodSelfUpdateApplyRequest, parseAodSelfUpdateCheckRequest, type AgentSummary, type ConnectorCapabilities } from '@agentopsdeck/shared';
+import { normalizeAntigravityBudgetSessionKey } from '../antigravity/session-quota-budget.js';
 import { ReadRequestError } from '../lifecycle/read-request-owner.js';
 import { isOpenClawCliAvailable } from '../openclaw/cli.js';
 import { readGatewayModelSetStatus, reconcileGatewayModelSet } from './model-set.js';
@@ -316,7 +318,8 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
           return false;
         }
       }
-      const idempotencyKey = `aod-restart-resume:${entry.jobId ?? 'boot'}:${entry.sessionKey}`;
+      const keyHash = createHash('sha256').update(entry.sessionKey).digest('hex').slice(0, 24);
+      const idempotencyKey = `aod-restart-resume:${entry.jobId ?? 'boot'}:${keyHash}`;
       const req = new Request(`http://connector.local/api/connector/v1/sessions/${encodeURIComponent(entry.sessionKey)}/messages`, {
         method: 'POST',
         headers: {
@@ -327,7 +330,7 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
         body: JSON.stringify({ message: prompt, idempotencyKey }),
       });
       const res = await app.fetch(req);
-      if (res.ok || res.status === 202) return true;
+      if (res.ok || res.status === 202 || res.status === 404) return true;
       if (res.status === 409) {
         const latest = deck.getSession(entry.sessionKey);
         const latestPhase = latest?.runtime?.phase;
@@ -566,11 +569,22 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
       try {
         return await surfaceRoutes.run(async () => {
           const writer = await control!.writeScope(c.req.raw, 'connector:update');
+          let rawBody: unknown = {};
+          try {
+            rawBody = await readJsonBody(c.req.raw, 8192);
+          } catch (error) {
+            if (error instanceof HTTPException && error.status === 413) throw error;
+            rawBody = {};
+          }
           assertLive();
           await writer.check();
           assertLive();
+          const parsed = parseAodSelfUpdateCheckRequest(rawBody);
+          if (!parsed) {
+            return c.json({ error: 'invalid_self_update_request' }, 400);
+          }
           try {
-            const update = await selfUpdate!.check(c.req.raw.signal);
+            const update = await selfUpdate!.check(c.req.raw.signal, parsed);
             assertLive();
             await writer.check();
             assertLive();
@@ -595,6 +609,35 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
         return c.json({ error: res.error }, res.status);
       }
     });
+    const handleSelfUpdateSchedule = async (c: import('hono').Context) => {
+      c.header('Cache-Control', 'no-store');
+      try {
+        return await surfaceRoutes.run(async () => {
+          const writer = await control!.writeScope(c.req.raw, 'connector:update');
+          let rawBody: unknown;
+          try {
+            rawBody = await readJsonBody(c.req.raw, 8192);
+          } catch (error) {
+            if (error instanceof HTTPException && error.status === 413) throw error;
+            return c.json({ error: 'invalid_self_update_schedule' }, 400);
+          }
+          assertLive();
+          await writer.check();
+          assertLive();
+          const policy = parseAodAutoUpdateSchedulePolicy(rawBody);
+          if (!policy) {
+            return c.json({ error: 'invalid_self_update_schedule' }, 400);
+          }
+          const update = selfUpdate!.updateAutoUpdateSchedule(policy);
+          return c.json({ update });
+        });
+      } catch (error) {
+        const res = authFailure(error, 'connector:update');
+        return c.json({ error: res.error }, res.status);
+      }
+    };
+    app.post(`${base}/self-update/schedule`, handleSelfUpdateSchedule);
+    app.put(`${base}/self-update/schedule`, handleSelfUpdateSchedule);
     app.post(`${base}/self-update/apply`, async c => {
       c.header('Cache-Control', 'no-store');
       try {
@@ -615,8 +658,8 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
             return c.json({ error: 'invalid_self_update_request' }, 400);
           }
           try {
-            const update = selfUpdate!.startUpdate(parsed);
-            return c.json({ accepted: true, update }, 202);
+            const started = selfUpdate!.startUpdate(parsed);
+            return c.json(started, 202);
           } catch (error) {
             if (error instanceof AodSelfUpdateError) {
               return c.json({ error: error.code, message: error.message, update: selfUpdate!.snapshot() }, error.status);
@@ -777,6 +820,59 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
             }
             return c.json({ error: 'quota_guard_update_failed' }, 500);
           }
+        });
+      } catch (error) {
+        if (error instanceof HTTPException && [400, 413].includes(error.status)) return error.getResponse();
+        const res = authFailure(error, 'models:write');
+        return c.json({ error: res.error }, res.status);
+      }
+    });
+    app.get(`${base}/antigravity/session-quota-budget`, async c => {
+      c.header('Cache-Control', 'no-store');
+      try {
+        return await surfaceRoutes.run(async () => {
+          const handle = await authority!.begin(c.req.raw, 'models:read');
+          const sessionKey = normalizeAntigravityBudgetSessionKey(c.req.query('sessionKey') ?? '');
+          if (!sessionKey) {
+            await handle.check();
+            return c.json({ error: 'invalid_session_key' }, 400);
+          }
+          const store = assembly?.sdk.antigravitySessionQuotaBudget;
+          await handle.check();
+          return c.json({ budget: store ? store.get(sessionKey) : null });
+        });
+      } catch (error) {
+        const res = authFailure(error, 'models:read');
+        return c.json({ error: res.error }, res.status);
+      }
+    });
+    app.put(`${base}/antigravity/session-quota-budget`, async c => {
+      c.header('Cache-Control', 'no-store');
+      try {
+        return await surfaceRoutes.run(async () => {
+          const writer = await control!.writeScope(c.req.raw, 'models:write');
+          const store = assembly?.sdk.antigravitySessionQuotaBudget;
+          if (!store) {
+            await writer.check();
+            return c.json({ error: 'antigravity_not_configured' }, 404);
+          }
+          const body = await readJsonBody(c.req.raw, 8192);
+          assertLive();
+          await writer.check();
+          assertLive();
+          const record = body && typeof body === 'object' && !Array.isArray(body)
+            ? (body as Record<string, unknown>)
+            : undefined;
+          const sessionKey = normalizeAntigravityBudgetSessionKey(record?.sessionKey);
+          const policy = parseAntigravitySessionQuotaBudgetPolicy(record ? { budgetPercent: record.budgetPercent } : undefined);
+          if (!sessionKey || !policy) {
+            return c.json({ error: 'invalid_session_quota_budget' }, 400);
+          }
+          const budget = store.setBudget(sessionKey, policy);
+          assertLive();
+          await writer.check();
+          assertLive();
+          return c.json({ budget });
         });
       } catch (error) {
         if (error instanceof HTTPException && [400, 413].includes(error.status)) return error.getResponse();

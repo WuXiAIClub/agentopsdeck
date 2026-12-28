@@ -5,7 +5,7 @@ import { useI18n } from '../../lib/i18n';
 
 let editing = false;
 /** Native modal focus trap, app styling; retain the draft when a save fails. */
-export function editText({ title, initial, maxLength, onSave }: { title: string; initial: string; maxLength: number; onSave: (text: string) => Promise<void> }) {
+export function editText({ title, initial, maxLength, allowEmpty = false, onSave }: { title: string; initial: string; maxLength: number; allowEmpty?: boolean; onSave: (text: string) => Promise<void> }) {
   if (editing) return;
   editing = true;
   const previous = document.activeElement;
@@ -30,18 +30,19 @@ export function editText({ title, initial, maxLength, onSave }: { title: string;
       window.addEventListener('pagehide', finish);
       return () => { window.removeEventListener('agentopsdeck:auth-required', finish); window.removeEventListener('pagehide', finish); };
     }, []);
+    const canSubmit = allowEmpty || Boolean(draft.trim());
     return <dialog ref={dialog} className="action-dialog" aria-labelledby="edit-text-title" onCancel={event => { event.preventDefault(); if (!pending.current) finish(); }}>
       <form onSubmit={async event => {
-        event.preventDefault(); if (!draft.trim() || pending.current) return;
+        event.preventDefault(); if (!canSubmit || pending.current) return;
         pending.current = true; setSaving(true); setError('');
         try { await onSave(draft.trim()); finish(); }
         catch (e) { if (!closed) setError(e instanceof Error ? e.message : String(e)); }
         finally { pending.current = false; if (!closed) setSaving(false); }
       }}>
         <h2 id="edit-text-title" className="mb-4 text-lg font-semibold">{title}</h2>
-        <input name="edit-text-input-1" autoFocus required aria-label={title} maxLength={maxLength} value={draft} onFocus={event => event.currentTarget.select()} onChange={event => setDraft(event.target.value)} className="w-full rounded-xl border border-slate-300 p-3 text-base outline-blue-500" />
+        <input name="edit-text-input-1" autoFocus required={!allowEmpty} aria-label={title} maxLength={maxLength} value={draft} onFocus={event => event.currentTarget.select()} onChange={event => setDraft(event.target.value)} className="w-full rounded-xl border border-slate-300 p-3 text-base outline-blue-500" />
         {error ? <p role="alert" className="mt-3 text-sm text-red-700">{error}</p> : null}
-        <div className="mt-5 flex justify-end gap-2"><Button type="button" variant="secondary" disabled={saving} onClick={finish}>{t('Cancel')}</Button><Button type="submit" disabled={saving || !draft.trim()}>{t(saving ? 'Saving…' : 'Save changes')}</Button></div>
+        <div className="mt-5 flex justify-end gap-2"><Button type="button" variant="secondary" disabled={saving} onClick={finish}>{t('Cancel')}</Button><Button type="submit" disabled={saving || !canSubmit}>{t(saving ? 'Saving…' : 'Save changes')}</Button></div>
       </form>
     </dialog>;
   }

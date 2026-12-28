@@ -4,7 +4,7 @@ const Content = lazy(() => import('./SourceReferencePreviewContent').then(module
 /** Load source rendering only when a message actually contains a reference.
  * Keep a phrasing fallback so Markdown paragraphs remain valid while loading. */
 export function SourceReferencePreview(props: {
-  reference: SourceReference; media?: ChatMessageMedia | undefined; children: ReactNode; className: string;
+  reference: SourceReference; media?: ChatMessageMedia | undefined; children: ReactNode; className: string; deferApproval?: boolean;
 }) {
   return <Suspense fallback={<span className={props.className}>{props.children}</span>}><Content {...props} /></Suspense>;
 }

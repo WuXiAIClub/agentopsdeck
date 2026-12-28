@@ -8,6 +8,7 @@ import { registerHubTerminals } from './hub-terminals.js';
 import { registerHubWebsiteActions } from './hub-website-actions.js';
 import { registerHubWebsiteAccess } from './hub-website-access.js';
 import { isHubConnectionFileRequest, registerHubConnectionFiles } from './hub-connection-files.js';
+import { encodeHubSessionId } from '../hub/session-id.js';
 import { registerHubHistoryMedia } from './hub-history-media.js';
 import { registerHubSessionAuxiliary } from './hub-session-auxiliary.js';
 import type { AuthRouteAuditStore } from '../auth/route-persistence.js';
@@ -108,8 +109,11 @@ test('registerHubConnectionFiles forwards antigravity usage and quota-guard endp
   assert.equal(isHubConnectionFileRequest('GET', '/api/hub/v1/connections/conn-1/antigravity/usage'), true);
   assert.equal(isHubConnectionFileRequest('GET', '/api/hub/v1/connections/conn-1/antigravity/quota-guard'), true);
   assert.equal(isHubConnectionFileRequest('PUT', '/api/hub/v1/connections/conn-1/antigravity/quota-guard'), true);
+  assert.equal(isHubConnectionFileRequest('GET', '/api/hub/v1/connections/conn-1/antigravity/session-quota-budget'), true);
+  assert.equal(isHubConnectionFileRequest('PUT', '/api/hub/v1/connections/conn-1/antigravity/session-quota-budget'), true);
   assert.equal(isHubConnectionFileRequest('POST', '/api/hub/v1/connections/conn-1/antigravity/quota-guard'), false);
   assert.equal(isHubConnectionFileRequest('DELETE', '/api/hub/v1/connections/conn-1/antigravity/quota-guard'), false);
+  assert.equal(isHubConnectionFileRequest('DELETE', '/api/hub/v1/connections/conn-1/antigravity/session-quota-budget'), false);
 
   const seen: Array<{ path: string; method?: string | undefined; body?: string | undefined }> = [];
   const app = new Hono();
@@ -157,10 +161,23 @@ test('registerHubConnectionFiles forwards antigravity usage and quota-guard endp
     });
     assert.equal(invalidPut.status, 400);
 
+    const hubKey = encodeHubSessionId('conn-1', 'antigravity:s1');
+    const budgetGet = await app.request('/api/hub/v1/connections/conn-1/antigravity/session-quota-budget?sessionKey=' + encodeURIComponent(hubKey));
+    assert.equal(budgetGet.status, 200);
+
+    const budgetPut = await app.request('/api/hub/v1/connections/conn-1/antigravity/session-quota-budget', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionKey: hubKey, budgetPercent: 15 }),
+    });
+    assert.equal(budgetPut.status, 200);
+
     assert.deepEqual(seen, [
       { path: '/antigravity/usage', method: 'GET', body: undefined },
       { path: '/antigravity/quota-guard', method: 'GET', body: undefined },
       { path: '/antigravity/quota-guard', method: 'PUT', body: JSON.stringify({ reservePercent: 20, action: 'reject' }) },
+      { path: '/antigravity/session-quota-budget?sessionKey=antigravity%3As1', method: 'GET', body: undefined },
+      { path: '/antigravity/session-quota-budget', method: 'PUT', body: JSON.stringify({ sessionKey: 'antigravity:s1', budgetPercent: 15 }) },
     ]);
   } finally {
     await routes.close();

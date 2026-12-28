@@ -630,6 +630,7 @@ function GlobalNotebookDetail({
           <div className="min-w-0 flex-1">
             {renaming ? (
               <input
+                name="notebook-rename"
                 autoFocus
                 value={nameDraft}
                 maxLength={120}
@@ -709,6 +710,7 @@ function GlobalNotebookDetail({
           <span className="font-semibold">{t('Folder')}</span>
           <input
             type="text"
+            name="notebook-folder"
             list={folderListId}
             value={folderDraft}
             maxLength={NOTEBOOK_FOLDER_MAX_CHARS}
@@ -756,6 +758,7 @@ function GlobalNotebookDetail({
           {currentTags.length < NOTEBOOK_MAX_TAGS ? (
             <input
               type="text"
+              name="notebook-tag"
               value={tagDraft}
               maxLength={NOTEBOOK_TAG_MAX_CHARS}
               placeholder={t('Add tag…')}

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { exportRawShape, exportShape, importShape } from './shared-layout.js';
-import { openResourcePane, paneSessionKey, presetWorkspace, restoreWorkspace } from './workspace-layout.js';
+import { buildPaneFromSharedSlot, exportRawShape, exportShape, importShape, sharedCardMetaInfo } from './shared-layout.js';
+import { openResourcePane, paneKey, paneSessionKey, presetWorkspace, restoreWorkspace } from './workspace-layout.js';
 import { parseSavedLayouts, restoreSavedLayout, validWorkspace } from './saved-layouts.js';
 import { fileCardPaneResource } from './workspace-file-card-pane.js';
 
@@ -59,30 +60,72 @@ test('exportRawShape and importShape preserve all non-session card kinds with fe
     { id: 'nb', kind: 'notebook', target: 'hub', resourceId: nbId },
     { id: 'tb', kind: 'taskboard', resourceId: tbId },
     { id: 'git', kind: 'git-repo-status', resourceId: gitId },
-    { id: 'term', kind: 'terminal', resourceId: termId },
+    { id: 'term', kind: 'terminal', resourceId: termId, cardConfig: { connectorId: 'conn-mac' } },
     { id: 'docker', kind: 'docker', resourceId: 'manager' },
-    { id: 'quota', kind: 'antigravity-quota', resourceId: 'account' },
+    { id: 'quota', kind: 'antigravity-quota', resourceId: 'account', cardConfig: { connectorId: 'conn-mac', showOtherModels: false } },
     { id: 'stack', kind: 'card-stack', resourceId: stackId, stackConfig: { title: 'demo' } },
-    { id: 'hub', kind: 'session-hub', resourceId: 'switcher' },
+    { id: 'hub', kind: 'session-hub', resourceId: 'switcher', cardConfig: { customTitle: 'Focus', virtualMode: true, virtualMembers: ['s1'] } },
   ], 'grid');
   const raw = exportRawShape(source);
   assert.equal(raw.slots.length, 8);
   assert.ok(raw.slots.every(s => s.ref === null && s.card));
-  const imported = importShape(raw, { binding: 'pigclaw-kerosaod', publisherLabel: 'Keros AOD (.58)' });
+  const imported = importShape(raw, { binding: 'peer-hub-a', publisherLabel: 'Hub A (.10)' });
   assert.ok(validWorkspace(imported));
   assert.deepEqual(
     imported.panes.map(p => p.kind),
     ['notebook', 'taskboard', 'git-repo-status', 'terminal', 'docker', 'antigravity-quota', 'card-stack', 'session-hub'],
   );
   for (const pane of imported.panes) {
-    assert.deepEqual(pane.federation, { binding: 'pigclaw-kerosaod', publisherLabel: 'Keros AOD (.58)' });
+    assert.deepEqual(pane.federation, { binding: 'peer-hub-a', publisherLabel: 'Hub A (.10)' });
   }
   const stackPane = imported.panes.find(p => p.kind === 'card-stack');
   assert.deepEqual(stackPane?.kind === 'card-stack' ? stackPane.stackConfig : undefined, { title: 'demo' });
+  const termPane = imported.panes.find(p => p.kind === 'terminal');
+  assert.deepEqual(termPane?.kind === 'terminal' ? termPane.cardConfig : undefined, { connectorId: 'conn-mac' });
+  const quotaPane = imported.panes.find(p => p.kind === 'antigravity-quota');
+  assert.deepEqual(quotaPane?.kind === 'antigravity-quota' ? quotaPane.cardConfig : undefined, { connectorId: 'conn-mac', showOtherModels: false });
+  const hubPane = imported.panes.find(p => p.kind === 'session-hub');
+  assert.deepEqual(hubPane?.kind === 'session-hub' ? hubPane.cardConfig : undefined, { customTitle: 'Focus', virtualMode: true, virtualMembers: ['s1'] });
   const restored = restoreWorkspace(imported, new Set());
   assert.ok(restored);
-  assert.ok(restored.panes.every(p => p.federation?.binding === 'pigclaw-kerosaod'));
+  assert.ok(restored.panes.every(p => p.federation?.binding === 'peer-hub-a'));
   // Without federation context, legacy v1 import turns card slots into empty shared slots.
   const legacy = importShape(raw);
   assert.ok(legacy.panes.every(p => p.kind === 'shared-slot'));
+});
+
+test('buildPaneFromSharedSlot extracts a single virtual session-hub card and paneKey namespaces by federation binding', () => {
+  const resourceId = crypto.randomUUID();
+  const slot = {
+    ref: null,
+    floating: null,
+    frame: { x: 0, y: 0, width: 0.5, height: 0.5 },
+    card: {
+      kind: 'session-hub' as const,
+      resourceId,
+      config: { customTitle: 'Demo Media Player', virtualMode: true, virtualMembers: ['s1', 's2'] },
+    },
+  };
+  assert.deepEqual(sharedCardMetaInfo(slot.card), {
+    title: 'Demo Media Player',
+    isVirtualGroup: true,
+    memberCount: 2,
+  });
+  const remotePane = buildPaneFromSharedSlot(slot, { binding: 'peer-hub-a', publisherLabel: 'Hub A (.10)' }, { includeFrame: false });
+  assert.equal(remotePane.kind, 'session-hub');
+  assert.equal(remotePane.dockFrame, undefined);
+  assert.deepEqual(remotePane.federation, { binding: 'peer-hub-a', publisherLabel: 'Hub A (.10)' });
+  assert.deepEqual(remotePane.kind === 'session-hub' ? remotePane.cardConfig : undefined, slot.card.config);
+
+  const localPane = { id: 'local-1', kind: 'session-hub' as const, resourceId };
+  assert.notEqual(paneKey(localPane), paneKey(remotePane));
+  const combined = openResourcePane(presetWorkspace([localPane], 'single'), remotePane, 1440, 900);
+  assert.equal(combined.panes.length, 2);
+});
+
+test('AddFederatedCardDialog loadCatalog does not depend on unstable t() or swallow aborts into empty lists', () => {
+  const source = readFileSync(new URL('src/components/AddFederatedCardDialog.tsx', `file://${process.cwd()}/`), 'utf8');
+  assert.match(source, /const loadCatalog = useCallback\([\s\S]*?\}, \[scope\]\);/);
+  assert.doesNotMatch(source, /catch\(\(\) => \(\{ incoming: \[\] \}\)\)/);
+  assert.match(source, /Promise\.allSettled/);
 });

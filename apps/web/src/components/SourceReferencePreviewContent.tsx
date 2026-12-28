@@ -2,6 +2,7 @@ import { useI18n, translate } from '../lib/i18n';
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ChatMessageMedia, SourceReference } from '@agentopsdeck/shared';
 import { apiBaseUrl, recoveryScope, sourcePreviewUrl, sourcePreviewApproval } from '../api';
+import { rewriteFederatedApiPath, useFederatedBinding } from '../lib/federated-scope';
 import { confirmAction } from './ui/confirm';
 import { sourcePreviewCache, sourcePreviewCacheKey } from '../lib/source-preview-cache';
 import { isMarkdownFile, MarkdownFile } from './MarkdownFile';
@@ -11,11 +12,16 @@ import { NarrowSourcePreview } from './NarrowSourcePreview';
 
 /** Phrasing elements keep cards valid inside Markdown paragraphs/list items. */
 export function SourceReferencePreview(props: {
-  reference: SourceReference; media?: ChatMessageMedia | undefined; children: React.ReactNode; className: string;
+  reference: SourceReference; media?: ChatMessageMedia | undefined; children: React.ReactNode; className: string; deferApproval?: boolean;
 }) {
   const scope = recoveryScope();
-  const key = sourcePreviewCacheKey(window.location.origin, apiBaseUrl(), scope, props.media?.url, props.reference.path, props.reference.line);
-  const url = props.media?.url;
+  const fedBinding = useFederatedBinding();
+  const resolvedUrl = props.media?.url ? rewriteFederatedApiPath(props.media.url, fedBinding) : undefined;
+  const resolvedMedia = props.media && resolvedUrl && resolvedUrl !== props.media.url
+    ? { ...props.media, url: resolvedUrl }
+    : props.media;
+  const key = sourcePreviewCacheKey(window.location.origin, apiBaseUrl(), scope, resolvedMedia?.url, props.reference.path, props.reference.line);
+  const url = resolvedMedia?.url;
   const prewarm = React.useCallback(() => {
     if (!key || !url || scope !== recoveryScope()) return;
     // Own the read only while the trigger is interested. The mounted preview
@@ -24,11 +30,11 @@ export function SourceReferencePreview(props: {
     void sourcePreviewCache.load(key, signal => sourcePreviewUrl(url, signal));
     return release;
   }, [key, url, scope]);
-  return <NarrowSourcePreview path={props.reference.path} line={props.reference.line} prewarm={prewarm}><InlineSourceReferencePreview {...props} /></NarrowSourcePreview>;
+  return <NarrowSourcePreview path={props.reference.path} line={props.reference.line} prewarm={prewarm}><InlineSourceReferencePreview {...props} media={resolvedMedia} /></NarrowSourcePreview>;
 }
 
-function InlineSourceReferencePreview({ reference, media, children }: {
-  reference: SourceReference; media?: ChatMessageMedia | undefined; children: React.ReactNode; className: string;
+function InlineSourceReferencePreview({ reference, media, children, deferApproval = false }: {
+  reference: SourceReference; media?: ChatMessageMedia | undefined; children: React.ReactNode; className: string; deferApproval?: boolean;
 }) {
   const { t: tr } = useI18n();
   const root = useRef<HTMLSpanElement>(null);
@@ -40,7 +46,8 @@ function InlineSourceReferencePreview({ reference, media, children }: {
   const subscribe = React.useCallback((listener: () => void) => sourcePreviewCache.subscribe(key, listener), [key]);
   const entry = useSyncExternalStore(subscribe, () => sourcePreviewCache.peek(key));
   const preview = entry?.preview;
-  const canApprove = !!(entry?.canApprove && media && !media.url.includes('/shared/') && !media.url.includes('/federation/'));
+  const canMutateApproval = !!(media && !media.url.includes('/shared/') && (!media.url.includes('/federation/') || media.url.startsWith('/api/hub/v1/federation/proxy/')));
+  const canApprove = !!(entry?.canApprove && canMutateApproval);
   // Inline line-number gutters participate in tab stops. Keep tabbed sources
   // detailed rather than changing their horizontal geometry during retention.
   const retainDetails = preview?.text.includes('\t') ?? false;
@@ -86,28 +93,69 @@ function InlineSourceReferencePreview({ reference, media, children }: {
       <span className="source-inline-number" aria-hidden="true">{number}</span>{line || ' '}
     </span>;
   })}</code></span> : null;
-  // Unavailable local references are not broken web links or cached snippets.
-  // Keep their identity/actions useful without filling the chat with error panels.
-  if (error) return <span ref={root} className="source-reference-unavailable" role="region" aria-label={tr('File reference {path}:{line}', reference)}>
-    <span className="source-reference-summary">
-      <span className="source-reference-label" title={reference.path}>{children}</span>
-      <span className="source-reference-status" role="status">{tr(canApprove ? 'Preview permission required' : 'Preview unavailable')}</span>
-      <span className="source-reference-actions">
-        {canApprove ? <button type="button" className="source-reference-approve" disabled={approving || entry?.loading} onClick={() => void approval(true)}>{tr(approving ? 'Allowing preview…' : 'Allow preview')}</button> : null}
-        <button type="button" aria-expanded={details} onClick={() => setDetails(value => !value)}>{tr(details ? 'Hide details' : 'Details')}</button>
-        <button type="button" onClick={() => copy(reference.path)}>{tr(copied || 'Copy path')}</button>
-        {media && key && !canApprove ? <button type="button" disabled={approving || entry?.loading} onClick={() => {
-          void sourcePreviewCache.load(key, signal => sourcePreviewUrl(media.url, signal), true);
-        }}>{tr("Retry")}</button> : null}
+  // Unavailable local references render as compact inline chips so prose stays
+  // readable instead of breaking into repeated error bars; details/actions expand on click.
+  // In chat messages (deferApproval=true), approval prompts are consolidated into one bar
+  // below the message instead of repeating on every inline reference.
+  if (error) {
+    const showInlineApproval = canApprove && !deferApproval;
+    const expandedCard = details || showInlineApproval || Boolean(approvalError);
+    const statusLabel = tr(canApprove ? 'Preview permission required' : 'Preview unavailable');
+    return <span
+      ref={root}
+      className={`source-reference-unavailable${expandedCard ? ' is-expanded' : ''}${canApprove ? ' is-approvable' : ''}`}
+      role="region"
+      aria-label={tr('File reference {path}:{line}', reference)}
+    >
+      <span className="source-reference-summary">
+        <button
+          type="button"
+          className="source-reference-toggle"
+          aria-expanded={details}
+          aria-label={tr(details ? 'Hide details' : 'Details')}
+          title={`${reference.path}:${reference.line} — ${statusLabel}`}
+          onClick={() => setDetails(value => !value)}
+        >
+          <span className="source-reference-dot" aria-hidden="true" />
+          <span className="source-reference-label">{children}</span>
+          <span className="source-reference-chevron" aria-hidden="true">{details ? '▴' : '▾'}</span>
+        </button>
+        <span className={expandedCard ? 'source-reference-status' : 'sr-only'} role="status">{statusLabel}</span>
+        {showInlineApproval ? (
+          <button
+            type="button"
+            className="source-reference-approve"
+            disabled={approving || entry?.loading}
+            onClick={() => void approval(true)}
+          >
+            {tr(approving ? 'Allowing preview…' : 'Allow preview')}
+          </button>
+        ) : null}
       </span>
-    </span>
-    {canApprove ? <span className="source-reference-grant-note">{tr('Read-only access to this file for up to one hour.')}</span> : null}
-    {details ? <span className="source-reference-details">
-      <span className="source-reference-file">{reference.path}:{reference.line}</span>
-      <span>{translate(error)} {!canApprove ? tr('For generated reports, ask for a download attachment instead of a local file link.') : null}</span>
-    </span> : null}
-    {approvalError ? <span role="alert">{translate(approvalError)}</span> : null}
-  </span>;
+      {showInlineApproval ? <span className="source-reference-grant-note">{tr('Read-only access to this file for up to one hour.')}</span> : null}
+      {details ? <span className="source-reference-details">
+        <span className="source-reference-file">{reference.path}:{reference.line}</span>
+        <span className="source-reference-message">{translate(error)} {!canApprove ? tr('For generated reports, ask for a download attachment instead of a local file link.') : tr('Read-only access to this file for up to one hour.')}</span>
+        <span className="source-reference-actions">
+          {canApprove && deferApproval ? (
+            <button
+              type="button"
+              className="source-reference-approve-inline"
+              disabled={approving || entry?.loading}
+              onClick={() => void approval(true)}
+            >
+              {tr(approving ? 'Allowing preview…' : 'Allow preview')}
+            </button>
+          ) : null}
+          <button type="button" onClick={() => copy(reference.path)}>{tr(copied || 'Copy path')}</button>
+          {media && key && !canApprove ? <button type="button" disabled={approving || entry?.loading} onClick={() => {
+            void sourcePreviewCache.load(key, signal => sourcePreviewUrl(media.url, signal), true);
+          }}>{tr("Retry")}</button> : null}
+        </span>
+      </span> : null}
+      {approvalError ? <span className="source-reference-alert" role="alert">{translate(approvalError)}</span> : null}
+    </span>;
+  }
   return <span ref={root} className="source-inline-card" role="region" aria-label={tr('Source preview {path}:{line}', reference)}>
     <span className="source-inline-header">
       <span className="source-inline-icon" aria-hidden="true">&lt;/&gt;</span>
@@ -122,7 +170,7 @@ function InlineSourceReferencePreview({ reference, media, children }: {
     <span className="source-inline-footer">
       <span title={preview && !preview.temporaryApproval ? tr('Preview cached in this tab for up to 5 minutes; refresh to read the current Connector file') : undefined}>{children}{preview ? ` · ${tr(preview.temporaryApproval ? 'Temporary file access' : 'cached preview')}` : ''}</span>
       <span className="source-inline-actions">
-        {preview?.temporaryApproval && media && !media.url.includes('/shared/') && !media.url.includes('/federation/') ? <button type="button" disabled={approving} onClick={() => void approval(false)}>{tr('Revoke access')}</button> : null}
+        {preview?.temporaryApproval && canMutateApproval ? <button type="button" disabled={approving} onClick={() => void approval(false)}>{tr('Revoke access')}</button> : null}
         {preview ? <><button type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{tr(expanded ? 'Collapse' : 'Expand')}</button>
           <button type="button" onClick={() => copy(preview.text)}>{tr(copied || 'Copy')}</button></> : null}
         {media && key ? <button type="button" disabled={entry?.loading} onClick={() => {

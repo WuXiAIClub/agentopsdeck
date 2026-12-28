@@ -2,6 +2,7 @@ import React, { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useSt
 import { Play, X } from 'lucide-react';
 import type { ChatMessageMedia } from '@agentopsdeck/shared';
 import { mediaUrl, subscribeRecoveryScope } from '../api';
+import { rewriteFederatedApiPath, useFederatedBinding } from '../lib/federated-scope';
 import { useI18n } from '../lib/i18n';
 const LazyVideoPlayer = lazy(() => import('./VideoPlayer').then(module => ({ default: module.VideoPlayer })));
 const VideoPlayer = (props: React.ComponentProps<typeof LazyVideoPlayer>) => <Suspense fallback={null}><LazyVideoPlayer {...props} /></Suspense>;
@@ -11,6 +12,8 @@ let dismissVideo: (() => void) | undefined;
 /** Compact in every message layout; media is mounted only while the popover is open. */
 export function MessageVideoPreview({ item, children }: { item: ChatMessageMedia; children?: ReactNode }) {
   const { t } = useI18n(), id = useId();
+  const fedBinding = useFederatedBinding();
+  const videoSrc = mediaUrl(rewriteFederatedApiPath(item.url, fedBinding));
   const root = useRef<HTMLSpanElement>(null), popup = useRef<HTMLSpanElement>(null), trigger = useRef<HTMLButtonElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pinned = useRef(false), restoringFocus = useRef(false);
@@ -83,11 +86,11 @@ export function MessageVideoPreview({ item, children }: { item: ChatMessageMedia
       popover="manual" className="source-hover-popup message-video-popup" onPointerEnter={clear} onPointerLeave={leave}
       onPointerDown={() => { pinned.current = true; }} onPlayCapture={() => { pinned.current = true; }}>
       <span className="message-video-heading"><span title={item.name}>{item.name}</span>
-        <a href={mediaUrl(item.url)} download={item.name || 'video'}>{t('Download')}</a>
+        <a href={videoSrc} download={item.name || 'video'}>{t('Download')}</a>
         <button type="button" aria-label={t('Close')} onClick={dismiss}><X size={16} /></button>
       </span>
       <span className="message-video-hint">{t('Video preview · click play to start')}</span>
-      <VideoPlayer inline src={mediaUrl(item.url)} title={item.name} className="message-video-element" />
+      <VideoPlayer inline src={videoSrc} title={item.name} className="message-video-element" />
     </span> : null}
   </span>;
 }

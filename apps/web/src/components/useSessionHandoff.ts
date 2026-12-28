@@ -23,6 +23,12 @@ import { updateSettingsWithRecovery } from '../lib/session-settings';
 
 export type SessionHandoffStage = 'idle' | 'creating' | 'inheriting' | 'sending';
 
+export type SessionHandoffTarget = {
+  agentId?: string | undefined;
+  connectionId?: string | undefined;
+  envLabel?: string | undefined;
+};
+
 export type UseSessionHandoffOptions = {
   session: SessionSummary;
   messages: readonly ChatMessage[];
@@ -46,10 +52,18 @@ function resolveCreationAgentId(session: SessionSummary): string {
   return session.agentId || 'codex';
 }
 
+const NON_CONNECTION_KEY_PREFIXES = new Set([
+  'codex', 'antigravity', 'claude-code', 'ghcp', 'hermes', 'agent', 'shared', 'openclaw',
+]);
+
 function resolveConnectionId(session: SessionSummary): string {
   const explicit = (session as SessionSummary & { envConnectionId?: string }).envConnectionId;
   if (explicit && explicit.trim()) return explicit.trim();
-  if (session.sessionRef?.nodeId?.trim()) return session.sessionRef.nodeId.trim();
+  const colon = session.sessionKey.indexOf(':');
+  if (colon > 0) {
+    const prefix = session.sessionKey.slice(0, colon).trim();
+    if (prefix && !NON_CONNECTION_KEY_PREFIXES.has(prefix)) return prefix;
+  }
   return 'local';
 }
 
@@ -102,13 +116,15 @@ export function useSessionHandoff({
           ? t('Sending handoff summary…')
           : t('Summarize & Handoff Session');
 
-  const runHandoff = useCallback(async () => {
+  const runHandoff = useCallback(async (target?: SessionHandoffTarget) => {
     if (stage !== 'idle' || address.shared) return;
     const startScope = recoveryScope() ?? '';
-    const agentId = resolveCreationAgentId(session);
-    const connectionId = resolveConnectionId(session);
+    const sourceAgentId = resolveCreationAgentId(session);
+    const agentId = target?.agentId?.trim() || sourceAgentId;
+    const crossAgent = agentId !== sourceAgentId;
+    const connectionId = target?.connectionId?.trim() || resolveConnectionId(session);
     const handoffTitle = buildSessionHandoffTitle(session.title, session.sessionKey);
-    const envLabel = (session as SessionSummary & { envConnectionLabel?: string }).envConnectionLabel;
+    const envLabel = target?.envLabel?.trim() || (session as SessionSummary & { envConnectionLabel?: string }).envConnectionLabel;
 
     setError('');
     setStage('creating');
@@ -128,9 +144,9 @@ export function useSessionHandoff({
           ...((session as SessionSummary & { cwd?: string }).cwd
             ? { cwd: (session as SessionSummary & { cwd?: string }).cwd }
             : {}),
-          ...(session.model ? { model: session.model } : {}),
-          ...(session.modelProvider ? { modelProvider: session.modelProvider } : {}),
-          ...(session.thinkingLevel ? { thinkingLevel: session.thinkingLevel } : {}),
+          ...(!crossAgent && session.model ? { model: session.model } : {}),
+          ...(!crossAgent && session.modelProvider ? { modelProvider: session.modelProvider } : {}),
+          ...(!crossAgent && session.thinkingLevel ? { thinkingLevel: session.thinkingLevel } : {}),
           ...(connectionId ? { envConnectionId: connectionId } : {}),
           ...(envLabel ? { envConnectionLabel: envLabel } : {}),
         } as SessionSummary;
@@ -140,6 +156,7 @@ export function useSessionHandoff({
         const inherited = await inheritSessionArtifacts(session.sessionKey, created.key, {
           isSharedSession: false,
           applyModelSettings: async () => {
+            if (crossAgent) return false;
             const draft = sessionRuntimeDraft(session);
             if (!draft.model && !draft.thinking) return false;
             const ui = sessionRuntimeUi(session);

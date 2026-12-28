@@ -71,7 +71,7 @@ test('loadConfig validates AOD_SELF_UPDATE_* environment variables', () => {
     assert.equal(cfg.selfUpdate.autoCheckIntervalMs, 15 * 60_000);
 
     assert.throws(() => loadConfig({ HOME: dir, AOD_SELF_UPDATE_REPO_DIR: 'relative/path' }), /absolute path/);
-    assert.throws(() => loadConfig({ HOME: dir, AOD_SELF_UPDATE_SYSTEMD_UNIT: 'bad unit; rm -rf /' }), /\.service/);
+    assert.throws(() => loadConfig({ HOME: dir, AOD_SELF_UPDATE_SYSTEMD_UNIT: 'bad unit; rm -rf /' }), /\*\.service unit name|service name or launchd label/);
     assert.throws(() => loadConfig({ HOME: dir, AOD_SELF_UPDATE_BRANCH: '../escape' }), /branch/);
     assert.throws(() => loadConfig({ HOME: dir, AOD_SELF_UPDATE_AUTO_CHECK_MINUTES: '-5' }), /0 and 1440/);
   } finally {
@@ -403,7 +403,7 @@ test('AodSelfUpdateService retries deferred startup auto-resume passes until ses
     });
 
     const deadline = Date.now() + 2_000;
-    while (resumedKeys.length === 0 && Date.now() < deadline) {
+    while ((resumedKeys.length === 0 || !service.snapshot().resumedSessions?.length || existsSync(resumeLedgerFile)) && Date.now() < deadline) {
       await new Promise(resolve => setTimeout(resolve, 15));
     }
     assert.equal(attempts, 3);
@@ -892,6 +892,102 @@ test('AodSelfUpdateService suppresses hasNewReleaseTag when tag commit is curren
     const newerSnap = await service.checkReleaseTags();
     assert.equal(newerSnap.hasNewReleaseTag, true);
     service.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('AodSelfUpdateService scheduled idle auto-update persists policy, waits for idle window, and applies when idle', async () => {
+  const { parseAodAutoUpdateSchedulePolicy } = await import('@agentopsdeck/shared');
+  assert.equal(parseAodAutoUpdateSchedulePolicy({ enabled: true, channel: 'invalid' }), undefined);
+  assert.equal(parseAodAutoUpdateSchedulePolicy({ enabled: true, checkIntervalHours: 0 }), undefined);
+  assert.deepEqual(parseAodAutoUpdateSchedulePolicy({ enabled: true, channel: 'preview', checkIntervalHours: 24, autoApplyWhenIdle: true, idleMinMinutes: 10 }), {
+    enabled: true,
+    channel: 'preview',
+    checkIntervalHours: 24,
+    autoApplyWhenIdle: true,
+    idleMinMinutes: 10,
+  });
+
+  const dir = mkdtempSync(join(tmpdir(), 'aod-self-update-schedule-'));
+  const stateFile = join(dir, 'state.json');
+  try {
+    let clock = 1_700_000_000_000;
+    let activeSessions: Array<{ sessionKey: string; runtime?: string }> = [{ sessionKey: 'codex:active-1', runtime: 'codex' }];
+    let updated = false;
+    const baseConfig = loadConfig({ HOME: dir });
+    const service = new AodSelfUpdateService({
+      config: { ...baseConfig.selfUpdate, enabled: true, repoDir: dir, stateFile, channel: 'preview', branch: 'dev', autoCheckIntervalMs: 0 },
+      currentVersion: '1.0.8',
+      currentRevision: '1111111',
+      now: () => clock,
+      verifyRepoDir: () => true,
+      autoUpdateTickIntervalMs: 60_000,
+      getActiveSessions: () => activeSessions,
+      runCommand: async ({ file, args }) => {
+        const joined = args.join(' ');
+        if (file === 'pnpm') {
+          updated = true;
+          return { stdout: 'ok\n', stderr: '' };
+        }
+        if (joined.includes('rev-parse HEAD')) return { stdout: '1111111111111111111111111111111111111111\n', stderr: '' };
+        if (joined.includes('rev-parse origin/dev')) return { stdout: '2222222222222222222222222222222222222222\n', stderr: '' };
+        if (joined.includes('rev-parse --abbrev-ref HEAD')) return { stdout: 'dev\n', stderr: '' };
+        if (joined.includes('rev-list')) return { stdout: '0\t2\n', stderr: '' };
+        if (joined.includes('status --porcelain')) return { stdout: '', stderr: '' };
+        return { stdout: '', stderr: '' };
+      },
+    });
+
+    const configured = service.updateAutoUpdateSchedule({
+      enabled: true,
+      channel: 'preview',
+      checkIntervalHours: 24,
+      autoApplyWhenIdle: true,
+      idleMinMinutes: 10,
+    });
+    assert.equal(configured.autoUpdateSchedule?.policy.enabled, true);
+    assert.equal(configured.autoUpdateSchedule?.policy.channel, 'preview');
+
+    // Active session running -> check succeeds, auto-apply deferred.
+    const tick1 = await service.runScheduledAutoUpdateTick();
+    assert.equal(tick1.checked, true);
+    assert.equal(tick1.applied, false);
+    assert.equal(tick1.reason, 'active_sessions');
+
+    // Session finishes -> starts idle countdown.
+    activeSessions = [];
+    clock += 60_000;
+    const tick2 = await service.runScheduledAutoUpdateTick();
+    assert.equal(tick2.checked, false);
+    assert.equal(tick2.applied, false);
+    assert.equal(tick2.reason, 'waiting_idle_window');
+
+    // 5 minutes later -> still within 10-minute idle window.
+    clock += 5 * 60_000;
+    const tick3 = await service.runScheduledAutoUpdateTick();
+    assert.equal(tick3.applied, false);
+    assert.equal(tick3.reason, 'waiting_idle_window');
+
+    // 10+ minutes idle -> auto-apply fires!
+    clock += 6 * 60_000;
+    const tick4 = await service.runScheduledAutoUpdateTick();
+    assert.equal(tick4.applied, true);
+    await service.waitForIdle();
+    assert.equal(updated, true);
+    service.close();
+
+    // Policy persists across service reload.
+    const reloaded = new AodSelfUpdateService({
+      config: { ...baseConfig.selfUpdate, enabled: true, repoDir: dir, stateFile, channel: 'preview', branch: 'dev', autoCheckIntervalMs: 0 },
+      currentVersion: '1.0.8',
+      currentRevision: '2222222',
+      verifyRepoDir: () => true,
+      autoUpdateTickIntervalMs: 60_000,
+    });
+    assert.equal(reloaded.snapshot().autoUpdateSchedule?.policy.enabled, true);
+    assert.equal(reloaded.snapshot().autoUpdateSchedule?.policy.idleMinMinutes, 10);
+    reloaded.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

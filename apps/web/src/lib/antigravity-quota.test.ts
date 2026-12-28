@@ -50,3 +50,11 @@ test('AntigravityUsagePanel omits the redundant hero banner and renders check ti
   assert.equal(source.includes('antigravity-quota-group-header'), true);
   assert.equal(source.includes('resolveQuotaSampleGroupIndex'), true);
 });
+
+test('single-group quota card stays detailed down to compact height instead of collapsing at 260px', () => {
+  const tsx = readFileSync(new URL('../../../src/components/AntigravityUsagePanel.tsx', import.meta.url), 'utf8');
+  assert.match(tsx, /data-single-group=\{visibleGroups\.length <= 1 \? 'true' : undefined\}/);
+  const css = readFileSync(new URL('../../../src/components/antigravity-quota-card.css', import.meta.url), 'utf8');
+  assert.match(css, /\.antigravity-quota-body:not\(\[data-single-group="true"\]\) \.antigravity-quota-groups/);
+  assert.match(css, /@container \(max-height: 125px\)[\s\S]{0,160}\[data-single-group="true"\]/);
+});

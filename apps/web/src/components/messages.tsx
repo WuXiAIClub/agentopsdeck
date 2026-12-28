@@ -27,24 +27,6 @@ const LazyMessageRichMarkdown = lazy(() => preloadMessageRichMarkdown());
 
 function RichMarkdownLoadingFallback({ text }: { text: string }) {
   const blocks = text.split(/\r?\n(?:\r?\n)+/);
-  const [showPlain, setShowPlain] = useState(false);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setShowPlain(true), 250);
-    return () => window.clearTimeout(timer);
-  }, []);
-  if (!showPlain) {
-    return (
-      <div className="markdown-loading-skeleton space-y-1.5 py-0.5" aria-busy="true" aria-hidden="true">
-        {blocks.slice(0, 4).map((_, index) => (
-          <div
-            key={index}
-            className="h-3 rounded bg-current opacity-10"
-            style={{ width: `${Math.max(42, 92 - index * 14)}%` }}
-          />
-        ))}
-      </div>
-    );
-  }
   return <>
     {blocks.map((block, index) => <p key={index} className="mb-1 whitespace-pre-wrap break-words [overflow-wrap:anywhere] last:mb-0">{block}</p>)}
   </>;
@@ -54,12 +36,15 @@ import { formatTokenValue } from '../lib/session-utils';
 import { formatMessageTimestamp } from '../lib/message-time';
 import { Badge } from './ui/badge';
 import { cn } from '../lib/cn';
-import { api, apiUrl, downloadMediaUrl, mediaUrl, triggerNativeDownload } from '../api';
+import { api, apiUrl, downloadMediaUrl, mediaUrl, triggerNativeDownload, useScopedApi } from '../api';
 const LazyMessageVideoPreview = lazy(() => import('./MessageVideoPreview').then(module => ({ default: module.MessageVideoPreview })));
 const MessageVideoPreview = (props: React.ComponentProps<typeof LazyMessageVideoPreview>) => <Suspense fallback={null}><LazyMessageVideoPreview {...props} /></Suspense>;
 import { isVideoAttachment } from '../lib/message-video';
 import { sourceLink } from '../lib/source-preview';
 import { SourceReferencePreview } from './SourceReferencePreview';
+const LazySourcePreviewApprovalBar = lazy(() => import('./SourcePreviewApprovalBar').then(module => ({ default: module.SourcePreviewApprovalBar })));
+const LazyArtifactDownloadBar = lazy(() => import('./ArtifactDownloadBar').then(module => ({ default: module.ArtifactDownloadBar })));
+import { rewriteFederatedApiPath, useFederatedBinding } from '../lib/federated-scope';
 import { LongTextReference } from './LongTextReference';
 import { MessageDelivery, QueueMessageBody } from './MessageDelivery';
 import { RenderRecoveryBoundary } from './RenderRecoveryBoundary';
@@ -131,9 +116,18 @@ function countsTowardMessageWindow(message: ChatMessage | undefined) {
   return !!message && classifyMessageForDisplay(message) === 'chat';
 }
 
+function isHarnessSystemWakeup(message: ChatMessage): boolean {
+  if (message.role !== 'user') return false;
+  const text = (message.text ?? '').trim();
+  return text.startsWith('The following is a <SYSTEM_MESSAGE> not actually sent by the user.')
+    || text.startsWith('<SYSTEM_MESSAGE>\n[Message]')
+    || text.startsWith('<SYSTEM_MESSAGE>\r\n[Message]');
+}
+
 // Reuse the same classification across count/window/grouping passes. Preserve
 // the original grouping predicates; this does not cache rendering or content.
 const classifyMessageForDisplay = memoizeMessageClassification(message => {
+  if (isHarnessSystemWakeup(message)) return 'hidden';
   const text = displayMessageText(readableText(assistantDisplayText(message)));
   if (isToolOutputPlaceholder(text) || isHiddenAssistantNoise(message)) return 'hidden';
   return isInternalOutput(message) ? 'tool' : 'chat';
@@ -243,6 +237,7 @@ export const DesktopToolTimeline = React.memo(function DesktopToolTimeline({ mes
 
 function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMessage[]; attached: boolean }) {
   const detailId = useId();
+  const scopedApi = useScopedApi();
   const { t: tr } = useI18n();
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [details, setDetails] = useState<Record<string, { text?: string; loading?: boolean; error?: string }>>({});
@@ -445,7 +440,7 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
       const pairedCallMsg = resultMsg?.toolCallId && resultMsg.toolPhase !== 'call'
         ? messages.find((m) => m.sessionKey === entry.sessionKey && m.toolCallId === resultMsg.toolCallId && m.toolPhase === 'call' && m.id !== entry.id)
         : undefined;
-      const loadDetail = toolDetailFetcher ?? ((sk: string, mid: string, sig: AbortSignal) => api.sessionMessageDetail(sk, mid, sig));
+      const loadDetail = toolDetailFetcher ?? ((sk: string, mid: string, sig: AbortSignal) => scopedApi.sessionMessageDetail(sk, mid, sig));
       const [result, pairedCallResult] = await Promise.all([
         loadDetail(entry.sessionKey, entry.id, controller.signal),
         pairedCallMsg?.toolDetailAvailable
@@ -1035,9 +1030,10 @@ export function MessageTimestamp({ createdAt, isUser, variant = 'legacy' }: { cr
 }
 
 function ChatImage({ item, className, onLoad }: { item: NonNullable<ChatMessage['media']>[number]; className?: string; onLoad: (() => void) | undefined }) {
+  const fedBinding = useFederatedBinding();
   const [failed, setFailed] = useState(false);
   const [focused, setFocused] = useState(false);
-  const resolvedUrl = mediaUrl(item.url);
+  const resolvedUrl = mediaUrl(rewriteFederatedApiPath(item.url, fedBinding));
   useEffect(() => { setFailed(false); }, [resolvedUrl]);
   if (failed) {
     return <span className="flex min-h-24 items-center justify-center gap-2 p-3" title={item.name}><ImageOff size={20} aria-hidden="true" /><span className="min-w-0 break-all">{item.name}</span></span>;
@@ -1066,11 +1062,12 @@ function ChatImage({ item, className, onLoad }: { item: NonNullable<ChatMessage[
 }
 
 function DesktopMessageMedia({ media: allMedia, onLoad }: { media: ChatMessage['media']; onLoad: (() => void) | undefined }) {
-  const media = allMedia?.filter(item => !item.sourceReference);
+  const fedBinding = useFederatedBinding();
+  const media = allMedia?.filter(item => !item.sourceReference && !item.artifactReference);
   if (!media?.length) return null;
   return <div className="grid max-w-full gap-2">
     {media.map((item) => item.type === 'image'
-      ? <a className="chat-image-trigger block max-w-full overflow-hidden rounded-2xl border border-white/50 bg-white/20" href={mediaUrl(item.url)} target="_blank" rel="noreferrer" key={item.url}><ChatImage item={item} className="max-h-80 w-full object-contain" onLoad={onLoad} /></a>
+      ? <a className="chat-image-trigger block max-w-full overflow-hidden rounded-2xl border border-white/50 bg-white/20" href={mediaUrl(rewriteFederatedApiPath(item.url, fedBinding))} target="_blank" rel="noreferrer" key={item.url}><ChatImage item={item} className="max-h-80 w-full object-contain" onLoad={onLoad} /></a>
       : isVideoAttachment(item) ? <MessageVideoPreview item={item} key={item.url} />
       : <FileAttachmentCard item={item} variant="desktop" key={item.url} />)}
   </div>;
@@ -1078,16 +1075,18 @@ function DesktopMessageMedia({ media: allMedia, onLoad }: { media: ChatMessage['
 
 function FileAttachmentCard({ item, variant = 'default' }: { item: NonNullable<ChatMessage['media']>[number]; variant?: 'default' | 'desktop' }) {
   const { t: tr } = useI18n();
+  const fedBinding = useFederatedBinding();
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState<string>();
 
   async function downloadAttachment() {
     if (downloading) return;
-    if (triggerNativeDownload(item.url, item.name, item.mimeType)) return;
+    const resolvedUrl = rewriteFederatedApiPath(item.url, fedBinding);
+    if (triggerNativeDownload(resolvedUrl, item.name, item.mimeType)) return;
     setDownloading(true);
     setError(undefined);
     try {
-      const blob = await downloadMediaUrl(item.url);
+      const blob = await downloadMediaUrl(resolvedUrl);
       const objectUrl = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = objectUrl;
@@ -1136,7 +1135,8 @@ function formatBytes(bytes: number) {
 const MarkdownMedia = React.createContext<ChatMessage['media']>(undefined);
 function MarkdownLink({ children, href, isUser, remote = false }: { children?: React.ReactNode; href?: string | undefined; isUser: boolean; remote?: boolean }) {
   const media = React.useContext(MarkdownMedia);
-  const video = !remote ? media?.find(item => item.url === href && isVideoAttachment(item)) : undefined;
+  const fedBinding = useFederatedBinding();
+  const video = (!remote || !!fedBinding) ? media?.find(item => item.url === href && isVideoAttachment(item)) : undefined;
   if (video) return <MessageVideoPreview key={video.url} item={video}>{children}</MessageVideoPreview>;
   const style = cn('font-semibold underline underline-offset-4 break-words break-all text-left', isUser ? 'text-white decoration-white/70' : 'text-blue-700 decoration-blue-300');
   const reference = href ? sourceLink(href, window.location.origin) : undefined;
@@ -1148,11 +1148,17 @@ function MarkdownLink({ children, href, isUser, remote = false }: { children?: R
     // Cross-Hub source references preview read-only through the publisher Hub's
     // federated media proxy only when backed by an explicit media entry.
     if (reference && item) {
-      return <SourceReferencePreview reference={reference} media={item} className={style}>{children}</SourceReferencePreview>;
+      return <SourceReferencePreview reference={reference} media={item} className={style} deferApproval={Boolean(fedBinding)}>{children}</SourceReferencePreview>;
+    }
+    if (href && fedBinding && href.startsWith('/api/')) {
+      return <a className={style} href={mediaUrl(rewriteFederatedApiPath(href, fedBinding))} target="_blank" rel="noreferrer">{children}</a>;
     }
     return <span className={cn('font-medium break-words', isUser ? 'text-white/90' : 'text-slate-700')}>{children}</span>;
   }
-  return reference ? <SourceReferencePreview reference={reference} media={item} className={style}>{children}</SourceReferencePreview>
+  if (fedBinding && href && href.startsWith('/api/')) {
+    return <a className={style} href={mediaUrl(rewriteFederatedApiPath(href, fedBinding))} target="_blank" rel="noreferrer">{children}</a>;
+  }
+  return reference ? <SourceReferencePreview reference={reference} media={item} className={style} deferApproval>{children}</SourceReferencePreview>
     : <a className={style} href={href ? mediaUrl(href) : href} target="_blank" rel="noreferrer">{children}</a>;
 }
 
@@ -1204,8 +1210,14 @@ export function markdownImageSource(src: string, media: ChatMessage['media']): {
 
 function MarkdownImage({ src, alt, media }: { src: string; alt?: string | undefined; media: ChatMessage['media'] }) {
   const { t } = useI18n();
+  const fedBinding = useFederatedBinding();
   const [acceptedUrl, setAcceptedUrl] = useState('');
-  const image = markdownImageSource(src, media);
+  const resolvedSrc = rewriteFederatedApiPath(src, fedBinding);
+  const resolvedMedia = React.useMemo(
+    () => fedBinding && media ? media.map(item => ({ ...item, url: rewriteFederatedApiPath(item.url, fedBinding) })) : media,
+    [fedBinding, media],
+  );
+  const image = markdownImageSource(resolvedSrc, resolvedMedia);
   if (!image) return <span>{alt || t('Image')}</span>;
   if (!image.trusted && acceptedUrl !== image.url) return <span className="inline-flex max-w-full flex-wrap items-center gap-2">
     <span>{alt || t('Image')}</span>
@@ -1328,17 +1340,23 @@ const MarkdownTextContent = React.memo(function MarkdownTextContent({ text, tone
     </Suspense>;
     return element;
   }, [text, tone, components, remote]);
+  const fedBinding = useFederatedBinding();
+  const hasApprovableSources = !isUser && (!remote || !!fedBinding) && !!media?.some(item => item.sourceReference && item.url && !item.url.includes('/shared/') && (!item.url.includes('/federation/') || item.url.startsWith('/api/hub/v1/federation/proxy/')));
+  const hasArtifactCandidates = !isUser && (!remote || !!fedBinding) && !!media?.some(item => item.artifactReference && item.url && !item.url.includes('/shared/') && (!item.url.includes('/federation/') || item.url.startsWith('/api/hub/v1/federation/proxy/')));
   return <MarkdownMedia.Provider value={media}><div className={cn('markdown-body min-w-0 max-w-full break-words text-[12px] leading-[1.5] [overflow-wrap:anywhere] [&_*]:max-w-full', isUser ? 'text-white' : 'text-slate-800', className)}>
     {renderedMarkdown}
+    {hasApprovableSources ? <Suspense fallback={null}><LazySourcePreviewApprovalBar media={media} /></Suspense> : null}
+    {hasArtifactCandidates ? <Suspense fallback={null}><LazyArtifactDownloadBar media={media} /></Suspense> : null}
   </div></MarkdownMedia.Provider>;
 });
 
 function MessageMedia({ media: allMedia, onLoad }: { media: ChatMessage['media']; onLoad: (() => void) | undefined }) {
-  const media = allMedia?.filter(item => !item.sourceReference);
+  const fedBinding = useFederatedBinding();
+  const media = allMedia?.filter(item => !item.sourceReference && !item.artifactReference);
   if (!media?.length) return null;
   return <div className="message-media">
     {media.map((item) => item.type === 'image'
-      ? <a href={mediaUrl(item.url)} target="_blank" rel="noreferrer" key={item.url}><ChatImage item={item} onLoad={onLoad} /></a>
+      ? <a href={mediaUrl(rewriteFederatedApiPath(item.url, fedBinding))} target="_blank" rel="noreferrer" key={item.url}><ChatImage item={item} onLoad={onLoad} /></a>
       : isVideoAttachment(item) ? <MessageVideoPreview item={item} key={item.url} />
       : <FileAttachmentCard item={item} key={item.url} />)}
   </div>;
@@ -1580,8 +1598,32 @@ function useLiveToolNow(hasExecutingTool: boolean) {
   useEffect(() => {
     if (!hasExecutingTool) return;
     setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 1_000);
-    return () => window.clearInterval(timer);
+    let timer: number | undefined;
+    const start = () => {
+      if (timer === undefined && !document.hidden) {
+        timer = window.setInterval(() => setNow(Date.now()), 1_000);
+      }
+    };
+    const stop = () => {
+      if (timer !== undefined) {
+        window.clearInterval(timer);
+        timer = undefined;
+      }
+    };
+    const onVisibility = () => {
+      if (document.hidden) {
+        stop();
+      } else {
+        setNow(Date.now());
+        start();
+      }
+    };
+    start();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [hasExecutingTool]);
   return hasExecutingTool ? now : undefined;
 }

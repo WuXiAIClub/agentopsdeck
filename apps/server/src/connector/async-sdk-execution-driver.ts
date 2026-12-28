@@ -251,9 +251,10 @@ export class AsyncSdkExecutionDriver<T extends SdkOwnedTurn> {
     this.scanSessions();
   }
   /** Cleanly requests cancellation of currently running turns when a quota reserve guard trips. */
-  pauseActiveRuns(): void {
+  pauseActiveRuns(shouldPause?: (key: string) => boolean): void {
     if (this.closed) return;
     for (const [key, intent] of this.intents.entries()) {
+      if (shouldPause && !shouldPause(key)) continue;
       const turn = intent.turn as (T & { interrupt?: () => Promise<void> }) | undefined;
       if (turn?.interrupt && !intent.cleaned) {
         void Promise.resolve(turn.interrupt()).catch(() => { /* Turn cleanup/settlement handles cancellation failures. */ });

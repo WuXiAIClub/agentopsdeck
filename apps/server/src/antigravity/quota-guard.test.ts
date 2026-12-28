@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import {
   ANTIGRAVITY_WEEKLY_QUOTA_MIN_REMAINING_MS,
+  evaluateAntigravitySessionQuotaBudget,
   evaluateAntigravityWeeklyQuotaGuard,
   parseAntigravityWeeklyQuotaGuardPolicy,
   resolveAntigravityQuotaGroupName,
@@ -188,6 +189,26 @@ test('AntigravityWeeklyQuotaGuard persists policy, fires trip/lift transitions, 
   assert.equal(trips, 1);
   assert.equal(lifts, 0);
   assert.equal(guard.getQuotaWait('gemini-4-neon-high')?.kind, 'weekly_reserve');
+
+  // Repeated getQuotaWait() reads as wall clock advances must remain byte-identical
+  // so read-only directory/projection refreshes never trigger spurious event storms.
+  const firstWait = guard.getQuotaWait('gemini-4-neon-high');
+  now += 3_750;
+  const secondWait = guard.getQuotaWait('gemini-4-neon-high');
+  assert.deepEqual(secondWait, firstWait);
+
+  // Per-session quota budget waitState must also remain stable across read timestamps.
+  const budgetState = {
+    budgetPercent: 10,
+    usedPercent: 12,
+    resetAt: now + 48 * HOUR_MS,
+    lastBeforeRemainingPercent: null,
+    updatedAt: now - 5_000,
+  };
+  const budgetWait1 = evaluateAntigravitySessionQuotaBudget(budgetState, now).waitState;
+  const budgetWait2 = evaluateAntigravitySessionQuotaBudget(budgetState, now + 4_200).waitState;
+  assert.ok(budgetWait1);
+  assert.deepEqual(budgetWait2, budgetWait1);
 
   // Switch to reject mode and persist to disk
   const updated = await guard.updatePolicy({ reservePercent: 25, action: 'reject' });

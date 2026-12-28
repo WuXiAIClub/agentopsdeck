@@ -4281,12 +4281,21 @@ export class CodexAppServer {
             await this.request('thread/archive', { threadId }, undefined, undefined,
               () => { local(); authorityCheck(); dispatched = true; });
             if (connectionId === this.connectionId) this.loadedThreadIds.delete(threadId);
-            local(); authorityCheck();
-            gate = 'unarchive';
-            await this.request('thread/unarchive', { threadId }, undefined, undefined,
-              () => { local(); authorityCheck(); dispatched = true; });
-            local(); authorityCheck();
-            resumed = await resume();
+            let unarchived = false;
+            try {
+              local(); authorityCheck();
+              gate = 'unarchive';
+              await this.request('thread/unarchive', { threadId }, undefined, undefined,
+                () => { local(); authorityCheck(); dispatched = true; });
+              unarchived = true;
+              local(); authorityCheck();
+              resumed = await resume();
+            } finally {
+              // Never leave the user's thread archived if caller auth/signal aborted between archive and unarchive.
+              if (!unarchived && connectionId === this.connectionId) {
+                await this.request('thread/unarchive', { threadId }).catch(() => undefined);
+              }
+            }
           }
           gate = 'journal-finish';
           if (!await journal.finishResume(receipt, 'acknowledged')) throw new RunControlConflict();

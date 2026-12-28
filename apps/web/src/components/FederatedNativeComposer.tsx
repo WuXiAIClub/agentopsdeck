@@ -60,6 +60,8 @@ export function FederatedNativeComposer({
   onSubmit,
   onStop,
   onCompact,
+  extraBanner,
+  extraToolbarActions,
   extraFooter,
 }: {
   draft: string;
@@ -77,6 +79,8 @@ export function FederatedNativeComposer({
   onSubmit: () => void | Promise<void>;
   onStop?: () => void | Promise<void>;
   onCompact?: () => void | Promise<void>;
+  extraBanner?: React.ReactNode;
+  extraToolbarActions?: React.ReactNode;
   extraFooter?: React.ReactNode;
 }) {
   const { t } = useI18n();
@@ -85,7 +89,7 @@ export function FederatedNativeComposer({
   const [localError, setLocalError] = useState('');
 
   const messageTooLong = draft.length > maxChars;
-  const sendDisabled = busy || messageTooLong || (!draft.trim() && attachments.length === 0);
+  const sendDisabled = messageTooLong || (!draft.trim() && attachments.length === 0);
   const totalBytes = attachments.reduce((sum, item) => sum + item.size, 0);
 
   const addFiles = async (files: FileList | File[]) => {
@@ -119,10 +123,12 @@ export function FederatedNativeComposer({
       revealLabel={t(draft || attachments.length ? 'Continue draft' : 'Write a message')}
       inputRef={inputRef}
       fileInputRef={fileInputRef}
+      fileInputName="federated-composer-attachment"
       fileAccept="image/*,.txt,.md,.json,.csv,.log,.ts,.tsx,.js,.py"
       onFilesSelected={files => { void addFiles(files); }}
       onDropFiles={files => { void addFiles(files); }}
       bannerSlot={<>
+        {extraBanner}
         {displayError ? (
           <div className="mb-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300">
             {displayError}
@@ -160,7 +166,7 @@ export function FederatedNativeComposer({
       textareaName="sharedDraft"
       textareaAriaLabel={t('Message this agent…')}
       text={draft}
-      disabled={busy}
+      disabled={false}
       placeholder={t(running ? 'Previous run is active; your message will be queued…' : 'Message this agent…')}
       onPaste={event => {
         if (!canAttach || !event.clipboardData.files.length) return;
@@ -188,6 +194,7 @@ export function FederatedNativeComposer({
       charCount={`${draft.length.toLocaleString()}/${maxChars.toLocaleString()}`}
       charCountError={messageTooLong}
       toolbarActions={<>
+        {extraToolbarActions}
         {running && canInterrupt && onStop ? (
           <Button
             variant="ghost"
@@ -217,13 +224,13 @@ export function FederatedNativeComposer({
           </Button>
         ) : null}
       </>}
-      attachDisabled={busy || !canAttach || attachments.length >= MAX_MEDIA_ITEMS}
+      attachDisabled={!canAttach || attachments.length >= MAX_MEDIA_ITEMS}
       attachLabel={t('Attach file')}
       attachTitle={t(canAttach ? 'Attach file' : 'This Agent accepts text only')}
       collapseLabel={t('Collapse message box')}
       sendDisabled={sendDisabled}
       sendLabel={t('Send message')}
-      sendContent={busy ? '...' : <><Send size={17} /> {t(running ? 'Queue' : 'Send')}</>}
+      sendContent={<><Send size={17} /> {t(running ? 'Queue' : 'Send')}</>}
       onSubmit={event => {
         event.preventDefault();
         if (!sendDisabled) void onSubmit();

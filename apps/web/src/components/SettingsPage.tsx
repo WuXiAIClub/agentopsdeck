@@ -38,7 +38,6 @@ import { confirmAction } from './ui/confirm';
 
 const WeixinSettings = lazy(() => import('./WeixinSettings'));
 const BrowserDiagnosticsSettings = lazy(() => import('./BrowserDiagnosticsSettings'));
-const AodSelfUpdatePanel = lazy(() => import('./AodSelfUpdatePanel'));
 
 type SettingsSection = 'appearance' | 'behavior' | 'notifications' | 'diagnostics' | 'account';
 
@@ -572,9 +571,25 @@ export function SettingsPage({
                 <p className="mt-1 text-xs text-slate-500">{t('Inspect client refresh governance, browser diagnostics, and AgentOpsDeck release updates.')}</p>
               </header>
 
-              <Suspense fallback={<p role="status" className="text-xs text-slate-500">{t('Loading…')}</p>}>
-                <AodSelfUpdatePanel mode="card" />
-              </Suspense>
+              <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-700/70 dark:bg-slate-900/50">
+                <div className="min-w-0 flex-1">
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">{t('Hub & Connector updates')}</h4>
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                    {t('Hub and Connector version updates are managed centrally in Control Plane → Hub & System.')}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    window.location.hash = '#/tab/gateway/system';
+                    onClose?.();
+                  }}
+                >
+                  {t('Manage updates')}
+                </Button>
+              </section>
 
               <Suspense fallback={<p role="status" className="text-xs text-slate-500">{t('Loading…')}</p>}>
                 <BrowserDiagnosticsSettings />

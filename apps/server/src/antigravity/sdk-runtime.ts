@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { nativeModelId, parseAntigravityQuotaWait, type AgentReadiness, type AntigravityQuotaWaitState } from '@agentopsdeck/shared';
+import { isAntigravityGeminiModel, nativeModelId, parseAntigravityQuotaWait, type AgentReadiness, type AntigravityQuotaWaitState } from '@agentopsdeck/shared';
 import type { AdmissionPause } from '../lifecycle/request-drain.js';
 import type { ConnectorAgentLifecycle } from '../connector/agent-runtimes.js';
 import type { ConnectorUserStore } from '../connector/connector-user-store.js';
@@ -36,6 +36,7 @@ import { verifyAntigravityEnvironment } from './environment.js';
 import { AntigravityProcessWorker } from './execution-worker.js';
 import { AntigravityQuotaRetryManager } from './quota-retry.js';
 import type { AntigravityWeeklyQuotaGuard } from './quota-guard.js';
+import type { AntigravitySessionQuotaBudgetStore } from './session-quota-budget.js';
 import { AntigravitySubagentTracker, antigravitySubagentObservation } from './subagent-projection.js';
 import {
   classifyAntigravityTool,
@@ -1072,6 +1073,7 @@ export type AntigravityOwnedOptions = {
   turnContext?: OwnedDriverOptions['turnContext'];
   projection?: Pick<DeckStore, 'upsertSession' | 'replaceMessages' | 'removeSession'>;
   quotaGuard?: AntigravityWeeklyQuotaGuard;
+  sessionQuotaBudget?: AntigravitySessionQuotaBudgetStore;
 };
 export type AntigravityStarter = (execution: SdkExecution, text: string, projection: AntigravityProjection,
   assertOwnership: () => void) => AntigravitySdkTurn;
@@ -1079,8 +1081,11 @@ export type AntigravityStarter = (execution: SdkExecution, text: string, project
 export class AntigravityOwnedRuntime extends SdkOwnedRuntime<'antigravity', AntigravityConfig, AntigravityExecutionDriver> {
   private readonly quotaRetries: AntigravityQuotaRetryManager;
   private readonly quotaGuard: AntigravityWeeklyQuotaGuard | undefined;
+  private readonly sessionQuotaBudget: AntigravitySessionQuotaBudgetStore | undefined;
   private readonly resolveQuotaModel: (key: string) => string | undefined;
   private readonly unsubscribeQuotaGuard: (() => void) | undefined;
+  private readonly unsubscribeSessionQuotaBudget: (() => void) | undefined;
+  private readonly budgetWakeTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   constructor(options: AntigravityOwnedOptions,
     start?: AntigravityStarter,
@@ -1094,11 +1099,39 @@ export class AntigravityOwnedRuntime extends SdkOwnedRuntime<'antigravity', Anti
     let wakeSession: ((key: string) => void) | undefined;
     let runtimeDriver: AntigravityExecutionDriver | undefined;
     const quotaGuard = options.quotaGuard;
+    const sessionQuotaBudget = options.sessionQuotaBudget;
+    const budgetWakeTimers = new Map<string, ReturnType<typeof setTimeout>>();
+    const budgetPendingOps = new Map<string, Promise<void>>();
+    const enqueueBudgetOp = (key: string, work: () => Promise<void>) => {
+      const prev = budgetPendingOps.get(key) ?? Promise.resolve();
+      const next = prev.catch(() => undefined).then(work).finally(() => {
+        if (budgetPendingOps.get(key) === next) budgetPendingOps.delete(key);
+      });
+      budgetPendingOps.set(key, next);
+      return next;
+    };
+    const armBudgetWake = (key: string, retryAt: number) => {
+      const existing = budgetWakeTimers.get(key);
+      if (existing) clearTimeout(existing);
+      const delay = Math.min(2_000_000_000, Math.max(1_000, retryAt - Date.now()));
+      const timer = setTimeout(() => {
+        budgetWakeTimers.delete(key);
+        notifyChanged?.(key);
+        wakeSession?.(key);
+      }, delay);
+      timer.unref?.();
+      budgetWakeTimers.set(key, timer);
+    };
     const quotaRetries = new AntigravityQuotaRetryManager({
       onChange: key => notifyChanged?.(key),
     });
     const sessionModel = (key: string) => options.store.antigravityJournal.session(key)?.model ?? config.model;
-    const resolveQuotaWait = (key: string) => quotaRetries.get(key) ?? quotaGuard?.getQuotaWait(sessionModel(key));
+    const resolveQuotaWait = (key: string, modelOverride?: string) => {
+      const model = modelOverride ?? sessionModel(key);
+      return quotaRetries.get(key)
+        ?? quotaGuard?.getQuotaWait(model)
+        ?? (isAntigravityGeminiModel(model) ? sessionQuotaBudget?.checkBeforeSend(key).waitState : undefined);
+    };
     const projection = options.projection
       ? new AntigravitySessionProjection(options.store, options.projection, config.model, resolveQuotaWait)
       : undefined;
@@ -1129,10 +1162,43 @@ export class AntigravityOwnedRuntime extends SdkOwnedRuntime<'antigravity', Anti
               && options.authorize(key, actor, action);
           },
           admissionReady: hooks.admissionReady,
-          ...(quotaGuard ? {
+          ...((quotaGuard || sessionQuotaBudget) ? {
             canDispatch: async key => {
-              const status = await quotaGuard.shouldPauseDispatch(sessionModel(key));
-              return !status.active;
+              const model = sessionModel(key);
+              if (quotaGuard) {
+                const status = await quotaGuard.shouldPauseDispatch(model);
+                if (status.active) return false;
+              }
+              if (sessionQuotaBudget && isAntigravityGeminiModel(model)) {
+                const pending = budgetPendingOps.get(key);
+                if (pending) await pending.catch(() => undefined);
+                let check = sessionQuotaBudget.checkBeforeSend(key);
+                if (check.blocked && quotaGuard && (!check.waitState?.retryAt || Date.now() >= check.waitState.retryAt)) {
+                  try {
+                    const { usage } = await quotaGuard.readUsageAndSnapshot(undefined, { forceRefresh: true });
+                    sessionQuotaBudget.syncUsageWindow(key, usage);
+                    check = sessionQuotaBudget.checkBeforeSend(key);
+                  } catch {
+                    /* Keep existing blocked state if refresh fails transiently. */
+                  }
+                }
+                if (check.blocked) {
+                  if (check.waitState?.retryAt) armBudgetWake(key, check.waitState.retryAt);
+                  hooks.changed(key);
+                  return false;
+                }
+                if (quotaGuard && sessionQuotaBudget.get(key).budgetPercent > 0) {
+                  await enqueueBudgetOp(key, async () => {
+                    try {
+                      const { usage } = await quotaGuard.readUsageAndSnapshot();
+                      sessionQuotaBudget.beginTurn(key, usage);
+                    } catch {
+                      sessionQuotaBudget.clearPendingTurn(key);
+                    }
+                  });
+                }
+              }
+              return true;
             },
           } : {}),
           changed: hooks.changed,
@@ -1154,32 +1220,57 @@ export class AntigravityOwnedRuntime extends SdkOwnedRuntime<'antigravity', Anti
           start: (execution, text, turnProjection, context) => {
             hooks.assertOwnership();
             quotaRetries.cancel(execution.key);
-            if (start) return start(execution, text, turnProjection, hooks.assertOwnership);
-            const attachments = options.store.sdkAttachments.forExecution(execution);
-            return new AntigravitySdkTurn({
-              config: structuredClone(config),
-              execution,
-              text,
-              ...(context ? { context } : {}),
-              ...(attachments.length ? { attachments } : {}),
-              projection: turnProjection,
-              assertOwnership: hooks.assertOwnership,
-              onQuotaWait: (wait, resumePrompt) => {
-                quotaRetries.schedule(execution.key, wait, resumePrompt, (key, prompt) => {
-                  const actor = lastActors.get(key);
-                  if (!actor || !hooks.admissionReady()) return;
-                  if (!options.store.antigravityJournal.canStart(key) || options.store.turns.hasPending('antigravity', key)) return;
-                  if (!options.authorize(key, { text: prompt, actorId: actor.actorId, images: [] }, 'messages:send')) return;
-                  options.store.turns.enqueue('antigravity', {
-                    id: randomUUID(),
-                    sessionKey: key,
-                    createdAt: Date.now(),
-                    payload: { text: prompt, actorId: actor.actorId, images: [] },
+            const turn = start
+              ? start(execution, text, turnProjection, hooks.assertOwnership)
+              : new AntigravitySdkTurn({
+                config: structuredClone(config),
+                execution,
+                text,
+                ...(context ? { context } : {}),
+                ...(options.store.sdkAttachments.forExecution(execution).length
+                  ? { attachments: options.store.sdkAttachments.forExecution(execution) }
+                  : {}),
+                projection: turnProjection,
+                assertOwnership: hooks.assertOwnership,
+                onQuotaWait: (wait, resumePrompt) => {
+                  quotaRetries.schedule(execution.key, wait, resumePrompt, (key, prompt) => {
+                    const actor = lastActors.get(key);
+                    if (!actor || !hooks.admissionReady()) return;
+                    if (!options.store.antigravityJournal.canStart(key) || options.store.turns.hasPending('antigravity', key)) return;
+                    if (!options.authorize(key, { text: prompt, actorId: actor.actorId, images: [] }, 'messages:send')) return;
+                    options.store.turns.enqueue('antigravity', {
+                      id: randomUUID(),
+                      sessionKey: key,
+                      createdAt: Date.now(),
+                      payload: { text: prompt, actorId: actor.actorId, images: [] },
+                    });
+                    wakeSession?.(key);
                   });
-                  wakeSession?.(key);
+                },
+              });
+            if (sessionQuotaBudget && quotaGuard) {
+              const turnModel = sessionModel(execution.key);
+              void turn.finished.finally(() => {
+                if (!isAntigravityGeminiModel(turnModel) || sessionQuotaBudget.get(execution.key).budgetPercent <= 0) {
+                  sessionQuotaBudget.clearPendingTurn(execution.key);
+                  return;
+                }
+                void enqueueBudgetOp(execution.key, async () => {
+                  try {
+                    const { usage } = await quotaGuard.readUsageAndSnapshot(undefined, { forceRefresh: true });
+                    sessionQuotaBudget.finishTurn(execution.key, usage);
+                    const nextCheck = sessionQuotaBudget.checkBeforeSend(execution.key);
+                    if (nextCheck.blocked && nextCheck.waitState?.retryAt) {
+                      armBudgetWake(execution.key, nextCheck.waitState.retryAt);
+                    }
+                    hooks.changed(execution.key);
+                  } catch {
+                    sessionQuotaBudget.clearPendingTurn(execution.key);
+                  }
                 });
-              },
-            });
+              });
+            }
+            return turn;
           },
         });
         runtimeDriver = driver;
@@ -1189,10 +1280,12 @@ export class AntigravityOwnedRuntime extends SdkOwnedRuntime<'antigravity', Anti
     });
     this.quotaRetries = quotaRetries;
     this.quotaGuard = quotaGuard;
+    this.sessionQuotaBudget = sessionQuotaBudget;
+    this.budgetWakeTimers = budgetWakeTimers;
     this.resolveQuotaModel = sessionModel;
     this.unsubscribeQuotaGuard = quotaGuard?.subscribe({
       onTrip: () => {
-        runtimeDriver?.pauseActiveRuns();
+        runtimeDriver?.pauseActiveRuns(key => isAntigravityGeminiModel(sessionModel(key)));
         this.refreshDirectory();
       },
       onLift: () => {
@@ -1203,11 +1296,29 @@ export class AntigravityOwnedRuntime extends SdkOwnedRuntime<'antigravity', Anti
         this.refreshDirectory();
       },
     });
+    if (sessionQuotaBudget) {
+      for (const blocked of sessionQuotaBudget.listBlocked()) {
+        armBudgetWake(blocked.sessionKey, blocked.retryAt);
+      }
+    }
+    this.unsubscribeSessionQuotaBudget = sessionQuotaBudget?.subscribe(key => {
+      const check = sessionQuotaBudget.checkBeforeSend(key);
+      if (!check.blocked) {
+        const timer = budgetWakeTimers.get(key);
+        if (timer) { clearTimeout(timer); budgetWakeTimers.delete(key); }
+        wakeSession?.(key);
+      } else if (check.waitState?.retryAt) {
+        armBudgetWake(key, check.waitState.retryAt);
+      }
+      notifyChanged?.(key);
+    });
   }
 
   getQuotaWait(key: string): AntigravityQuotaWaitState | undefined {
     const model = this.resolveQuotaModel(key);
-    return this.quotaRetries.get(key) ?? this.quotaGuard?.getQuotaWait(model);
+    return this.quotaRetries.get(key)
+      ?? this.quotaGuard?.getQuotaWait(model)
+      ?? (isAntigravityGeminiModel(model) ? this.sessionQuotaBudget?.checkBeforeSend(key).waitState : undefined);
   }
 
   cancelQuotaWait(key: string): boolean {
@@ -1216,6 +1327,9 @@ export class AntigravityOwnedRuntime extends SdkOwnedRuntime<'antigravity', Anti
 
   override close(): Promise<void> {
     this.unsubscribeQuotaGuard?.();
+    this.unsubscribeSessionQuotaBudget?.();
+    for (const timer of this.budgetWakeTimers.values()) clearTimeout(timer);
+    this.budgetWakeTimers.clear();
     this.quotaRetries.close();
     return super.close();
   }
@@ -1321,7 +1435,7 @@ export class AntigravityConnectorRuntime implements ConnectorAgentLifecycle {
 type AsyncLifecycle = AsyncSdkOwnedOptions<'antigravity', AntigravityConfig, AsyncAntigravityExecutionDriver>;
 export type AsyncAntigravityOwnedOptions = Pick<AsyncLifecycle, 'owner' | 'config' | 'projection' | 'changed' | 'diagnostics'>
   & Pick<AsyncSdkDriverOptions<AntigravitySdkTurn>, 'turnContext'>
-  & { quotaGuard?: AntigravityWeeklyQuotaGuard };
+  & { quotaGuard?: AntigravityWeeklyQuotaGuard; sessionQuotaBudget?: AntigravitySessionQuotaBudgetStore };
 export type AsyncAntigravityOwnedPorts = Partial<Pick<AsyncLifecycle, 'check' | 'deleteNative'>> & {
   start?: ConstructorParameters<typeof AsyncAntigravityExecutionDriver>[0]['start'];
   compact?: (execution: SdkCompactExecution, assertOwnership: () => void) => SdkOwnedCompactWorker;
@@ -1340,6 +1454,29 @@ export async function createAsyncAntigravityOwnedRuntime(options: AsyncAntigravi
   let notifyChanged: ((key: string) => void) | undefined;
   let runtimeDriver: AsyncAntigravityExecutionDriver | undefined;
   const quotaGuard = options.quotaGuard;
+  const sessionQuotaBudget = options.sessionQuotaBudget;
+  const budgetWakeTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const budgetPendingOps = new Map<string, Promise<void>>();
+  const enqueueBudgetOp = (key: string, work: () => Promise<void>) => {
+    const prev = budgetPendingOps.get(key) ?? Promise.resolve();
+    const next = prev.catch(() => undefined).then(work).finally(() => {
+      if (budgetPendingOps.get(key) === next) budgetPendingOps.delete(key);
+    });
+    budgetPendingOps.set(key, next);
+    return next;
+  };
+  const armBudgetWake = (key: string, retryAt: number) => {
+    const existing = budgetWakeTimers.get(key);
+    if (existing) clearTimeout(existing);
+    const delay = Math.min(2_000_000_000, Math.max(1_000, retryAt - Date.now()));
+    const timer = setTimeout(() => {
+      budgetWakeTimers.delete(key);
+      notifyChanged?.(key);
+      void runtimeDriver?.wake(key);
+    }, delay);
+    timer.unref?.();
+    budgetWakeTimers.set(key, timer);
+  };
   const quotaRetries = new AntigravityQuotaRetryManager({
     onChange: key => notifyChanged?.(key),
   });
@@ -1351,7 +1488,12 @@ export async function createAsyncAntigravityOwnedRuntime(options: AsyncAntigravi
     ...options,
     config,
     runtime: 'antigravity',
-    getQuotaWait: key => quotaRetries.get(key) ?? quotaGuard?.getQuotaWait(sessionModel(key)),
+    getQuotaWait: (key, resolvedModel) => {
+      const model = resolvedModel ?? sessionModel(key);
+      return quotaRetries.get(key)
+        ?? quotaGuard?.getQuotaWait(model)
+        ?? (isAntigravityGeminiModel(model) ? sessionQuotaBudget?.checkBeforeSend(key).waitState : undefined);
+    },
     hasNativeBinding: (value, nativeSessionId) => {
       try { return Boolean(readAntigravitySessionBinding(value, nativeSessionId)); }
       catch { return false; }
@@ -1366,10 +1508,43 @@ export async function createAsyncAntigravityOwnedRuntime(options: AsyncAntigravi
         ...(options.turnContext ? { turnContext: options.turnContext } : {}),
         ...(options.diagnostics ? { diagnostics: options.diagnostics } : {}),
         admissionReady: hooks.admissionReady,
-        ...(quotaGuard ? {
+        ...((quotaGuard || sessionQuotaBudget) ? {
           canDispatch: async key => {
-            const status = await quotaGuard.shouldPauseDispatch(sessionModel(key));
-            return !status.active;
+            const model = sessionModel(key);
+            if (quotaGuard) {
+              const status = await quotaGuard.shouldPauseDispatch(model);
+              if (status.active) return false;
+            }
+            if (sessionQuotaBudget && isAntigravityGeminiModel(model)) {
+              const pending = budgetPendingOps.get(key);
+              if (pending) await pending.catch(() => undefined);
+              let check = sessionQuotaBudget.checkBeforeSend(key);
+              if (check.blocked && quotaGuard && (!check.waitState?.retryAt || Date.now() >= check.waitState.retryAt)) {
+                try {
+                  const { usage } = await quotaGuard.readUsageAndSnapshot(undefined, { forceRefresh: true });
+                  sessionQuotaBudget.syncUsageWindow(key, usage);
+                  check = sessionQuotaBudget.checkBeforeSend(key);
+                } catch {
+                  /* Keep existing blocked state if refresh fails transiently. */
+                }
+              }
+              if (check.blocked) {
+                if (check.waitState?.retryAt) armBudgetWake(key, check.waitState.retryAt);
+                hooks.changed(key);
+                return false;
+              }
+              if (quotaGuard && sessionQuotaBudget.get(key).budgetPercent > 0) {
+                await enqueueBudgetOp(key, async () => {
+                  try {
+                    const { usage } = await quotaGuard.readUsageAndSnapshot();
+                    sessionQuotaBudget.beginTurn(key, usage);
+                  } catch {
+                    sessionQuotaBudget.clearPendingTurn(key);
+                  }
+                });
+              }
+            }
+            return true;
           },
         } : {}),
         changed: hooks.changed,
@@ -1398,22 +1573,46 @@ export async function createAsyncAntigravityOwnedRuntime(options: AsyncAntigravi
         start: (execution, text, projection, context, attachments, interaction) => {
           hooks.assertOwnership();
           quotaRetries.cancel(execution.key);
-          if (ports.start) return ports.start(execution, text, projection, context, attachments, interaction);
-          return new AntigravitySdkTurn({
-            config: structuredClone(config),
-            execution,
-            text,
-            ...(context ? { context } : {}),
-            ...(attachments?.length ? { attachments } : {}),
-            projection,
-            assertOwnership: hooks.assertOwnership,
-            onQuotaWait: (wait, resumePrompt) => {
-              quotaRetries.schedule(execution.key, wait, resumePrompt, () => {
-                // Async worker mode notifies subscribers when wait expires so
-                // either the active client or next turn continues seamlessly.
+          const turn = ports.start
+            ? ports.start(execution, text, projection, context, attachments, interaction)
+            : new AntigravitySdkTurn({
+              config: structuredClone(config),
+              execution,
+              text,
+              ...(context ? { context } : {}),
+              ...(attachments?.length ? { attachments } : {}),
+              projection,
+              assertOwnership: hooks.assertOwnership,
+              onQuotaWait: (wait, resumePrompt) => {
+                quotaRetries.schedule(execution.key, wait, resumePrompt, () => {
+                  // Async worker mode notifies subscribers when wait expires so
+                  // either the active client or next turn continues seamlessly.
+                });
+              },
+            });
+          if (sessionQuotaBudget && quotaGuard) {
+            const turnModel = sessionModel(execution.key);
+            void turn.finished.finally(() => {
+              if (!isAntigravityGeminiModel(turnModel) || sessionQuotaBudget.get(execution.key).budgetPercent <= 0) {
+                sessionQuotaBudget.clearPendingTurn(execution.key);
+                return;
+              }
+              void enqueueBudgetOp(execution.key, async () => {
+                try {
+                  const { usage } = await quotaGuard.readUsageAndSnapshot(undefined, { forceRefresh: true });
+                  sessionQuotaBudget.finishTurn(execution.key, usage);
+                  const nextCheck = sessionQuotaBudget.checkBeforeSend(execution.key);
+                  if (nextCheck.blocked && nextCheck.waitState?.retryAt) {
+                    armBudgetWake(execution.key, nextCheck.waitState.retryAt);
+                  }
+                  hooks.changed(execution.key);
+                } catch {
+                  sessionQuotaBudget.clearPendingTurn(execution.key);
+                }
               });
-            },
-          });
+            });
+          }
+          return turn;
         },
       });
       runtimeDriver = driver;
@@ -1423,7 +1622,7 @@ export async function createAsyncAntigravityOwnedRuntime(options: AsyncAntigravi
   quotaGuard?.start();
   const unsubscribeQuotaGuard = quotaGuard?.subscribe({
     onTrip: () => {
-      runtimeDriver?.pauseActiveRuns();
+      runtimeDriver?.pauseActiveRuns(key => isAntigravityGeminiModel(sessionModel(key)));
       void owned.refreshProjection().catch(() => { /* projection refresh best-effort */ });
     },
     onLift: () => {
@@ -1434,9 +1633,29 @@ export async function createAsyncAntigravityOwnedRuntime(options: AsyncAntigravi
       void owned.refreshProjection().catch(() => { /* projection refresh best-effort */ });
     },
   });
+  if (sessionQuotaBudget) {
+    for (const blocked of sessionQuotaBudget.listBlocked()) {
+      armBudgetWake(blocked.sessionKey, blocked.retryAt);
+    }
+  }
+  const unsubscribeSessionQuotaBudget = sessionQuotaBudget?.subscribe(key => {
+    const check = sessionQuotaBudget.checkBeforeSend(key);
+    if (!check.blocked) {
+      const timer = budgetWakeTimers.get(key);
+      if (timer) { clearTimeout(timer); budgetWakeTimers.delete(key); }
+      void runtimeDriver?.wake(key);
+    } else if (check.waitState?.retryAt) {
+      armBudgetWake(key, check.waitState.retryAt);
+    }
+    notifyChanged?.(key);
+    void owned.refreshProjection().catch(() => { /* projection refresh best-effort */ });
+  });
   const originalClose = owned.close.bind(owned);
   owned.close = () => {
     unsubscribeQuotaGuard?.();
+    unsubscribeSessionQuotaBudget?.();
+    for (const timer of budgetWakeTimers.values()) clearTimeout(timer);
+    budgetWakeTimers.clear();
     quotaRetries.close();
     return originalClose();
   };

@@ -316,10 +316,16 @@ export class ApiResponseError extends Error {
 }
 
 async function readJson<T>(path: string, init?: RequestInit & { timeoutMs?: number; conditionalHistory?: boolean; calibration?: boolean; itemPriority?: number }, snapshot = false): Promise<T> {
+  // Capture federated binding synchronously before any coalescer/async boundary.
+  const federatedBinding = getActiveFederatedBinding();
+  const targetPath = rewriteFederatedApiPath(path, federatedBinding);
   // A lifecycle-owned abort must not cancel another consumer's coalesced GET,
   // or make a newly mounted consumer inherit an already aborted request.
-  if (init?.signal) return json<T>(path, init);
-  return readRequestCoalescer.run(`${requestKey(path, init)}${snapshot ? ` snapshot:${snapshotGeneration}:${metadataGeneration}` : ''}`, () => json<T>(path, init));
+  if (init?.signal) return withFederatedBinding(federatedBinding, () => json<T>(targetPath, init));
+  return readRequestCoalescer.run(
+    `${requestKey(targetPath, init)}${snapshot ? ` snapshot:${snapshotGeneration}:${metadataGeneration}` : ''}`,
+    () => withFederatedBinding(federatedBinding, () => json<T>(targetPath, init)),
+  );
 }
 
 /** One owner through headers AND body. Cancellation never authorizes replay.
@@ -329,6 +335,8 @@ async function rawResponse<T>(
   consume: (response: Response, current: () => void, touch: () => void) => Promise<T>,
   init?: RequestInit & { timeoutMs?: number; idleTimeout?: boolean },
 ): Promise<T> {
+  const federatedBinding = getActiveFederatedBinding();
+  const targetPath = rewriteFederatedApiPath(path, federatedBinding);
   const epoch = recoveryGeneration, started = Date.now(), endGovernor = requestGovernor.beginRequest();
   let serverTimingHeader: string | null = null;
   const controller = new AbortController();
@@ -351,7 +359,7 @@ async function rawResponse<T>(
   };
   try {
     current();
-    const response = await fetch(apiUrl(path), {
+    const response = await fetch(apiUrl(targetPath), {
       ...requestInit,
       signal: controller.signal,
       credentials: requestInit.credentials ?? 'include',
@@ -373,7 +381,7 @@ async function rawResponse<T>(
     endGovernor();
     const elapsedMs = Date.now() - started;
     if (epoch === recoveryGeneration) {
-      requestGovernor.record({ path, method: init?.method ?? 'GET', status, elapsedMs, cancelled: Boolean(callerSignal?.aborted), timedOut: Boolean(!callerSignal?.aborted && controller.signal.aborted), serverTiming: serverTimingHeader });
+      requestGovernor.record({ path: targetPath, method: init?.method ?? 'GET', status, elapsedMs, cancelled: Boolean(callerSignal?.aborted), timedOut: Boolean(!callerSignal?.aborted && controller.signal.aborted), serverTiming: serverTimingHeader });
       browserDiagnostics.record(callerSignal?.aborted ? 'request-cancelled'
       : controller.signal.aborted ? 'request-timeout' : status && status >= 400 ? 'request-http'
       : completed ? 'request-ok' : 'request-failed', { status, elapsedMs,
@@ -383,21 +391,23 @@ async function rawResponse<T>(
 }
 
 export async function json<T>(path: string, init?: RequestInit & { timeoutMs?: number; conditionalHistory?: boolean; calibration?: boolean; itemPriority?: number }): Promise<T> {
+  const federatedBinding = getActiveFederatedBinding();
+  const targetPath = rewriteFederatedApiPath(path, federatedBinding);
   const started = Date.now();
   const endGovernor = requestGovernor.beginRequest();
   const scope = activeRecoveryScope;
   const epoch = recoveryGeneration;
-  const scoped = path !== '/api/hub/v1/me' && (path.startsWith('/api/hub/v1/') || path.startsWith('/api/sessions/'));
-  const passkeyManagement = path === '/api/auth/passkeys' || (path.startsWith('/api/auth/passkeys/') && !path.startsWith('/api/auth/passkeys/login/'));
-  const accountBound = scoped || passkeyManagement || path.startsWith('/api/files/') || path === '/api/media-library' || path.startsWith('/api/media-library?');
+  const scoped = targetPath !== '/api/hub/v1/me' && (targetPath.startsWith('/api/hub/v1/') || targetPath.startsWith('/api/sessions/'));
+  const passkeyManagement = targetPath === '/api/auth/passkeys' || (targetPath.startsWith('/api/auth/passkeys/') && !targetPath.startsWith('/api/auth/passkeys/login/'));
+  const accountBound = scoped || passkeyManagement || targetPath.startsWith('/api/files/') || targetPath === '/api/media-library' || targetPath.startsWith('/api/media-library?');
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(new DOMException('Request timed out', 'TimeoutError')), init?.timeoutMs ?? DEFAULT_TIMEOUT_MS);
   const { timeoutMs: _timeoutMs, signal: callerSignal, conditionalHistory, calibration, itemPriority, ...requestInit } = init ?? {};
   const normalizedPriority = itemPriority !== undefined && Number.isFinite(itemPriority) ? Math.max(-10, Math.min(20, Math.trunc(itemPriority))) : undefined;
   const snapshotEpoch = snapshotGeneration;
-  const version = conditionalHistory ? historyVersion(path) : undefined;
-  const baseVersion = conditionalHistory ? conditionalBaseVersion(path) : undefined;
-  const historyKey = conditionalHistory && scope ? `${requestKey(path, init)} base:${baseVersion!.revision}` : undefined;
+  const version = conditionalHistory ? historyVersion(targetPath) : undefined;
+  const baseVersion = conditionalHistory ? conditionalBaseVersion(targetPath) : undefined;
+  const historyKey = conditionalHistory && scope ? `${requestKey(targetPath, init)} base:${baseVersion!.revision}` : undefined;
   const previousHistory = historyKey ? conditionalHistoryCache.get(historyKey) : undefined;
   const abort = () => controller.abort(callerSignal?.reason);
   callerSignal?.addEventListener('abort', abort, { once: true });
@@ -418,28 +428,28 @@ export async function json<T>(path: string, init?: RequestInit & { timeoutMs?: n
     };
     // Only owned latest chat windows participate. Shared grant routes, history
     // pagination and hover previews retain their existing authorization/lifecycle.
-    const federated = Boolean(getActiveFederatedBinding());
+    const federated = Boolean(federatedBinding) || targetPath.startsWith('/api/hub/v1/federation/proxy/');
     const match = !federated && conditionalHistory && scope && workspaceSyncPreference().enabled && !workspaceSyncPreference().unavailable
-      ? /^\/api\/hub\/v1\/sessions\/([^/]+)\/messages\?limit=(\d+)$/.exec(path) : null;
+      ? /^\/api\/hub\/v1\/sessions\/([^/]+)\/messages\?limit=(\d+)$/.exec(targetPath) : null;
     const check = !federated && calibration && scope && previousHistory && !calibrationUnavailable
-      ? /^\/api\/hub\/v1\/sessions\/([^/]+)\/messages\?limit=(\d+)$/.exec(path) : null;
+      ? /^\/api\/hub\/v1\/sessions\/([^/]+)\/messages\?limit=(\d+)$/.exec(targetPath) : null;
     if (check && Number(check[2]) > 8 && Number(check[2]) <= 500) {
       response = await historyCalibrationTransport.read({ sessionKey: decodeURIComponent(check[1]!), limit: Number(check[2]), etag: previousHistory!.etag, ...(normalizedPriority !== undefined ? { priority: normalizedPriority } : {}) },
         { group: `${apiUrl('/api/hub/v1/workspace/check')}:${scope}:${epoch}:${snapshotEpoch}`, url: apiUrl('/api/hub/v1/workspace/check'),
-          headers: { 'x-agentopsdeck-recovery-scope': scope!, [HISTORY_ASYNC_HEADER]: '1' }, signal: controller.signal, legacy: () => fetch(apiUrl(path), fetchInit) });
+          headers: { 'x-agentopsdeck-recovery-scope': scope!, [HISTORY_ASYNC_HEADER]: '1' }, signal: controller.signal, legacy: () => fetch(apiUrl(targetPath), fetchInit) });
       // Only the metadata endpoint marks a changed window. Do not clone/parse a
       // potentially large transcript returned by an older Hub's legacy fallback.
       if (response.status === 200 && response.headers.get('x-agentopsdeck-history-check') === 'changed') {
         void response.body?.cancel().catch(() => {});
         if (epoch !== recoveryEpoch() || snapshotEpoch !== snapshotGeneration || !version?.valid) throw new DOMException('History calibration scope changed', 'AbortError');
-        response = await fetch(apiUrl(path), fetchInit);
+        response = await fetch(apiUrl(targetPath), fetchInit);
       }
     } else response = match && Number(match[2]) > 8 && Number(match[2]) <= 500
       ? await workspaceSyncTransport.read({ sessionKey: decodeURIComponent(match[1]!), limit: Number(match[2]), ...(previousHistory ? { etag: previousHistory.etag } : {}), ...(normalizedPriority !== undefined ? { priority: normalizedPriority } : {}) },
         { group: `${apiUrl('/api/hub/v1/workspace/sync')}:${scope}:${epoch}:${snapshotEpoch}`,
           url: apiUrl('/api/hub/v1/workspace/sync'), headers: { 'x-agentopsdeck-recovery-scope': scope!, [HISTORY_ASYNC_HEADER]: '1' }, signal: controller.signal,
-          legacy: () => fetch(apiUrl(path), fetchInit) })
-      : await fetch(apiUrl(path), fetchInit);
+          legacy: () => fetch(apiUrl(targetPath), fetchInit) })
+      : await fetch(apiUrl(targetPath), fetchInit);
     if (accountBound && epoch !== recoveryGeneration) throw new AuthRequiredError('Authenticated account changed');
     // Keep the deadline and caller cancellation active through the response
     // body, not just response headers (receipt streams can stall after headers).
@@ -725,7 +735,8 @@ async function readSourcePreviewResponse(url: string, signal: AbortSignal) {
 }
 
 export async function sourcePreviewApproval(url: string, approve: boolean) {
-  if (!isSourceMediaUrl(url) || url.includes('/shared/') || url.includes('/federation/')) throw new Error('Source approval requires the Connector owner.');
+  const isProxy = url.startsWith('/api/hub/v1/federation/proxy/');
+  if (!isSourceMediaUrl(url) || url.includes('/shared/') || (url.includes('/federation/') && !isProxy)) throw new Error('Source approval requires the Connector owner.');
   const result = await json<{ ok: boolean }>(`${url}/approval`, { method: approve ? 'POST' : 'DELETE' });
   if (result?.ok !== true) throw new Error('Source approval was not confirmed.');
   // Exact-file approval/revocation can affect multiple references. Never leave
@@ -830,7 +841,10 @@ export const api = {
   fileCardConfiguration: (id: string, signal?: AbortSignal) => json<{ document: (import('@agentopsdeck/shared').WorkspaceFileCard & { revision: number }) | null }>(`/api/hub/v1/workspace/file-cards/${encodeURIComponent(id)}/configuration`, { signal: signal ?? null, cache: 'no-store' }),
   saveFileCardDocument: (id: string, value: import('@agentopsdeck/shared').WorkspaceFileCardWrite, bindingId: string | null, signal?: AbortSignal) => json<import('@agentopsdeck/shared').WorkspaceFileCard & { revision: number }>(`/api/hub/v1/workspace/file-cards/${encodeURIComponent(id)}/document`, { method: 'PUT', headers: { 'X-AgentOpsDeck-File-Binding': bindingId ?? 'none' }, body: JSON.stringify(value), signal: signal ?? null }),
   saveFileCardConfiguration: (id: string, value: import('@agentopsdeck/shared').WorkspaceFileCardWrite, signal?: AbortSignal) => json<import('@agentopsdeck/shared').WorkspaceFileCard & { revision: number }>(`/api/hub/v1/workspace/file-cards/${encodeURIComponent(id)}/configuration`, { method: 'PUT', body: JSON.stringify(value), signal: signal ?? null }),
-  fileCardBinding: (id: string, signal?: AbortSignal) => bindingReads(`${activeRecoveryScope ?? ''}:card:${id}:${snapshotGeneration}`, sig => json<{ enabled: boolean; binding: import('./lib/workspace-file-board.js').FileBoardBinding | null }>(`/api/hub/v1/workspace/file-cards/${encodeURIComponent(id)}/file-binding`, { signal: sig, cache: 'no-store' }), signal),
+  fileCardBinding: (id: string, signal?: AbortSignal) => {
+    const fed = getActiveFederatedBinding();
+    return bindingReads(`${activeRecoveryScope ?? ''}:${fed ?? 'local'}:card:${id}:${snapshotGeneration}`, sig => withFederatedBinding(fed, () => json<{ enabled: boolean; binding: import('./lib/workspace-file-board.js').FileBoardBinding | null }>(`/api/hub/v1/workspace/file-cards/${encodeURIComponent(id)}/file-binding`, { signal: sig, cache: 'no-store' })), signal);
+  },
   includeFileCardArchive: (id: string, binding: string, input: { requestId: string; revision: number }, signal?: AbortSignal) => json<{ notAdmitted: true } | { receipt: { mutationId: string; state: 'saved' | 'conflict' | 'uncertain' } }>(`/api/hub/v1/workspace/file-cards/${encodeURIComponent(id)}/file-binding/${encodeURIComponent(binding)}/include-archive`, { method: 'POST', body: JSON.stringify(input), signal: signal ?? null, cache: 'no-store' }),
   fileCardCapabilities: (id: string, signal?: AbortSignal) => json<{ writable: boolean }>(`/api/hub/v1/workspace/file-cards/${encodeURIComponent(id)}/file-binding/capabilities`, { signal: signal ?? null, cache: 'no-store' }),
   writeFileCard: (id: string, binding: string, value: import('@agentopsdeck/shared').WorkspaceFileCardWrite, signal?: AbortSignal) => json<{ receipt: { mutationId: string; state: 'saved' | 'conflict' | 'uncertain' } }>(`/api/hub/v1/workspace/file-cards/${encodeURIComponent(id)}/file-binding/${encodeURIComponent(binding)}/writes`, { method: 'POST', body: JSON.stringify(value), signal: signal ?? null }),
@@ -861,7 +875,10 @@ export const api = {
   }),
   workspacePreferences: (signal?: AbortSignal) => json<WorkspacePreferences>('/api/hub/v1/workspace/preferences', signal ? { signal } : undefined),
   workspaceBoard: (id: string, signal?: AbortSignal) => json<import('@agentopsdeck/shared').BoardDocument & { fileBinding?: import('./lib/workspace-file-board.js').FileBoardBinding }>(`/api/hub/v1/workspace/boards/${encodeURIComponent(id)}`, signal ? { signal } : undefined),
-  fileBoardBinding: (id: string, signal?: AbortSignal) => bindingReads(`${activeRecoveryScope ?? ''}:board:${id}:${snapshotGeneration}`, sig => json<{ enabled: boolean; binding: import('./lib/workspace-file-board.js').FileBoardBinding | null }>(`/api/hub/v1/workspace/boards/${encodeURIComponent(id)}/file-binding`, { signal: sig, cache: 'no-store' }), signal),
+  fileBoardBinding: (id: string, signal?: AbortSignal) => {
+    const fed = getActiveFederatedBinding();
+    return bindingReads(`${activeRecoveryScope ?? ''}:${fed ?? 'local'}:board:${id}:${snapshotGeneration}`, sig => withFederatedBinding(fed, () => json<{ enabled: boolean; binding: import('./lib/workspace-file-board.js').FileBoardBinding | null }>(`/api/hub/v1/workspace/boards/${encodeURIComponent(id)}/file-binding`, { signal: sig, cache: 'no-store' })), signal);
+  },
   fileBoardCapabilities: (id: string, signal?: AbortSignal) => json<{ writable: boolean }>(`/api/hub/v1/workspace/boards/${encodeURIComponent(id)}/file-binding/capabilities`, { signal: signal ?? null, cache: 'no-store' }),
   writeFileBoard: (id: string, binding: string, value: import('@agentopsdeck/shared').BoardWrite) => json<{ receipt: { mutationId: string; state: 'saved' | 'conflict' | 'uncertain' } }>(`/api/hub/v1/workspace/boards/${encodeURIComponent(id)}/file-binding/${encodeURIComponent(binding)}/writes`, { method: 'POST', body: JSON.stringify(value) }),
   cancelFileBoard: (id: string, binding: string, signal: AbortSignal) => json<{ cancelled: true; cleanup: 'confirmed' | 'pending' }>(`/api/hub/v1/workspace/boards/${encodeURIComponent(id)}/file-binding/${encodeURIComponent(binding)}/cancel`, { method: 'POST', signal, cache: 'no-store' }),
@@ -921,12 +938,29 @@ export const api = {
     const query = params.toString();
     return readJson<HubSessionsState>(`/api/hub/v1/sessions/state${query ? `?${query}` : ''}`, undefined, true);
   },
-  cachedSessionMessages: (sessionKey: SessionTarget, limit = 200) => recoveryScope()
-    ? navigationHistory.get(historyRequestKey(`${sessionAddress(sessionKey).path}/messages?limit=${limit}`)) : undefined,
+  cachedSessionMessages: (sessionKey: SessionTarget, limit = 200) => {
+    const federatedBinding = getActiveFederatedBinding();
+    const rawPath = `${sessionAddress(sessionKey).path}/messages?limit=${limit}`;
+    return recoveryScope()
+      ? navigationHistory.get(historyRequestKey(rewriteFederatedApiPath(rawPath, federatedBinding))) : undefined;
+  },
+  invalidateSessionMessagesCache: (sessionKey: SessionTarget, limit = 200) => {
+    const federatedBinding = getActiveFederatedBinding();
+    const address = sessionAddress(sessionKey);
+    const rawPath = `${address.path}/messages?limit=${limit}`;
+    const path = rewriteFederatedApiPath(rawPath, federatedBinding);
+    const cacheKey = historyRequestKey(path);
+    conditionalHistoryCache.remove(cacheKey);
+    const addressKey = federatedBinding ? `federated:${federatedBinding}:${address.key}` : address.key;
+    navigationHistory.clear(key => key === addressKey);
+  },
   sessionMessages: async (sessionKey: SessionTarget, limit = 200, signal?: AbortSignal, before?: string, calibration = false, schedule?: HistoryReadSchedule) => {
+    const federatedBinding = getActiveFederatedBinding();
     const scope = recoveryScope(), epoch = recoveryEpoch(), previewEpoch = sessionPreviewCache.epoch(), started = Date.now(), address = sessionAddress(sessionKey);
     const navigationEpoch = navigationHistory.epoch(), snapshotEpoch = snapshotGeneration;
-    const path = `${address.path}/messages?limit=${limit}${before === undefined ? '' : `&before=${encodeURIComponent(before)}`}`;
+    const rawPath = `${address.path}/messages?limit=${limit}${before === undefined ? '' : `&before=${encodeURIComponent(before)}`}`;
+    const path = rewriteFederatedApiPath(rawPath, federatedBinding);
+    const addressKey = federatedBinding ? `federated:${federatedBinding}:${address.key}` : address.key;
     const version = historyVersion(path), cacheKey = historyRequestKey(path);
     let result: MessagePage;
     try {
@@ -940,9 +974,9 @@ export const api = {
           // A queued attempt must recheck its authority before network access.
           ownedSignal.throwIfAborted(); check();
           const rawPriority = schedule?.priority?.();
-          return readJson<MessagePage>(path, { timeoutMs: LONG_TIMEOUT_MS, conditionalHistory: true, calibration,
+          return withFederatedBinding(federatedBinding, () => readJson<MessagePage>(path, { timeoutMs: LONG_TIMEOUT_MS, conditionalHistory: true, calibration,
             ...(rawPriority !== undefined ? { itemPriority: rawPriority } : {}),
-            headers: { [HISTORY_ASYNC_HEADER]: '1' }, signal: ownedSignal }, true);
+            headers: { [HISTORY_ASYNC_HEADER]: '1' }, signal: ownedSignal }, true));
         };
         // A negotiated 202 retry delay holds no scheduler slot. One preparing
         // session must not block startup of unrelated panes for two minutes.
@@ -950,14 +984,14 @@ export const api = {
       }, signal, { immediate: !schedule, onImmediateJoin: schedule?.expedite });
     } catch (error) {
       if (!signal?.aborted && !(error instanceof DOMException && error.name === 'AbortError') && epoch === recoveryEpoch())
-        navigationHistory.clear(key => key === address.key);
+        navigationHistory.clear(key => key === addressKey);
       throw error;
     }
     if (result.historyStatus !== 'cached' && before === undefined && limit > 8 && scope && epoch === recoveryEpoch() && !signal?.aborted)
-      navigationHistory.put(cacheKey, address.key, result, navigationEpoch);
+      navigationHistory.put(cacheKey, addressKey, result, navigationEpoch);
     // First-page full chat reads warm previews at no extra transport cost. Older
     // pagination must never replace the cached latest messages.
-    if (result.historyStatus !== 'cached' && before === undefined && limit > 8 && scope && epoch === recoveryEpoch() && previewEpoch === sessionPreviewCache.epoch() && !signal?.aborted)
+    if (!federatedBinding && result.historyStatus !== 'cached' && before === undefined && limit > 8 && scope && epoch === recoveryEpoch() && previewEpoch === sessionPreviewCache.epoch() && !signal?.aborted)
       sessionPreviewCache.seed(previewKey(scope, address.key), result.messages, started);
     return result;
   },
@@ -1112,6 +1146,26 @@ export const api = {
       ...(scope ? { headers: { 'x-agentopsdeck-recovery-scope': scope } } : {}),
       body: JSON.stringify(sessionMessagePayload(sessionKey, message, deliveryMode, media, idempotencyKey, expectedRunId)),
     }),
+  listScheduledMessages: (sessionKey: string, signal?: AbortSignal) =>
+    readJson<{ messages: import('@agentopsdeck/shared').ScheduledMessageRecord[] }>(
+      `${ownerSessionPath(sessionKey)}/scheduled-messages`,
+      { ...(signal ? { signal } : {}), cache: 'no-store' },
+    ),
+  createScheduledMessage: (sessionKey: string, input: import('@agentopsdeck/shared').CreateScheduledMessageInput) =>
+    json<{ message: import('@agentopsdeck/shared').ScheduledMessageRecord }>(
+      `${ownerSessionPath(sessionKey)}/scheduled-messages`,
+      { method: 'POST', body: JSON.stringify(input) },
+    ),
+  cancelScheduledMessage: (sessionKey: string, id: string) =>
+    json<{ message: import('@agentopsdeck/shared').ScheduledMessageRecord }>(
+      `${ownerSessionPath(sessionKey)}/scheduled-messages/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+    ),
+  sendScheduledMessageNow: (sessionKey: string, id: string) =>
+    json<{ message: import('@agentopsdeck/shared').ScheduledMessageRecord }>(
+      `${ownerSessionPath(sessionKey)}/scheduled-messages/${encodeURIComponent(id)}/send-now`,
+      { method: 'POST', body: '{}', timeoutMs: LONG_TIMEOUT_MS },
+    ),
   compactSession: (sessionKey: string, sdk = false, idempotencyKey = newCommandKey(), scope?: string) =>
     json<CompactSessionResponse>(`${ownerSessionPath(sessionKey, !sdk)}/compact`, {
       method: 'POST',
@@ -1138,16 +1192,19 @@ export const api = {
       cache: 'no-store', headers: { 'x-agentopsdeck-recovery-scope': scope }, ...(signal ? { signal } : {}),
     }),
   agents: (maxAgeMs = 0) => {
+    const fed = getActiveFederatedBinding();
     const scopeKey = requestKey('/api/agents');
-    if (forbiddenAgentsScopeKey === scopeKey || isLocalRuntimeForbiddenInStorage('agents')) {
-      forbiddenAgentsScopeKey = scopeKey;
+    if (forbiddenAgentsScopeKey === scopeKey || (!fed && isLocalRuntimeForbiddenInStorage('agents'))) {
+      if (!fed) forbiddenAgentsScopeKey = scopeKey;
       return Promise.resolve({ agents: [], updatedAt: 0 });
     }
     return readAgents(`${scopeKey} ${snapshotGeneration}:${metadataGeneration}`, maxAgeMs,
-      () => readJson<{ agents: AgentSummary[]; updatedAt: number }>('/api/agents', { timeoutMs: 12_000 }, true).catch(error => {
+      () => withFederatedBinding(fed, () => readJson<{ agents: AgentSummary[]; updatedAt: number }>('/api/agents', { timeoutMs: 12_000 }, true)).catch(error => {
         if (error instanceof ApiResponseError && error.status === 403 && requestKey('/api/agents') === scopeKey) {
-          forbiddenAgentsScopeKey = scopeKey;
-          markLocalRuntimeForbiddenInStorage('agents');
+          if (!fed) {
+            forbiddenAgentsScopeKey = scopeKey;
+            markLocalRuntimeForbiddenInStorage('agents');
+          }
           return { agents: [], updatedAt: 0 };
         }
         throw error;
@@ -1182,6 +1239,29 @@ export const api = {
     `/api/hub/v1/connections/${encodeURIComponent(connectionId)}/antigravity/quota-guard`,
     { method: 'PUT', body: JSON.stringify(policy), ...(signal ? { signal } : {}) },
   ),
+  antigravitySessionQuotaBudget: (sessionKey: string, signal?: AbortSignal) => readJson<{
+    budget: import('@agentopsdeck/shared').AntigravitySessionQuotaBudgetState | null;
+  }>(`/api/antigravity/session-quota-budget?${new URLSearchParams({ sessionKey })}`, { ...(signal ? { signal } : {}), timeoutMs: 12_000 }),
+  updateAntigravitySessionQuotaBudget: (
+    sessionKey: string,
+    budgetPercent: number,
+    signal?: AbortSignal,
+  ) => json<{ budget: import('@agentopsdeck/shared').AntigravitySessionQuotaBudgetState }>(
+    '/api/antigravity/session-quota-budget',
+    { method: 'PUT', body: JSON.stringify({ sessionKey, budgetPercent }), ...(signal ? { signal } : {}) },
+  ),
+  connectionAntigravitySessionQuotaBudget: (connectionId: string, sessionKey: string, signal?: AbortSignal) => readJson<{
+    budget: import('@agentopsdeck/shared').AntigravitySessionQuotaBudgetState | null;
+  }>(`/api/hub/v1/connections/${encodeURIComponent(connectionId)}/antigravity/session-quota-budget?${new URLSearchParams({ sessionKey })}`, { ...(signal ? { signal } : {}), timeoutMs: 12_000 }),
+  updateConnectionAntigravitySessionQuotaBudget: (
+    connectionId: string,
+    sessionKey: string,
+    budgetPercent: number,
+    signal?: AbortSignal,
+  ) => json<{ budget: import('@agentopsdeck/shared').AntigravitySessionQuotaBudgetState }>(
+    `/api/hub/v1/connections/${encodeURIComponent(connectionId)}/antigravity/session-quota-budget`,
+    { method: 'PUT', body: JSON.stringify({ sessionKey, budgetPercent }), ...(signal ? { signal } : {}) },
+  ),
   systemUpdateStatus: (signal?: AbortSignal) => readJson<{
     update: import('@agentopsdeck/shared').AodSelfUpdateSnapshot;
   }>('/api/system/update/status', { ...(signal ? { signal } : {}), timeoutMs: 12_000 }),
@@ -1209,6 +1289,17 @@ export const api = {
     ...(signal ? { signal } : {}),
     timeoutMs: 25_000,
   }),
+  updateSystemUpdateSchedule: (
+    policy: import('@agentopsdeck/shared').AodAutoUpdateSchedulePolicy,
+    signal?: AbortSignal,
+  ) => json<{
+    update: import('@agentopsdeck/shared').AodSelfUpdateSnapshot;
+  }>('/api/system/update/schedule', {
+    method: 'PUT',
+    body: JSON.stringify(policy),
+    ...(signal ? { signal } : {}),
+    timeoutMs: 15_000,
+  }),
   gitAccounts: (signal: AbortSignal) => readJson<{ accounts: import('@agentopsdeck/shared').GitRepoAccountOption[] }>(
     '/api/git/accounts', { signal, timeoutMs: 12_000 }),
   gitRepoStatus: (repo: string, accountId: string | undefined, signal: AbortSignal, refresh = false) => {
@@ -1219,16 +1310,19 @@ export const api = {
       `/api/git/repo-status?${query}`, { signal, timeoutMs: 20_000 });
   },
   gatewayStatus: (maxAgeMs = 0) => {
+    const fed = getActiveFederatedBinding();
     const scopeKey = requestKey('/api/gateway/status');
-    if (forbiddenGatewayScopeKey === scopeKey || isLocalRuntimeForbiddenInStorage('gateway')) {
-      forbiddenGatewayScopeKey = scopeKey;
+    if (forbiddenGatewayScopeKey === scopeKey || (!fed && isLocalRuntimeForbiddenInStorage('gateway'))) {
+      if (!fed) forbiddenGatewayScopeKey = scopeKey;
       return Promise.resolve({ ok: false, enabled: false, status: 'offline' as const, updatedAt: 0 } satisfies GatewayHealth);
     }
     return readGateway(`${scopeKey} ${snapshotGeneration}:${metadataGeneration}`, maxAgeMs,
-      () => readJson<GatewayHealth>('/api/gateway/status', { timeoutMs: 12_000 }, true).catch(error => {
+      () => withFederatedBinding(fed, () => readJson<GatewayHealth>('/api/gateway/status', { timeoutMs: 12_000 }, true)).catch(error => {
         if (error instanceof ApiResponseError && error.status === 403 && requestKey('/api/gateway/status') === scopeKey) {
-          forbiddenGatewayScopeKey = scopeKey;
-          markLocalRuntimeForbiddenInStorage('gateway');
+          if (!fed) {
+            forbiddenGatewayScopeKey = scopeKey;
+            markLocalRuntimeForbiddenInStorage('gateway');
+          }
           return { ok: false, enabled: false, status: 'offline' as const, updatedAt: 0 } satisfies GatewayHealth;
         }
         throw error;
@@ -1528,6 +1622,21 @@ export const api = {
         timeoutMs: 30_000,
       },
     ),
+  hubSelfUpdateSchedule: (
+    id: string,
+    key: string,
+    scope: string,
+    policy: import('@agentopsdeck/shared').AodAutoUpdateSchedulePolicy,
+  ) =>
+    json<{ update: import('@agentopsdeck/shared').AodSelfUpdateSnapshot }>(
+      `/api/hub/v1/connections/${encodeURIComponent(id)}/self-update/schedule`,
+      {
+        method: 'POST',
+        headers: { 'x-agentopsdeck-recovery-scope': scope },
+        body: JSON.stringify({ ...policy, idempotencyKey: key }),
+        timeoutMs: 20_000,
+      },
+    ),
   hubAdmissionStatus: async (id: string, scope: string, signal?: AbortSignal) => {
     const result = readConnectorAdmissionStatus(await readJson<unknown>(`/api/hub/v1/connections/${encodeURIComponent(id)}/maintenance/status`,
       { headers: { 'x-agentopsdeck-recovery-scope': scope }, ...(signal ? { signal } : {}) }));
@@ -1689,16 +1798,17 @@ function fetchRuntimeModelsCached(
   runtime: string,
   signal?: AbortSignal,
 ): Promise<{ models: Array<{ id: string; label: string }> }> {
-  const cacheKey = `${connectionId}\0${runtime}`;
+  const fed = getActiveFederatedBinding();
+  const cacheKey = `${fed ?? 'local'}\0${connectionId}\0${runtime}`;
   const cached = runtimeModelsCache.get(cacheKey);
   if (cached && Date.now() - cached.at < RUNTIME_MODELS_CACHE_TTL_MS) {
     return Promise.resolve({ models: cached.data.models.map((item) => ({ ...item })) });
   }
   let inflight = runtimeModelsInflight.get(cacheKey);
   if (!inflight) {
-    inflight = readJson<{ models: Array<{ id: string; label: string }> }>(
+    inflight = withFederatedBinding(fed, () => readJson<{ models: Array<{ id: string; label: string }> }>(
       `/api/hub/v1/connections/${encodeURIComponent(connectionId)}/models/${encodeURIComponent(runtime)}`,
-    ).then((data) => {
+    )).then((data) => {
       runtimeModelsCache.set(cacheKey, { at: Date.now(), data });
       return data;
     }).finally(() => {

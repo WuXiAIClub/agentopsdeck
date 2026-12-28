@@ -6,6 +6,51 @@
 
 ## [Unreleased]
 
+## [1.0.9] - 2026-12-28
+
+### 升级说明
+
+- 向下兼容 `1.0.0`–`1.0.8`，直接替换发布包并重启 Hub / Connector 服务即可；保留旧版本目录以便随时回滚。
+- **跨 Hub 联邦安全默认行为变更**：动态配对的接收端现默认关闭完整代理（`allowFullProxy: false`，仅开放显式共享资源的只读白名单）。对于你本人同时拥有的自有 Hub 互连，请在 **Control Plane → Federation Mesh** 中对应接收端卡片勾选开启「允许完整代理（仅限自有 Hub）」（`PATCH /api/hub/v1/federation/pairing/recipients/:binding/proxy`）。
+- 定时发送队列以原子文件持久化于 Hub 数据库旁（`<hub-db>-scheduled-messages.json`，权限 `0600`），定时闲置自动更新策略随自更新状态自动落盘，无需新增环境变量。
+
+### 核心亮点
+
+- **Control Plane 2.0 与 Dashboard 仪表盘统一改版**：重构 `/gateway` 为四标签 Master-Detail 控制平面（**Nodes & Runtimes** / **Federation Mesh** / **Access & Security** / **Hub & System**），支持 `#/tab/gateway/<section>` 子路由、弹窗式节点/配对向导与完整深色模式；同步改版 `/dashboard` 对齐紧凑页头、24 小时活跃趋势（Sessions / Messages / Tokens）、Agent/模型占比、可点击 KPI 卡片筛选与真实统计（#335、#336、#337、#339、#356）。
+- **零功能妥协的前端性能优化**：彻底根治持续 3D GPU 占用（65%–77%）、>1 核心空转 CPU 与接近 100 次/秒的样式重算风暴（Chromium CDP 现网实测空载样式重算 `0 次/秒`、布局重排 `0 次/秒`、空载主线程 `<0.5 ms/s`、非合成无限动画 `0 个`）；通过启动并行预加载（`StartupAuth`、`UnlockScreen`、`SessionWorkspaceView`、`WorkspaceSessionHub`、`MessageRichMarkdown`）、移除人为解锁/启动/骨架延迟与跨 Hub 有界 SWR 缓存大幅削减 LCP 瀑布；并为全部 47 处遗漏的表单控件补齐 `name` 属性（#357、#361）。
+- **Hub / Connector 定时闲置自动更新与定时发送消息**：支持为 Hub 与各 Connector 配置按 `main`/`dev` 分支定时检查并在满足洁净工作区与无活跃运行任务的闲置窗口时自动更新重启（#358）；新增 Hub 持久化定时/延迟发送消息功能，支持重启恢复、幂等投递、5xx 重试退避，并在本地与跨 Hub 输入区内置联动 Antigravity 5 小时/每周额度重置时间（`+1 分钟`）的一键预设（#359、#361）。
+- **跨 Hub 体验全面优化、单卡添加与完整代理隔离**：落实按接收端显式授权 `allowFullProxy` 并加固对端传输（#354）；新增内网直连 mTLS / 外网 HTTPS 双模式配对卡片一键复制（#322）、右上角悬浮分享收件箱（#323、#333）、右键「添加其他 Hub 共享卡片」无需复制整套布局（#344、#346）、乐观气泡 + 非中止高频轮询的丝滑跨 Hub 发送体验（#356）、实时尾随工具时间线与自动滚底同步（#351、#352）、64 MiB 跨 Hub 代理下载（#348、#349）以及跨 Hub 合并式多文件预览审批栏（#341、#350、#356）。
+- **Antigravity 额度治理、单会话周额度上限与 503 风暴根治**：将周额度保留保护严格限定为仅针对 Gemini 模型分组（#320）；新增单会话 Gemini 周额度上限（发送前/后采样周额度差值累加，超限自动入队等待，#325、#330、#334、#355、#356）；将隐藏 Claude/GPT 开关移至卡片工具栏并保持单组卡片纵向缩小时不坍缩为四小环（#328、#353）；修复周额度保留触发期间易变时间戳导致的投影冲突事件风暴与 HTTP 503（#338）。
+- **持久化虚拟会话组、跨 Agent 交接与零配置产物下载**：在多会话切换器中新增可重命名、随账号与布局持久同步的虚拟会话组（#315、#317、#318、#319、#329、#333）、支持目标运行时/节点选择的跨 Agent 会话交接弹窗（#316），以及面向 `.apk`/`.zip`/`.pdf`/`.tar.gz` 等构建产物的管理员 1 小时临时授权下载、紧凑不可用文件标签与单栏集中预览审批（#340、#341、#345、#355）。
+
+### 新增功能
+
+- **self-update**：新增定时闲置自动更新策略（`AodAutoUpdateSchedulePolicy`）、定期洁净工作区与零活跃运行检测，开放 Hub（`PUT/POST /api/system/update/schedule`）、Connector（`PUT/POST /api/connector/v1/self-update/schedule`）及 Hub→Connector 代理接口，并在系统页与节点详情页挂载 `AutoUpdateScheduleControl`（#358）
+- **hub,web**：新增 Hub 持久化定时/延迟发送消息接口（`GET/POST /api/hub/v1/sessions/:sessionId/scheduled-messages`、`DELETE .../scheduled-messages/:id`、`POST .../:id/send-now`），覆盖生产异步与传统双路径，并在本地及跨 Hub 输入区集成 `ScheduledMessageControls`（含 Antigravity 5h / 每周额度重置后 `+1m` 快捷预设，#359、#361）
+- **web**：上线 Control Plane 2.0 四标签工作台（`#/tab/gateway/<section>` 子路由、Master-Detail `NodeDetailWorkbench`、`AddConnectionModal` 向导、双通道联邦网格卡片、深色模式系统与用量面板）与统一视觉的 Dashboard 仪表盘（#335、#336、#337、#339）
+- **antigravity,web**：新增单会话 Gemini 周额度上限存储、消息前后额度差值采样、超额自动入队拦截、会话模型弹窗内的 `SessionQuotaBudgetControl` 设置控件，以及卡片工具栏内的 Claude/GPT 显隐眼睛图标（#325、#328、#330、#334、#355、#356）
+- **web**：新增持久化虚拟会话组模式、卡片重命名、统一的 `card-config-sync` 账号+布局同步机制以及跨 Agent 会话交接目标选择弹窗（#315、#316、#317、#318、#319、#329、#333）
+- **federation,web**：新增右上角 `FloatingShareInbox` 悬浮收件箱、内网 mTLS / 外网 HTTPS 双模式配对卡片快捷复制、右键「添加其他 Hub 共享卡片」单卡目录弹窗以及按接收端独立开关 `allowFullProxy`（#322、#323、#333、#344、#354）
+- **artifacts**：新增免配置产物文件临时授权下载（`kind='artifact'`，支持 `.apk`/`.ipa`/`.zip`/`.dmg`/`.pdf` 等常见交付物，1 小时时效、拦截软链与敏感文件名，并支持跨 Hub 64 MiB 代理下载，#345、#349、#355）
+- **web**：会话运行中修改模型或参数时改为后置队列，待当前回合结束后自动应用（#327）
+
+### 问题修复
+
+- **antigravity**：在周额度保留保护激活期间固定 `quotaWait` 时间锚点并在 `AsyncSdkOwnedRuntime` 快照指纹中归一化易变时间字段，彻底消除 `ExecutionProjectionChanged` 导致的 HTTP 503 事件风暴（#338）
+- **antigravity**：将周额度保留保护范围限定为仅检测 Gemini 模型组，避免 Claude/GPT 额度偏低误暂停 Gemini 会话（#320）；加固单会话预算差值夹紧、并发回合锁与删除清理（#355）
+- **federation**：落实 `allowFullProxy` 默认关闭与显式共享只读白名单、将 `/proxy` 管理员权限校验提前到 `bodyLimit` 之前（支持 64 MiB 代理下载）、对短暂挂载探测失败自动重试后再报不可用、上报 `shareDeck` 跳过的会话引用、跨异步 `historyReads`/`api` 保留 `federatedBinding`，并将 `registerHubScheduledMessages` 完整注册到生产 `registerAsyncHubRoutes`（#321、#342、#343、#348、#349、#354、#361）
+- **web**：以乐观用户气泡、即时清空草稿、非中止轮询触发器与 25 秒高频轮询彻底解决跨 Hub 多会话卡片发送卡顿；在跨 Hub 窗格启用合并式 `SourcePreviewApprovalBar` 与代理媒体/视频地址改写；在远端会话与挂载视图补齐实时尾随 `toolGroup` 时间线并复用 `useChatAutoScroll` 实现新工具自动滚底；修复 `AddFederatedCardDialog` 与 `FederatedSessionsHost` 因 `t()` 不稳定导致的闪烁重刷循环；全面隔离各面板的联邦缓存与存储作用域（#341、#346、#347、#350、#351、#352、#356）
+- **web**：不可用文件引用改为紧凑行内标签并合并每条消息的预览审批至单一操作栏、隐藏注入用户回合的 `<SYSTEM_MESSAGE>` 唤醒包、缺失回执的发送恢复提示支持自动过期与本地遗忘、隐藏 Claude/GPT 后单组额度卡片纵向缩小时保持横向双环展开，并修复 Rules-of-Hooks 及 1.0.8 后全量审查发现的 P0/P1 问题（#312、#313、#324、#331、#340、#353、#356）
+- **server**：加固产物临时授权隔离、自更新工作区与排空守卫、SSE 快路径背压及 Codex 恢复边界（#355）
+
+### 性能、安全与工程治理
+
+- **perf(web)**：移除非合成无限 CSS 动画与隐藏/空载 `backdrop-filter`，为工作区窗格启用 `contain: layout style`，收窄 `WorkspaceOrchestrationOverlay` 的 `MutationObserver` 监听范围，消除 `WorkspaceOsDesktop` 渲染期同步 `getBoundingClientRect()`，页面后台时暂停 1 秒定时器，启动并行预加载工作区与鉴权 chunk，为跨 Hub 会话补充有界 SWR 缓存，为全部 47 处遗漏表单控件补齐 `name` 属性并新增 `perf-guard.test.ts` 回归守卫（#357、#361）
+- **security**：升级 `hono`（`4.13.20 → 4.13.26`，#314 / #332）并将 `@babel/core` 与 `@babel/helper-compilation-targets` 下的传递依赖 `semver` 覆盖至 `^6.3.2`（修复 Dependabot GHSA-rfgr-cjwv-66j6，`pnpm audit --prod --audit-level=moderate` 0 漏洞，#360）
+- **ci,hygiene**：为 `scripts/ci-dev-server-tests.mjs` 补充目录级回退映射，修复 `scripts/aod-doctor.mjs` Windows 入口路径判定，将 `tr()` 纳入 `scripts/check-i18n-catalog.mjs`（全量校验 5,590 处调用 0 缺失），拆分 `MountedTranscript.tsx` 清零全部 3 条 Vite 动静混引告警，脱敏 8 个测试文件并补齐 `card-config-sync.test.ts` 单测（#360）
+
+**完整提交对比**：[v1.0.8...v1.0.9](https://github.com/WuXiAIClub/agentopsdeck/compare/v1.0.8...v1.0.9)
+
 ## [1.0.8] - 2026-12-21
 
 ### 升级说明

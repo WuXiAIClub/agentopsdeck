@@ -54,6 +54,22 @@ test('stopped proof only clears exact interrupted run identity, never another no
   assert.equal(hasStoppedCodexRecovery(db, fact, run.runId), false);
 });
 
+test('multi-turn stopped recovery preserves historical proofs for earlier runs on the same session', context => {
+  const { db, run, fact, proof, put } = fixture(context);
+  const earlyFact = { ...fact, updatedAt: Date.now() - 500 };
+  put(earlyFact);
+  const earlyProof = { ...proof, verifiedAt: Date.now() - 400 };
+  recordStoppedCodexRecovery(db, [run], earlyProof);
+  const run2 = { ...run, commandId: 'command-2', runId: 'turn-2', revision: 4 };
+  const fact2 = { ...run2, phase: 'interrupted', sync: 'error', updatedAt: Date.now() - 200 };
+  put(fact2);
+  const proof2 = { ...proof, jobId: 'job-2', verifiedAt: Date.now() - 100 };
+  recordStoppedCodexRecovery(db, [run2], proof2);
+  const current = { sessionKey: run.sessionKey, commandId: 'command-3', runId: 'turn-3', startedAt: Date.now() };
+  assert.equal(hasHistoricalStoppedCodexRecovery(db, run.sessionKey, current, run.runId), true);
+  assert.equal(hasHistoricalStoppedCodexRecovery(db, run.sessionKey, current, run2.runId), true);
+});
+
 test('invalid terminal or backup chronology never creates a partial proof batch', context => {
   const { db, run, fact, proof, put } = fixture(context);
   for (const patch of [{ phase: 'unknown' }, { phase: 'running' }, { sync: 'current' }, { revision: 1 }]) {

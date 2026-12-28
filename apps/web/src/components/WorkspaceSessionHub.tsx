@@ -15,6 +15,7 @@ import {
   Folder,
   FolderPlus,
   LayoutList,
+  Layers,
   MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
@@ -26,13 +27,15 @@ import {
   Send,
   Share2,
   Trash2,
+  X,
 } from 'lucide-react';
 import { openMountedSessions, recoveryEpoch, recoveryScope } from '../api';
 import type { MountedSession } from '../lib/mounted-sessions';
 import { FederatedBindingContext } from '../lib/federated-scope';
 import { QuickShareSessionDialog, isFederationShareEnabled } from './QuickShareSessionDialog';
+import { readCardConfig, writeCardConfig, type SyncedCardConfig } from '../lib/card-config-sync';
 import { SessionHubAutoScrollContext } from './AutoScrollControl';
-import { Transcript } from './MountedSessionsGroup';
+import { Transcript } from './MountedTranscript';
 import { useI18n } from '../lib/i18n';
 import { displayTitle, effectiveSessionStatus, formatAgo, sessionStatusLabel } from '../lib/session-utils';
 import { hasQueueBlockingRun } from '../lib/live-session';
@@ -593,6 +596,8 @@ function HubContextMenu({
 export default function WorkspaceSessionHub({
   scope,
   cardId,
+  cardConfig,
+  onCardConfigChange,
   sessions,
   completedSessionKeys,
   initialSessionKey,
@@ -607,6 +612,8 @@ export default function WorkspaceSessionHub({
 }: {
   scope: string;
   cardId: string;
+  cardConfig?: Record<string, unknown> | undefined;
+  onCardConfigChange?: ((next: SyncedCardConfig) => void) | undefined;
   sessions: readonly SessionSummary[];
   completedSessionKeys?: ReadonlySet<string> | undefined;
   initialSessionKey?: string | undefined;
@@ -621,15 +628,119 @@ export default function WorkspaceSessionHub({
 }) {
   const { t } = useI18n();
   const { value: preferences, ready: prefsReady, saving: prefsSaving, change: changePreferences } = useWorkspacePreferences();
-  const selectedKeyStorage = storageKeyFor(scope, cardId, 'selected');
-  const collapsedStorage = storageKeyFor(scope, cardId, 'sidebar-collapsed');
-  const flatStorage = storageKeyFor(scope, cardId, 'flat-view');
-  const autoScrollStorage = storageKeyFor(scope, cardId, 'auto-scroll');
+  const federatedBinding = useContext(FederatedBindingContext);
+  const storageScope = federatedBinding ? `${scope || 'default'}@${federatedBinding}` : scope;
+  const selectedKeyStorage = storageKeyFor(storageScope, cardId, 'selected');
+  const collapsedStorage = storageKeyFor(storageScope, cardId, 'sidebar-collapsed');
+  const flatStorage = storageKeyFor(storageScope, cardId, 'flat-view');
+  const autoScrollStorage = storageKeyFor(storageScope, cardId, 'auto-scroll');
+  const virtualModeStorage = storageKeyFor(storageScope, cardId, 'virtual-mode');
+  const virtualMembersStorage = storageKeyFor(storageScope, cardId, 'virtual-members');
+  const customTitleStorage = storageKeyFor(storageScope, cardId, 'custom-title');
+  const syncedConfig = readCardConfig(storageScope, cardId, cardConfig);
+  const syncedConfigJson = JSON.stringify(syncedConfig);
+  const [customTitle, setCustomTitle] = useState(() => syncedConfig.customTitle ?? readStoredString(customTitleStorage) ?? '');
+  useEffect(() => {
+    const cfg = readCardConfig(storageScope, cardId, cardConfig);
+    setCustomTitle(cfg.customTitle ?? readStoredString(customTitleStorage) ?? '');
+  }, [customTitleStorage, syncedConfigJson, storageScope, cardId]);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<HubFilterTab>('all');
   const [connectorFilter, setConnectorFilter] = useState('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readStoredString(collapsedStorage) === 'true');
   const [flat, setFlat] = useState(() => readStoredString(flatStorage) === 'true');
+  const [virtualMode, setVirtualMode] = useState(() => syncedConfig.virtualMode ?? (readStoredString(virtualModeStorage) === 'true'));
+  useEffect(() => {
+    const cfg = readCardConfig(storageScope, cardId, cardConfig);
+    setVirtualMode(cfg.virtualMode ?? (readStoredString(virtualModeStorage) === 'true'));
+  }, [virtualModeStorage, syncedConfigJson, storageScope, cardId]);
+  const [virtualMembers, setVirtualMembers] = useState<string[]>(() => {
+    if (syncedConfig.virtualMembers) return syncedConfig.virtualMembers;
+    try {
+      const raw = readStoredString(virtualMembersStorage);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    const cfg = readCardConfig(storageScope, cardId, cardConfig);
+    if (cfg.virtualMembers) {
+      setVirtualMembers(cfg.virtualMembers);
+      return;
+    }
+    try {
+      const raw = readStoredString(virtualMembersStorage);
+      if (!raw) { setVirtualMembers([]); return; }
+      const parsed = JSON.parse(raw);
+      setVirtualMembers(Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : []);
+    } catch {
+      setVirtualMembers([]);
+    }
+  }, [virtualMembersStorage, syncedConfigJson, storageScope, cardId]);
+  const renameCard = useCallback(() => {
+    editText({
+      title: t('Rename card'),
+      initial: customTitle,
+      maxLength: 80,
+      allowEmpty: true,
+      onSave: async (next: string) => {
+        const trimmed = next.trim();
+        setCustomTitle(trimmed);
+        writeStoredString(customTitleStorage, trimmed);
+        writeCardConfig(storageScope, cardId, { customTitle: trimmed, virtualMode, virtualMembers }, syncedConfig, onCardConfigChange);
+      },
+    });
+  }, [customTitle, customTitleStorage, t, storageScope, cardId, virtualMode, virtualMembers, syncedConfigJson, onCardConfigChange]);
+  const [virtualPickerOpen, setVirtualPickerOpen] = useState(false);
+  const [virtualPickerQuery, setVirtualPickerQuery] = useState('');
+  const virtualPickerButtonRef = useRef<HTMLButtonElement | null>(null);
+  const [virtualPickerPos, setVirtualPickerPos] = useState<{ top: number; left: number } | null>(null);
+  useEffect(() => {
+    if (!virtualPickerOpen) return;
+    const updatePos = () => {
+      const rect = virtualPickerButtonRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const width = 240;
+      const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+      const top = Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - 280));
+      setVirtualPickerPos({ top, left });
+    };
+    updatePos();
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('[data-virtual-picker-popover]') || virtualPickerButtonRef.current?.contains(target)) return;
+      setVirtualPickerOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setVirtualPickerOpen(false);
+    };
+    window.addEventListener('resize', updatePos);
+    window.addEventListener('scroll', updatePos, true);
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('resize', updatePos);
+      window.removeEventListener('scroll', updatePos, true);
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [virtualPickerOpen]);
+  const updateVirtualMembers = useCallback((updater: (prev: string[]) => string[]) => {
+    const next = updater(virtualMembers);
+    setVirtualMembers(next);
+    writeStoredString(virtualMembersStorage, JSON.stringify(next));
+    writeCardConfig(storageScope, cardId, { customTitle, virtualMode, virtualMembers: next }, syncedConfig, onCardConfigChange);
+  }, [virtualMembers, virtualMembersStorage, storageScope, cardId, customTitle, virtualMode, syncedConfigJson, onCardConfigChange]);
+  const toggleVirtualMode = useCallback(() => {
+    const next = !virtualMode;
+    setVirtualMode(next);
+    writeStoredString(virtualModeStorage, String(next));
+    writeCardConfig(storageScope, cardId, { customTitle, virtualMode: next, virtualMembers }, syncedConfig, onCardConfigChange);
+    if (!next) setVirtualPickerOpen(false);
+  }, [virtualMode, virtualModeStorage, storageScope, cardId, customTitle, virtualMembers, syncedConfigJson, onCardConfigChange]);
   const [hubAutoScroll, setHubAutoScroll] = useState(() => readStoredString(autoScrollStorage) !== 'false');
   const toggleHubAutoScroll = useCallback(() => {
     setHubAutoScroll(current => {
@@ -648,7 +759,6 @@ export default function WorkspaceSessionHub({
   const [contextMenu, setContextMenu] = useState<HubContextMenuState>();
   const [dragOverGroup, setDragOverGroup] = useState<string>();
   const [shareSession, setShareSession] = useState<SessionSummary>();
-  const federatedBinding = useContext(FederatedBindingContext);
   const canShowLocalMounted = !federatedBinding && isFederationShareEnabled();
   const [mountedSessions, setMountedSessions] = useState<MountedSession[]>([]);
   const [mountedCollapsed, setMountedCollapsed] = useState(false);
@@ -779,13 +889,13 @@ export default function WorkspaceSessionHub({
   );
 
   const groupedSections = useMemo(
-    () => buildHubSessionGroups(visibleSessions, preferences, {
+    () => federatedBinding ? [] : buildHubSessionGroups(visibleSessions, preferences, {
       flat,
       filter,
       searching: search.trim().length > 0,
       labels: { pinned: t('Pinned sessions'), ungrouped: t('Ungrouped') },
     }),
-    [visibleSessions, preferences, flat, filter, search, t],
+    [federatedBinding, visibleSessions, preferences, flat, filter, search, t],
   );
 
   const activeSession = useMemo(() => {
@@ -955,11 +1065,12 @@ export default function WorkspaceSessionHub({
     [allActiveSessions],
   );
 
-  const cardTitle = activeMounted
+  const defaultCardTitle = activeMounted
     ? `${t('Multi-session switcher')} · ${activeMounted.title ?? activeMounted.label ?? activeMounted.mountId.slice(0, 8)}`
     : activeSession
       ? `${t('Multi-session switcher')} · ${displayTitle(activeSession)}`
       : t('Multi-session switcher');
+  const cardTitle = customTitle || defaultCardTitle;
 
   const renderSessionItem = (session: SessionSummary, groupId?: string) => {
     const status = effectiveSessionStatus(session);
@@ -1039,18 +1150,33 @@ export default function WorkspaceSessionHub({
         >
           {sidebarCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
         </ResourceAction>
+        <ResourceAction
+          label={t('Virtual session group')}
+          aria-pressed={virtualMode}
+          onClick={toggleVirtualMode}
+        >
+          <Layers size={14} />
+        </ResourceAction>
+        <ResourceAction
+          label={t('Rename card')}
+          onClick={renameCard}
+        >
+          <Pencil size={13} />
+        </ResourceAction>
         {handleCreateSession && (
           <ResourceAction label={t('New session')} onClick={handleCreateSession}>
             <Plus size={15} />
           </ResourceAction>
         )}
-        <ResourceAction
-          label={t('New group')}
-          disabled={!prefsReady || prefsSaving || preferences.groups.length >= 100}
-          onClick={() => nameGroup()}
-        >
-          <FolderPlus size={14} />
-        </ResourceAction>
+        {!federatedBinding && (
+          <ResourceAction
+            label={t('New group')}
+            disabled={!prefsReady || prefsSaving || preferences.groups.length >= 100}
+            onClick={() => nameGroup()}
+          >
+            <FolderPlus size={14} />
+          </ResourceAction>
+        )}
         {activeSession && onOpenStandalone && (
           <ResourceAction
             label={t('Pop out to standalone card')}
@@ -1062,7 +1188,189 @@ export default function WorkspaceSessionHub({
       </ResourceToolbar>
 
       <div className="workspace-session-hub-body">
-        {!sidebarCollapsed && (
+        {!sidebarCollapsed && virtualMode && (
+          <aside
+            className="workspace-session-hub-list"
+            aria-label={t('Virtual session group')}
+            onContextMenuCapture={handleSidebarContextMenu}
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-slate-200/70 px-2.5 py-1.5 text-xs dark:border-slate-700/70">
+              <span className="truncate font-semibold text-slate-700 dark:text-slate-200">
+                {t('Virtual session group')} ({virtualMembers.length})
+              </span>
+              <button
+                ref={virtualPickerButtonRef}
+                type="button"
+                aria-label={t('Add')}
+                title={t('Add')}
+                onClick={() => setVirtualPickerOpen(v => !v)}
+                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-dashed border-slate-300 text-slate-500 hover:border-blue-400 hover:text-blue-600 dark:border-slate-600 dark:text-slate-400 dark:hover:border-blue-400 dark:hover:text-blue-300"
+              >
+                <Plus size={12} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="workspace-session-hub-items" role="listbox" aria-label={t('Virtual session group')}>
+              {virtualMembers.length === 0 ? (
+                <p className="workspace-session-hub-empty-list">{t('No matching sessions')}</p>
+              ) : (
+                virtualMembers.map(memberKey => {
+                  const isMount = memberKey.startsWith('mount:');
+                  const mountId = isMount ? memberKey.slice('mount:'.length) : undefined;
+                  const mounted = mountId ? mountedSessions.find(m => m.mountId === mountId) : undefined;
+                  const member = !isMount ? sessions.find(s => s.sessionKey === memberKey) : undefined;
+                  const isSelected = isMount && activeMounted?.mountId === mountId;
+                  const mountedLabel = mounted?.title ?? mounted?.label ?? mountId?.slice(0, 8) ?? memberKey;
+                  return (
+                    <div key={memberKey} className="group relative">
+                      {member ? (
+                        renderSessionItem(member)
+                      ) : isMount ? (
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={isSelected}
+                          data-hub-mounted-id={mountId}
+                          data-hub-mounted-label={mountedLabel}
+                          className={`workspace-session-hub-item${isSelected ? ' is-active' : ''}`}
+                          onClick={() => { if (mountId) setSelectedMountedId(mountId); }}
+                        >
+                          <span className="workspace-session-hub-item-body">
+                            <span className="workspace-session-hub-item-top">
+                              <strong className="workspace-session-hub-item-title flex items-center gap-1.5">
+                                <Share2 size={11} className="shrink-0 text-blue-500" aria-hidden="true" />
+                                <span className="truncate">{mountedLabel}</span>
+                              </strong>
+                            </span>
+                            {mounted?.publisherLabel && (
+                              <span className="workspace-session-hub-item-sub">
+                                <span className="truncate">{t('From {source}', { source: mounted.publisherLabel })}</span>
+                              </span>
+                            )}
+                          </span>
+                        </button>
+                      ) : (
+                        <div className="workspace-session-hub-item opacity-60">
+                          <span className="workspace-session-hub-item-body">
+                            <span className="workspace-session-hub-item-top">
+                              <strong className="workspace-session-hub-item-title">{memberKey.slice(-8)}</strong>
+                            </span>
+                          </span>
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        aria-label={t('Remove')}
+                        title={t('Remove')}
+                        className="absolute right-1.5 top-1.5 z-10 rounded p-0.5 text-slate-400 opacity-0 transition-opacity hover:bg-slate-200/80 hover:text-slate-700 focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 dark:hover:bg-slate-700 dark:hover:text-slate-200"
+                        onClick={event => {
+                          event.stopPropagation();
+                          updateVirtualMembers(prev => prev.filter(k => k !== memberKey));
+                        }}
+                      >
+                        <X size={11} aria-hidden="true" />
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+            {virtualPickerOpen && virtualPickerPos && typeof document !== 'undefined' && createPortal(
+              <div
+                data-virtual-picker-popover
+                style={{ top: virtualPickerPos.top, left: virtualPickerPos.left }}
+                className="fixed z-50 w-60 rounded-lg border border-slate-200 bg-white p-1.5 text-xs shadow-xl dark:border-slate-700 dark:bg-slate-900"
+              >
+                <input
+                  type="text"
+                  name="virtual-session-search"
+                  value={virtualPickerQuery}
+                  onChange={e => setVirtualPickerQuery(e.target.value)}
+                  placeholder={t('Search sessions')}
+                  className="mb-1 h-7 w-full rounded-md border border-slate-200 bg-slate-50 px-2 text-xs outline-none focus:border-blue-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                />
+                <div className="max-h-48 space-y-0.5 overflow-y-auto">
+                  {(() => {
+                    const q = virtualPickerQuery.trim().toLowerCase();
+                    const filtered = sessions.filter(s => {
+                      if (!q) return true;
+                      return displayTitle(s).toLowerCase().includes(q) || s.sessionKey.toLowerCase().includes(q);
+                    });
+                    return (
+                      <>
+                        {filtered.slice(0, 30).map(s => {
+                          const checked = virtualMembers.includes(s.sessionKey);
+                          return (
+                            <label
+                              key={s.sessionKey}
+                              className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
+                            >
+                              <input
+                                type="checkbox"
+                                name={`virtual-member-${s.sessionKey}`}
+                                checked={checked}
+                                onChange={() => {
+                                  updateVirtualMembers(prev =>
+                                    prev.includes(s.sessionKey) ? prev.filter(k => k !== s.sessionKey) : [...prev, s.sessionKey],
+                                  );
+                                  if (!checked) {
+                                    setSelectedMountedId(undefined);
+                                    setSelectedKey(s.sessionKey);
+                                    writeStoredString(selectedKeyStorage, s.sessionKey);
+                                  }
+                                }}
+                              />
+                              <span className="truncate">{displayTitle(s)}</span>
+                            </label>
+                          );
+                        })}
+                        {filtered.length > 30 && (
+                          <p className="px-1.5 py-1 text-[10px] text-slate-400 dark:text-slate-500">
+                            {t('Showing first 30 matches; type to search more.')}
+                          </p>
+                        )}
+                      </>
+                    );
+                  })()}
+                  {canShowLocalMounted && mountedSessions
+                    .filter(m => {
+                      const q = virtualPickerQuery.trim().toLowerCase();
+                      if (!q) return true;
+                      return (m.title ?? m.label ?? '').toLowerCase().includes(q)
+                        || (m.publisherLabel ?? '').toLowerCase().includes(q)
+                        || m.mountId.toLowerCase().includes(q);
+                    })
+                    .slice(0, 20)
+                    .map(m => {
+                      const key = `mount:${m.mountId}`;
+                      const checked = virtualMembers.includes(key);
+                      return (
+                        <label
+                          key={key}
+                          className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          <input
+                            type="checkbox"
+                            name={`virtual-mount-${m.mountId}`}
+                            checked={checked}
+                            onChange={() => {
+                              updateVirtualMembers(prev =>
+                                prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key],
+                              );
+                              if (!checked) setSelectedMountedId(m.mountId);
+                            }}
+                          />
+                          <Share2 size={11} className="shrink-0 text-blue-500" aria-hidden="true" />
+                          <span className="truncate">{m.title ?? m.label ?? m.mountId.slice(0, 8)}</span>
+                        </label>
+                      );
+                    })}
+                </div>
+              </div>,
+              document.body,
+            )}
+          </aside>
+        )}
+        {!sidebarCollapsed && !virtualMode && (
           <aside
             className="workspace-session-hub-list"
             aria-label={t('Sessions')}

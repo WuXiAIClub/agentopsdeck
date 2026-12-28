@@ -53,5 +53,8 @@ export function connectorReadError(c: Context, error: unknown) {
     c.header('X-AgentOpsDeck-Source-Error', error.source.reason);
     if (error.source.canApprove) c.header('X-AgentOpsDeck-Source-Approval', 'available');
   }
+  if (error instanceof ConnectorClientError && error.artifactCanApprove) {
+    c.header('X-AgentOpsDeck-Artifact-Approval', 'available');
+  }
   return c.json({ error: error instanceof ConnectorClientError ? error.message : 'Connector unavailable', status }, status as 502);
 }

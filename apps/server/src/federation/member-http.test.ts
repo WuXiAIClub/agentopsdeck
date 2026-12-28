@@ -106,3 +106,135 @@ test('member routes pin the original account through delivery and never read his
   owner.revoke(binding, 'g');
   assert.deepEqual(await (await app.request('/mounts')).json(), { sessions: [], cursor: id });
 });
+
+test('federation /proxy allows admin POST with body through bodyLimit and still blocks non-admins', async t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const mounts = new MountStore(db, 'B');
+  const actor = { issuer: 'B', subject: 'owner' };
+  const binding = { hubId: 'B', bindingId: 'pair-a', nodeId: 'node_00000000-0000-4000-8000-000000000001' };
+  const scope = 'c'.repeat(64);
+  let isAdmin = true;
+  const requests = new AsyncHubMemberRequests({ command: async () => ({
+    principal: { userId: 'owner', admin: isAdmin }, recoveryScope: scope,
+  }) } as Pick<AsyncHubMemberOwner, 'command'>);
+  t.after(() => requests.close());
+  let forwarded = 0;
+  const app = memberHttp('B', requests, mounts, async () => assert.fail(), [{
+    recipient: { binding, actor },
+    dispatch: async (_target, route, _signal, payload) => {
+      assert.equal(route, '/hub-proxy');
+      assert.equal((payload as { method: string }).method, 'POST');
+      forwarded += 1;
+      return Response.json({ ok: true });
+    },
+  }]);
+  const url = '/proxy/pair-a/api/hub/v1/sessions/local%3Aabc/messages';
+  const send = () => app.request(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-agentopsdeck-recovery-scope': scope },
+    body: JSON.stringify({ message: 'hello' }),
+  });
+  const ok = await send();
+  assert.equal(ok.status, 200);
+  assert.deepEqual(await ok.json(), { ok: true });
+  assert.equal(forwarded, 1);
+  isAdmin = false;
+  const denied = await send();
+  assert.equal(denied.status, 403);
+  assert.equal(forwarded, 1);
+});
+
+test('federation /proxy forwards safe download filename, length, and approval headers', async t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const mounts = new MountStore(db, 'B');
+  const actor = { issuer: 'B', subject: 'owner' };
+  const binding = { hubId: 'B', bindingId: 'pair-dl', nodeId: 'node_00000000-0000-4000-8000-000000000001' };
+  const scope = 'd'.repeat(64);
+  const requests = new AsyncHubMemberRequests({ command: async () => ({
+    principal: { userId: 'owner', admin: true }, recoveryScope: scope,
+  }) } as Pick<AsyncHubMemberOwner, 'command'>);
+  t.after(() => requests.close());
+  const app = memberHttp('B', requests, mounts, async () => assert.fail(), [{
+    recipient: { binding, actor },
+    dispatch: async () => new Response(new Uint8Array([1, 2, 3, 4]), {
+      status: 200,
+      headers: {
+        'content-type': 'application/vnd.android.package-archive',
+        'content-disposition': 'attachment; filename="demo-app-debug.apk"',
+        'content-length': '4',
+        'x-agentopsdeck-artifact-approval': 'available',
+      },
+    }),
+  }]);
+  const res = await app.request('/proxy/pair-dl/api/hub/v1/sessions/local%3Aabc/messages/m1/media/' + 'a'.repeat(64));
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-disposition'), 'attachment; filename="demo-app-debug.apk"');
+  assert.equal(res.headers.get('content-length'), '4');
+  assert.equal(res.headers.get('x-agentopsdeck-artifact-approval'), 'available');
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(res.headers.get('content-security-policy'), 'sandbox');
+});
+
+test('federation memberHttp enforces admin on pairing/imports & bundle, sandboxes PDF/resource HTML, and handles colon bindings', async t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const mounts = new MountStore(db, 'B');
+  const nodeId = 'node_00000000-0000-4000-8000-000000000001';
+  const actor = { issuer: 'B', subject: 'alice' };
+  const binding = { hubId: 'B', bindingId: 'hub:pair', nodeId };
+  const mountId = mounts.attach(actor, binding, '00000000-0000-4000-8000-000000000009', { kind: 'session', nodeId, alias: 's' });
+  const scope = 'e'.repeat(64);
+  let isAdmin = false;
+  const requests = new AsyncHubMemberRequests({ command: async () => ({
+    principal: { userId: 'alice', admin: isAdmin }, recoveryScope: scope,
+  }) } as Pick<AsyncHubMemberOwner, 'command'>);
+  t.after(() => requests.close());
+  let seenProxyPath = '';
+  const app = memberHttp('B', requests, mounts, async () => assert.fail(), [{
+    recipient: { binding, actor },
+    dispatch: async (_target, route, _signal, payload) => {
+      if (route === '/hub-proxy') {
+        seenProxyPath = String((payload as { path: string }).path);
+        return new Response(new Uint8Array([37, 80, 68, 70]), { status: 200, headers: { 'content-type': 'application/pdf' } });
+      }
+      return new Response('<script>alert(1)</script>', { status: 200, headers: { 'content-type': 'text/html' } });
+    },
+  }], undefined, undefined, {
+    canAddImport: () => true,
+    clientCertificatePem: () => 'CLIENT-CERT-PEM',
+    addImport: () => ({ binding: 'x', nodeId, origin: 'https://peer.example.com' }),
+    removeImport: () => true,
+  });
+
+  // Non-admin cannot read clientCertificatePem or mutate /pairing/imports
+  const bundleNonAdmin = await (await app.request('/pairing/bundle')).json() as { clientCertificatePem?: string };
+  assert.equal(bundleNonAdmin.clientCertificatePem, undefined);
+  assert.equal((await app.request('/pairing/imports', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-agentopsdeck-recovery-scope': scope },
+    body: JSON.stringify({ bindingId: 'x', nodeId, origin: 'https://peer.example.com', transport: 'https-signed' }),
+  })).status, 403);
+  assert.equal((await app.request('/pairing/imports/x', {
+    method: 'DELETE',
+    headers: { 'x-agentopsdeck-recovery-scope': scope },
+  })).status, 403);
+
+  // /mounts/:mount/resource/:kind downgrades text/html to attachment + sandbox + nosniff
+  const xssRes = await app.request(`/mounts/${mountId}/resource/files`);
+  assert.equal(xssRes.status, 200);
+  assert.equal(xssRes.headers.get('content-type'), 'application/octet-stream');
+  assert.equal(xssRes.headers.get('content-security-policy'), 'sandbox');
+  assert.equal(xssRes.headers.get('x-content-type-options'), 'nosniff');
+
+  // Admin receives clientCertificatePem, colon binding strips cleanly, and PDF gets CSP sandbox
+  isAdmin = true;
+  const bundleAdmin = await (await app.request('/pairing/bundle')).json() as { clientCertificatePem?: string };
+  assert.equal(bundleAdmin.clientCertificatePem, 'CLIENT-CERT-PEM');
+  const pdfRes = await app.request('/proxy/hub:pair/api/hub/v1/sessions/local%3A1/messages/m1/media/' + 'b'.repeat(64));
+  assert.equal(pdfRes.status, 200);
+  assert.equal(seenProxyPath, '/api/hub/v1/sessions/local%3A1/messages/m1/media/' + 'b'.repeat(64));
+  assert.equal(pdfRes.headers.get('content-security-policy'), 'sandbox');
+  assert.equal(pdfRes.headers.get('x-content-type-options'), 'nosniff');
+});

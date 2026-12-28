@@ -305,6 +305,7 @@ export function MountedSessionControls({
           <Search size={12} className="shrink-0 text-slate-400" aria-hidden="true" />
           <input
             type="search"
+            name="mounted-session-search"
             value={searchQuery}
             onChange={e => onSearchChange(e.target.value)}
             placeholder={t('Search messages')}
@@ -348,6 +349,7 @@ export function MountedSessionControls({
                   <p className="text-[11px] text-amber-700 dark:text-amber-300">{t('View only')}</p>
                 )}
                 <select
+                  name="mounted-session-model"
                   aria-label={t('Session model')}
                   disabled={!writer || saving}
                   value={customModel ? '__custom__' : modelDraft}
@@ -366,6 +368,7 @@ export function MountedSessionControls({
                 {customModel && (
                   <input
                     type="text"
+                    name="mounted-session-custom-model"
                     disabled={!writer || saving}
                     value={modelDraft}
                     onChange={e => setModelDraft(e.target.value)}
@@ -375,6 +378,7 @@ export function MountedSessionControls({
                 )}
                 {catalog?.supportsThinking && (
                   <select
+                    name="mounted-session-thinking"
                     aria-label={t('Thinking')}
                     disabled={!writer || saving}
                     value={thinkingDraft}

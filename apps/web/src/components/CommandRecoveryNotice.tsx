@@ -116,7 +116,8 @@ function RecoveryForSession({ sessionKey, onRecovered, onCreated }: RecoveryProp
             const kind = receiptFailureKind(failure);
             const rowId = commandIdentity(row);
             const isPlainMessage = Boolean(row.sessionKey && !row.creation && !row.queue && !row.deletion && !row.settings && !row.compact && !row.maintenance && !row.lifecycle);
-            if (kind === 'missing' && isPlainMessage && row.state === 'outcome_unknown') {
+            const canAutoForgetMissing = isPlainMessage || Boolean(row.queue);
+            if (kind === 'missing' && canAutoForgetMissing && row.state === 'outcome_unknown') {
               const seen = (missingCounts.current.get(rowId) ?? 0) + 1;
               missingCounts.current.set(rowId, seen);
               if (seen >= 2 && Date.now() - row.createdAt >= 15_000) {
@@ -191,7 +192,7 @@ function RecoveryForSession({ sessionKey, onRecovered, onCreated }: RecoveryProp
 
   async function forget(row: PendingCommand) {
     const epoch = recoveryEpoch();
-    if ((row.queue || row.deletion || row.settings || row.compact) && row.state === 'outcome_unknown') return;
+    if ((row.deletion || row.settings || row.compact) && row.state === 'outcome_unknown') return;
     const isPlainMessage = Boolean(row.sessionKey && !row.creation && !row.queue && !row.deletion && !row.settings && !row.compact && !row.maintenance && !row.lifecycle);
     if (row.state === 'outcome_unknown' && !isPlainMessage && !await confirmAction({ title: t('Forget local recovery record?'),
       description: t('The command may already be running. This only removes the local record; it does not cancel the command or make resending safe.'),
@@ -283,7 +284,7 @@ function RecoveryForSession({ sessionKey, onRecovered, onCreated }: RecoveryProp
             </span>
             {row.state === 'outcome_unknown' ? <Button type="button" size="sm" variant="secondary" className="h-7 px-2 text-xs" disabled={busy} onClick={() => void check([row])}>{t('Check receipt')}</Button> : null}
             {row.state === 'outcome_unknown' && row.sessionKey && !row.queue && !row.deletion && !row.settings && !row.compact && !row.lifecycle && !row.maintenance && <ResendMessage sessionKey={row.sessionKey} commandKey={row.key} />}
-            {!((row.queue || row.deletion || row.settings || row.compact) && row.state === 'outcome_unknown') ? <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs text-slate-500" disabled={busy} onClick={() => void forget(row)}>{t(row.state === 'outcome_unknown' ? 'Forget locally' : 'Dismiss')}</Button> : null}
+            {!((row.deletion || row.settings || row.compact) && row.state === 'outcome_unknown') ? <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs text-slate-500" disabled={busy} onClick={() => void forget(row)}>{t(row.state === 'outcome_unknown' ? 'Forget locally' : 'Dismiss')}</Button> : null}
           </div>)}
           {recovery.length > 4 ? <div className="mt-1.5 flex items-center gap-2">
             <Button type="button" size="sm" variant="ghost" disabled={currentPage === 0 || busy} onClick={() => setPage(currentPage - 1)}>{t('Previous')}</Button>

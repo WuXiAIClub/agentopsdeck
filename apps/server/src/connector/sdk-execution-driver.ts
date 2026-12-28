@@ -45,7 +45,7 @@ export class SdkExecutionDriver<T extends SdkOwnedTurn> {
   private readonly sessionRetryTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly sessionFaultCounts = new Map<string, number>();
   private readonly workers = new Set<T>();
-  private readonly intents = new Map<string, { ref: SdkExecutionRef; cleaned: boolean }>();
+  private readonly intents = new Map<string, { ref: SdkExecutionRef; cleaned: boolean; turn: T }>();
   private paused = false;
   private pauseLease: AdmissionPause | undefined;
   private closing: Promise<void> | undefined;
@@ -67,7 +67,7 @@ export class SdkExecutionDriver<T extends SdkOwnedTurn> {
       start: (execution, text, context) => {
         const turn = options.start(execution, text, () => this.notify(execution.key), context);
         const ref: SdkExecutionRef = { key: execution.key, id: execution.id, epoch: execution.epoch };
-        const intent = { ref, cleaned: false };
+        const intent = { ref, cleaned: false, turn };
         this.intents.set(execution.key, intent);
         this.workers.add(turn);
         // Cleanup is still verified by the turn/adapter before settlement.
@@ -251,12 +251,13 @@ export class SdkExecutionDriver<T extends SdkOwnedTurn> {
     for (const key of this.options.turns.sessions(this.options.journal.runtime)) void this.wake(key);
   }
 
-  pauseActiveRuns(): void {
+  pauseActiveRuns(shouldPause?: (key: string) => boolean): void {
     if (this.closed) return;
-    for (const worker of this.workers) {
-      const interruptible = worker as T & { interrupt?: () => Promise<void> };
-      if (interruptible.interrupt) {
-        void Promise.resolve(interruptible.interrupt()).catch(() => { /* Turn cleanup handles cancellation failures. */ });
+    for (const [key, intent] of this.intents.entries()) {
+      if (shouldPause && !shouldPause(key)) continue;
+      const turn = intent.turn as (T & { interrupt?: () => Promise<void> }) | undefined;
+      if (turn?.interrupt && !intent.cleaned) {
+        void Promise.resolve(turn.interrupt()).catch(() => { /* Turn cleanup handles cancellation failures. */ });
       }
     }
   }

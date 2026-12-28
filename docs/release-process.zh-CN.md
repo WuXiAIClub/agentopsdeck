@@ -24,6 +24,7 @@ AgentOpsDeck 采用固定节奏的 **周度发布列车（Weekly Release Train�
 
 - **正式版本**：不可变附注标签（Annotated Tag），格式严格为 `vMAJOR.MINOR.PATCH`（例如 `v1.0.1`、`v1.0.2`、`v1.1.0`），**只能打在 `main` 分支上**。
 - **大版本候选包**：可选使用 `vMAJOR.MINOR.PATCH-rc.N`（例如 `v2.0.0-rc.1`），在 GitHub Releases 标记为 Pre-release。
+- **预览通道标签**：可选使用 `vMAJOR.MINOR.PATCH-preview.*` 或四段式 `vMAJOR.MINOR.PATCH.BUILD`（例如 `v1.0.7.001`），由 `.github/workflows/release.yml` 自动标记为 GitHub Pre-release，用于 `dev` 分支提前实机验证。
 - 所有 `refs/tags/v*` 均受仓库 `tag-release-protection` 规则集保护，发布后严禁删除或强制改写。
 
 ## 3. 双语更新日志规范

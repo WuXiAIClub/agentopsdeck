@@ -28,7 +28,7 @@ import { arrangeDock, emptyWorkspace, equalizeDock, closeWorkspacePane, removeDo
   resizeDock, previewSessionCardDrop, previewResourceDrop, isSessionPane, paneKey, pruneWorkspaceSessions, closePreviewPanes, openDashboardPane, openResourcePane, selectWorkspaceSession, canPlaceWorkspacePane, MAX_RESOURCE_PANES, type DockDrop, type PaneRect, type FloatingPane, type WorkspacePreset, type NotebookPane } from '../lib/workspace-layout';
 import { currentSessionCardDrag, endSessionCardDrag, sessionCardDragType } from '../lib/session-card-drag';
 import { useVisibleSessions } from '../lib/visible-sessions';
-import { Transcript } from './MountedSessionsGroup';
+import { Transcript } from './MountedTranscript';
 import { FederatedSessionsHost } from './FederatedSessionsHost';
 import { FederatedBindingContext } from '../lib/federated-scope';
 import type { PaneFederation } from '../lib/workspace-layout';
@@ -42,6 +42,7 @@ import { monitorCompletionAnimation } from '../lib/completion-animation';
 import { hasQueueBlockingRun } from '../lib/live-session';
 import { useCompletionEffect } from '../lib/completion-preference';
 import { restoreSavedLayout, type SavedLayout } from '../lib/saved-layouts';
+import { normalizeSyncedCardConfig, type SyncedCardConfig } from '../lib/card-config-sync';
 import { SESSION_HANDOFF_EVENT, applyHandoffToCollapsedKeys, applyHandoffToWorkspaceLayout, type SessionHandoffEventDetail } from '../lib/session-handoff';
 import { api, recoveryScope, subscribeRecoveryScope } from '../api';
 import { currentLayoutKey, legacyCurrentLayoutKey, layoutSnapshot, parseCurrentLayout, osDesktopLayoutKey, readOsDesktopLayout, writeOsDesktopLayout, areCurrentLayoutsEquivalent, reconcileCurrentLayoutConflict } from '../lib/current-layout';
@@ -76,6 +77,7 @@ const WorkspaceNativeDrawio = lazy(() => import('./WorkspaceNativeDrawio'));
 const WorkspaceWebsite = lazy(() => import('./WorkspaceWebsite'));
 const WorkspaceResearch = lazy(() => import('./WorkspaceResearch'));
 const QuickChatPanel = lazy(() => import('./QuickChatPanel'));
+const LazyAddFederatedCardDialog = lazy(() => import('./AddFederatedCardDialog').then(module => ({ default: module.AddFederatedCardDialog })));
 const WorkspaceGitTree = lazy(() => import('./WorkspaceGitTree'));
 const WorkspaceIssues = lazy(() => import('./WorkspaceIssues'));
 const WorkspaceTerminal = lazy(() => import('./WorkspaceTerminal'));
@@ -122,6 +124,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
   const [quickSwitchHost, setQuickSwitchHost] = useState<HTMLDivElement | null>(null);
   const closeContextMenu = useCallback(() => setContextPoint(undefined), []);
   const [quickChatOpen, setQuickChatOpen] = useState(false);
+  const [federatedPickerOpen, setFederatedPickerOpen] = useState(false);
   const [presetMenuOpen, setPresetMenuOpen] = useState(false);
   const presetSummaryRef = useRef<HTMLElement | null>(null);
   const presetMenuRef = useRef<HTMLDivElement | null>(null);
@@ -227,9 +230,11 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
     };
     window.addEventListener('resize', onResize);
     window.addEventListener('hashchange', onRouteCheck);
+    window.addEventListener('agentopsdeck:route-changed', onRouteCheck);
     return () => {
       window.removeEventListener('resize', onResize);
       window.removeEventListener('hashchange', onRouteCheck);
+      window.removeEventListener('agentopsdeck:route-changed', onRouteCheck);
       delete document.documentElement.dataset.osDesktopImmersive;
     };
   }, [uiMode, scope]);
@@ -476,7 +481,27 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
     else setLayout(next);
   };
   const [mountedTitles, setMountedTitles] = useState<Record<string, string>>({});
-  const visible = current.panes.flatMap<{ id: string; sessionKey: string; federation?: PaneFederation; mounted?: string; vacancy?: boolean; files?: 'file-browser' | 'file-editor' | 'image-viewer'; session?: SessionSummary; unavailableSessionKey?: string; browser?: boolean; report?: { resourceId: string }; media?: boolean; moderator?: boolean; docker?: boolean; subagents?: boolean; research?: boolean; terminal?: boolean; antigravityQuota?: { resourceId: string }; gitRepoStatus?: { resourceId: string }; sessionHub?: { resourceId: string }; orchestrationStage?: { resourceId: string }; cardStack?: { resourceId: string; stackConfig?: Record<string, unknown> }; notebookGroup?: { resourceId: string; groupConfig?: Record<string, unknown> }; metricCard?: { resourceId: string }; website?: { resourceId: string }; notebook?: NotebookPane; drawing?: { resourceId: string }; nativeDrawio?: { resourceId: string }; board?: { kind: 'taskboard' | 'statuscard'; resourceId: string }; title: string }>(pane => {
+  const updatePaneCardConfig = useCallback((paneId: string, nextConfig: SyncedCardConfig) => {
+    const clean = normalizeSyncedCardConfig(nextConfig);
+    const nextJson = JSON.stringify(clean);
+    setLayout(prev => {
+      let changed = false;
+      const panes = prev.panes.map(p => {
+        if (p.id !== paneId) return p;
+        if (p.kind !== 'antigravity-quota' && p.kind !== 'session-hub' && p.kind !== 'terminal') return p;
+        const prevJson = JSON.stringify(normalizeSyncedCardConfig(p.cardConfig));
+        if (prevJson === nextJson) return p;
+        changed = true;
+        if (Object.keys(clean).length === 0) {
+          const { cardConfig: _omit, ...rest } = p;
+          return rest;
+        }
+        return { ...p, cardConfig: clean };
+      });
+      return changed ? { ...prev, panes } : prev;
+    });
+  }, []);
+  const visible = current.panes.flatMap<{ id: string; sessionKey: string; federation?: PaneFederation; mounted?: string; vacancy?: boolean; files?: 'file-browser' | 'file-editor' | 'image-viewer'; session?: SessionSummary; unavailableSessionKey?: string; browser?: boolean; report?: { resourceId: string }; media?: boolean; moderator?: boolean; docker?: boolean; subagents?: boolean; research?: boolean; terminal?: { resourceId: string; cardConfig?: Record<string, unknown> }; antigravityQuota?: { resourceId: string; cardConfig?: Record<string, unknown> }; gitRepoStatus?: { resourceId: string }; sessionHub?: { resourceId: string; cardConfig?: Record<string, unknown> }; orchestrationStage?: { resourceId: string }; cardStack?: { resourceId: string; stackConfig?: Record<string, unknown> }; notebookGroup?: { resourceId: string; groupConfig?: Record<string, unknown> }; metricCard?: { resourceId: string }; website?: { resourceId: string }; notebook?: NotebookPane; drawing?: { resourceId: string }; nativeDrawio?: { resourceId: string }; board?: { kind: 'taskboard' | 'statuscard'; resourceId: string }; title: string }>(pane => {
     const fedSuffix = pane.federation ? ` · ${pane.federation.publisherLabel ?? pane.federation.binding}` : '';
     const withFed = <T extends { title: string }>(item: T): T & { federation?: PaneFederation } =>
       pane.federation ? { ...item, title: item.title + fedSuffix, federation: pane.federation } : item;
@@ -495,7 +520,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
     if (pane.kind === 'orchestration-stage') return [withFed({ id: pane.id, sessionKey: paneKey(pane), orchestrationStage: pane, title: t('Orchestration Stage') })];
     if (pane.kind === 'card-stack') return [withFed({ id: pane.id, sessionKey: paneKey(pane), cardStack: pane, title: t('Card Stack') })];
     if (pane.kind === 'notebook-group') return [withFed({ id: pane.id, sessionKey: paneKey(pane), notebookGroup: pane, title: t('Notebook Group') })];
-    if (pane.kind === 'terminal') return [withFed({ id: pane.id, sessionKey: paneKey(pane), terminal: true, title: t('Connector terminal') })];
+    if (pane.kind === 'terminal') return [withFed({ id: pane.id, sessionKey: paneKey(pane), terminal: pane, title: t('Connector terminal') })];
     if (pane.kind === 'research') return [withFed({ id: pane.id, sessionKey: paneKey(pane), research: true, title: t('Search and sources · Preview') })];
     if (pane.kind === 'website') return [withFed({ id: pane.id, sessionKey: paneKey(pane), website: pane, title: t('Connector website · Preview') })];
     if (pane.kind === 'moderator') return [withFed({ id: pane.id, sessionKey: paneKey(pane), moderator: true, title: t('Moderator Control Center') })];
@@ -1449,7 +1474,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
     const rawBody = (
       pane.mounted ? (document.querySelector('meta[name="aod-federation-import"]')
         ? <Transcript key={pane.mounted} id={pane.mounted} desktop /> : <p>{t('Session unavailable')}</p>) :
-      pane.vacancy ? <select className="m-2 max-w-full rounded border p-2" aria-label={t('Fill with my chat')} value=""
+      pane.vacancy ? <select name="vacancy-session-picker" className="m-2 max-w-full rounded border p-2" aria-label={t('Fill with my chat')} value=""
         onChange={event => {
           const sessionKey = event.target.value;
           if (!available.has(sessionKey)) return;
@@ -1466,11 +1491,11 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
         {overviewSessions.filter(s => !current.panes.some(p => p.sessionKey === s.sessionKey))
           .map(s => <option key={s.sessionKey} value={s.sessionKey}>{displayTitle(s)}</option>)}
       </select> :
-      pane.antigravityQuota ? <Suspense fallback={<p role="status">{t('Loading…')}</p>}><AntigravityUsagePanel key={`${scope}:${fed?.binding ?? 'local'}:${pane.antigravityQuota.resourceId}`} scope={scope ?? ''} cardId={pane.antigravityQuota.resourceId} /></Suspense> :
+      pane.antigravityQuota ? <Suspense fallback={<p role="status">{t('Loading…')}</p>}><AntigravityUsagePanel key={`${scope}:${fed?.binding ?? 'local'}:${pane.antigravityQuota.resourceId}`} scope={scope ?? ''} cardId={pane.antigravityQuota.resourceId} cardConfig={pane.antigravityQuota.cardConfig} onCardConfigChange={fed ? undefined : next => updatePaneCardConfig(pane.id, next)} /></Suspense> :
       pane.gitRepoStatus ? <Suspense fallback={<p role="status">{t('Loading…')}</p>}><GitRepoStatusPanel key={`${scope}:${fed?.binding ?? 'local'}:${pane.gitRepoStatus.resourceId}`} scope={scope ?? ''} cardId={pane.gitRepoStatus.resourceId} /></Suspense> :
       pane.sessionHub ? (fed
-        ? <Suspense fallback={<p role="status">{t('Loading…')}</p>}><FederatedSessionsHost binding={fed.binding}>{remote => <WorkspaceSessionHub key={`${scope}:${fed.binding}:${pane.sessionHub!.resourceId}`} scope={scope ?? ''} cardId={pane.sessionHub!.resourceId} sessions={remote.sessions} completedSessionKeys={new Set()} initialSessionKey={remote.sessions[0]?.sessionKey} visible={!collapsed && (!maximized || maximized === pane.id)} active={!collapsed && (!maximized || maximized === pane.id) && active?.id === pane.id} renderPane={remote.renderPane} onOpenStandalone={() => {}} onActiveSessionChange={sessionKey => handleHubActiveSessionChange(pane.id, sessionKey)} />}</FederatedSessionsHost></Suspense>
-        : <Suspense fallback={<p role="status">{t('Loading…')}</p>}><WorkspaceSessionHub key={`${scope}:${pane.sessionHub.resourceId}`} scope={scope ?? ''} cardId={pane.sessionHub.resourceId} sessions={overviewSessions} completedSessionKeys={osDesktopCompletedSet} initialSessionKey={selected?.sessionKey} visible={!collapsed && (!maximized || maximized === pane.id)} active={!collapsed && (!maximized || maximized === pane.id) && active?.id === pane.id} renderPane={renderPane} onOpenStandalone={openSession} onCreateSession={onCreateSession} onRequestCreateSession={onCreateSessionInHub} sessionActions={sessionHubActions} onActiveSessionChange={sessionKey => handleHubActiveSessionChange(pane.id, sessionKey)} /></Suspense>) :
+        ? <Suspense fallback={<p role="status">{t('Loading…')}</p>}><FederatedSessionsHost binding={fed.binding}>{remote => <WorkspaceSessionHub key={`${scope}:${fed.binding}:${pane.sessionHub!.resourceId}`} scope={scope ?? ''} cardId={pane.sessionHub!.resourceId} cardConfig={pane.sessionHub!.cardConfig} sessions={remote.sessions} completedSessionKeys={new Set()} initialSessionKey={remote.sessions[0]?.sessionKey} visible={!collapsed && (!maximized || maximized === pane.id)} active={!collapsed && (!maximized || maximized === pane.id) && active?.id === pane.id} renderPane={remote.renderPane} onActiveSessionChange={sessionKey => handleHubActiveSessionChange(pane.id, sessionKey)} />}</FederatedSessionsHost></Suspense>
+        : <Suspense fallback={<p role="status">{t('Loading…')}</p>}><WorkspaceSessionHub key={`${scope}:${pane.sessionHub.resourceId}`} scope={scope ?? ''} cardId={pane.sessionHub.resourceId} cardConfig={pane.sessionHub.cardConfig} onCardConfigChange={next => updatePaneCardConfig(pane.id, next)} sessions={overviewSessions} completedSessionKeys={osDesktopCompletedSet} initialSessionKey={selected?.sessionKey} visible={!collapsed && (!maximized || maximized === pane.id)} active={!collapsed && (!maximized || maximized === pane.id) && active?.id === pane.id} renderPane={renderPane} onOpenStandalone={openSession} onCreateSession={onCreateSession} onRequestCreateSession={onCreateSessionInHub} sessionActions={sessionHubActions} onActiveSessionChange={sessionKey => handleHubActiveSessionChange(pane.id, sessionKey)} /></Suspense>) :
       pane.orchestrationStage ? (fed
         ? <Suspense fallback={<p role="status">{t('Loading…')}</p>}><FederatedSessionsHost binding={fed.binding}>{remote => <WorkspaceOrchestrationStage key={`${scope}:${fed.binding}:${pane.orchestrationStage!.resourceId}`} scope={scope ?? ''} cardId={pane.orchestrationStage!.resourceId} sessions={remote.sessions} groups={remote.groups} activeGroup={remote.activeGroup} activeGroupTasks={remote.activeGroupTasks} focusedSessionKey={remote.sessions[0]?.sessionKey} visible={!collapsed && (!maximized || maximized === pane.id)} active={!collapsed && (!maximized || maximized === pane.id) && active?.id === pane.id} renderPane={remote.renderPane} onOpenStandalone={() => {}} onFocusSession={() => {}} onOpenOrchestrationDrawer={() => {}} onRefreshOrchestration={async () => { remote.refresh(); }} onVisibleSessionKeysChange={keys => handleOrchStageVisibleSessionsChange(pane.id, keys)} />}</FederatedSessionsHost></Suspense>
         : <Suspense fallback={<p role="status">{t('Loading…')}</p>}><WorkspaceOrchestrationStage key={`${scope}:${pane.orchestrationStage.resourceId}`} scope={scope ?? ''} cardId={pane.orchestrationStage.resourceId} sessions={overviewSessions} groups={orchestrationGroups} activeGroup={activeOrchestrationGroup} activeGroupTasks={orchestrationTasks} focusedSessionKey={selected?.sessionKey} visible={!collapsed && (!maximized || maximized === pane.id)} active={!collapsed && (!maximized || maximized === pane.id) && active?.id === pane.id} renderPane={renderPane} onOpenStandalone={openSession} onFocusSession={openSession} onOpenOrchestrationDrawer={groupId => { if (groupId) setSelectedOrchestrationGroupId(groupId); setOrchestrationOpen(true); }} onRefreshOrchestration={refreshOrchestration} onVisibleSessionKeysChange={keys => handleOrchStageVisibleSessionsChange(pane.id, keys)} /></Suspense>) :
@@ -1484,7 +1509,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
         : <WorkspaceStatusCard key={`${scope}:${fed?.binding ?? 'local'}:${pane.board.resourceId}`} scope={scope ?? ""} resourceId={pane.board.resourceId} onOpen={openBoardResource} />}</Suspense> : pane.notebook ? (
         pane.notebook.target === "session" ? (available.has(pane.notebook.resourceId) || fed ? <WorkspaceNotebook sessionKey={pane.notebook.resourceId} title={pane.title} /> : <p role="status">{t("Notebook unavailable")}</p>)
           : !fed && notebooks.some(note => note.id === pane.notebook!.resourceId) ? <WorkspaceNotebook initial={notebooks.find(note => note.id === pane.notebook!.resourceId)!.document} title={pane.title} onActivate={() => activate(pane)} /> : <WorkspaceNotebook globalId={pane.notebook.resourceId} title={pane.title} onActivate={() => activate(pane)} />
-      ) : current.panes.find(value => value.id === pane.id)?.kind === "git-tree" ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><WorkspaceDraftTargets.Provider value={{ targets: readingDraftTargets, place: placeReadingDraft }}><WorkspaceNotebookTargets.Provider value={{ targets: readingNotebookTargets, place: placeReadingNotebook }}><WorkspaceGitTree key={`${scope}:${fed?.binding ?? 'local'}:${pane.id}`} scope={scope ?? ""} cardId={pane.id} /></WorkspaceNotebookTargets.Provider></WorkspaceDraftTargets.Provider></Suspense> : current.panes.find(value => value.id === pane.id)?.kind === "issue-source" ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><WorkspaceDraftTargets.Provider value={{ targets: readingDraftTargets, place: placeReadingDraft }}><WorkspaceNotebookTargets.Provider value={{ targets: readingNotebookTargets, place: placeReadingNotebook }}><SourceTaskTargets.Provider value={{targets:sourceTaskTargets,place:placeIssueTask}}><WorkspaceIssues key={`${scope}:${fed?.binding ?? 'local'}:${pane.id}`} scope={scope ?? ""} cardId={pane.id} /></SourceTaskTargets.Provider></WorkspaceNotebookTargets.Provider></WorkspaceDraftTargets.Provider></Suspense> : pane.files ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><WorkspaceFiles id={pane.id} kind={pane.files} /></Suspense> : pane.report ? <Suspense fallback={null}><WorkspaceReport key={`${scope}:${fed?.binding ?? 'local'}:${pane.report.resourceId}`} scope={scope ?? ""} resourceId={pane.report.resourceId} /></Suspense> : pane.browser ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><WorkspaceBrowser key={`${scope}:${fed?.binding ?? 'local'}`} scope={scope ?? ""} active={!collapsed && active?.id === pane.id} /></Suspense> : pane.metricCard ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><WorkspaceMetricCard key={`${scope}:${fed?.binding ?? 'local'}:${pane.metricCard.resourceId}`} scope={scope ?? ""} resourceId={pane.metricCard.resourceId} onOpen={openBoardResource} /></Suspense> : pane.terminal ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><WorkspaceTerminal key={`${scope}:${fed?.binding ?? 'local'}:${pane.id}`} scope={scope ?? ""} cardId={pane.id} /></Suspense> : pane.docker ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><WorkspaceDocker key={`${scope}:${fed?.binding ?? 'local'}`} scope={scope ?? ""} /></Suspense> : pane.subagents ? (fed
+      ) : current.panes.find(value => value.id === pane.id)?.kind === "git-tree" ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><WorkspaceDraftTargets.Provider value={{ targets: readingDraftTargets, place: placeReadingDraft }}><WorkspaceNotebookTargets.Provider value={{ targets: readingNotebookTargets, place: placeReadingNotebook }}><WorkspaceGitTree key={`${scope}:${fed?.binding ?? 'local'}:${pane.id}`} scope={scope ?? ""} cardId={pane.id} /></WorkspaceNotebookTargets.Provider></WorkspaceDraftTargets.Provider></Suspense> : current.panes.find(value => value.id === pane.id)?.kind === "issue-source" ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><WorkspaceDraftTargets.Provider value={{ targets: readingDraftTargets, place: placeReadingDraft }}><WorkspaceNotebookTargets.Provider value={{ targets: readingNotebookTargets, place: placeReadingNotebook }}><SourceTaskTargets.Provider value={{targets:sourceTaskTargets,place:placeIssueTask}}><WorkspaceIssues key={`${scope}:${fed?.binding ?? 'local'}:${pane.id}`} scope={scope ?? ""} cardId={pane.id} /></SourceTaskTargets.Provider></WorkspaceNotebookTargets.Provider></WorkspaceDraftTargets.Provider></Suspense> : pane.files ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><WorkspaceFiles id={pane.id} kind={pane.files} /></Suspense> : pane.report ? <Suspense fallback={null}><WorkspaceReport key={`${scope}:${fed?.binding ?? 'local'}:${pane.report.resourceId}`} scope={scope ?? ""} resourceId={pane.report.resourceId} /></Suspense> : pane.browser ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><WorkspaceBrowser key={`${scope}:${fed?.binding ?? 'local'}`} scope={scope ?? ""} active={!collapsed && active?.id === pane.id} /></Suspense> : pane.metricCard ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><WorkspaceMetricCard key={`${scope}:${fed?.binding ?? 'local'}:${pane.metricCard.resourceId}`} scope={scope ?? ""} resourceId={pane.metricCard.resourceId} onOpen={openBoardResource} /></Suspense> : pane.terminal ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><WorkspaceTerminal key={`${scope}:${fed?.binding ?? 'local'}:${pane.id}`} scope={scope ?? ""} cardId={pane.id} cardConfig={pane.terminal.cardConfig} onCardConfigChange={fed ? undefined : next => updatePaneCardConfig(pane.id, next)} /></Suspense> : pane.docker ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><WorkspaceDocker key={`${scope}:${fed?.binding ?? 'local'}`} scope={scope ?? ""} /></Suspense> : pane.subagents ? (fed
         ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><FederatedSessionsHost binding={fed.binding}>{remote => <WorkspaceSubagentCompanion sessions={remote.sessions} openSessionKeys={remote.sessions.map(s => s.sessionKey)} activeParentSessionKey={remote.sessions[0]?.sessionKey} preferredSessionKey={remote.sessions[0]?.sessionKey} onSelectParentSession={() => {}} onPinnedChange={setSubagentPinned} />}</FederatedSessionsHost></Suspense>
         : <Suspense fallback={<p role="status">{t("Loading…")}</p>}><WorkspaceSubagentCompanion sessions={overviewSessions} openSessionKeys={openSessionKeysList} activeParentSessionKey={active?.session?.sessionKey ?? selected?.sessionKey} preferredSessionKey={preferredSubagentParentKey} onSelectParentSession={sess => handleSelectCoBoundSession(sess.sessionKey)} onPinnedChange={setSubagentPinned} /></Suspense>) : pane.research ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><WorkspaceDraftTargets.Provider value={{ targets: readingDraftTargets, place: placeReadingDraft }}><WorkspaceNotebookTargets.Provider value={{ targets: readingNotebookTargets, place: placeReadingNotebook }}><WorkspaceResearch key={`${scope}:${fed?.binding ?? 'local'}`} scope={scope ?? ""} /></WorkspaceNotebookTargets.Provider></WorkspaceDraftTargets.Provider></Suspense> : pane.moderator ? (fed
         ? <Suspense fallback={<p role="status">{t("Loading…")}</p>}><FederatedSessionsHost binding={fed.binding}>{remote => <WorkspaceModeratorControl scope={scope ?? ""} sessions={remote.sessions} notebooks={[]} onSelectSession={() => {}} onRetarget={(prevCfg, nextCfg) => { void import("../lib/layout-templates").then(({ retargetModeratorWorkspace }) => setLayout(val => retargetModeratorWorkspace(val, prevCfg, nextCfg))); }} />}</FederatedSessionsHost></Suspense>
@@ -1594,6 +1619,12 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
           if (menu) { menu.open = false; presetSummaryRef.current?.focus(); }
           closeContextMenu();
         }}><CardKindIcon kind="session-hub" /><span className="aod-ctx-item-label">{t('Multi-session switcher')}</span>{renderNewBadge('multi-session-switcher')}</button>
+        {typeof document !== 'undefined' && document.querySelector('meta[name="aod-federation-import"][content="enabled"]') && <button type="button" disabled={!scope} onClick={event => {
+          setFederatedPickerOpen(true);
+          const menu = event.currentTarget.closest('details');
+          if (menu) { menu.open = false; presetSummaryRef.current?.focus(); }
+          closeContextMenu();
+        }}><Link2 size={15} /><span className="aod-ctx-item-label">{t('Add shared Hub card')}</span></button>}
         {onCreateSession && <button type="button" onClick={event => { onCreateSession(); event.currentTarget.closest('details')?.removeAttribute('open'); }}><CardKindIcon kind="session" />{t('New session')}</button>}
         <label className="workspace-add-session">{t('Add session card')}<select name="sessionworkspaceview-select-1" aria-label={t('Add session card')} value="" onChange={event => {
           const key = event.target.value;
@@ -1674,6 +1705,22 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
   return <WorkspaceFileLinksProvider panes={current.panes} toggle={(a, b) => setLayout(value => ({ ...value, panes: toggleFileLink(value.panes, a, b) }))}><div className="session-workspace" data-session-workspace data-ui-mode={uiMode}>
     {uiMode !== 'os-desktop' && <div className="saved-layouts-strip-host" ref={setQuickSwitchHost} />}
     {scope && quickChatOpen && <Suspense fallback={null}><QuickChatPanel close={closeQuickChat} /></Suspense>}
+    {scope && federatedPickerOpen && (
+      <Suspense fallback={null}>
+        <LazyAddFederatedCardDialog
+          scope={scope}
+          existingPanes={current.panes}
+          capacityFull={resourceCapacityFull}
+          onAddPane={pane => {
+            const exists = current.panes.some(item => paneKey(item) === paneKey(pane));
+            if (!exists && resourceCapacityFull) return false;
+            setLayout(value => openResourcePane(value, pane, size.width, size.height));
+            return true;
+          }}
+          onClose={() => setFederatedPickerOpen(false)}
+        />
+      </Suspense>
+    )}
     {layoutNotice && <div className="workspace-layout-notice" role="status">{layoutNotice.message}<button type="button" aria-label={t('Close')} onClick={() => setLayoutNotice('')}><X size={12} /></button></div>}
     {uiMode !== 'os-desktop' && contextPoint && <WorkspaceContextMenu point={contextPoint} close={closeContextMenu}>
       <button type="button" disabled={!scope} onClick={() => { setQuickChatOpen(true); closeContextMenu(); }}><Bot size={15} />{t('Quick question')}</button>
@@ -1776,7 +1823,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
               const pane = visible.find(item => item.id === id);
               if (!pane) return null;
               const rawPane = rawPaneById.get(pane.id) ?? current.panes.find(value => value.id === pane.id)!;
-              return (
+              const inner = (
                 <PaneToolbarScope key={pane.id}>
                   {(slot, statusSlot) => (
                     <WorkspaceFileCardScope pane={rawPane} scope={scope ?? ''}>
@@ -1801,6 +1848,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
                   )}
                 </PaneToolbarScope>
               );
+              return pane.federation ? <FederatedBindingContext.Provider key={pane.id} value={pane.federation}>{inner}</FederatedBindingContext.Provider> : inner;
             }}
             renderSessionContent={sess => {
               const existingPane = visible.find(item => item.sessionKey === sess.sessionKey);
@@ -1953,12 +2001,17 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
             {enlarged ? <button type="button" aria-label={t('Restore pane')} title={t('Restore pane')} onClick={() => setMaximizedId(undefined)}><Minimize2 size={13} /></button> : <button type="button" aria-label={t('Close pane')} title={t('Close pane')} onClick={() => close(pane.id)}><X size={13} /></button>}
             </CaptionOverflow>
           </div>
-          <WorkspaceFileCardScope pane={current.panes.find(value => value.id === pane.id)!} scope={scope ?? ''}>
-          <FileLinkButton id={pane.id} />
-          <CoBoundSessionsBar id={pane.id} activeSessionKey={selected?.sessionKey} sessionTitles={sessionTitleMap} onSelectSession={handleSelectCoBoundSession} />
-          {!pane.session && <CardConnectionsButton />}
-          <div className="session-pane-content" hidden={collapsed}><RenderRecoveryBoundary scope="pane">{renderPaneBody(pane, collapsed)}</RenderRecoveryBoundary></div>
-          </WorkspaceFileCardScope>
+          {(() => {
+            const fileCardScope = (
+              <WorkspaceFileCardScope pane={current.panes.find(value => value.id === pane.id)!} scope={scope ?? ''}>
+                <FileLinkButton id={pane.id} />
+                <CoBoundSessionsBar id={pane.id} activeSessionKey={selected?.sessionKey} sessionTitles={sessionTitleMap} onSelectSession={handleSelectCoBoundSession} />
+                {!pane.session && <CardConnectionsButton />}
+                <div className="session-pane-content" hidden={collapsed}><RenderRecoveryBoundary scope="pane">{renderPaneBody(pane, collapsed)}</RenderRecoveryBoundary></div>
+              </WorkspaceFileCardScope>
+            );
+            return pane.federation ? <FederatedBindingContext.Provider value={pane.federation}>{fileCardScope}</FederatedBindingContext.Provider> : fileCardScope;
+          })()}
           {!locked && !floating && !enlarged && rect ? (['left', 'right', 'top', 'bottom'] as const).map(edge => <div key={edge} className="session-pane-resize-edge" data-edge={edge} role="separator" tabIndex={0} aria-orientation={edge === 'left' || edge === 'right' ? 'vertical' : 'horizontal'} aria-label={t(edge === 'left' || edge === 'right' ? 'Resize pane width' : 'Resize pane height')} aria-valuenow={Math.round(edge === 'left' || edge === 'right' ? rect.width : rect.height)}
             onPointerDown={event => start(event, (dx, dy) => resizeDocked(edge, dx, dy))} onKeyDown={event => keyboardDelta(event, (dx, dy) => resizeDocked(edge, dx, dy))} {...pointerHandlers} />) : null}
           {!locked && floating && !collapsed && !enlarged && rect ? (['left', 'right', 'top', 'bottom'] as const).map(edge => <div key={edge} className="session-pane-resize-edge" data-edge={edge} role="separator" tabIndex={0} aria-orientation={edge === 'left' || edge === 'right' ? 'vertical' : 'horizontal'} aria-label={t(edge === 'left' || edge === 'right' ? 'Resize pane width' : 'Resize pane height')} aria-valuenow={Math.round(edge === 'left' || edge === 'right' ? rect.width : rect.height)}

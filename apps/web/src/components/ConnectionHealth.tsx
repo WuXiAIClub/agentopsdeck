@@ -42,10 +42,10 @@ export function ConnectionHealthPill({
   if (summary.total === 0) return null;
 
   const pillClass = summary.degraded > 0
-    ? 'border-red-200 bg-red-50 text-red-700'
+    ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-500/40 dark:bg-red-950/50 dark:text-red-300'
     : summary.disabled === summary.total
-      ? 'border-slate-200 bg-slate-50 text-slate-500'
-      : 'border-emerald-200 bg-emerald-50 text-emerald-800';
+      ? 'border-slate-200 bg-slate-50 text-slate-500 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-400'
+      : 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-950/50 dark:text-emerald-300';
 
   const icon = summary.degraded > 0
     ? <AlertTriangle size={10} className="shrink-0" />

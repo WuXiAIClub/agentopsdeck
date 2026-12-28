@@ -30,7 +30,9 @@ import {
   type NativeFederationBridge,
 } from './native-bridge.js';
 
-export { isAllowedHubProxyPath } from './hub-proxy-path.js';
+import { normalizeAllowedHubProxyPath, normalizeScopedHubProxyPath } from './hub-proxy-path.js';
+
+export { isAllowedHubProxyPath, normalizeAllowedHubProxyPath, normalizeScopedHubProxyPath } from './hub-proxy-path.js';
 
 export type HubProxyHandler = (input: {
   method: string;
@@ -38,7 +40,7 @@ export type HubProxyHandler = (input: {
   contentType?: string;
   body?: Uint8Array;
   signal: AbortSignal;
-}) => Promise<{ status: number; contentType: string; body: Uint8Array }>;
+}) => Promise<{ status: number; contentType: string; body: Uint8Array; headers?: Record<string, string> }>;
 
 export type LocalPublication = {
   nodeId: string;
@@ -64,6 +66,7 @@ type Settings = {
     host: string;
     port: number;
     publicOrigin?: string;
+    relayOrigin?: string;
     allowNativeCollaboration?: boolean;
     allowNativeCreation?: boolean;
     defaultBudget?: { payer: string; turnsPerDay: number };
@@ -71,7 +74,7 @@ type Settings = {
     creationProfiles?: (SocketProfile & { allowParticipation?: boolean })[];
     nativeCreationProfiles?: NativeCreationProfileConfig[];
     executionProfiles?: (SocketProfile & { sessionKey: string; budget?: { payer: string; turnsPerDay: number } })[];
-    recipients?: (Pair & { hubId: string; sessions?: Record<string, string> })[];
+    recipients?: (Pair & { hubId: string; sessions?: Record<string, string>; allowFullProxy?: boolean })[];
   };
 };
 
@@ -94,7 +97,7 @@ function recipient(row: Pair, nodeId: string, hubId: string): Recipient {
   return { binding, actor: { issuer: hubId, subject: identifier(row.subject) } };
 }
 
-type RouteEntry = { recipient: Recipient; certificate: Buffer; aliases: string[]; dynamic?: boolean; label?: string };
+type RouteEntry = { recipient: Recipient; certificate: Buffer; aliases: string[]; dynamic?: boolean; label?: string; allowFullProxy: boolean };
 
 function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['publication']>, source: LocalPublication,
   pairingStore: DynamicPairingStore, relayOrigin?: string) {
@@ -115,7 +118,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
       aliases.publish(peer.binding, segment(alias), key);
     }
     const allAliases = aliases.list(peer.binding).map(item => item.alias);
-    return { recipient: peer, certificate: file(row.certificate), aliases: allAliases };
+    return { recipient: peer, certificate: file(row.certificate), aliases: allAliases, allowFullProxy: row.allowFullProxy === true };
   });
 
   const routes: RouteEntry[] = [...staticRoutes];
@@ -134,6 +137,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
       certificate,
       aliases: aliases.list(peer.binding).map(item => item.alias),
       dynamic: true,
+      allowFullProxy: dyn.allowFullProxy,
       ...(dyn.label ? { label: dyn.label } : {}),
     };
     routes.push(entry);
@@ -449,10 +453,14 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
         return null;
       };
       const resolvedKeys: string[] = [];
+      const skippedRefs: string[] = [];
       const keyToAlias = new Map<string, string>();
       const prepared = shape(input.content, ref => {
         const localKey = resolveLocalSessionKey(ref);
-        if (!localKey) return null;
+        if (!localKey) {
+          if (!skippedRefs.includes(ref)) skippedRefs.push(ref);
+          return null;
+        }
         if (!keyToAlias.has(localKey)) {
           resolvedKeys.push(localKey);
           keyToAlias.set(localKey, '');
@@ -462,43 +470,54 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
       let grantedCount = 0;
       let reusedCount = 0;
       const grants: Array<{ id: string; alias: string; sessionKey: string; state: 'pending' | 'accepted' }> = [];
-      for (const sessionKey of resolvedKeys) {
-        const alias = aliases.publishDynamic(peer.binding, sessionKey);
-        keyToAlias.set(sessionKey, alias);
-        const existing = active
-          .filter(row => row.alias === alias && row.expires >= deadline)
-          .sort((a, b) => (a.state === 'accepted' ? 0 : 1) - (b.state === 'accepted' ? 0 : 1))[0];
-        if (existing) {
-          reusedCount++;
-          if (input.allowParticipation && execution) {
-            if (existing.state === 'accepted') {
-              const target = owner.resolve(peer.binding, peer.actor, existing.id);
-              if (target) {
-                const st = execution.policy.status(target);
-                if (st.available && !st.enabled) {
-                  execution.policy.set(target, st.version, true);
-                  db.prepare('DELETE FROM federation_requests WHERE grant_id=?').run(existing.id);
+      let saved: ReturnType<Layouts['publish']>;
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        for (const sessionKey of resolvedKeys) {
+          const alias = aliases.publishDynamic(peer.binding, sessionKey);
+          keyToAlias.set(sessionKey, alias);
+          const existing = active
+            .filter(row => row.alias === alias && row.expires >= deadline)
+            .sort((a, b) => (a.state === 'accepted' ? 0 : 1) - (b.state === 'accepted' ? 0 : 1))[0];
+          if (existing) {
+            reusedCount++;
+            if (input.allowParticipation && execution) {
+              if (existing.state === 'accepted') {
+                const target = owner.resolve(peer.binding, peer.actor, existing.id);
+                if (target) {
+                  const st = execution.policy.status(target);
+                  if (st.available && !st.enabled) {
+                    execution.policy.set(target, st.version, true);
+                    db.prepare('DELETE FROM federation_requests WHERE grant_id=?').run(existing.id);
+                  }
                 }
+              } else {
+                db.prepare('INSERT OR IGNORE INTO federation_auto_participate VALUES (?)').run(existing.id);
               }
-            } else {
-              db.prepare('INSERT OR IGNORE INTO federation_auto_participate VALUES (?)').run(existing.id);
             }
+            grants.push({ id: existing.id, alias, sessionKey, state: existing.state });
+          } else {
+            const id = invites.offer(peer, alias, deadline);
+            grantedCount++;
+            if (input.allowParticipation && execution) {
+              db.prepare('INSERT OR IGNORE INTO federation_auto_participate VALUES (?)').run(id);
+            }
+            grants.push({ id, alias, sessionKey, state: 'pending' });
           }
-          grants.push({ id: existing.id, alias, sessionKey, state: existing.state });
-        } else {
-          const id = invites.offer(peer, alias, deadline);
-          grantedCount++;
-          if (input.allowParticipation && execution) {
-            db.prepare('INSERT OR IGNORE INTO federation_auto_participate VALUES (?)').run(id);
-          }
-          grants.push({ id, alias, sessionKey, state: 'pending' });
         }
+        const layoutContent = shape(prepared, localKey => keyToAlias.get(localKey) ?? null);
+        saved = layouts.publish(peer, input.id ?? 'new', input.revision ?? 0, layoutContent, input.name);
+        if (!saved) {
+          db.exec('ROLLBACK');
+          return;
+        }
+        db.exec('COMMIT');
+      } catch (error) {
+        if (db.isTransaction) db.exec('ROLLBACK');
+        throw error;
       }
       syncRouteAliases(route);
-      const layoutContent = shape(prepared, localKey => keyToAlias.get(localKey) ?? null);
-      const saved = layouts.publish(peer, input.id ?? 'new', input.revision ?? 0, layoutContent, input.name);
-      if (!saved) return;
-      return { ...saved, grantedCount, reusedCount, grants };
+      return { ...saved, grantedCount, reusedCount, grants, ...(skippedRefs.length ? { skippedRefs } : {}) };
     },
     list: ownerId => liveRoutes().map(route => {
       syncRouteAliases(route);
@@ -512,6 +531,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
         subject: peer.actor.subject,
         ...(route.dynamic ? { dynamic: true } : {}),
         ...(route.label ? { label: route.label } : {}),
+        allowFullProxy: route.allowFullProxy,
         aliases: [...route.aliases],
         shares: invites.active(peer).map(row => {
           const meta = sessionMeta(peer, row.alias, row.id);
@@ -599,17 +619,37 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
         pairingStore.removeRecipient(saved.bindingId);
         throw new Error('Binding ID was previously retired; choose a new pairing ID');
       }
-      registry.add({ recipient: peer, certificate });
+      try {
+        registry.add({ recipient: peer, certificate });
+      } catch (error) {
+        pairingStore.removeRecipient(saved.bindingId);
+        db.prepare('DELETE FROM federation_bindings WHERE id=?').run(bindingKey(peer.binding));
+        throw error;
+      }
       const entry: RouteEntry = {
         recipient: peer,
         certificate,
         aliases: aliases.list(peer.binding).map(item => item.alias),
         dynamic: true,
+        allowFullProxy: saved.allowFullProxy,
         ...(saved.label ? { label: saved.label } : {}),
       };
       routes.push(entry);
       byId.set(saved.bindingId, entry);
-      return { binding: saved.bindingId, hub: saved.hubId, subject: saved.subject, ...(saved.label ? { label: saved.label } : {}) };
+      return {
+        binding: saved.bindingId,
+        hub: saved.hubId,
+        subject: saved.subject,
+        allowFullProxy: saved.allowFullProxy,
+        ...(saved.label ? { label: saved.label } : {}),
+      };
+    },
+    setRecipientFullProxy(binding, allowFullProxy) {
+      const route = byId.get(binding);
+      if (!route || !route.dynamic) return false;
+      if (!pairingStore.setRecipientFullProxy(binding, allowFullProxy)) return false;
+      route.allowFullProxy = allowFullProxy;
+      return true;
     },
     removeRecipientPairing(binding) {
       const route = byId.get(binding);
@@ -1100,7 +1140,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
               mediaCount: Array.isArray(input.media) ? input.media.length : 0,
               ...(typeof input.text === 'string' && input.text ? { textPreview: input.text.slice(0, 120) } : {}),
             };
-            if (!key || !source.nativeBridge?.sendRichCommand) {
+            if (!key || !hasNativeCollab || workers.has(key) || !source.nativeBridge?.sendRichCommand) {
               audit.record({ ...baseAudit, status: 403 });
               throw new TurnAuthorizationError();
             }
@@ -1135,7 +1175,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
           },
           async models(peer, target, signal) {
             const key = resolveTargetKey(peer, target);
-            if (!key || !source.hubProxy) return undefined;
+            if (!key || workers.has(key) || !source.hubProxy) return undefined;
             const session = source.deck.getSession(key) as unknown as Record<string, unknown> | undefined;
             if (!session) return undefined;
             const src = typeof session.source === 'string' ? session.source : (key.split(':')[0] || '');
@@ -1188,7 +1228,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
           },
           async settings(peer, target, input) {
             const key = resolveTargetKey(peer, target);
-            if (!key || !source.hubProxy) {
+            if (!key || !hasNativeCollab || workers.has(key) || !source.hubProxy) {
               return { status: 404, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Unavailable"}')) };
             }
             const raw = input.payload;
@@ -1242,7 +1282,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
           },
           async resource(peer, target, input) {
             const key = resolveTargetKey(peer, target);
-            if (!key || !source.hubProxy) {
+            if (!key || workers.has(key) || (input.method !== 'GET' && !hasNativeCollab) || !source.hubProxy) {
               return { status: 404, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Unavailable"}')) };
             }
             const decoded = decodeHubSessionId(key);
@@ -1293,10 +1333,9 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
       ...(source.hubProxy
         ? {
             async hubProxy(peer, input) {
-              const res = await source.hubProxy!(input);
-              if (input.method !== 'GET' && input.method !== 'HEAD') {
-                const route = byId.get(peer.binding.bindingId);
-                const cleanPath = input.path.split('?')[0] ?? input.path;
+              const route = byId.get(peer.binding.bindingId);
+              const cleanPath = input.path.split('?')[0] ?? input.path;
+              const recordProxyAudit = (status: number) => {
                 audit.record({
                   event: 'hub_proxy',
                   bindingId: peer.binding.bindingId,
@@ -1307,9 +1346,45 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
                   action: `${input.method} ${cleanPath}`,
                   textChars: input.body?.byteLength ?? 0,
                   mediaCount: 0,
-                  status: res.status,
+                  status,
                 });
+              };
+              if (!route) {
+                recordProxyAudit(403);
+                return { status: 403, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Forbidden"}')) };
               }
+              let allowedPath: string | undefined;
+              if (route.allowFullProxy) {
+                allowedPath = normalizeAllowedHubProxyPath(input.path);
+              } else {
+                const now = Date.now();
+                const allowedKeys = new Set<string>();
+                for (const row of invites.active(peer)) {
+                  if (row.state !== 'accepted') continue;
+                  const until = approved(row.id) ?? 0;
+                  if (until <= now || row.expires <= now) continue;
+                  const resolvedKey = row.alias === 'created-' + row.id
+                    ? creation?.access(peer, row.id)?.native
+                    : aliases.resolve(peer.binding, row.alias);
+                  if (!resolvedKey) continue;
+                  allowedKeys.add(resolvedKey);
+                  const decoded = decodeHubSessionId(resolvedKey);
+                  allowedKeys.add(decoded ? resolvedKey : encodeHubSessionId(source.connectionId, resolvedKey));
+                }
+                allowedPath = normalizeScopedHubProxyPath(input.path, input.method, allowedKeys);
+              }
+              if (!allowedPath) {
+                recordProxyAudit(403);
+                return {
+                  status: 403,
+                  contentType: 'application/json',
+                  body: new Uint8Array(Buffer.from(route.allowFullProxy
+                    ? '{"error":"Path not allowed"}'
+                    : '{"error":"Full Hub proxy is not enabled for this recipient"}')),
+                };
+              }
+              const res = await source.hubProxy!({ ...input, path: allowedPath });
+              recordProxyAudit(res.status);
               return res;
             },
           }
@@ -1412,8 +1487,9 @@ export async function startFederation(options: NonNullable<ServerConfig['federat
 
     if (publish) {
       if (!source) throw Error('Local Connector required');
-      const relayOrigin = runtimeOpts?.relayOrigin && /^https:\/\//.test(runtimeOpts.relayOrigin)
-        ? new URL(runtimeOpts.relayOrigin).origin
+      const rawRelayOrigin = runtimeOpts?.relayOrigin ?? publish.relayOrigin;
+      const relayOrigin = rawRelayOrigin && /^https:\/\//.test(rawRelayOrigin)
+        ? new URL(rawRelayOrigin).origin
         : undefined;
       publisher = preparePublisher(db, publish, source, pairingStore, relayOrigin);
       const server = publisher.server;
@@ -1431,17 +1507,28 @@ export async function startFederation(options: NonNullable<ServerConfig['federat
         if (!defaultClientIdentity) throw new Error('Client TLS identity not configured for dynamic imports');
         if (byId.has(input.bindingId)) throw new Error('Import binding ID already exists');
         const transport: PeerTransportMode = input.transport === 'https-signed' ? 'https-signed' : 'mtls';
-        const saved = pairingStore.addImport({ ...input, transport });
+        const saved = pairingStore.addImport({
+          ...input,
+          transport,
+          ...(runtimeOpts?.extraCa ? { allowLoopback: true } : {}),
+        });
         const peer: Recipient = {
           binding: { nodeId: saved.nodeId, hubId, bindingId: saved.bindingId },
           actor: { issuer: hubId, subject: saved.subject },
         };
-        const entry: ImportPeer = {
-          recipient: peer,
-          dispatch: transport === 'https-signed'
+        let dispatcher: ReturnType<typeof peerDispatch>;
+        try {
+          dispatcher = transport === 'https-signed'
             ? httpsSignedDispatch(saved.origin, defaultClientIdentity, peer, runtimeOpts?.extraCa ? { extraCa: runtimeOpts.extraCa } : {})
             : peerDispatch(saved.origin, defaultClientIdentity,
-                { recipient: peer, certificate: Buffer.from(saved.certificatePem, 'utf8') }),
+                { recipient: peer, certificate: Buffer.from(saved.certificatePem, 'utf8') });
+        } catch (error) {
+          pairingStore.removeImport(saved.bindingId);
+          throw error;
+        }
+        const entry: ImportPeer = {
+          recipient: peer,
+          dispatch: dispatcher,
           origin: saved.origin,
           transport,
           dynamic: true,

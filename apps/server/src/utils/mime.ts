@@ -17,5 +17,13 @@ export function mimeTypeFor(name: string) {
   if (ext === 'zip') return 'application/zip';
   if (ext === 'gz') return 'application/gzip';
   if (ext === 'tar') return 'application/x-tar';
+  if (ext === 'apk') return 'application/vnd.android.package-archive';
+  if (ext === 'aab' || ext === 'ipa' || ext === 'dmg' || ext === 'pkg' || ext === 'exe' || ext === 'msi' || ext === 'deb' || ext === 'rpm' || ext === 'appimage' || ext === '7z') return 'application/octet-stream';
+  if (ext === 'docx') return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  if (ext === 'xlsx') return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  if (ext === 'pptx') return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+  if (ext === 'epub') return 'application/epub+zip';
+  if (ext === 'mp3') return 'audio/mpeg';
+  if (ext === 'wav') return 'audio/wav';
   return 'application/octet-stream';
 }

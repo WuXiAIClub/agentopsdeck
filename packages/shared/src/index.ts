@@ -5,9 +5,18 @@ export {
   ANTIGRAVITY_WEEKLY_QUOTA_MIN_REMAINING_MS,
   DEFAULT_ANTIGRAVITY_WEEKLY_QUOTA_GUARD_ACTION,
   evaluateAntigravityWeeklyQuotaGuard,
+  isAntigravityGeminiModel,
   parseAntigravityWeeklyQuotaGuardPolicy,
   resolveAntigravityQuotaGroupName,
   weeklyQuotaGuardToWaitState,
+  ANTIGRAVITY_QUOTA_RESET_JITTER_TOLERANCE_MS,
+  isNewQuotaResetWindow,
+  parseAntigravitySessionQuotaBudgetPolicy,
+  extractGeminiWeeklyQuota,
+  recordSessionQuotaDelta,
+  evaluateAntigravitySessionQuotaBudget,
+  type AntigravitySessionQuotaBudgetPolicy,
+  type AntigravitySessionQuotaBudgetState,
   type AntigravityQuotaGuardSnapshot,
   type AntigravityWeeklyQuotaGuardAction,
   type AntigravityWeeklyQuotaGuardPolicy,
@@ -24,12 +33,14 @@ export * from './workspace-drawing.js';
 export * from './workspace-remote.js';
 export * from './workspace-orchestration.js';
 export * from './orchestration-protocol.js';
+export * from './scheduled-message.js';
 export { readSessionSettingsResult, type SessionSettingsResult } from './session-settings.js';
 export { BOARD_MAX_TASKS, BOARD_MAX_CHARS, BOARD_MAX_BODY_BYTES, BOARD_STATUSES, BOARD_PRIORITIES, copyBoardTask, validBoardDueDate, validBoardId, validBoardUuid, validBoardContent, validBoardWrite, summarizeBoard, type BoardSummary, type BoardStatus, type BoardPriority, type BoardTask, type BoardContent, type BoardDocument, type BoardWrite } from './workspace-board.js';
 export { AGENTOPSDECK_VERSION, AGENTOPSDECK_PRODUCT_NAME, CONNECTOR_PROTOCOL, CONNECTOR_PROTOCOL_HEADER, negotiateConnectorProtocol, acceptsConnectorProtocolHeader, type ProtocolRange } from './protocol.js';
 export { AGENTOPSDECK_BUILD } from './build-info.generated.js';
 export {
   AOD_SELF_UPDATE_ACTIVE_PHASES,
+  DEFAULT_AOD_AUTO_UPDATE_SCHEDULE,
   channelToDefaultBranch,
   compareReleaseTags,
   isAodReleaseChannel,
@@ -37,11 +48,14 @@ export {
   isNewerReleaseTag,
   isPreviewReleaseTag,
   isSafeGitBranchName,
+  parseAodAutoUpdateSchedulePolicy,
   parseAodSelfUpdateApplyRequest,
   parseAodSelfUpdateCheckRequest,
   parseReleaseTag,
   selectLatestReleaseTag,
   selectLatestReleaseTagForChannel,
+  type AodAutoUpdateSchedulePolicy,
+  type AodAutoUpdateScheduleStatus,
   type AodDetachedRuntimeStatus,
   type AodDetachedRuntimesStatus,
   type AodReleaseChannel,
@@ -248,6 +262,8 @@ export type SharedGrantPage = { grants: SharedGrantSummary[]; nextCursor: string
 
 export { parseSourceReference, sourceReferences } from './source-reference.js';
 export type { SourceReference, SourcePreview } from './source-reference.js';
+export { parseDeliverableArtifactPath, deliverableArtifactReferences } from './deliverable-artifact.js';
+export type { DeliverableArtifactReference } from './deliverable-artifact.js';
 export { normalizeSourceFiles } from './source-files.js';
 export type { SourceFileChange } from './source-files.js';
 
@@ -258,6 +274,7 @@ export type ChatMessageMedia = {
   mimeType?: string;
   size?: number;
   sourceReference?: import('./source-reference.js').SourceReference;
+  artifactReference?: { href: string; path: string };
 };
 
 export type ChatMessage = {

@@ -158,6 +158,7 @@ export function QuickShareSessionDialog({
                 </div>
               ) : (
                 <select
+                  name="quick-share-target-hub"
                   aria-label={t('Target Hub')}
                   value={binding}
                   onChange={e => setBinding(e.target.value)}
@@ -192,6 +193,7 @@ export function QuickShareSessionDialog({
             <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
               <input
                 type="checkbox"
+                name="quick-share-allow-collab"
                 checked={allowCollab}
                 onChange={e => setAllowCollab(e.target.checked)}
                 className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
