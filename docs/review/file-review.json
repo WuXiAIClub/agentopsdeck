@@ -7988,8 +7988,8 @@
     },
     {
       "path": "apps/server/src/codex/app-server.ts",
-      "sha256": "01bf9d42695f10c3aa7efdec4c9ad7928222d105533247c1444eba45aab4b396",
-      "size": 455402,
+      "sha256": "b72caabe2dadaaa6e3e218111908dd10d6bfd994601ae35fef9eb5f5ab00bff8",
+      "size": 455538,
       "module": "codex",
       "kind": "runtime",
       "depth": "semantic",
@@ -8219,8 +8219,8 @@
     },
     {
       "path": "apps/server/src/codex/child-drain.test.ts",
-      "size": 12459,
-      "sha256": "d790fac2b8019ee1f61c5155e498d50372f30d183464f0a1ebf3e0a5903eb95c",
+      "size": 14646,
+      "sha256": "e36211127bd3e1746ca76030f2940bb0f46507f494b7dc4a6577af9a8683fa95",
       "module": "execution",
       "kind": "test",
       "depth": "semantic",
@@ -8239,8 +8239,8 @@
     },
     {
       "path": "apps/server/src/codex/child-drain.ts",
-      "size": 10154,
-      "sha256": "30aa0ebd2d37ca91e9a8ea7678fe9bf457efab0f4bfb217bd9b3e62ac46a9e9f",
+      "size": 11456,
+      "sha256": "bc892cf9d4d857774a38842e99dbb88cce3364a4c9500f17d2acecd6e4151735",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -8561,8 +8561,8 @@
     },
     {
       "path": "apps/server/src/codex/final-outcome.test.ts",
-      "size": 100379,
-      "sha256": "6ef9b65c770cade4691a10b2527d4ae2907d14f0e309ceff8515361bde204ab8",
+      "size": 102561,
+      "sha256": "916ef305cfd8fd172aeaf7348a9ceb617a617c30b31da493248c0f5c25940d84",
       "module": "execution",
       "kind": "test",
       "depth": "semantic",

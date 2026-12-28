@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { inspectNativeChildren, nativeChildIds, rehydrateNativeChildren } from './child-drain.js';
+import { CodexRpcError } from './rpc-error.js';
 
 const activity = (id = 'child') => ({ id: `activity-${id}`, type: 'subAgentActivity', kind: 'interacted', agentThreadId: id });
 function fixture() {
@@ -188,4 +189,39 @@ test('authority lost while loading never produces clearance', async () => {
   await assert.rejects(rehydrateNativeChildren('parent', [activity()], async (m,p) => {
     const r = await f.request(m,p); if (m === 'thread/resume') f.invalidate(); return r;
   }, () => f.check, async () => {}, new Set()));
+});
+
+test('archived notLoaded terminal child tolerates codex-cli -32600 thread not found on live goal/terminal queries', async () => {
+  const f = fixture();
+  f.setLoaded([]);
+  f.threads.child.status.type = 'notLoaded';
+  f.threads.child.path = '/codex-home/archived_sessions/rollout-2026-11-21-child.jsonl';
+  const request = async (method: string, params: any) => {
+    if ((method === 'thread/goal/get' || method === 'thread/backgroundTerminals/list') && params.threadId === 'child') {
+      throw new CodexRpcError('thread not found: child', -32600);
+    }
+    return f.request(method, params);
+  };
+  await inspectNativeChildren('parent', [activity()], request, f.check);
+  assert.equal(await rehydrateNativeChildren('parent', [activity()], request, () => f.check, async () => {}, new Set()), false);
+  // Non-archived notLoaded child must still fail closed on -32600 thread not found.
+  f.threads.child.path = '/codex-home/sessions/2026/11/21/rollout-2026-11-21-child.jsonl';
+  await assert.rejects(inspectNativeChildren('parent', [activity()], request, f.check), /thread not found: child/);
+  // Archived notLoaded child must still fail closed on different RPC errors or wrong thread id.
+  f.threads.child.path = '/codex-home/archived_sessions/rollout-2026-11-21-child.jsonl';
+  await assert.rejects(inspectNativeChildren('parent', [activity()], async (method, params: any) => {
+    if (method === 'thread/goal/get' && params.threadId === 'child') {
+      throw new CodexRpcError('thread not found: other', -32600);
+    }
+    return request(method, params);
+  }, f.check), /thread not found: other/);
+  await assert.rejects(inspectNativeChildren('parent', [activity()], async (method, params: any) => {
+    if (method === 'thread/backgroundTerminals/list' && params.threadId === 'child') {
+      throw new CodexRpcError('internal error', -32603);
+    }
+    return request(method, params);
+  }, f.check), /internal error/);
+  // Active/interrupted turn in archived child still fails closed.
+  f.threads.child.turns[0].status = 'interrupted';
+  await assert.rejects(inspectNativeChildren('parent', [activity()], request, f.check));
 });
