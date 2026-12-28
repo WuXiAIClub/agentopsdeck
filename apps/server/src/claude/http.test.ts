@@ -154,7 +154,7 @@ test('Claude SDK media passes the reserved runtime gate but requires media scope
     const response = await f.request(url, 'GET', undefined, headers);
     assert.equal(response.status, 200); assert.equal(await response.text(), 'safe fixture');
     assert.equal((await f.request(url.replace(`/${encodeURIComponent(admission)}/media/`, '/foreign/media/'), 'GET', undefined, headers)).status, 404);
-    assert.equal((await f.request(`${url}/approval`, 'POST', {}, headers)).status, 409);
+    assert.equal((await f.request(`${url}/approval`, 'POST', {}, headers)).status, 403);
     assert.equal((await f.request(`${path}/messages`, 'POST', { message: '/stop', idempotencyKey: 'stop-media',
       media: [{ name: file.name, type: 'file', dataUrl: `data:${file.mimeType};base64,${file.data}` }] })).status, 400);
   } finally { await f.close(); }

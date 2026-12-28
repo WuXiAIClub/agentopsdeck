@@ -7163,7 +7163,7 @@
     {
       "path": "apps/server/src/claude/http.test.ts",
       "size": 26302,
-      "sha256": "d9a0d37529eca2cb7f4b1a8d2a3aa17073ad17fb081a0f5e5ecd755ec5e159d6",
+      "sha256": "5172fb2360a51f5cd60db8d117140c42d065a75410285c7901aec2254571b9e5",
       "module": "execution",
       "kind": "test",
       "depth": "semantic",
@@ -20019,8 +20019,8 @@
     },
     {
       "path": "apps/server/src/connector/public-reads-http.ts",
-      "size": 15054,
-      "sha256": "1c4d96edfc90a8435e1f42c0ea4169803313f3ededec0cd9109a3e9f3dd9a56d",
+      "size": 15122,
+      "sha256": "cb6ac7a7d81c9dde445d9f555326d874b14e73bc3b55b02578281ed427258cdc",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -46389,8 +46389,8 @@
     },
     {
       "path": "apps/server/src/system/self-update.test.ts",
-      "size": 40863,
-      "sha256": "efe384e95637188757218efcac8d8c6402feaa2630ab9a7fa08ed3e91b94f2be",
+      "size": 40966,
+      "sha256": "4898a369a7936bdccaedec398d8796bccfefe0c82a63e6156319cd7ff1a18fb8",
       "module": "server",
       "kind": "test",
       "depth": "semantic",

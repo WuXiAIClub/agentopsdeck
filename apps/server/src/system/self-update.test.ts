@@ -71,7 +71,7 @@ test('loadConfig validates AOD_SELF_UPDATE_* environment variables', () => {
     assert.equal(cfg.selfUpdate.autoCheckIntervalMs, 15 * 60_000);
 
     assert.throws(() => loadConfig({ HOME: dir, AOD_SELF_UPDATE_REPO_DIR: 'relative/path' }), /absolute path/);
-    assert.throws(() => loadConfig({ HOME: dir, AOD_SELF_UPDATE_SYSTEMD_UNIT: 'bad unit; rm -rf /' }), /service name or launchd label/);
+    assert.throws(() => loadConfig({ HOME: dir, AOD_SELF_UPDATE_SYSTEMD_UNIT: 'bad unit; rm -rf /' }), /\*\.service unit name|service name or launchd label/);
     assert.throws(() => loadConfig({ HOME: dir, AOD_SELF_UPDATE_BRANCH: '../escape' }), /branch/);
     assert.throws(() => loadConfig({ HOME: dir, AOD_SELF_UPDATE_AUTO_CHECK_MINUTES: '-5' }), /0 and 1440/);
   } finally {
@@ -403,7 +403,7 @@ test('AodSelfUpdateService retries deferred startup auto-resume passes until ses
     });
 
     const deadline = Date.now() + 2_000;
-    while (resumedKeys.length === 0 && Date.now() < deadline) {
+    while ((resumedKeys.length === 0 || !service.snapshot().resumedSessions?.length || existsSync(resumeLedgerFile)) && Date.now() < deadline) {
       await new Promise(resolve => setTimeout(resolve, 15));
     }
     assert.equal(attempts, 3);
