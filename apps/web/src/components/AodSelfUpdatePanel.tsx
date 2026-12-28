@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   isAodSelfUpdateActivePhase,
+  type AodAutoUpdateSchedulePolicy,
   type AodReleaseChannel,
   type AodSelfUpdatePhase,
   type AodSelfUpdateSnapshot,
@@ -21,6 +22,7 @@ import { api } from '../api';
 import { useI18n } from '../lib/i18n';
 import type { TranslationKey } from '../lib/translations';
 import { confirmAction } from './ui/confirm';
+import { AutoUpdateScheduleControl } from './AutoUpdateScheduleControl';
 import './aod-self-update.css';
 
 function phaseLabelKey(phase: AodSelfUpdatePhase): TranslationKey {
@@ -214,6 +216,11 @@ export default function AodSelfUpdatePanel({
     } finally {
       if (mounted.current) setStarting(false);
     }
+  };
+
+  const handleSaveSchedule = async (policy: AodAutoUpdateSchedulePolicy) => {
+    const res = await api.updateSystemUpdateSchedule(policy);
+    if (mounted.current) setSnapshot(res.update);
   };
 
   const behindCount = snapshot?.behindCount ?? 0;
@@ -480,6 +487,13 @@ export default function AodSelfUpdatePanel({
               </ul>
             </div>
           )}
+
+          <AutoUpdateScheduleControl
+            schedule={snapshot.autoUpdateSchedule}
+            disabled={isActive || starting}
+            fieldPrefix="hub-self-update"
+            onSave={handleSaveSchedule}
+          />
 
           <div className="aod-self-update-actions">
             <button

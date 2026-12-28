@@ -1269,6 +1269,17 @@ export const api = {
     ...(signal ? { signal } : {}),
     timeoutMs: 25_000,
   }),
+  updateSystemUpdateSchedule: (
+    policy: import('@agentopsdeck/shared').AodAutoUpdateSchedulePolicy,
+    signal?: AbortSignal,
+  ) => json<{
+    update: import('@agentopsdeck/shared').AodSelfUpdateSnapshot;
+  }>('/api/system/update/schedule', {
+    method: 'PUT',
+    body: JSON.stringify(policy),
+    ...(signal ? { signal } : {}),
+    timeoutMs: 15_000,
+  }),
   gitAccounts: (signal: AbortSignal) => readJson<{ accounts: import('@agentopsdeck/shared').GitRepoAccountOption[] }>(
     '/api/git/accounts', { signal, timeoutMs: 12_000 }),
   gitRepoStatus: (repo: string, accountId: string | undefined, signal: AbortSignal, refresh = false) => {
@@ -1589,6 +1600,21 @@ export const api = {
         headers: { 'x-agentopsdeck-recovery-scope': scope },
         body: JSON.stringify({ ...payload, idempotencyKey: key }),
         timeoutMs: 30_000,
+      },
+    ),
+  hubSelfUpdateSchedule: (
+    id: string,
+    key: string,
+    scope: string,
+    policy: import('@agentopsdeck/shared').AodAutoUpdateSchedulePolicy,
+  ) =>
+    json<{ update: import('@agentopsdeck/shared').AodSelfUpdateSnapshot }>(
+      `/api/hub/v1/connections/${encodeURIComponent(id)}/self-update/schedule`,
+      {
+        method: 'POST',
+        headers: { 'x-agentopsdeck-recovery-scope': scope },
+        body: JSON.stringify({ ...policy, idempotencyKey: key }),
+        timeoutMs: 20_000,
       },
     ),
   hubAdmissionStatus: async (id: string, scope: string, signal?: AbortSignal) => {

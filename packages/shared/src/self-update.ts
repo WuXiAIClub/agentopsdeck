@@ -46,6 +46,32 @@ export type AodDetachedRuntimesStatus = {
   antigravity?: AodDetachedRuntimeStatus;
 };
 
+export type AodAutoUpdateSchedulePolicy = {
+  enabled: boolean;
+  channel: AodReleaseChannel;
+  checkIntervalHours: number;
+  autoApplyWhenIdle: boolean;
+  idleMinMinutes: number;
+};
+
+export type AodAutoUpdateScheduleStatus = {
+  policy: AodAutoUpdateSchedulePolicy;
+  lastScheduledCheckAt?: number;
+  nextScheduledCheckAt?: number;
+  idleSince?: number;
+  pendingApply?: boolean;
+  lastAutoApplyAt?: number;
+  lastAutoApplySkippedReason?: string;
+};
+
+export const DEFAULT_AOD_AUTO_UPDATE_SCHEDULE: AodAutoUpdateSchedulePolicy = {
+  enabled: false,
+  channel: 'stable',
+  checkIntervalHours: 24,
+  autoApplyWhenIdle: true,
+  idleMinMinutes: 10,
+};
+
 export type AodSelfUpdateSnapshot = {
   enabled: boolean;
   configured: boolean;
@@ -84,6 +110,7 @@ export type AodSelfUpdateSnapshot = {
   resumedSessions?: string[];
   daemonStatus?: AodRuntimeDaemonStatus[];
   detachedRuntimes?: AodDetachedRuntimesStatus;
+  autoUpdateSchedule?: AodAutoUpdateScheduleStatus;
   error?: string;
   logs: string[];
 };
@@ -305,4 +332,39 @@ export function parseAodSelfUpdateApplyRequest(raw: unknown): AodSelfUpdateApply
     out.autoResumeOnTimeout = obj.autoResumeOnTimeout;
   }
   return out;
+}
+
+export function parseAodAutoUpdateSchedulePolicy(raw: unknown): AodAutoUpdateSchedulePolicy | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  const allowed = new Set(['enabled', 'channel', 'checkIntervalHours', 'autoApplyWhenIdle', 'idleMinMinutes']);
+  for (const key of Object.keys(obj)) {
+    if (!allowed.has(key)) return undefined;
+  }
+  if (typeof obj.enabled !== 'boolean') return undefined;
+  const channel = obj.channel === undefined ? DEFAULT_AOD_AUTO_UPDATE_SCHEDULE.channel : obj.channel;
+  if (!isAodReleaseChannel(channel)) return undefined;
+  const checkIntervalHours = obj.checkIntervalHours === undefined
+    ? DEFAULT_AOD_AUTO_UPDATE_SCHEDULE.checkIntervalHours
+    : Number(obj.checkIntervalHours);
+  if (!Number.isFinite(checkIntervalHours) || checkIntervalHours < 1 || checkIntervalHours > 168) {
+    return undefined;
+  }
+  const autoApplyWhenIdle = obj.autoApplyWhenIdle === undefined
+    ? DEFAULT_AOD_AUTO_UPDATE_SCHEDULE.autoApplyWhenIdle
+    : obj.autoApplyWhenIdle;
+  if (typeof autoApplyWhenIdle !== 'boolean') return undefined;
+  const idleMinMinutes = obj.idleMinMinutes === undefined
+    ? DEFAULT_AOD_AUTO_UPDATE_SCHEDULE.idleMinMinutes
+    : Number(obj.idleMinMinutes);
+  if (!Number.isFinite(idleMinMinutes) || idleMinMinutes < 1 || idleMinMinutes > 240) {
+    return undefined;
+  }
+  return {
+    enabled: obj.enabled,
+    channel,
+    checkIntervalHours: Math.round(checkIntervalHours),
+    autoApplyWhenIdle,
+    idleMinMinutes: Math.round(idleMinMinutes),
+  };
 }

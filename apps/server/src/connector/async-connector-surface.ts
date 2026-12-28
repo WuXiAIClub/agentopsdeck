@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { dirname, join } from 'node:path';
-import { AGENTOPSDECK_BUILD, AOD_MODEL_SET_ID, CONNECTOR_PROTOCOL, MAX_MESSAGE_CHARS, parseAntigravitySessionQuotaBudgetPolicy, parseAntigravityWeeklyQuotaGuardPolicy, parseAodSelfUpdateApplyRequest, parseAodSelfUpdateCheckRequest, type AgentSummary, type ConnectorCapabilities } from '@agentopsdeck/shared';
+import { AGENTOPSDECK_BUILD, AOD_MODEL_SET_ID, CONNECTOR_PROTOCOL, MAX_MESSAGE_CHARS, parseAntigravitySessionQuotaBudgetPolicy, parseAntigravityWeeklyQuotaGuardPolicy, parseAodAutoUpdateSchedulePolicy, parseAodSelfUpdateApplyRequest, parseAodSelfUpdateCheckRequest, type AgentSummary, type ConnectorCapabilities } from '@agentopsdeck/shared';
 import { normalizeAntigravityBudgetSessionKey } from '../antigravity/session-quota-budget.js';
 import { ReadRequestError } from '../lifecycle/read-request-owner.js';
 import { isOpenClawCliAvailable } from '../openclaw/cli.js';
@@ -609,6 +609,35 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
         return c.json({ error: res.error }, res.status);
       }
     });
+    const handleSelfUpdateSchedule = async (c: import('hono').Context) => {
+      c.header('Cache-Control', 'no-store');
+      try {
+        return await surfaceRoutes.run(async () => {
+          const writer = await control!.writeScope(c.req.raw, 'connector:update');
+          let rawBody: unknown;
+          try {
+            rawBody = await readJsonBody(c.req.raw, 8192);
+          } catch (error) {
+            if (error instanceof HTTPException && error.status === 413) throw error;
+            return c.json({ error: 'invalid_self_update_schedule' }, 400);
+          }
+          assertLive();
+          await writer.check();
+          assertLive();
+          const policy = parseAodAutoUpdateSchedulePolicy(rawBody);
+          if (!policy) {
+            return c.json({ error: 'invalid_self_update_schedule' }, 400);
+          }
+          const update = selfUpdate!.updateAutoUpdateSchedule(policy);
+          return c.json({ update });
+        });
+      } catch (error) {
+        const res = authFailure(error, 'connector:update');
+        return c.json({ error: res.error }, res.status);
+      }
+    };
+    app.post(`${base}/self-update/schedule`, handleSelfUpdateSchedule);
+    app.put(`${base}/self-update/schedule`, handleSelfUpdateSchedule);
     app.post(`${base}/self-update/apply`, async c => {
       c.header('Cache-Control', 'no-store');
       try {
