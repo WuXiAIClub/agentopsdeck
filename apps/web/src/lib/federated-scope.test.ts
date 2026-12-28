@@ -88,3 +88,13 @@ test('remote federated and mounted views render live trailing toolGroup timeline
   const mountedSrc = readFileSync('src/components/MountedTranscript.tsx', 'utf8');
   assert.match(mountedSrc, /item\.kind === 'toolGroup'[\s\S]{0,160}<DesktopToolTimeline/);
 });
+
+test('FederatedSessionsHost supports paginated older history loading and preserves prepended pages across live polls', () => {
+  const hostSrc = readFileSync('src/components/FederatedSessionsHost.tsx', 'utf8');
+  assert.match(hostSrc, /useMessageHistory\(/);
+  assert.match(hostSrc, /refreshHistory\(/);
+  assert.match(hostSrc, /prependHistory\(/);
+  assert.match(hostSrc, /history-load-more-btn/);
+  assert.match(hostSrc, /data-message-search-id=\{item\.message\.id\}/);
+  assert.match(hostSrc, /api\.sessionMessages\(\s*session\.sessionKey,\s*FEDERATED_HISTORY_PAGE_SIZE,\s*signal,\s*before,/);
+});

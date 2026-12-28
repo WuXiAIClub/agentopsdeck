@@ -880,6 +880,34 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
         return c.json({ error: res.error }, res.status);
       }
     });
+    app.post(`${base}/antigravity/quota-wait/cancel`, async c => {
+      c.header('Cache-Control', 'no-store');
+      try {
+        return await surfaceRoutes.run(async () => {
+          const writer = await control!.writeScope(c.req.raw, 'messages:send');
+          const body = await readJsonBody(c.req.raw, 4096);
+          assertLive();
+          await writer.check();
+          assertLive();
+          const record = body && typeof body === 'object' && !Array.isArray(body)
+            ? (body as Record<string, unknown>)
+            : undefined;
+          const sessionKey = normalizeAntigravityBudgetSessionKey(record?.sessionKey);
+          if (!sessionKey) {
+            return c.json({ error: 'invalid_session_key' }, 400);
+          }
+          const cancelled = assembly?.sdk.cancelAntigravityQuotaWait(sessionKey) ?? false;
+          assertLive();
+          await writer.check();
+          assertLive();
+          return c.json({ ok: true, cancelled });
+        });
+      } catch (error) {
+        if (error instanceof HTTPException && [400, 413].includes(error.status)) return error.getResponse();
+        const res = authFailure(error, 'messages:send');
+        return c.json({ error: res.error }, res.status);
+      }
+    });
     if (options.legacyReads) legacyReads = registerAsyncLegacySessionReads(app, {
       deck, observeActor: options.legacyReads.observeActor, available: ready,
       refreshSessions: fullRefresh, refreshMessages, snapshot, replay: replayEvents,

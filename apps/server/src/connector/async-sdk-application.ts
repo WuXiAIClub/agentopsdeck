@@ -53,6 +53,7 @@ type Original = {
   remove: (key: string, commandKey: string, authorization: string, signal?: AbortSignal,
     application?: ApplicationTransactionEvidence, authority?: ApplicationCommandScope) => ReturnType<SdkDeletionHttp['remove']>;
   recoverSession: (key: string, expectedRunId: string, authorization: string, signal?: AbortSignal) => ReturnType<SdkRecoveryHttp['recover']>;
+  cancelQuotaWait?: (key: string) => boolean;
 };
 type Runtime = ConnectorAgentLifecycle & {
   readonly ready: boolean; readonly status: AgentReadiness; activate(): void; whenStarted(): Promise<void>; whenPrepared(): Promise<void>;
@@ -272,6 +273,14 @@ export class AsyncSdkApplication {
     }));
   };
   get agents(): readonly ConnectorAgentLifecycle[] { return [this.claude, this.copilot, this.antigravity].filter((value): value is Runtime => !!value); }
+  cancelAntigravityQuotaWait(key: string): boolean {
+    if (this.closed || !this.antigravity) return false;
+    try {
+      return this.antigravity.withRetainedOwner(value => value.cancelQuotaWait?.(key) ?? false);
+    } catch {
+      return false;
+    }
+  }
   close(): Promise<void> {
     if (this.closing) return this.closing;
     this.closed = true;

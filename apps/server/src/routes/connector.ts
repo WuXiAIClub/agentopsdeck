@@ -783,6 +783,26 @@ export function registerConnectorRoutes(app: Hono, deps: {
     }
   });
 
+  app.post(`${base}/antigravity/quota-wait/cancel`, async (c) => {
+    const principal = requireScope(c.req.raw, deps.tokens, 'messages:send');
+    if (!principal) return c.json({ error: 'missing messages:send scope' }, 403);
+    c.header('Cache-Control', 'no-store');
+    let parsed: unknown;
+    try {
+      parsed = await readJsonBody(c.req.raw, 4096);
+    } catch (error) {
+      if (error instanceof HTTPException && [400, 413].includes(error.status)) return error.getResponse();
+      return c.json({ error: 'invalid_session_key' }, 400);
+    }
+    const record = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : undefined;
+    const sessionKey = normalizeAntigravityBudgetSessionKey(record?.sessionKey);
+    if (!sessionKey) return c.json({ error: 'invalid_session_key' }, 400);
+    const cancelled = deps.antigravity?.cancelQuotaWait(sessionKey) ?? false;
+    return c.json({ ok: true, cancelled });
+  });
+
   const updateRoutes = registerConnectorUpdates(app, base, { config: deps.config, service: updateService,
     authority: updateAuthority, normalizeError: deps.normalizeError });
 

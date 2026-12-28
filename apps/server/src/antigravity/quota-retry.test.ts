@@ -1,8 +1,15 @@
 import assert from 'node:assert/strict';
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { formatQuotaCountdown, parseAntigravityQuotaWait } from '@agentopsdeck/shared';
 import { AntigravityQuotaRetryManager } from './quota-retry.js';
+import { AntigravityOwnedRuntime } from './sdk-runtime.js';
+import { loadConfig } from '../config.js';
+import { ConnectorUserStore } from '../connector/connector-user-store.js';
+import { DeckStore } from '../projection/deck-store.js';
 import { sdkSessionView } from '../connector/sdk-session-view.js';
 import { DatabaseSync } from 'node:sqlite';
 import { SdkExecutionJournal } from '../connector/sdk-execution-journal.js';
@@ -217,5 +224,157 @@ test('CopilotTranscriptStore and AntigravitySessionProjection refresh lastEventA
     assert.equal(upserts.at(-1)?.lastEventAt, 1_700_000_120_000);
   } finally {
     db.close();
+  }
+});
+
+test('AntigravityQuotaRetryManager catches synchronous throws from onChange and onResume inside timer callbacks', async () => {
+  let changeCalls = 0;
+  let resumeCalls = 0;
+  const uncaught: Error[] = [];
+  const onUncaught = (err: Error) => { uncaught.push(err); };
+  process.on('uncaughtException', onUncaught);
+  const manager = new AntigravityQuotaRetryManager({
+    onChange: () => {
+      changeCalls += 1;
+      if (changeCalls > 1) throw new Error('sync onChange failure');
+    },
+  });
+  try {
+    const now = Date.now();
+    manager.schedule(
+      'antigravity:sync-throw',
+      { retryAt: now + 30, retryAfterMs: 30, detectedAt: now, reason: 'Quota reached', rawDuration: '1s', autoRetry: true },
+      'Continue.',
+      () => {
+        resumeCalls += 1;
+        throw new Error('sync onResume failure');
+      },
+    );
+    await delay(100);
+    assert.equal(resumeCalls, 1);
+    assert.equal(manager.get('antigravity:sync-throw'), undefined);
+    assert.deepEqual(uncaught, []);
+  } finally {
+    process.off('uncaughtException', onUncaught);
+    manager.close();
+  }
+});
+
+test('AntigravityOwnedRuntime quota auto-retry uses enqueueAsync under async-only storage admission without crashing', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'agentopsdeck-agy-quota-async-')));
+  const homeDirectory = join(root, 'private');
+  const workspace = join(root, 'workspace');
+  mkdirSync(homeDirectory, { mode: 0o700 });
+  for (const name of ['config', 'cache', 'data', 'tmp']) mkdirSync(join(homeDirectory, name), { mode: 0o700 });
+  mkdirSync(workspace, { mode: 0o700 });
+
+  const scriptPath = join(root, 'agy-quota-fixture.mjs');
+  const counterFile = join(root, 'turn-count.txt');
+  writeFileSync(scriptPath, `#!/usr/bin/env node
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
+if (process.argv[2] === 'models') {
+  process.stdout.write('gemini-4-neon-high\\tGemini 4 Neon (High)\\n');
+  process.exit(0);
+}
+const sessionId = 'quota-retry-native-session';
+const counterFile = ${JSON.stringify(counterFile)};
+const write = value => process.stdout.write(JSON.stringify(value) + '\\n');
+const update = text => write({ jsonrpc: '2.0', method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } } });
+createInterface({ input: process.stdin }).on('line', line => {
+  const input = JSON.parse(line);
+  if (input.method === 'initialize') {
+    write({ jsonrpc: '2.0', id: input.id, result: { protocolVersion: 1, agentCapabilities: { sessionCapabilities: { resume: {} } } } });
+  } else if (input.method === 'session/new') {
+    write({ jsonrpc: '2.0', id: input.id, result: { sessionId } });
+  } else if (input.method === 'session/resume' || input.method === 'session/set_model') {
+    write({ jsonrpc: '2.0', id: input.id, result: {} });
+  } else if (input.method === 'session/prompt') {
+    const count = existsSync(counterFile) ? Number(readFileSync(counterFile, 'utf8')) : 0;
+    writeFileSync(counterFile, String(count + 1));
+    if (count === 0) {
+      update('⚠ Individual quota reached. Resets in 1s.');
+    } else {
+      update('resumed-after-quota-ok');
+    }
+    write({ jsonrpc: '2.0', id: input.id, result: { stopReason: 'end_turn' } });
+  }
+});
+`, { mode: 0o755 });
+  const wrapper = join(root, 'agy');
+  writeFileSync(wrapper, `#!/bin/sh\nexec "${process.execPath}" "${scriptPath}" "$@"\n`, { mode: 0o755 });
+  chmodSync(wrapper, 0o755);
+
+  const config = loadConfig({
+    AOD_CONNECTOR_TOKENS_FILE: join(root, 'tokens.json'),
+    AOD_CONNECTOR_USERS_DATABASE_FILE: join(root, 'connector.sqlite'),
+    AOD_SESSION_TITLES_FILE: join(root, 'titles.json'),
+    AOD_ANTIGRAVITY_ENABLED: 'true',
+    AOD_ANTIGRAVITY_DEDICATED: 'true',
+    AOD_ANTIGRAVITY_HOME: homeDirectory,
+    AOD_ANTIGRAVITY_WORKSPACE: workspace,
+    AOD_ANTIGRAVITY_COMMAND: wrapper,
+    AOD_ANTIGRAVITY_STARTUP_TIMEOUT_MS: '5000',
+  });
+  assert.ok(config.antigravity);
+
+  const users = new ConnectorUserStore(config.connector.usersDatabaseFile, () => true, { runtimeOwner: true });
+  let asyncAdmissionCalls = 0;
+  // Simulate production Connector async-only storage admission (where sync turns.enqueue throws StorageAdmissionDeferred).
+  (users.turns as unknown as { storageAdmission?: unknown; asyncStorageAdmission?: unknown }).storageAdmission = undefined;
+  (users.turns as unknown as { asyncStorageAdmission?: (bytes: number, write: () => Promise<void>) => Promise<void> }).asyncStorageAdmission = async (_bytes, write) => {
+    asyncAdmissionCalls += 1;
+    await delay(5);
+    await write();
+  };
+
+  const deck = new DeckStore({ sessionTitlesFile: config.sessionTitlesFile });
+  const owned = new AntigravityOwnedRuntime({
+    store: users,
+    config: config.antigravity,
+    projection: deck,
+    authorize: () => true,
+  });
+
+  const uncaught: Error[] = [];
+  const onUncaught = (err: Error) => { uncaught.push(err); };
+  process.on('uncaughtException', onUncaught);
+
+  try {
+    assert.equal(await owned.initialize(), true);
+    const created = owned.commands.createSession('Quota Auto Retry', {
+      authorize: () => {},
+      accept: () => () => {},
+    });
+    const sessionKey = created.key;
+
+    await users.turns.enqueueAsync('antigravity', {
+      id: 'initial-quota-turn',
+      sessionKey,
+      createdAt: Date.now(),
+      payload: { text: 'Start long task', actorId: 'owner', images: [] },
+    });
+    const beforeRetryAdmissions = asyncAdmissionCalls;
+    void owned.driver.wake(sessionKey);
+
+    const deadline = Date.now() + 8_000;
+    let resumedTextSeen = false;
+    while (Date.now() < deadline) {
+      const messages = deck.getMessages(sessionKey);
+      if (messages.some(m => m.role === 'assistant' && m.text.includes('resumed-after-quota-ok'))) {
+        resumedTextSeen = true;
+        break;
+      }
+      await delay(50);
+    }
+
+    assert.equal(resumedTextSeen, true, 'expected quota auto-retry turn to execute and complete');
+    assert.ok(asyncAdmissionCalls > beforeRetryAdmissions, 'expected quota auto-retry to reserve async storage admission');
+    assert.deepEqual(uncaught, []);
+  } finally {
+    process.off('uncaughtException', onUncaught);
+    await owned.close();
+    users.close();
+    rmSync(root, { recursive: true, force: true });
   }
 });
