@@ -31,6 +31,7 @@ import {
   CONNECTOR_PROTOCOL,
   isAodSelfUpdateActivePhase,
   negotiateConnectorProtocol,
+  type AodAutoUpdateSchedulePolicy,
   type AodSelfUpdatePhase,
   type AodSelfUpdateSnapshot,
   type ConnectorCapabilities,
@@ -51,6 +52,7 @@ import {
   formatModelSetStatus,
 } from '../lib/maintenance-controls';
 import { AhpChat } from './AhpChat';
+import { AutoUpdateScheduleControl } from './AutoUpdateScheduleControl';
 import { EnvironmentExecutionSettings } from './ExecutionSetup';
 import { AdmissionMaintenanceControls } from './admission-maintenance';
 import type { ConnectionControlRecovery } from './connection-control-recovery';
@@ -383,6 +385,13 @@ export function NodeDetailWorkbench({
     }
   }, [conn, recovery.epoch, recovery.scope, selfUpdateBusy, tr]);
 
+  const handleRemoteSelfUpdateSchedule = useCallback(async (policy: AodAutoUpdateSchedulePolicy) => {
+    if (!recovery.scope || recovery.epoch !== recoveryEpoch()) return;
+    const res = await api.hubSelfUpdateSchedule(conn.id, newCommandKey(), recovery.scope, policy);
+    setSelfUpdate(res.update);
+    onMetaLoadedRef.current?.(conn.id, { selfUpdate: res.update });
+  }, [conn.id, recovery.epoch, recovery.scope]);
+
   async function runMaintenance(name: string, fn: () => Promise<any>) {
     if (pending.current || !recovery.scope || recovery.epoch !== recoveryEpoch()) return;
     pending.current = true;
@@ -626,6 +635,14 @@ export function NodeDetailWorkbench({
             <p className="mt-2 text-[0.68rem] text-slate-500 dark:text-slate-400">
               {selfUpdate.reason ?? tr('Remote self-update is not enabled on this Connector. Set AOD_SELF_UPDATE_ENABLED=true and AOD_SELF_UPDATE_REPO_DIR on the Connector host, and save a maintenance credential if required.')}
             </p>
+          )}
+          {selfUpdate.enabled && selfUpdate.configured && (
+            <AutoUpdateScheduleControl
+              schedule={selfUpdate.autoUpdateSchedule}
+              disabled={selfUpdateActive || !!selfUpdateBusy}
+              fieldPrefix={`conn-${conn.id}`}
+              onSave={handleRemoteSelfUpdateSchedule}
+            />
           )}
           {selfUpdate.error && (
             <p className="mt-2 rounded-lg bg-red-50 px-2.5 py-1.5 text-[0.7rem] text-red-700 dark:bg-red-950/40 dark:text-red-300">{selfUpdate.error}</p>

@@ -12,7 +12,7 @@ import type { OpenClawMessagesHttp } from '../connector/openclaw-messages-http.j
 import type { CodexMessagesHttp } from '../connector/codex-messages-http.js';
 import type { SdkLocalHttp } from '../connector/sdk-local-http.js';
 import type { InteractionRuntime } from '../commands/interaction-runtime.js';
-import { AGENTOPSDECK_BUILD, CONNECTOR_PROTOCOL, CONNECTOR_PROTOCOL_HEADER, MAX_MESSAGE_CHARS, MAX_TEXT_MESSAGE_BODY_BYTES, parseAntigravitySessionQuotaBudgetPolicy, parseAntigravityWeeklyQuotaGuardPolicy, parseAodSelfUpdateApplyRequest, parseAodSelfUpdateCheckRequest } from '@agentopsdeck/shared';
+import { AGENTOPSDECK_BUILD, CONNECTOR_PROTOCOL, CONNECTOR_PROTOCOL_HEADER, MAX_MESSAGE_CHARS, MAX_TEXT_MESSAGE_BODY_BYTES, parseAntigravitySessionQuotaBudgetPolicy, parseAntigravityWeeklyQuotaGuardPolicy, parseAodAutoUpdateSchedulePolicy, parseAodSelfUpdateApplyRequest, parseAodSelfUpdateCheckRequest } from '@agentopsdeck/shared';
 import { AodSelfUpdateError, AodSelfUpdateService } from '../system/self-update.js';
 import { collectConnectorHostInfo } from '../connector/host-info.js';
 import { registerConnectorMachineHttp } from '../connector/machine-http.js';
@@ -563,6 +563,25 @@ export function registerConnectorRoutes(app: Hono, deps: {
       return c.json({ error: 'self_update_check_failed', update: selfUpdateService.snapshot() }, 503);
     }
   });
+
+  const handleSelfUpdateSchedule = async (c: import('hono').Context) => {
+    const principal = requireScope(c.req.raw, deps.tokens, 'connector:update');
+    if (!principal) return c.json({ error: 'missing connector:update scope' }, 403);
+    c.header('Cache-Control', 'no-store');
+    let rawBody: unknown;
+    try {
+      rawBody = await readJsonBody(c.req.raw, 8192);
+    } catch (error) {
+      if (error instanceof HTTPException && error.status === 413) return error.getResponse();
+      return c.json({ error: 'invalid_self_update_schedule' }, 400);
+    }
+    const policy = parseAodAutoUpdateSchedulePolicy(rawBody);
+    if (!policy) return c.json({ error: 'invalid_self_update_schedule' }, 400);
+    const update = selfUpdateService.updateAutoUpdateSchedule(policy);
+    return c.json({ update });
+  };
+  app.post(`${base}/self-update/schedule`, handleSelfUpdateSchedule);
+  app.put(`${base}/self-update/schedule`, handleSelfUpdateSchedule);
 
   app.post(`${base}/self-update/apply`, async (c) => {
     const principal = requireScope(c.req.raw, deps.tokens, 'connector:update');

@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3939,
+    "totalFiles": 3940,
     "byKind": {
       "config": 64,
       "docs": 71,
       "asset": 8,
       "test": 1881,
-      "runtime": 1901,
+      "runtime": 1902,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 126,
+      "web": 127,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3885,
+      "semantic": 3886,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3904,
+      "no-finding": 3905,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -4798,8 +4798,8 @@
     },
     {
       "path": "apps/server/src/application-system-reads-http.ts",
-      "size": 15721,
-      "sha256": "39832ab7ff8390c189631e6c481e7f5ce01329f0466514e06eb329778f33de11",
+      "size": 17763,
+      "sha256": "f7d965a712b5ba79f3123498abd4b795bace60aee83a8b1f8dea59bd3ead0d8c",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "structural",
@@ -13744,8 +13744,8 @@
     },
     {
       "path": "apps/server/src/connector/async-connector-surface.ts",
-      "sha256": "ee7a68250e70a446ee2bc5498728ec6bd83732ebf62b326ead6b8457bc14fc6e",
-      "size": 53542,
+      "sha256": "ec4f03965f471b5e2f2a69ef61c5309ff06bedb871890b100e4aa2d164789b60",
+      "size": 54831,
       "module": "api-completion",
       "kind": "runtime",
       "depth": "semantic",
@@ -27995,8 +27995,8 @@
     },
     {
       "path": "apps/server/src/hub/connection-control-contract.ts",
-      "size": 5339,
-      "sha256": "e5229ac4fdb7af5a42c0d348cc42d0c01dfda2cd69130848dbe477276b375075",
+      "size": 5800,
+      "sha256": "6be4bd2414046a660f0814da99aa95fd97285592508f15d19c03e531c9e4864f",
       "module": "hub",
       "kind": "runtime",
       "depth": "semantic",
@@ -40345,8 +40345,8 @@
     },
     {
       "path": "apps/server/src/routes/connector.ts",
-      "sha256": "1dfcbce007e1d5961e117ae0cf5906036da79961d027ae5fba06e3d31154d2e7",
-      "size": 104160,
+      "sha256": "13989392cea2cb826b2c3b32e32085da31d670d83aa940d7984305907bfd2701",
+      "size": 105145,
       "module": "api-completion",
       "kind": "runtime",
       "depth": "semantic",
@@ -40917,8 +40917,8 @@
     },
     {
       "path": "apps/server/src/routes/hub-connection-control.ts",
-      "size": 10928,
-      "sha256": "df80e1588ede117c1ee0b7f4b52c954e5a56d16256776c270c85fe9354c3946b",
+      "size": 12154,
+      "sha256": "36db3cfc12d55dfcdf300aacaa7a73adb6d3fa5f6028d861499ea8963bc27b98",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -43619,8 +43619,8 @@
     },
     {
       "path": "apps/server/src/routes/hub.ts",
-      "size": 98381,
-      "sha256": "8f31a6c09a512564131f6e87ad123deafe1f51f1d234911708b578eca5f90ffc",
+      "size": 98992,
+      "sha256": "d4d1f32a82b473810d27b2b161106b0a90179709a55e277dd8ffdc361fbe0e92",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -46347,8 +46347,8 @@
     },
     {
       "path": "apps/server/src/system/self-update.test.ts",
-      "size": 36550,
-      "sha256": "dc1431a57fd73ae7874f928d7f3e740e360a18af9e1c56a93e09ba61ad2a2304",
+      "size": 40863,
+      "sha256": "efe384e95637188757218efcac8d8c6402feaa2630ab9a7fa08ed3e91b94f2be",
       "module": "server",
       "kind": "test",
       "depth": "semantic",
@@ -46361,8 +46361,8 @@
     },
     {
       "path": "apps/server/src/system/self-update.ts",
-      "size": 59568,
-      "sha256": "8580328b637b200d3e83b703bf193a988113f8687289e742068cb363d2c4b564",
+      "size": 67755,
+      "sha256": "49d9513a8b4b58ca3479b22c46e1e98d8c281865afb16037eabf0207b3257f5f",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -47109,8 +47109,8 @@
     },
     {
       "path": "apps/web/src/api.ts",
-      "size": 136006,
-      "sha256": "179ed3d8b6398c3fa8a15e416dbeaeee7e42101dd80f2689e6bd8038f82f42ba",
+      "size": 136887,
+      "sha256": "8558d618ba00efec3bd68fb1eeb62b7b239270719c9fe020105266c5fa56dbea",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -47310,8 +47310,8 @@
     },
     {
       "path": "apps/web/src/components/AodSelfUpdatePanel.tsx",
-      "size": 22008,
-      "sha256": "16a5621add3ecc3bc02948086cf0da844287797e7eb362f481699c50b68882f3",
+      "size": 22541,
+      "sha256": "449ce120dc18b3c15706451f3cbc86a34c3bbe4f369c30b4521d86da8edb5cb9",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -47370,6 +47370,20 @@
         "manual-i18n-non-jsx-and-ui-semantics-review"
       ],
       "notes": "[\"全文检查 switch/aria-checked、动态 label/t；只是显式 onChange 回调，不自己滚动或发请求。\",\"不能据本控件推断 messages 的实际 auto-scroll/focus 浏览器行为通过；大型父滚动链待审。\"]",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/components/AutoUpdateScheduleControl.tsx",
+      "size": 8278,
+      "sha256": "71ca548ff2dadd6853c670d6ea134e55df1198b28757cfcbc5f2d42ad4bc4d8c",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -48080,8 +48094,8 @@
     },
     {
       "path": "apps/web/src/components/NodeDetailWorkbench.tsx",
-      "size": 58900,
-      "sha256": "a9edab4d5a328b0046783f9e94e899cbdec14eb4bfefae4132cdaeaf8c5d6cc1",
+      "size": 59774,
+      "sha256": "c9f0d47ef5762444680b111c00a5732f5b16941afd78608b26fcf1ff407833b7",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -57412,8 +57426,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 355965,
-      "sha256": "6f02e34384c0a32156486da0e14301f0dd9fd73c45b7a0609c13888a02aa4bfa",
+      "size": 357282,
+      "sha256": "63596687b1cb12a2be3c825a7a234b459b9ce3c4f7e6cbae736a891d7ed0d4f8",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -63287,8 +63301,8 @@
     },
     {
       "path": "docs/api/openapi.json",
-      "size": 592604,
-      "sha256": "a8016fc89a29a2e4adeb35d94bc505f2f448889f4c21e1388d6ac01ef908981f",
+      "size": 600050,
+      "sha256": "b212dabc45a307b0f558f6e9bbb62c9c26e52130e471919f49e22d3c13c6e003",
       "module": "release-boundary",
       "kind": "config",
       "depth": "structural",
@@ -66288,8 +66302,8 @@
     },
     {
       "path": "packages/shared/src/index.ts",
-      "size": 21828,
-      "sha256": "daebf267b604bc1c1ba036b98b08a113b84947fb3569407252d0e3e5b5d2fbf0",
+      "size": 21972,
+      "sha256": "f9f6a33e0f56d9021c8e322d754a40a5ce5c1bc5658bbd8a910937541a187808",
       "module": "governance",
       "kind": "runtime",
       "depth": "structural",
@@ -66507,8 +66521,8 @@
     },
     {
       "path": "packages/shared/src/self-update.ts",
-      "size": 9524,
-      "sha256": "6f057e6c961d66764d266833e6ec2bc879cf834097fdfa5a11f8a6f441cf5df5",
+      "size": 11819,
+      "sha256": "118dbe45014ff3f472ac3e8f1b57bb43d9641156eb2bf3b67af0217171d49dc7",
       "module": "shared",
       "kind": "runtime",
       "depth": "semantic",

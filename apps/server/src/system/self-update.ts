@@ -8,13 +8,17 @@ import { promisify } from 'node:util';
 import {
   AGENTOPSDECK_BUILD,
   AGENTOPSDECK_VERSION,
+  DEFAULT_AOD_AUTO_UPDATE_SCHEDULE,
   channelToDefaultBranch,
   isAodReleaseChannel,
   isAodSelfUpdateActivePhase,
   isNewerReleaseTag,
   isSafeGitBranchName,
+  parseAodAutoUpdateSchedulePolicy,
   parseReleaseTag,
   selectLatestReleaseTagForChannel,
+  type AodAutoUpdateSchedulePolicy,
+  type AodAutoUpdateScheduleStatus,
   type AodDetachedRuntimesStatus,
   type AodReleaseChannel,
   type AodRuntimeDaemonStatus,
@@ -106,6 +110,7 @@ export type SelfUpdateDependencies = {
   scheduleRestart?: (unit: string) => void;
   verifyRepoDir?: (repoDir: string) => boolean;
   initialAutoCheckDelayMs?: number;
+  autoUpdateTickIntervalMs?: number;
   getActiveSessions?: () => Promise<SelfUpdateActiveSession[]> | SelfUpdateActiveSession[];
   getDetachedRuntimes?: () => AodDetachedRuntimesStatus | undefined;
   resumeSession?: (entry: RestartResumeLedgerEntry, prompt: string) => Promise<boolean>;
@@ -142,6 +147,10 @@ type PersistedSelfUpdateState = {
   drainStartedAt?: number;
   drainTimeoutMs?: number;
   resumedSessions?: string[];
+  autoUpdateSchedule?: AodAutoUpdateSchedulePolicy;
+  lastScheduledCheckAt?: number;
+  lastAutoApplyAt?: number;
+  lastAutoApplySkippedReason?: string;
   error?: string;
   logs: string[];
 };
@@ -440,12 +449,16 @@ export class AodSelfUpdateService {
   private readonly resumeRetryIntervalMs: number;
   private readonly resumeMaxAttempts: number;
   private readonly resumePrompt: string;
+  private readonly autoUpdateTickIntervalMsOverride: number | undefined;
   private state: PersistedSelfUpdateState;
   private activeJob: Promise<void> | undefined;
   private activeCheck: Promise<AodSelfUpdateSnapshot> | undefined;
   private activeTagCheck: Promise<AodSelfUpdateSnapshot> | undefined;
   private autoCheckInitialTimer: NodeJS.Timeout | undefined;
   private autoCheckTimer: NodeJS.Timeout | undefined;
+  private scheduledAutoUpdateTimer: NodeJS.Timeout | undefined;
+  private scheduledIdleSince: number | undefined;
+  private activeScheduleTick: Promise<{ checked: boolean; applied: boolean; reason?: string }> | undefined;
   private resumeStartupTimer: NodeJS.Timeout | undefined;
   private resumeAttempts = 0;
   private activeResumePass: Promise<string[]> | undefined;
@@ -475,9 +488,11 @@ export class AodSelfUpdateService {
     this.resumeRetryIntervalMs = Math.max(10, deps.resumeRetryIntervalMs ?? DEFAULT_RESUME_RETRY_INTERVAL_MS);
     this.resumeMaxAttempts = Math.max(1, deps.resumeMaxAttempts ?? DEFAULT_RESUME_MAX_ATTEMPTS);
     this.resumePrompt = deps.resumePrompt ?? DEFAULT_RESUME_PROMPT;
+    this.autoUpdateTickIntervalMsOverride = deps.autoUpdateTickIntervalMs;
     this.state = this.loadState();
     this.reconcileOnStartup();
     this.startAutoCheckScheduler(deps.initialAutoCheckDelayMs ?? INITIAL_AUTO_CHECK_DELAY_MS);
+    this.armScheduledAutoUpdateTimer();
     this.scheduleStartupResumePass();
   }
 
@@ -623,6 +638,137 @@ export class AodSelfUpdateService {
     return { accepted: true, update: this.snapshot() };
   }
 
+  private effectiveAutoUpdatePolicy(): AodAutoUpdateSchedulePolicy {
+    if (this.state.autoUpdateSchedule) {
+      return { ...this.state.autoUpdateSchedule };
+    }
+    return {
+      ...DEFAULT_AOD_AUTO_UPDATE_SCHEDULE,
+      channel: this.activeChannel(),
+    };
+  }
+
+  updateAutoUpdateSchedule(policy: AodAutoUpdateSchedulePolicy): AodSelfUpdateSnapshot {
+    this.state.autoUpdateSchedule = { ...policy };
+    this.state.channel = policy.channel;
+    this.scheduledIdleSince = undefined;
+    delete this.state.lastAutoApplySkippedReason;
+    this.appendLog(
+      policy.enabled
+        ? `Scheduled auto-update enabled (${policy.channel}, check every ${policy.checkIntervalHours}h, ${policy.autoApplyWhenIdle ? `auto-apply after ${policy.idleMinMinutes}m idle` : 'check only'}).`
+        : 'Scheduled auto-update disabled.',
+    );
+    this.persistState();
+    this.armScheduledAutoUpdateTimer();
+    return this.snapshot();
+  }
+
+  private armScheduledAutoUpdateTimer(): void {
+    if (this.scheduledAutoUpdateTimer) {
+      clearInterval(this.scheduledAutoUpdateTimer);
+      this.scheduledAutoUpdateTimer = undefined;
+    }
+    if (this.closed) return;
+    const policy = this.state.autoUpdateSchedule;
+    if (!policy?.enabled || !this.isConfigured().configured) return;
+    const tickMs = this.autoUpdateTickIntervalMsOverride !== undefined
+      ? Math.max(10, this.autoUpdateTickIntervalMsOverride)
+      : Math.min(60_000, Math.max(15_000, Math.floor((policy.idleMinMinutes * 60_000) / 2)));
+    this.scheduledAutoUpdateTimer = setInterval(() => {
+      if (this.closed) return;
+      void this.runScheduledAutoUpdateTick().catch(() => {
+        /* Scheduled checks are best-effort; transient errors retry on next tick */
+      });
+    }, tickMs);
+    this.scheduledAutoUpdateTimer.unref?.();
+  }
+
+  async runScheduledAutoUpdateTick(signal?: AbortSignal): Promise<{ checked: boolean; applied: boolean; reason?: string }> {
+    if (this.closed) return { checked: false, applied: false, reason: 'closed' };
+    if (this.activeScheduleTick) return this.activeScheduleTick;
+    const run = (async (): Promise<{ checked: boolean; applied: boolean; reason?: string }> => {
+      const policy = this.state.autoUpdateSchedule;
+      if (!policy?.enabled) return { checked: false, applied: false, reason: 'disabled' };
+      if (!this.isConfigured().configured) return { checked: false, applied: false, reason: 'not_configured' };
+      if (this.activeJob || this.activeCheck || isAodSelfUpdateActivePhase(this.state.phase)) {
+        return { checked: false, applied: false, reason: 'busy' };
+      }
+
+      const nowMs = this.now();
+      const intervalMs = policy.checkIntervalHours * 3_600_000;
+      const lastCheck = this.state.lastScheduledCheckAt ?? 0;
+      let checked = false;
+      if (lastCheck === 0 || nowMs - lastCheck >= intervalMs) {
+        try {
+          await this.check(signal, { channel: policy.channel });
+          this.state.lastScheduledCheckAt = this.now();
+          checked = true;
+          this.persistState();
+        } catch {
+          return { checked: false, applied: false, reason: 'check_failed' };
+        }
+      }
+
+      if (this.closed) return { checked, applied: false, reason: 'closed' };
+      if (!policy.autoApplyWhenIdle) {
+        this.scheduledIdleSince = undefined;
+        return { checked, applied: false, reason: 'auto_apply_disabled' };
+      }
+
+      const hasPendingUpdate = (this.state.behindCount ?? 0) > 0;
+      if (!hasPendingUpdate) {
+        this.scheduledIdleSince = undefined;
+        if (this.state.lastAutoApplySkippedReason) {
+          delete this.state.lastAutoApplySkippedReason;
+          this.persistState();
+        }
+        return { checked, applied: false, reason: 'up_to_date' };
+      }
+
+      if (this.state.workingTreeDirty) {
+        this.scheduledIdleSince = undefined;
+        this.state.lastAutoApplySkippedReason = 'working_tree_dirty';
+        this.persistState();
+        return { checked, applied: false, reason: 'working_tree_dirty' };
+      }
+
+      const { drainable } = await this.queryDrainableSessionsSafe();
+      if (this.closed) return { checked, applied: false, reason: 'closed' };
+      if (drainable.length > 0) {
+        this.scheduledIdleSince = undefined;
+        if (this.state.lastAutoApplySkippedReason !== 'active_sessions') {
+          this.state.lastAutoApplySkippedReason = 'active_sessions';
+          this.persistState();
+        }
+        return { checked, applied: false, reason: 'active_sessions' };
+      }
+
+      const idleCheckNow = this.now();
+      if (this.scheduledIdleSince === undefined) {
+        this.scheduledIdleSince = idleCheckNow;
+      }
+      const requiredIdleMs = policy.idleMinMinutes * 60_000;
+      if (idleCheckNow - this.scheduledIdleSince < requiredIdleMs) {
+        if (this.state.lastAutoApplySkippedReason !== 'waiting_idle_window') {
+          this.state.lastAutoApplySkippedReason = 'waiting_idle_window';
+          this.persistState();
+        }
+        return { checked, applied: false, reason: 'waiting_idle_window' };
+      }
+
+      this.scheduledIdleSince = undefined;
+      this.state.lastAutoApplyAt = idleCheckNow;
+      delete this.state.lastAutoApplySkippedReason;
+      this.appendLog(`Scheduled auto-update applying ${policy.channel} update while idle (${policy.idleMinMinutes}m idle window satisfied).`);
+      this.startUpdate({ channel: policy.channel });
+      return { checked, applied: true };
+    })().finally(() => {
+      if (this.activeScheduleTick === run) this.activeScheduleTick = undefined;
+    });
+    this.activeScheduleTick = run;
+    return run;
+  }
+
   private startAutoCheckScheduler(initialDelayMs: number): void {
     const intervalMs = this.config.autoCheckIntervalMs ?? 0;
     if (intervalMs <= 0) return;
@@ -676,6 +822,13 @@ export class AodSelfUpdateService {
         ...(typeof raw.drainStartedAt === 'number' ? { drainStartedAt: raw.drainStartedAt } : {}),
         ...(typeof raw.drainTimeoutMs === 'number' ? { drainTimeoutMs: raw.drainTimeoutMs } : {}),
         ...(Array.isArray(raw.resumedSessions) ? { resumedSessions: raw.resumedSessions.filter((s): s is string => typeof s === 'string') } : {}),
+        ...(() => {
+          const parsedPolicy = parseAodAutoUpdateSchedulePolicy(raw.autoUpdateSchedule);
+          return parsedPolicy ? { autoUpdateSchedule: parsedPolicy } : {};
+        })(),
+        ...(typeof raw.lastScheduledCheckAt === 'number' ? { lastScheduledCheckAt: raw.lastScheduledCheckAt } : {}),
+        ...(typeof raw.lastAutoApplyAt === 'number' ? { lastAutoApplyAt: raw.lastAutoApplyAt } : {}),
+        ...(typeof raw.lastAutoApplySkippedReason === 'string' ? { lastAutoApplySkippedReason: raw.lastAutoApplySkippedReason } : {}),
         ...(typeof raw.error === 'string' ? { error: raw.error } : {}),
         logs: Array.isArray(raw.logs) ? raw.logs.filter((line): line is string => typeof line === 'string').slice(-MAX_LOG_LINES) : [],
       };
@@ -838,6 +991,22 @@ export class AodSelfUpdateService {
       ...(this.state.resumedSessions !== undefined && this.state.resumedSessions.length > 0 ? { resumedSessions: [...this.state.resumedSessions] } : {}),
       ...(this.getDaemonStatus ? { daemonStatus: this.getDaemonStatus() } : {}),
       ...(detachedRuntimes ? { detachedRuntimes } : {}),
+      autoUpdateSchedule: ((): AodAutoUpdateScheduleStatus => {
+        const policy = this.effectiveAutoUpdatePolicy();
+        const intervalMs = policy.checkIntervalHours * 3_600_000;
+        const nextCheck = policy.enabled
+          ? (this.state.lastScheduledCheckAt ? this.state.lastScheduledCheckAt + intervalMs : this.now())
+          : undefined;
+        return {
+          policy,
+          ...(this.state.lastScheduledCheckAt !== undefined ? { lastScheduledCheckAt: this.state.lastScheduledCheckAt } : {}),
+          ...(nextCheck !== undefined ? { nextScheduledCheckAt: nextCheck } : {}),
+          ...(this.scheduledIdleSince !== undefined ? { idleSince: this.scheduledIdleSince } : {}),
+          ...(policy.enabled && policy.autoApplyWhenIdle && (this.state.behindCount ?? 0) > 0 ? { pendingApply: true } : {}),
+          ...(this.state.lastAutoApplyAt !== undefined ? { lastAutoApplyAt: this.state.lastAutoApplyAt } : {}),
+          ...(this.state.lastAutoApplySkippedReason !== undefined ? { lastAutoApplySkippedReason: this.state.lastAutoApplySkippedReason } : {}),
+        };
+      })(),
       ...(this.state.error !== undefined ? { error: this.state.error } : {}),
       logs: [...this.state.logs],
     };
@@ -1364,6 +1533,10 @@ export class AodSelfUpdateService {
     if (this.autoCheckTimer) {
       clearInterval(this.autoCheckTimer);
       this.autoCheckTimer = undefined;
+    }
+    if (this.scheduledAutoUpdateTimer) {
+      clearInterval(this.scheduledAutoUpdateTimer);
+      this.scheduledAutoUpdateTimer = undefined;
     }
     if (this.resumeStartupTimer) {
       clearTimeout(this.resumeStartupTimer);

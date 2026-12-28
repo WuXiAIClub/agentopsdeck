@@ -39,6 +39,7 @@ export { AGENTOPSDECK_VERSION, AGENTOPSDECK_PRODUCT_NAME, CONNECTOR_PROTOCOL, CO
 export { AGENTOPSDECK_BUILD } from './build-info.generated.js';
 export {
   AOD_SELF_UPDATE_ACTIVE_PHASES,
+  DEFAULT_AOD_AUTO_UPDATE_SCHEDULE,
   channelToDefaultBranch,
   compareReleaseTags,
   isAodReleaseChannel,
@@ -46,11 +47,14 @@ export {
   isNewerReleaseTag,
   isPreviewReleaseTag,
   isSafeGitBranchName,
+  parseAodAutoUpdateSchedulePolicy,
   parseAodSelfUpdateApplyRequest,
   parseAodSelfUpdateCheckRequest,
   parseReleaseTag,
   selectLatestReleaseTag,
   selectLatestReleaseTagForChannel,
+  type AodAutoUpdateSchedulePolicy,
+  type AodAutoUpdateScheduleStatus,
   type AodDetachedRuntimeStatus,
   type AodDetachedRuntimesStatus,
   type AodReleaseChannel,

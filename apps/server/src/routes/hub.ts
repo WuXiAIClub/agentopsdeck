@@ -862,6 +862,13 @@ export function registerHubRoutes(app: Hono, deps: {
     const { idempotencyKey: _ignored, ...rest } = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
     return proxyConnectorControl(c, deps, 'POST', 'self-update/apply', 'connector.update.requested', rest, true);
   });
+  const handleConnectorSelfUpdateSchedule = async (c: import('hono').Context) => {
+    const raw = await c.req.json().catch(() => ({})) as Record<string, unknown>;
+    const { idempotencyKey: _ignored, ...rest } = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    return proxyConnectorControl(c, deps, 'POST', 'self-update/schedule', 'connector.update.requested', rest, true);
+  };
+  app.post(`${base}/connections/:connectionId/self-update/schedule`, handleConnectorSelfUpdateSchedule);
+  app.put(`${base}/connections/:connectionId/self-update/schedule`, handleConnectorSelfUpdateSchedule);
   }
   // Do not translate legacy writes into new commands: the caller may already
   // have dispatched the old request and has no durable recovery identity.
