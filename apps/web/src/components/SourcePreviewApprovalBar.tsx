@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Lock } from 'lucide-react';
 import type { ChatMessage } from '@agentopsdeck/shared';
 import { apiBaseUrl, recoveryScope, sourcePreviewApproval, sourcePreviewUrl } from '../api';
@@ -13,10 +13,14 @@ type ApprovalTarget = {
   keys: string[];
 };
 
+const APPROVAL_CONCURRENCY = 4;
+
 export function SourcePreviewApprovalBar({ media }: { media: ChatMessage['media'] }) {
   const { t: tr } = useI18n();
   const scope = recoveryScope();
   const fedBinding = useFederatedBinding();
+  const barRef = useRef<HTMLDivElement>(null);
+  const rafNotifyRef = useRef<number | undefined>(undefined);
   const targets = useMemo<ApprovalTarget[]>(() => {
     if (!media?.length) return [];
     const origin = window.location.origin;
@@ -48,49 +52,85 @@ export function SourcePreviewApprovalBar({ media }: { media: ChatMessage['media'
   const [tick, setTick] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [frozenPending, setFrozenPending] = useState<ApprovalTarget[] | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
     if (!targets.length) return;
-    const notify = () => setTick(value => value + 1);
+    // Coalesce burst cache updates into at most one React re-render per frame.
+    const notify = () => {
+      if (rafNotifyRef.current !== undefined) return;
+      rafNotifyRef.current = requestAnimationFrame(() => {
+        rafNotifyRef.current = undefined;
+        setTick(value => value + 1);
+      });
+    };
     const unsubscribes = targets.flatMap(target => target.keys.map(key => sourcePreviewCache.subscribe(key, notify)));
-    return () => { for (const unsubscribe of unsubscribes) unsubscribe(); };
+    return () => {
+      if (rafNotifyRef.current !== undefined) {
+        cancelAnimationFrame(rafNotifyRef.current);
+        rafNotifyRef.current = undefined;
+      }
+      for (const unsubscribe of unsubscribes) unsubscribe();
+    };
   }, [targets]);
 
-  const pending = useMemo(() => {
+  const livePending = useMemo(() => {
     void tick;
     return targets.filter(target => target.keys.some(key => sourcePreviewCache.peek(key)?.canApprove === true));
   }, [targets, tick]);
+  const pending = busy !== null && frozenPending ? frozenPending : livePending;
 
   const approveTargets = useCallback(async (items: ApprovalTarget[], mode: string) => {
     if (!items.length || busy) return;
     const activeScope = recoveryScope();
+    const container = barRef.current?.closest<HTMLElement>('.message-selection-surface');
+    const anchor = barRef.current?.closest<HTMLElement>('[data-message-search-id], [data-mounted-msg-id], .desktop-message-with-tools') ?? barRef.current;
+    const topBefore = anchor?.getBoundingClientRect().top;
+    const restoreAnchor = () => {
+      if (!container || !anchor || topBefore === undefined || !anchor.isConnected) return;
+      const delta = anchor.getBoundingClientRect().top - topBefore;
+      if (Math.abs(delta) > 0.5) {
+        container.scrollTop += delta;
+      }
+    };
+    if (container) {
+      container.dispatchEvent(new CustomEvent('agentopsdeck:preserve-scroll-anchor', { detail: { durationMs: 1200 } }));
+    }
+
     setBusy(mode);
+    setFrozenPending(livePending);
     setError('');
-    setProgress(items.length > 1 ? { done: 0, total: items.length } : null);
     let lastError = '';
     try {
-      for (let i = 0; i < items.length; i++) {
+      for (let i = 0; i < items.length; i += APPROVAL_CONCURRENCY) {
         if (activeScope !== recoveryScope()) return;
-        const target = items[i]!;
-        try {
-          await sourcePreviewApproval(target.url, true);
-          if (activeScope !== recoveryScope()) return;
-          await Promise.all(
-            target.keys.map(key => sourcePreviewCache.load(key, signal => sourcePreviewUrl(target.url, signal), true)),
-          );
-        } catch (err) {
-          lastError = err instanceof Error ? err.message : tr('Source approval was not confirmed.');
+        const batch = items.slice(i, i + APPROVAL_CONCURRENCY);
+        const results = await Promise.allSettled(
+          batch.map(async target => {
+            await sourcePreviewApproval(target.url, true);
+            if (activeScope !== recoveryScope()) return;
+            await Promise.all(
+              target.keys.map(key => sourcePreviewCache.load(key, signal => sourcePreviewUrl(target.url, signal), true)),
+            );
+          }),
+        );
+        for (const result of results) {
+          if (result.status === 'rejected') {
+            lastError = result.reason instanceof Error ? result.reason.message : tr('Source approval was not confirmed.');
+          }
         }
-        if (items.length > 1) setProgress({ done: i + 1, total: items.length });
       }
       if (lastError && activeScope === recoveryScope()) setError(lastError);
     } finally {
+      setFrozenPending(null);
       setBusy(null);
-      setProgress(null);
+      requestAnimationFrame(() => {
+        restoreAnchor();
+        requestAnimationFrame(restoreAnchor);
+      });
     }
-  }, [busy, tr]);
+  }, [busy, livePending, tr]);
 
   if (!pending.length) return null;
 
@@ -99,7 +139,7 @@ export function SourcePreviewApprovalBar({ media }: { media: ChatMessage['media'
   const isAllBusy = busy === 'all';
 
   return (
-    <div className="source-approval-bar" role="region" aria-label={tr('Preview permission required')}>
+    <div ref={barRef} className="source-approval-bar" role="region" aria-label={tr('Preview permission required')}>
       <div className="source-approval-bar-row">
         <span className="source-approval-bar-icon" aria-hidden="true">
           <Lock size={13} />
@@ -131,7 +171,7 @@ export function SourcePreviewApprovalBar({ media }: { media: ChatMessage['media'
             onClick={() => void approveTargets(pending, 'all')}
           >
             {isAllBusy
-              ? (progress ? tr('Allowing ({done}/{total})…', progress) : tr('Allowing preview…'))
+              ? tr('Allowing preview…')
               : tr(isSingle ? 'Allow preview' : 'Allow all previews')}
           </button>
         </div>

@@ -1,5 +1,5 @@
 import { useI18n, translate } from '../lib/i18n';
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ChatMessageMedia, SourceReference } from '@agentopsdeck/shared';
 import { apiBaseUrl, recoveryScope, sourcePreviewUrl, sourcePreviewApproval } from '../api';
 import { rewriteFederatedApiPath, useFederatedBinding } from '../lib/federated-scope';
@@ -57,6 +57,34 @@ function InlineSourceReferencePreview({ reference, media, children, deferApprova
     if (!navigator.clipboard) { setCopied('Copy unavailable'); return; }
     void navigator.clipboard.writeText(text).then(() => setCopied('Copied'), () => setCopied('Copy unavailable'));
   };
+  const preserveScrollAnchor = React.useCallback((durationMs = 450) => {
+    const el = root.current;
+    const container = el?.closest<HTMLElement>('.message-selection-surface');
+    if (!el || !container) return;
+    container.dispatchEvent(new CustomEvent('agentopsdeck:preserve-scroll-anchor', { detail: { durationMs } }));
+    const anchor = el.closest<HTMLElement>('[data-message-search-id], [data-mounted-msg-id], .desktop-message-with-tools') ?? el;
+    const topBefore = anchor.getBoundingClientRect().top;
+    return () => {
+      if (!anchor.isConnected) return;
+      const delta = anchor.getBoundingClientRect().top - topBefore;
+      if (Math.abs(delta) > 0.5) container.scrollTop += delta;
+    };
+  }, []);
+  const hadPreviewRef = useRef(Boolean(preview));
+  const pendingRestoreRef = useRef<(() => void) | undefined>(undefined);
+  useLayoutEffect(() => {
+    const hasPreview = Boolean(preview);
+    if (hasPreview && !hadPreviewRef.current) {
+      root.current?.closest<HTMLElement>('.message-selection-surface')
+        ?.dispatchEvent(new CustomEvent('agentopsdeck:preserve-scroll-anchor', { detail: { durationMs: 400 } }));
+    }
+    hadPreviewRef.current = hasPreview;
+    const restore = pendingRestoreRef.current;
+    if (restore) {
+      pendingRestoreRef.current = undefined;
+      requestAnimationFrame(restore);
+    }
+  }, [preview, expanded, collapsed]);
   const approval = async (approve: boolean) => {
     if (!media || !key || approving || (approve && !canApprove)) return;
     const scope = recoveryScope();
@@ -64,12 +92,20 @@ function InlineSourceReferencePreview({ reference, media, children, deferApprova
       description: `${reference.path}\n${tr('Only this file in the current session. Access expires in one hour or on restart.')}`,
       confirmLabel: tr('Revoke access') })) return;
     if (scope !== recoveryScope()) return;
+    pendingRestoreRef.current = preserveScrollAnchor(650);
     setApproving(true); setApprovalError('');
     try {
       await sourcePreviewApproval(media.url, approve);
       if (scope === recoveryScope()) await sourcePreviewCache.load(key, signal => sourcePreviewUrl(media.url, signal), true);
     } catch (error) { setApprovalError(error instanceof Error ? error.message : tr('Source approval was not confirmed.')); }
-    finally { setApproving(false); }
+    finally {
+      setApproving(false);
+      const restore = pendingRestoreRef.current;
+      if (restore) {
+        pendingRestoreRef.current = undefined;
+        requestAnimationFrame(restore);
+      }
+    }
   };
   useEffect(() => {
     if (root.current) return observeOnceVisible(root.current, () => setVisible(true));
@@ -161,7 +197,7 @@ function InlineSourceReferencePreview({ reference, media, children, deferApprova
       <span className="source-inline-icon" aria-hidden="true">&lt;/&gt;</span>
       <span className="source-inline-name" title={reference.path}>{reference.path.split(/[\\/]/).at(-1)}<span className="source-inline-location">:{reference.line}</span></span>
       <span className="source-inline-readonly">{tr("READ ONLY")}</span>
-      <button type="button" className="source-preview-toggle" aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)}>{collapsed ? tr("Show preview") : tr("Hide preview")}</button>
+      <button type="button" className="source-preview-toggle" aria-expanded={!collapsed} onClick={() => { pendingRestoreRef.current = preserveScrollAnchor(320); setCollapsed(value => !value); }}>{collapsed ? tr("Show preview") : tr("Hide preview")}</button>
     </span>
     {!collapsed ? <>
     <span className="source-inline-path" title={reference.path}>{reference.path}</span>
@@ -171,7 +207,7 @@ function InlineSourceReferencePreview({ reference, media, children, deferApprova
       <span title={preview && !preview.temporaryApproval ? tr('Preview cached in this tab for up to 5 minutes; refresh to read the current Connector file') : undefined}>{children}{preview ? ` · ${tr(preview.temporaryApproval ? 'Temporary file access' : 'cached preview')}` : ''}</span>
       <span className="source-inline-actions">
         {preview?.temporaryApproval && canMutateApproval ? <button type="button" disabled={approving} onClick={() => void approval(false)}>{tr('Revoke access')}</button> : null}
-        {preview ? <><button type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{tr(expanded ? 'Collapse' : 'Expand')}</button>
+        {preview ? <><button type="button" aria-expanded={expanded} onClick={() => { pendingRestoreRef.current = preserveScrollAnchor(320); setExpanded(value => !value); }}>{tr(expanded ? 'Collapse' : 'Expand')}</button>
           <button type="button" onClick={() => copy(preview.text)}>{tr(copied || 'Copy')}</button></> : null}
         {media && key ? <button type="button" disabled={entry?.loading} onClick={() => {
           void sourcePreviewCache.load(key, signal => sourcePreviewUrl(media.url, signal), true);

@@ -100,10 +100,11 @@ export function createSourcePreviewCache(storage: () => Storage | undefined, now
       remove(key);
     }
   }
-  function put(key: string, entry: Entry) {
+  function put(key: string, entry: Entry, shouldPersist = true) {
     remember(key, entry);
     trim();
-    persist(); emit(key);
+    if (shouldPersist) persist();
+    emit(key);
   }
   const cache = {
     subscribe(key: string | undefined, listener: () => void) {
@@ -178,7 +179,21 @@ export function createSourcePreviewCache(storage: () => Storage | undefined, now
       }).finally(() => { if (pending.get(key) === request) pending.delete(key); });
       // Publish only after installing the actual promise: a listener may
       // synchronously request this same preview or revoke its scope.
-      put(key, { ...(previous?.preview ? { preview: previous.preview } : {}), loading: true, savedAt: now() });
+      // Preserve error/canApprove while loading so inline chips do not flash
+      // into tall skeletons (double layout shift) before code arrives.
+      put(
+        key,
+        {
+          ...(previous?.preview
+            ? { preview: previous.preview }
+            : previous?.error
+              ? { error: previous.error, ...(previous.canApprove ? { canApprove: true } : {}) }
+              : {}),
+          loading: true,
+          savedAt: now(),
+        },
+        Boolean(previous?.preview),
+      );
       return request.promise;
     },
     clear(matches: (key: string) => boolean = () => true) {

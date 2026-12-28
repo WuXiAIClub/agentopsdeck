@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3949,
+    "totalFiles": 3950,
     "byKind": {
       "config": 64,
       "docs": 71,
       "asset": 8,
       "test": 1884,
-      "runtime": 1908,
+      "runtime": 1909,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 132,
+      "web": 133,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3895,
+      "semantic": 3896,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3914,
+      "no-finding": 3915,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -47700,8 +47700,8 @@
     },
     {
       "path": "apps/web/src/components/FederatedSessionsHost.tsx",
-      "size": 31955,
-      "sha256": "c92cd363867a4df9a05a8a78a98a535f81ffab6685cf2252f8ac66d2000d7da9",
+      "size": 32834,
+      "sha256": "ca0c8d00d81aef4c326ca991e8585b880366994cd3655ed105d25e986518dcb4",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -48424,6 +48424,20 @@
       "path": "apps/web/src/components/QuickShareSessionDialog.tsx",
       "size": 9820,
       "sha256": "0d1de23c0de21594760cee26c08d71904ca7821a81ce3d4a6b730bd5bbcc68d1",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/components/RemoteSessionControls.tsx",
+      "size": 21849,
+      "sha256": "4f735553a33a3494819ef7b7f3a9510f0174e64d1dbf7a8c67cc5c4297af714d",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -49217,8 +49231,8 @@
     },
     {
       "path": "apps/web/src/components/SourcePreviewApprovalBar.tsx",
-      "size": 6256,
-      "sha256": "b356a65ac8b8df24635e9cb35e889100c330de42cd7baa2c904e9b6047fd0a4e",
+      "size": 7863,
+      "sha256": "4a0a8861eec8294da93fa860c4a04a40ee448d9d7ca55e95f8cdc8ddb6b589ad",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -49251,8 +49265,8 @@
     },
     {
       "path": "apps/web/src/components/SourceReferencePreviewContent.tsx",
-      "size": 12820,
-      "sha256": "0e4822e410737e5ca123fc949438158c5bba0c9ea6503c986fba2ca4b2723307",
+      "size": 14575,
+      "sha256": "49e0e29981feebd1ecb757dba57279631cab5aad522e6bec43418a645aec023f",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -52546,8 +52560,8 @@
     },
     {
       "path": "apps/web/src/lib/federated-scope.test.ts",
-      "size": 6271,
-      "sha256": "3e10aee01f02ae52053efff1d76449144bffcdabba6e0b66cb55b0274f311f74",
+      "size": 7501,
+      "sha256": "9d4147772c442b6ef63c8aeb651d2b94c1b0bd4f97769ba5174083143b15e296",
       "module": "web",
       "kind": "test",
       "depth": "semantic",
@@ -56898,8 +56912,8 @@
     },
     {
       "path": "apps/web/src/lib/source-preview-cache.ts",
-      "size": 10039,
-      "sha256": "48f8519172fd6c243d7f98e8c15ce196bf72957e6f6940453c79e23bb067c1c3",
+      "size": 10486,
+      "sha256": "7477a70e4f47a6bdc2a824384b5203fcf2a087176d8f4b113f2c370141d29adc",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
