@@ -102,12 +102,26 @@ test('FederatedSessionsHost supports paginated older history loading and preserv
 test('FederatedSessionsHost renders RemoteSessionControls for model/rename/tokens/files/skills/search parity', () => {
   const hostSrc = readFileSync('src/components/FederatedSessionsHost.tsx', 'utf8');
   assert.match(hostSrc, /<RemoteSessionControls/);
+  assert.match(hostSrc, /api\.hubConnections\(/);
+  assert.match(hostSrc, /onRefreshSessions=/);
   const controlsSrc = readFileSync('src/components/RemoteSessionControls.tsx', 'utf8');
   assert.match(controlsSrc, /api\.runtimeModels\(/);
   assert.match(controlsSrc, /api\.updateSettings\(/);
   assert.match(controlsSrc, /api\.sessionTokenUsage\(/);
   assert.match(controlsSrc, /api\.sessionFiles\(/);
   assert.match(controlsSrc, /api\.sessionSkills\(/);
+  assert.match(controlsSrc, /RUNTIME_NAMES/);
+  assert.match(controlsSrc, /extractFileEntries/);
+  assert.match(controlsSrc, /summarizeTokenUsage/);
+  assert.doesNotMatch(controlsSrc, /catch \(err\) \{\s*if \(!controller\.signal\.aborted\) \{\s*if \(err instanceof ApiResponseError && err\.status === 403\) \{\s*setWriteForbidden\(true\)/);
+
+  const mountedSrc = readFileSync('src/components/MountedSessionControls.tsx', 'utf8');
+  assert.match(mountedSrc, /extractFileEntries/);
+  assert.match(mountedSrc, /summarizeTokenUsage/);
+
+  const inboxSrc = readFileSync('src/components/FloatingShareInbox.tsx', 'utf8');
+  assert.doesNotMatch(inboxSrc, /if \(visible\.length === 0\) return null/);
+  assert.match(inboxSrc, /No pending shares/);
 });
 
 test('source preview approval bar and inline preview preserve scroll anchor and coalesce updates', () => {

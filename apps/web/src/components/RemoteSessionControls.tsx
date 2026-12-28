@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import type { SessionSummary } from '@agentopsdeck/shared';
-import { ApiResponseError, recoveryScope, type api as ApiType } from '../api';
+import { ApiResponseError, recoveryScope, type HubConnection, type api as ApiType } from '../api';
 import { useI18n } from '../lib/i18n';
 import { Button } from './ui/button';
 import { editText } from './ui/edit-text';
@@ -21,29 +21,101 @@ import { editText } from './ui/edit-text';
 type OpenPanel = 'model' | 'tokens' | 'files' | 'skills' | undefined;
 
 const THINKING_OPTIONS = ['', 'low', 'medium', 'high', 'xhigh'];
+const RUNTIME_NAMES = new Set(['codex', 'claude-code', 'ghcp', 'antigravity', 'hermes', 'openclaw']);
 
-function resolveRemoteConnectionId(session: SessionSummary): string | undefined {
-  const explicit = (session as SessionSummary & { envConnectionId?: string }).envConnectionId;
-  if (explicit && explicit.trim()) return explicit.trim();
-  const idx = session.sessionKey.indexOf(':');
-  if (idx > 0 && !session.sessionKey.startsWith('antigravity:')) {
-    return session.sessionKey.slice(0, idx);
+export type TokenUsageSummary = {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  models: Array<{ model: string; inputTokens: number; outputTokens: number }>;
+};
+
+export function summarizeTokenUsage(data: Record<string, unknown> | undefined): TokenUsageSummary | null {
+  if (!data || !Array.isArray(data.buckets)) return null;
+  let inputTokens = 0;
+  let outputTokens = 0;
+  let cacheReadTokens = 0;
+  let cacheWriteTokens = 0;
+  const byModel = new Map<string, { inputTokens: number; outputTokens: number }>();
+  for (const raw of data.buckets) {
+    if (!raw || typeof raw !== 'object') continue;
+    const bucket = raw as Record<string, unknown>;
+    if (typeof bucket.inputTokens === 'number') inputTokens += bucket.inputTokens;
+    if (typeof bucket.outputTokens === 'number') outputTokens += bucket.outputTokens;
+    if (typeof bucket.cacheReadTokens === 'number') cacheReadTokens += bucket.cacheReadTokens;
+    if (typeof bucket.cacheWriteTokens === 'number') cacheWriteTokens += bucket.cacheWriteTokens;
+    if (Array.isArray(bucket.models)) {
+      for (const mRaw of bucket.models) {
+        if (!mRaw || typeof mRaw !== 'object') continue;
+        const m = mRaw as Record<string, unknown>;
+        const name = typeof m.model === 'string' && m.model ? m.model : 'default';
+        const cur = byModel.get(name) ?? { inputTokens: 0, outputTokens: 0 };
+        if (typeof m.inputTokens === 'number') cur.inputTokens += m.inputTokens;
+        if (typeof m.outputTokens === 'number') cur.outputTokens += m.outputTokens;
+        byModel.set(name, cur);
+      }
+    }
   }
-  return undefined;
+  return {
+    inputTokens,
+    outputTokens,
+    cacheReadTokens,
+    cacheWriteTokens,
+    models: [...byModel.entries()]
+      .map(([model, counts]) => ({ model, ...counts }))
+      .sort((a, b) => (b.inputTokens + b.outputTokens) - (a.inputTokens + a.outputTokens))
+      .slice(0, 8),
+  };
+}
+
+export function extractFileEntries(data: Record<string, unknown> | undefined): Array<{ path: string; kind?: string }> {
+  const list = Array.isArray(data?.entries) ? data.entries
+    : Array.isArray(data?.files) ? data.files
+      : [];
+  return list
+    .map(item => {
+      if (!item || typeof item !== 'object') return null;
+      const rec = item as Record<string, unknown>;
+      const path = typeof rec.path === 'string' ? rec.path : typeof rec.name === 'string' ? rec.name : '';
+      if (!path) return null;
+      const kind = typeof rec.kind === 'string' ? rec.kind : undefined;
+      return kind ? { path, kind } : { path };
+    })
+    .filter((item): item is { path: string; kind?: string } => item !== null);
 }
 
 function resolveRemoteRuntime(session: SessionSummary): string {
-  const raw = session.source || session.agentId || session.sessionKey.split(':')[0] || '';
+  const raw = session.sessionRef?.runtimeId || session.source || session.agentId || session.sessionKey.split(':')[0] || '';
   if (raw === 'claude-code' || raw === 'ghcp' || raw === 'antigravity' || raw === 'codex' || raw === 'hermes') {
     return raw;
   }
   return 'openclaw';
 }
 
+function resolveRemoteConnectionId(session: SessionSummary, connections?: ReadonlyArray<HubConnection>): string | undefined {
+  const explicit = (session as SessionSummary & { envConnectionId?: string }).envConnectionId;
+  if (explicit && explicit.trim()) return explicit.trim();
+  const idx = session.sessionKey.indexOf(':');
+  const prefix = idx > 0 ? session.sessionKey.slice(0, idx) : '';
+  if (connections && connections.length > 0) {
+    if (prefix && connections.some(c => c.id === prefix)) return prefix;
+    const enabled = connections.filter(c => c.status !== 'disabled');
+    const localConn = enabled.find(c => c.kind === 'local');
+    if (localConn) return localConn.id;
+    if (enabled.length === 1) return enabled[0]!.id;
+  }
+  if (prefix && !RUNTIME_NAMES.has(prefix)) {
+    return prefix;
+  }
+  return undefined;
+}
+
 export function RemoteSessionControls({
   api,
   binding,
   session,
+  connections,
   running,
   autoScroll,
   onToggleAutoScroll,
@@ -54,10 +126,12 @@ export function RemoteSessionControls({
   onPrevMatch,
   onNextMatch,
   onRefresh,
+  onRefreshSessions,
 }: {
   api: typeof ApiType;
   binding: string;
   session: SessionSummary;
+  connections?: ReadonlyArray<HubConnection> | undefined;
   running: boolean;
   autoScroll: boolean;
   onToggleAutoScroll?: (() => void) | undefined;
@@ -68,6 +142,7 @@ export function RemoteSessionControls({
   onPrevMatch: () => void;
   onNextMatch: () => void;
   onRefresh: () => void;
+  onRefreshSessions?: (() => void) | undefined;
 }) {
   const { t } = useI18n();
   const [openPanel, setOpenPanel] = useState<OpenPanel>();
@@ -76,6 +151,7 @@ export function RemoteSessionControls({
   const [modelDraft, setModelDraft] = useState('');
   const [thinkingDraft, setThinkingDraft] = useState('');
   const [customModel, setCustomModel] = useState(false);
+  const [catalogUnavailable, setCatalogUnavailable] = useState(false);
   const [panelLoading, setPanelLoading] = useState(false);
   const [panelError, setPanelError] = useState('');
   const [panelNotice, setPanelNotice] = useState('');
@@ -85,7 +161,7 @@ export function RemoteSessionControls({
   const wrapRef = useRef<HTMLDivElement>(null);
 
   const runtime = resolveRemoteRuntime(session);
-  const connectionId = resolveRemoteConnectionId(session);
+  const connectionId = resolveRemoteConnectionId(session, connections);
   const supportsModelChange = runtime !== 'hermes';
   const supportsThinking = runtime === 'codex' || runtime === 'claude-code' || runtime === 'antigravity';
   const modelLabel = session.model;
@@ -129,19 +205,25 @@ export function RemoteSessionControls({
         setModelDraft(session.model ?? '');
         setThinkingDraft(session.thinkingLevel ?? '');
         setCustomModel(false);
+        setCatalogUnavailable(false);
         if (!supportsModelChange) return;
         if (connectionId) {
           try {
             const res = await api.runtimeModels(connectionId, runtime, controller.signal);
-            if (!controller.signal.aborted) setModels(res.models ?? []);
-          } catch (err) {
             if (!controller.signal.aborted) {
-              if (err instanceof ApiResponseError && err.status === 403) {
-                setWriteForbidden(true);
-              }
+              const list = res.models ?? [];
+              setModels(list);
+              setCatalogUnavailable(list.length === 0);
+            }
+          } catch {
+            if (!controller.signal.aborted) {
               setModels([]);
+              setCatalogUnavailable(true);
             }
           }
+        } else {
+          setModels([]);
+          setCatalogUnavailable(true);
         }
       } else if (openPanel === 'tokens') {
         const now = Date.now();
@@ -189,6 +271,7 @@ export function RemoteSessionControls({
       await api.updateSettings(session.sessionKey, payload, crypto.randomUUID(), scope);
       setPanelNotice(t('Settings change accepted; refreshing current view.'));
       onRefresh();
+      onRefreshSessions?.();
     } catch (err) {
       if (err instanceof ApiResponseError && err.status === 403) {
         setWriteForbidden(true);
@@ -217,6 +300,7 @@ export function RemoteSessionControls({
         if (!trimmed) return;
         await api.updateSettings(session.sessionKey, { title: trimmed }, crypto.randomUUID(), scope);
         onRefresh();
+        onRefreshSessions?.();
       },
     });
   };
@@ -225,7 +309,8 @@ export function RemoteSessionControls({
     setOpenPanel(prev => prev === panel ? undefined : panel);
   };
 
-  const filesList = Array.isArray(resourceData?.files) ? resourceData.files as Array<Record<string, unknown>> : [];
+  const filesList = extractFileEntries(resourceData);
+  const tokenSummary = openPanel === 'tokens' ? summarizeTokenUsage(resourceData) : null;
   const skillsList = Array.isArray(resourceData?.skills) ? resourceData.skills as Array<Record<string, unknown>> : [];
 
   return (
@@ -416,6 +501,9 @@ export function RemoteSessionControls({
                     {THINKING_OPTIONS.map(opt => <option key={opt} value={opt}>{opt || t('Default')}</option>)}
                   </select>
                 )}
+                {catalogUnavailable && (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">{t('Model catalog unavailable.')}</p>
+                )}
                 {panelNotice && <p role="status" className="text-[11px] text-emerald-700 dark:text-emerald-300">{panelNotice}</p>}
                 {!writeForbidden && (
                   <div className="flex items-center justify-end gap-2">
@@ -434,7 +522,28 @@ export function RemoteSessionControls({
               {totalTokens !== undefined && (
                 <div className="flex justify-between"><span className="text-slate-500">{t('Total')}</span><strong className="tabular-nums">{totalTokens.toLocaleString()}</strong></div>
               )}
-              {resourceData?.summary && typeof resourceData.summary === 'object' ? (
+              {tokenSummary ? (
+                <>
+                  <div className="flex justify-between gap-2"><span className="text-slate-500">{t('Input tokens')}</span><span className="tabular-nums font-medium">{tokenSummary.inputTokens.toLocaleString()}</span></div>
+                  <div className="flex justify-between gap-2"><span className="text-slate-500">{t('Output tokens')}</span><span className="tabular-nums font-medium">{tokenSummary.outputTokens.toLocaleString()}</span></div>
+                  {tokenSummary.cacheReadTokens > 0 && (
+                    <div className="flex justify-between gap-2"><span className="text-slate-500">{t('Cache read')}</span><span className="tabular-nums font-medium">{tokenSummary.cacheReadTokens.toLocaleString()}</span></div>
+                  )}
+                  {tokenSummary.cacheWriteTokens > 0 && (
+                    <div className="flex justify-between gap-2"><span className="text-slate-500">{t('Cache write')}</span><span className="tabular-nums font-medium">{tokenSummary.cacheWriteTokens.toLocaleString()}</span></div>
+                  )}
+                  {tokenSummary.models.length > 0 && (
+                    <div className="mt-1.5 border-t border-slate-200/70 pt-1.5 dark:border-slate-700/70">
+                      {tokenSummary.models.map(item => (
+                        <div key={item.model} className="flex justify-between gap-2 text-[11px]">
+                          <span className="truncate font-mono text-slate-600 dark:text-slate-300">{item.model}</span>
+                          <span className="shrink-0 tabular-nums text-slate-500">{(item.inputTokens + item.outputTokens).toLocaleString()}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : resourceData?.summary && typeof resourceData.summary === 'object' ? (
                 Object.entries(resourceData.summary as Record<string, unknown>)
                   .filter(([, v]) => typeof v === 'number' || typeof v === 'string')
                   .map(([k, v]) => (
@@ -444,9 +553,7 @@ export function RemoteSessionControls({
                     </div>
                   ))
               ) : (
-                <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded bg-slate-50 p-2 text-[10px] dark:bg-slate-800">
-                  {JSON.stringify(resourceData ?? {}, null, 2)}
-                </pre>
+                <p className="text-slate-500">—</p>
               )}
             </div>
           ) : openPanel === 'files' ? (
@@ -455,8 +562,9 @@ export function RemoteSessionControls({
             ) : (
               <ul className="space-y-1">
                 {filesList.slice(0, 60).map((f, idx) => (
-                  <li key={idx} className="truncate rounded px-1.5 py-0.5 font-mono text-[11px] hover:bg-slate-100 dark:hover:bg-slate-800">
-                    {String(f.path ?? f.name ?? JSON.stringify(f))}
+                  <li key={`${f.path}-${idx}`} className="flex items-center gap-1.5 rounded px-1.5 py-0.5 text-[11px] hover:bg-slate-100 dark:hover:bg-slate-800">
+                    {f.kind && <span className="shrink-0 rounded bg-slate-100 px-1 text-[10px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">{f.kind}</span>}
+                    <span className="min-w-0 truncate font-mono">{f.path}</span>
                   </li>
                 ))}
               </ul>

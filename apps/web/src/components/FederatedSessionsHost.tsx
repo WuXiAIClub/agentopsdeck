@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ChatMessage, OrchestrationGroup, OrchestrationGroupSummary, OrchestrationTask, SessionSummary } from '@agentopsdeck/shared';
 import { ArrowDown } from 'lucide-react';
-import { ApiResponseError, recoveryScope, scopedApi } from '../api';
+import { ApiResponseError, recoveryScope, scopedApi, type HubConnection } from '../api';
 import { translate, useI18n } from '../lib/i18n';
 import { prependHistory, refreshHistory } from '../lib/message-history';
 import type { HistoryReadSchedule } from '../lib/history-read-scheduler';
@@ -117,10 +117,12 @@ export type FederatedSessionsData = {
 function RemoteSessionPane({
   binding,
   session,
+  connections,
   onRefreshSessions,
 }: {
   binding: string;
   session: SessionSummary;
+  connections?: ReadonlyArray<HubConnection> | undefined;
   onRefreshSessions?: () => void;
 }) {
   const { locale, t } = useI18n();
@@ -640,6 +642,7 @@ function RemoteSessionPane({
           api={api}
           binding={binding}
           session={session}
+          connections={connections}
           running={running}
           autoScroll={autoScrollEnabled}
           onToggleAutoScroll={hubAutoScroll?.toggle}
@@ -650,6 +653,7 @@ function RemoteSessionPane({
           onPrevMatch={() => setActiveMatchIndex(i => matchIds.length ? (i - 1 + matchIds.length) % matchIds.length : 0)}
           onNextMatch={() => setActiveMatchIndex(i => matchIds.length ? (i + 1) % matchIds.length : 0)}
           onRefresh={triggerBurstRefresh}
+          onRefreshSessions={onRefreshSessions}
         />
         {remoteMessagePane}
         <FederatedNativeComposer
@@ -704,10 +708,23 @@ export function FederatedSessionsHost({
 }) {
   const api = useMemo(() => scopedApi(binding), [binding]);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  const [connections, setConnections] = useState<HubConnection[]>([]);
   const [groups, setGroups] = useState<OrchestrationGroupSummary[]>([]);
   const [activeGroup, setActiveGroup] = useState<OrchestrationGroup | null>(null);
   const [activeGroupTasks, setActiveGroupTasks] = useState<OrchestrationTask[]>([]);
   const triggerRefreshRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void api.hubConnections()
+      .then(res => {
+        if (!cancelled && Array.isArray(res?.connections)) {
+          setConnections(res.connections);
+        }
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [api]);
 
   const refresh = useCallback(() => {
     triggerRefreshRef.current?.();
@@ -832,8 +849,8 @@ export function FederatedSessionsHost({
   }, [api]);
 
   const renderPane = useCallback((session: SessionSummary) => (
-    <RemoteSessionPane key={`${binding}:${session.sessionKey}`} binding={binding} session={session} onRefreshSessions={refresh} />
-  ), [binding, refresh]);
+    <RemoteSessionPane key={`${binding}:${session.sessionKey}`} binding={binding} session={session} connections={connections} onRefreshSessions={refresh} />
+  ), [binding, connections, refresh]);
 
   return <>{children({ sessions, groups, activeGroup, activeGroupTasks, refresh, renderPane })}</>;
 }
