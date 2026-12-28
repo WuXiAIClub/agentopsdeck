@@ -197,7 +197,7 @@ test('inbox, mount metadata, dynamic session share, preview, and pairing endpoin
         return { sessions: [{ sessionKey: 'hermes:main', title: 'Main Hermes', runtime: 'hermes' }] };
       }
       if (path.endsWith('/pairing/bundle')) {
-        return { hubId: 'hub-a', subject: 'keros', publisher: { nodeId: 'node-1', origin: 'https://127.0.0.1:9443', certificatePem: 'PEM' } };
+        return { hubId: 'hub-a', subject: 'alice', publisher: { nodeId: 'node-1', origin: 'https://127.0.0.1:9443', certificatePem: 'PEM' } };
       }
       throw new Error('Unexpected GET ' + path);
     },
@@ -318,12 +318,12 @@ test('mountedSessions parses relayOrigin and sends transport https-signed on imp
         return {
           hubId: 'hub-a',
           subject: 'alice',
-          publisher: { nodeId: 'node-1', origin: 'https://10.10.10.58:8795', relayOrigin: 'https://aodclaw.keroslab.com', certificatePem: 'PEM' },
+          publisher: { nodeId: 'node-1', origin: 'https://192.0.2.58:8795', relayOrigin: 'https://hub-a.example.com', certificatePem: 'PEM' },
         };
       }
       return {
         publishers: ['cf-pair'],
-        imports: [{ binding: 'cf-pair', nodeId: 'node-1', origin: 'https://aodclaw.keroslab.com', transport: 'https-signed', dynamic: true }],
+        imports: [{ binding: 'cf-pair', nodeId: 'node-1', origin: 'https://hub-a.example.com', transport: 'https-signed', dynamic: true }],
         recipients: [],
         hub: 'hub-b',
         subject: 'bob',
@@ -337,14 +337,14 @@ test('mountedSessions parses relayOrigin and sends transport https-signed on imp
     },
   );
   const bundle = await client.pairingBundle(signal);
-  assert.equal(bundle.publisher?.relayOrigin, 'https://aodclaw.keroslab.com');
+  assert.equal(bundle.publisher?.relayOrigin, 'https://hub-a.example.com');
   const st = await client.settings(signal);
   assert.equal(st.imports[0]?.transport, 'https-signed');
-  await client.addImportPairing({ bindingId: 'cf-pair', nodeId: 'node-1', origin: 'https://aodclaw.keroslab.com', transport: 'https-signed' }, signal);
+  await client.addImportPairing({ bindingId: 'cf-pair', nodeId: 'node-1', origin: 'https://hub-a.example.com', transport: 'https-signed' }, signal);
   assert.deepEqual(writes[0]?.body, {
     bindingId: 'cf-pair',
     nodeId: 'node-1',
-    origin: 'https://aodclaw.keroslab.com',
+    origin: 'https://hub-a.example.com',
     transport: 'https-signed',
   });
 });

@@ -5,9 +5,10 @@ import test from 'node:test';
 const minimums = {
   '@hono/node-server': ['2.1.3'],
   '@simplewebauthn/server': ['14.2.1'],
-  hono: ['4.13.16'],
+  hono: ['4.13.26'],
   nanoid: ['3.3.18', '5.1.16'],
   postcss: ['8.5.23'],
+  semver: ['6.3.2'],
   vite: ['6.4.4'],
   browserslist: ['4.28.7'],
   'source-map-js': ['1.2.2'],
@@ -41,7 +42,7 @@ test('every affected package resolution satisfies its reviewed security floor', 
 test('security floors reject each old resolution and do not cross nanoid majors', () => {
   const vulnerable = {
     '@hono/node-server': '1.19.14', '@simplewebauthn/server': '13.3.1',
-    hono: '4.12.25', nanoid: '5.1.11', postcss: '8.5.15', vite: '6.4.3',
+    hono: '4.12.25', nanoid: '5.1.11', postcss: '8.5.15', semver: '6.3.1', vite: '6.4.3',
     browserslist: '4.28.2', 'source-map-js': '1.2.1', 'baseline-browser-mapping': '2.10.37',
   };
   for (const [name, version] of Object.entries(vulnerable)) assert.equal(meetsMinimum(name, version), false, name);
@@ -58,7 +59,9 @@ test('security floors reject each old resolution and do not cross nanoid majors'
 test('transitive constraints are parent-scoped compatible upgrades, not audit exemptions', () => {
   const root = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   assert.deepEqual(root.pnpm.overrides, {
+    '@babel/core>semver': '^6.3.2',
     '@babel/helper-compilation-targets>browserslist': '^4.28.7',
+    '@babel/helper-compilation-targets>semver': '^6.3.2',
     '@tailwindcss/node>source-map-js': '^1.2.2',
     'browserslist>baseline-browser-mapping': '^2.11.0',
     'vite>postcss': '^8.5.23',

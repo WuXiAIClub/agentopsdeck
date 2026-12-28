@@ -58,7 +58,9 @@
   },
   "pnpm": {
     "overrides": {
+      "@babel/core>semver": "^6.3.2",
       "@babel/helper-compilation-targets>browserslist": "^4.28.7",
+      "@babel/helper-compilation-targets>semver": "^6.3.2",
       "@tailwindcss/node>source-map-js": "^1.2.2",
       "browserslist>baseline-browser-mapping": "^2.11.0",
       "vite>postcss": "^8.5.23",

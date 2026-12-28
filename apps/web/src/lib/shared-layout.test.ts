@@ -69,14 +69,14 @@ test('exportRawShape and importShape preserve all non-session card kinds with fe
   const raw = exportRawShape(source);
   assert.equal(raw.slots.length, 8);
   assert.ok(raw.slots.every(s => s.ref === null && s.card));
-  const imported = importShape(raw, { binding: 'pigclaw-kerosaod', publisherLabel: 'Keros AOD (.58)' });
+  const imported = importShape(raw, { binding: 'peer-hub-a', publisherLabel: 'Hub A (.10)' });
   assert.ok(validWorkspace(imported));
   assert.deepEqual(
     imported.panes.map(p => p.kind),
     ['notebook', 'taskboard', 'git-repo-status', 'terminal', 'docker', 'antigravity-quota', 'card-stack', 'session-hub'],
   );
   for (const pane of imported.panes) {
-    assert.deepEqual(pane.federation, { binding: 'pigclaw-kerosaod', publisherLabel: 'Keros AOD (.58)' });
+    assert.deepEqual(pane.federation, { binding: 'peer-hub-a', publisherLabel: 'Hub A (.10)' });
   }
   const stackPane = imported.panes.find(p => p.kind === 'card-stack');
   assert.deepEqual(stackPane?.kind === 'card-stack' ? stackPane.stackConfig : undefined, { title: 'demo' });
@@ -88,7 +88,7 @@ test('exportRawShape and importShape preserve all non-session card kinds with fe
   assert.deepEqual(hubPane?.kind === 'session-hub' ? hubPane.cardConfig : undefined, { customTitle: 'Focus', virtualMode: true, virtualMembers: ['s1'] });
   const restored = restoreWorkspace(imported, new Set());
   assert.ok(restored);
-  assert.ok(restored.panes.every(p => p.federation?.binding === 'pigclaw-kerosaod'));
+  assert.ok(restored.panes.every(p => p.federation?.binding === 'peer-hub-a'));
   // Without federation context, legacy v1 import turns card slots into empty shared slots.
   const legacy = importShape(raw);
   assert.ok(legacy.panes.every(p => p.kind === 'shared-slot'));
@@ -103,18 +103,18 @@ test('buildPaneFromSharedSlot extracts a single virtual session-hub card and pan
     card: {
       kind: 'session-hub' as const,
       resourceId,
-      config: { customTitle: 'xiaoma播放器', virtualMode: true, virtualMembers: ['s1', 's2'] },
+      config: { customTitle: 'Demo Media Player', virtualMode: true, virtualMembers: ['s1', 's2'] },
     },
   };
   assert.deepEqual(sharedCardMetaInfo(slot.card), {
-    title: 'xiaoma播放器',
+    title: 'Demo Media Player',
     isVirtualGroup: true,
     memberCount: 2,
   });
-  const remotePane = buildPaneFromSharedSlot(slot, { binding: 'pigclaw-kerosaod', publisherLabel: 'Keros AOD (.58)' }, { includeFrame: false });
+  const remotePane = buildPaneFromSharedSlot(slot, { binding: 'peer-hub-a', publisherLabel: 'Hub A (.10)' }, { includeFrame: false });
   assert.equal(remotePane.kind, 'session-hub');
   assert.equal(remotePane.dockFrame, undefined);
-  assert.deepEqual(remotePane.federation, { binding: 'pigclaw-kerosaod', publisherLabel: 'Keros AOD (.58)' });
+  assert.deepEqual(remotePane.federation, { binding: 'peer-hub-a', publisherLabel: 'Hub A (.10)' });
   assert.deepEqual(remotePane.kind === 'session-hub' ? remotePane.cardConfig : undefined, slot.card.config);
 
   const localPane = { id: 'local-1', kind: 'session-hub' as const, resourceId };

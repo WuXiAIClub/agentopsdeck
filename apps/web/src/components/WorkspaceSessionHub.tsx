@@ -35,7 +35,7 @@ import { FederatedBindingContext } from '../lib/federated-scope';
 import { QuickShareSessionDialog, isFederationShareEnabled } from './QuickShareSessionDialog';
 import { readCardConfig, writeCardConfig, type SyncedCardConfig } from '../lib/card-config-sync';
 import { SessionHubAutoScrollContext } from './AutoScrollControl';
-import { Transcript } from './MountedSessionsGroup';
+import { Transcript } from './MountedTranscript';
 import { useI18n } from '../lib/i18n';
 import { displayTitle, effectiveSessionStatus, formatAgo, sessionStatusLabel } from '../lib/session-utils';
 import { hasQueueBlockingRun } from '../lib/live-session';

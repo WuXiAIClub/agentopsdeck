@@ -44,3 +44,11 @@ test('selectChangedServerTests prioritizes direct tests within maxFiles cap', ()
   );
   assert.deepEqual(result, ['codex/app-server.test.ts', 'federation/native-federation.test.ts']);
 });
+
+test('selectChangedServerTests falls back to directory suites when a helper has no direct test file', () => {
+  const result = selectChangedServerTests(
+    ['apps/server/src/federation/helper-without-test.ts'],
+    discovered,
+  );
+  assert.deepEqual(result, ['federation/native-federation.test.ts']);
+});

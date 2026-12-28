@@ -212,7 +212,7 @@ test('end-to-end dynamic pairing, preview, dynamic share, inbox pull, native col
   t.after(() => recService.close());
 
   const reqAuthA = new AsyncHubMemberRequests({
-    command: async () => ({ principal: { userId: 'keros', admin: true }, recoveryScope: 'a'.repeat(64) }),
+    command: async () => ({ principal: { userId: 'owner-a', admin: true }, recoveryScope: 'a'.repeat(64) }),
   } as Pick<AsyncHubMemberOwner, 'command'>);
   const reqAuthB = new AsyncHubMemberRequests({
     command: async () => ({ principal: { userId: 'alice', admin: true }, recoveryScope: 'b'.repeat(64) }),
