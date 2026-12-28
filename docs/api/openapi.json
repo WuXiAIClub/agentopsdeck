@@ -4749,7 +4749,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub.ts",
-            "line": 840
+            "line": 860
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/capabilities",
@@ -4782,7 +4782,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub.ts",
-            "line": 787
+            "line": 807
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/connector-users",
@@ -4823,7 +4823,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub.ts",
-            "line": 791
+            "line": 811
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/connector-users/:userId",
@@ -5353,7 +5353,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub.ts",
-            "line": 841
+            "line": 861
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/gateway/model-set",
@@ -5386,7 +5386,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub.ts",
-            "line": 842
+            "line": 862
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/gateway/model-set/reconcile",
@@ -5855,7 +5855,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub.ts",
-            "line": 849
+            "line": 869
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/maintenance/status",
@@ -5974,7 +5974,7 @@
           },
           {
             "file": "apps/server/src/routes/hub.ts",
-            "line": 860
+            "line": 880
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/self-update/apply",
@@ -6011,7 +6011,7 @@
           },
           {
             "file": "apps/server/src/routes/hub.ts",
-            "line": 859
+            "line": 879
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/self-update/check",
@@ -6048,7 +6048,7 @@
           },
           {
             "file": "apps/server/src/routes/hub.ts",
-            "line": 870
+            "line": 890
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/self-update/schedule",
@@ -6083,7 +6083,7 @@
           },
           {
             "file": "apps/server/src/routes/hub.ts",
-            "line": 871
+            "line": 891
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/self-update/schedule",
@@ -6116,7 +6116,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub.ts",
-            "line": 858
+            "line": 878
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/self-update/status",
@@ -6476,7 +6476,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub.ts",
-            "line": 853
+            "line": 873
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/update/check",
@@ -6542,7 +6542,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub.ts",
-            "line": 848
+            "line": 868
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/update/status",
@@ -6579,7 +6579,7 @@
           },
           {
             "file": "apps/server/src/routes/hub.ts",
-            "line": 808
+            "line": 828
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/verify",
@@ -7104,7 +7104,7 @@
           },
           {
             "file": "apps/server/src/routes/hub.ts",
-            "line": 877
+            "line": 897
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/test",
@@ -7156,7 +7156,7 @@
           },
           {
             "file": "apps/server/src/routes/hub.ts",
-            "line": 760
+            "line": 780
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/info",
@@ -7184,7 +7184,7 @@
           },
           {
             "file": "apps/server/src/routes/hub.ts",
-            "line": 472
+            "line": 477
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/me",
@@ -7462,7 +7462,7 @@
           },
           {
             "file": "apps/server/src/routes/hub.ts",
-            "line": 919
+            "line": 939
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/session-reference",
@@ -8839,6 +8839,152 @@
         "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
       }
     },
+    "/api/hub/v1/sessions/{sessionId}/scheduled-messages": {
+      "get": {
+        "operationId": "route_ad7c2e973a0af6d4",
+        "summary": "GET /api/hub/v1/sessions/:sessionId/scheduled-messages",
+        "tags": [
+          "Hub"
+        ],
+        "description": "Source route inventory, not a complete request/response or authorization contract. Read x-aod-sources and the bilingual API guide before calling. Role-specific and internal registrations can share this path.",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Implementation-defined status, payload and streaming behavior; inspect the linked source and route tests."
+          }
+        },
+        "x-aod-sources": [
+          {
+            "file": "apps/server/src/routes/hub-scheduled-messages.ts",
+            "line": 115
+          }
+        ],
+        "x-aod-raw-path": "/api/hub/v1/sessions/:sessionId/scheduled-messages",
+        "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
+      },
+      "post": {
+        "operationId": "route_72386fbcd20069fc",
+        "summary": "POST /api/hub/v1/sessions/:sessionId/scheduled-messages",
+        "tags": [
+          "Hub"
+        ],
+        "description": "Source route inventory, not a complete request/response or authorization contract. Read x-aod-sources and the bilingual API guide before calling. Role-specific and internal registrations can share this path.",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Implementation-defined status, payload and streaming behavior; inspect the linked source and route tests."
+          }
+        },
+        "x-aod-sources": [
+          {
+            "file": "apps/server/src/routes/hub-scheduled-messages.ts",
+            "line": 123
+          }
+        ],
+        "x-aod-raw-path": "/api/hub/v1/sessions/:sessionId/scheduled-messages",
+        "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
+      }
+    },
+    "/api/hub/v1/sessions/{sessionId}/scheduled-messages/{id}": {
+      "delete": {
+        "operationId": "route_21d0e300e3e02ac9",
+        "summary": "DELETE /api/hub/v1/sessions/:sessionId/scheduled-messages/:id",
+        "tags": [
+          "Hub"
+        ],
+        "description": "Source route inventory, not a complete request/response or authorization contract. Read x-aod-sources and the bilingual API guide before calling. Role-specific and internal registrations can share this path.",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Implementation-defined status, payload and streaming behavior; inspect the linked source and route tests."
+          }
+        },
+        "x-aod-sources": [
+          {
+            "file": "apps/server/src/routes/hub-scheduled-messages.ts",
+            "line": 141
+          }
+        ],
+        "x-aod-raw-path": "/api/hub/v1/sessions/:sessionId/scheduled-messages/:id",
+        "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
+      }
+    },
+    "/api/hub/v1/sessions/{sessionId}/scheduled-messages/{id}/send-now": {
+      "post": {
+        "operationId": "route_0d59a70750d359f6",
+        "summary": "POST /api/hub/v1/sessions/:sessionId/scheduled-messages/:id/send-now",
+        "tags": [
+          "Hub"
+        ],
+        "description": "Source route inventory, not a complete request/response or authorization contract. Read x-aod-sources and the bilingual API guide before calling. Role-specific and internal registrations can share this path.",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Implementation-defined status, payload and streaming behavior; inspect the linked source and route tests."
+          }
+        },
+        "x-aod-sources": [
+          {
+            "file": "apps/server/src/routes/hub-scheduled-messages.ts",
+            "line": 151
+          }
+        ],
+        "x-aod-raw-path": "/api/hub/v1/sessions/:sessionId/scheduled-messages/:id/send-now",
+        "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
+      }
+    },
     "/api/hub/v1/sessions/state": {
       "get": {
         "operationId": "route_c1ce86bcb1ad7d25",
@@ -8860,7 +9006,7 @@
           },
           {
             "file": "apps/server/src/routes/hub.ts",
-            "line": 930
+            "line": 950
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/sessions/state",
@@ -10396,7 +10542,7 @@
           },
           {
             "file": "apps/server/src/routes/hub.ts",
-            "line": 714
+            "line": 734
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/users/:userId/login-keys",
@@ -10431,7 +10577,7 @@
           },
           {
             "file": "apps/server/src/routes/hub.ts",
-            "line": 720
+            "line": 740
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/users/:userId/login-keys",
@@ -10476,7 +10622,7 @@
           },
           {
             "file": "apps/server/src/routes/hub.ts",
-            "line": 721
+            "line": 741
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/users/:userId/login-keys/:keyId",
@@ -11240,7 +11386,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub.ts",
-            "line": 567
+            "line": 572
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/workspace/boards/:boardId/file-binding",
@@ -14934,7 +15080,7 @@
       }
     }
   },
-  "x-aod-static-registrations": 571,
+  "x-aod-static-registrations": 575,
   "x-aod-unresolved-registrations": [
     {
       "method": "patch",

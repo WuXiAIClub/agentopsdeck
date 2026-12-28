@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3940,
+    "totalFiles": 3945,
     "byKind": {
       "config": 64,
       "docs": 71,
       "asset": 8,
-      "test": 1881,
-      "runtime": 1902,
+      "test": 1882,
+      "runtime": 1906,
       "generated": 14
     },
     "byModule": {
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 143,
+      "server": 146,
       "antigravity": 17,
       "execution": 470,
       "api-auth": 392,
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 127,
+      "web": 128,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -52,18 +52,18 @@
       "docs": 14,
       "final-docs": 3,
       "integration": 1,
-      "shared": 18,
+      "shared": 19,
       "scripts": 33,
       "web-css-fixture": 1,
       "external": 2
     },
     "byDepth": {
-      "semantic": 3886,
+      "semantic": 3891,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3905,
+      "no-finding": 3910,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -33876,6 +33876,34 @@
       "findings": []
     },
     {
+      "path": "apps/server/src/hub/scheduled-messages.test.ts",
+      "size": 4329,
+      "sha256": "c74ef8eacb4acbb6be3877218e23df5f0a1749df4e219cacd3c94a06f4cad32b",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/hub/scheduled-messages.ts",
+      "size": 12669,
+      "sha256": "3b7a41f12822316b9b42cecccf5570c7c38b404e4d005f68e67cec2224b81042",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/server/src/hub/session-guidance-store.test.ts",
       "size": 11627,
       "sha256": "c7ad4925498316fe23f30ce62abb32870862255adb7a7a036ef229fc2c2ebf6f",
@@ -41847,6 +41875,20 @@
       "findings": []
     },
     {
+      "path": "apps/server/src/routes/hub-scheduled-messages.ts",
+      "size": 6750,
+      "sha256": "8c76e4373f3bf11c6894943e8120bb72261dd2d671a4a8d4122ec33297d88ef8",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/server/src/routes/hub-session-auxiliary.ts",
       "size": 11552,
       "sha256": "4a1ea5886a91de6831d103e7562e67bc5f2d9d7fb9365dc7936400d4d89d3cce",
@@ -43619,8 +43661,8 @@
     },
     {
       "path": "apps/server/src/routes/hub.ts",
-      "size": 98992,
-      "sha256": "d4d1f32a82b473810d27b2b161106b0a90179709a55e277dd8ffdc361fbe0e92",
+      "size": 100156,
+      "sha256": "ad4b2826bc739939c0e8640cf072fbdae173664f904d6ed8173e3d8d9340753e",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -47109,8 +47151,8 @@
     },
     {
       "path": "apps/web/src/api.ts",
-      "size": 136887,
-      "sha256": "8558d618ba00efec3bd68fb1eeb62b7b239270719c9fe020105266c5fa56dbea",
+      "size": 138057,
+      "sha256": "ace60662ded56747b3bb2891d897d6a39971d09b687f970266184415138c1e8d",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -47644,8 +47686,8 @@
     },
     {
       "path": "apps/web/src/components/FederatedNativeComposer.tsx",
-      "size": 8154,
-      "sha256": "f83ac282a8af8c15b5737bdf019899d99429694356b3a51c97b216c3cc47c5da",
+      "size": 8318,
+      "sha256": "4dfa57238133dd35c0097bd8a454660ab9bf0f282a9e2e1bf62fff9353ec0c1e",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -47658,8 +47700,8 @@
     },
     {
       "path": "apps/web/src/components/FederatedSessionsHost.tsx",
-      "size": 24911,
-      "sha256": "33bb23897565d6aa3caaab665a5f00c68645200d99fd8d354dc5f9887504dffb",
+      "size": 25792,
+      "sha256": "87701ffe3b9cf7241d9e6f8d63b1e7e1c2887674d3ffc6482277b16a97893a67",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -48483,6 +48525,20 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "[\"仅结构起点：456行、3个声明、20个静态导入、parseDiagnostics=0。声明形状：Props, SavedLayouts, ScopedSavedLayouts。\",\"AST定位而非控制流证明：useEffect=8, setTimeout=1, document.addEventListener=2, document.removeEventListener=2, window.addEventListener=3, window.removeEventListener=3；JSX关注属性：aria-label@283, aria-label@293, aria-label@317, onKeyDown@321, aria-label@328, aria-label@328, role@328, aria-label@328, aria-label@330, aria-label@331, aria-label@333, aria-label@334, aria-label@340, onKeyDown@345, role@354, aria-label@361, onKeyDown@363, aria-label@364, aria-label@401, aria-label@402, aria-label@403, aria-label@407, aria-label@408。\",\"除下述手工观察另有说明外，未完整阅读运行体/调用者/契约；结构定位不等于XSS、权限、恢复、双语或a11y审查通过。\"]",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/components/ScheduledMessageControls.tsx",
+      "size": 17961,
+      "sha256": "f83e037c6abf9cf13e400820ada2cd3e58170b6e0dea1048c8821a62f82b37e7",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -57426,8 +57482,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 357282,
-      "sha256": "63596687b1cb12a2be3c825a7a234b459b9ce3c4f7e6cbae736a891d7ed0d4f8",
+      "size": 358216,
+      "sha256": "57da92d50067593032932b552744e6c160f8a94c26d0eb29be5d9c748f103546",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -59096,8 +59152,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "bbc367b95ecf72f3178595f8610e3abe35d7feba61912c655629d4439e6c7dfb",
-      "size": 435153,
+      "sha256": "d37a66d915ca813780df8b92088f61503fb691fdb1321691104958725dc863b8",
+      "size": 435988,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
@@ -63301,8 +63357,8 @@
     },
     {
       "path": "docs/api/openapi.json",
-      "size": 600050,
-      "sha256": "b212dabc45a307b0f558f6e9bbb62c9c26e52130e471919f49e22d3c13c6e003",
+      "size": 605622,
+      "sha256": "578e20f760023a81de2fc922775272f87f5f8aa902dee61f309c4e69c355c181",
       "module": "release-boundary",
       "kind": "config",
       "depth": "structural",
@@ -66302,8 +66358,8 @@
     },
     {
       "path": "packages/shared/src/index.ts",
-      "size": 21972,
-      "sha256": "f9f6a33e0f56d9021c8e322d754a40a5ce5c1bc5658bbd8a910937541a187808",
+      "size": 22012,
+      "sha256": "bdf6cc4fd36b36fcdf233a9e2122cb9a205e28bd50311ba133773fa3b310429d",
       "module": "governance",
       "kind": "runtime",
       "depth": "structural",
@@ -66517,6 +66573,20 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "AOD version 1.0.0 and independent wire range 1; absent legacy metadata maps to 1, safe integer overlap checked, header value requires exact 1. Full application authority, browser/native sinks and regression contracts are not closed; structural only.",
+      "findings": []
+    },
+    {
+      "path": "packages/shared/src/scheduled-message.ts",
+      "size": 2315,
+      "sha256": "aa6956ea5eec5c03669fa2e26fb9c5e1d4130fa28a91a3dd9ad57f98a5d05d3e",
+      "module": "shared",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {

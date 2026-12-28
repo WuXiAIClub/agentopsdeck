@@ -58,6 +58,7 @@ import { registerHubQuickChat } from './hub-quick-chat.js';
 import { QuickChatService } from '../hub/quick-chat-service.js';
 import { registerHubRemoteRoutes } from './hub-workspace-remote.js';
 import { registerHubOrchestrationRoutes } from './hub-workspace-orchestration.js';
+import { registerHubScheduledMessages } from './hub-scheduled-messages.js';
 import { registerHubWeixin } from './hub-weixin.js';
 import { WeixinService } from '../hub/weixin-service.js';
 import { HttpWeixinTransport, type WeixinTransport } from '../hub/weixin-transport.js';
@@ -359,6 +360,10 @@ export function registerHubRoutes(app: Hono, deps: {
       || c.req.method === 'POST' && /^\/api\/hub\/v1\/workspace\/orchestrations\/[^/]+\/(?:roles\/inject|directives\/ingest)$/.test(path)
       || ['GET', 'HEAD'].includes(c.req.method) && /^\/api\/hub\/v1\/workspace\/orchestrations\/[^/]+\/events$/.test(path))) return next();
     if (deps.administrative && (
+      ['GET', 'HEAD', 'POST'].includes(c.req.method) && /^\/api\/hub\/v1\/sessions\/[^/]+\/scheduled-messages$/.test(path)
+      || c.req.method === 'DELETE' && /^\/api\/hub\/v1\/sessions\/[^/]+\/scheduled-messages\/[^/]+$/.test(path)
+      || c.req.method === 'POST' && /^\/api\/hub\/v1\/sessions\/[^/]+\/scheduled-messages\/[^/]+\/send-now$/.test(path))) return next();
+    if (deps.administrative && (
       ['GET', 'HEAD'].includes(c.req.method) && (path === `${base}/quick-chat` || /^\/api\/hub\/v1\/quick-chat\/requests\/[^/]+$/.test(path))
       || c.req.method === 'PUT' && /^\/api\/hub\/v1\/quick-chat\/profiles\/[^/]+$/.test(path)
       || c.req.method === 'POST' && (path === `${base}/quick-chat/requests` || /^\/api\/hub\/v1\/quick-chat\/requests\/[^/]+\/cancel$/.test(path))
@@ -651,6 +656,21 @@ export function registerHubRoutes(app: Hono, deps: {
       principal,
       audit: deps.hubStore.identities.audit,
       store: deps.hubStore.orchestrations,
+      ...(deps.asyncConnectorClient ? { asyncConnectorClient: deps.asyncConnectorClient } : {}),
+      connectorClient: deps.connectorClient,
+    });
+  const scheduledMessages = registerHubScheduledMessages(app, deps.administrative
+    ? {
+      mode: 'async',
+      access: deps.administrative.createWorkspaceRemoteAccess(),
+      hubDatabaseFile: deps.config.hub.databaseFile,
+      ...(deps.asyncConnectorClient ? { asyncConnectorClient: deps.asyncConnectorClient } : {}),
+      connectorClient: deps.connectorClient,
+    }
+    : {
+      principal,
+      audit: deps.hubStore.identities.audit,
+      hubDatabaseFile: deps.config.hub.databaseFile,
       ...(deps.asyncConnectorClient ? { asyncConnectorClient: deps.asyncConnectorClient } : {}),
       connectorClient: deps.connectorClient,
     });
@@ -1226,7 +1246,7 @@ export function registerHubRoutes(app: Hono, deps: {
     closeSystemRoutes,
     () => quickChat.close(), () => sessionGuidance.close(), () => usageManifests.close(),
     () => weixinRoutes.close(), () => browser.close(), () => boardBindings.close(), () => delegations.close(),
-    () => taskSessions.close(), () => websiteActions.close(), () => terminals.close(), () => remote.close(), () => orchestrations.close(),
+    () => taskSessions.close(), () => websiteActions.close(), () => terminals.close(), () => remote.close(), () => orchestrations.close(), () => scheduledMessages.close(),
     () => research.close(), () => websiteAccess.close(), () => brokers.drain(), () => historyMedia.close(), () => sessionAuxiliary.close(), closeConnectionProxies,
     closeContent,
     closeWorkspace,

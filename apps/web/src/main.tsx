@@ -58,6 +58,7 @@ const StartupAuth = lazy(startupAuthChunk);
 const LazyUnlockScreen = lazy(() => import('./components/auth').then(module => ({ default: module.UnlockScreen })));
 const UnlockScreen = (props: React.ComponentProps<typeof LazyUnlockScreen>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyUnlockScreen {...props} /></Suspense>;
 import { DesktopComposerDock } from './components/DesktopComposerDock';
+import { ScheduledMessageButton, ScheduledMessagesBar, useSessionScheduledMessages } from './components/ScheduledMessageControls';
 import { QuickShareSessionDialog, isFederationShareEnabled } from './components/QuickShareSessionDialog';
 import { confirmAction } from './components/ui/confirm';
 import { editText } from './components/ui/edit-text';
@@ -3103,6 +3104,7 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
   const mergedMessages = useMemo(() => mergeMessages(messages, optimisticMessages), [messages, optimisticMessages]);
   const renderedMessages = useQueueObservation(session.sessionKey, mergedMessages);
   const queueActive = hasQueueBlockingRun(session);
+  const scheduledMessages = useSessionScheduledMessages(session.sessionKey, !sessionAddress(session.sessionKey).shared);
   const [queueDraft, setQueueDraft] = useQueueDraft(session.sessionKey);
   const conversationMessages = renderedMessages;
 
@@ -3675,6 +3677,14 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
       onDropFiles={files => { void uploads.add(files); }}
       topSlot={queueDraft && !renderedMessages.some(message => message.id === queueDraft.id && hasQueuedMessageControls(message, queueActive)) ? <QueuedMessageActions maxMessageChars={COMPOSER_MAX_MESSAGE_CHARS} messages={[]} sessionKey={session.sessionKey} onSent={onSent} draft={queueDraft} setDraft={setQueueDraft} /> : null}
       bannerSlot={<>
+        <ScheduledMessagesBar
+          messages={scheduledMessages.messages}
+          onCancel={scheduledMessages.cancel}
+          onSendNow={async id => {
+            await scheduledMessages.sendNow(id);
+            onSent();
+          }}
+        />
         <CommandRecoveryNotice sessionKey={session.sessionKey} onRecovered={onSent} />
         {sendError ? <div className="mb-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">{sendError}</div> : null}
         {historyDelayed ? <AdmissionHistoryNotice /> : null}
@@ -3701,9 +3711,20 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
       statusText={pendingMedia.length ? tr('{count}/{max} attachments · {size}', { count: pendingMedia.length, max: COMPOSER_MAX_MEDIA_ITEMS, size: formatBytes(pendingMedia.reduce((sum, item) => sum + (item.size ?? estimateDataUrlBytes(item.dataUrl)), 0)) }) : tr('Enter to send · Shift+Enter newline')}
       charCount={`${formatNumber(text.length)}/${formatNumber(COMPOSER_MAX_MESSAGE_CHARS)}`}
       charCountError={messageTooLong}
-      toolbarActions={
+      toolbarActions={<>
+        <ScheduledMessageButton
+          session={displaySession}
+          draft={text}
+          deliveryMode={deliveryMode}
+          disabled={sending}
+          onSchedule={scheduledMessages.schedule}
+          onScheduled={() => {
+            setText('');
+            setSendError(undefined);
+          }}
+        />
         <Button variant="ghost" size="icon" className="composer-action" data-listening={voiceState === 'listening'} type="button" disabled={sending} onClick={toggleVoiceInput} aria-pressed={voiceState === 'listening'} aria-label={tr(voiceState === 'listening' ? 'Stop voice input' : 'Start voice input')} title={translate(voiceState === 'unsupported' ? (getVoiceUnavailableReason() ?? 'Voice input unavailable') : 'Dictate editable text')}><Mic size={18} /></Button>
-      }
+      </>}
       attachDisabled={sending || !sessionRuntimeUi(session).attachments}
       attachLabel={tr("Attach file")}
       attachTitle={tr(!sessionRuntimeUi(session).attachments ? 'This Agent accepts text only' : sessionRuntimeUi(session).sdk ? sdkAttachmentHint : 'Attach file (max 12MB)')}

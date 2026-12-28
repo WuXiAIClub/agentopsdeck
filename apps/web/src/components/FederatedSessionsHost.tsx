@@ -88,6 +88,7 @@ function mergeOptimisticMessages(remote: readonly ChatMessage[], optimistic: rea
 }
 import { FederatedNativeComposer, type FederatedAttachment } from './FederatedNativeComposer';
 import { AutoScrollControl, SessionHubAutoScrollContext } from './AutoScrollControl';
+import { ScheduledMessageButton, ScheduledMessagesBar, useSessionScheduledMessages } from './ScheduledMessageControls';
 
 export type FederatedSessionsData = {
   sessions: SessionSummary[];
@@ -134,6 +135,7 @@ function RemoteSessionPane({
   const runtime = session.agentId || session.sessionKey.split(':')[0] || '';
   const canCompact = runtime === 'claude-code' || runtime === 'ghcp' || runtime === 'antigravity';
   const canAttach = runtime !== 'hermes';
+  const scheduled = useSessionScheduledMessages(session.sessionKey, true);
 
   const isSelectionActive = useCallback(() => hasTextSelectionInside(scrollRef.current), []);
   const { contentRef, scrollToBottom, handleScroll } = useChatAutoScroll({
@@ -474,6 +476,28 @@ function RemoteSessionPane({
           onSubmit={() => sendAction('send')}
           onStop={() => sendAction('stop')}
           onCompact={() => sendAction('compact')}
+          extraBanner={
+            <ScheduledMessagesBar
+              messages={scheduled.messages}
+              onCancel={scheduled.cancel}
+              onSendNow={async id => {
+                await scheduled.sendNow(id);
+                triggerBurstRefresh();
+              }}
+            />
+          }
+          extraToolbarActions={
+            <ScheduledMessageButton
+              session={session}
+              draft={draft}
+              deliveryMode="web-only"
+              onSchedule={scheduled.schedule}
+              onScheduled={() => {
+                setDraft('');
+                flashNotice(t('Message scheduled.'));
+              }}
+            />
+          }
         />
       </div>
     </ToolDetailFetcherContext.Provider>
