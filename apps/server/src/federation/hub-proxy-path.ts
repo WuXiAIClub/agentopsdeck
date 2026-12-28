@@ -46,7 +46,7 @@ export function isAllowedHubProxyPath(rawPath: string): boolean {
 }
 
 const SCOPED_SESSION_READ_RE =
-  /^\/api\/hub\/v1\/sessions\/([^/]+)\/(?:messages(?:\/[^/]+(?:\/media\/[a-f0-9]{64})?)?|token-usage|files|skills|goal|guidance|interactions|automation)$/;
+  /^\/api\/hub\/v1\/sessions\/([^/]+)\/(?:messages(?:\/[^/]+(?:\/media\/[a-f0-9]{64})?)?|token-usage|files|skills|goal|guidance|interactions|automation|scheduled-messages)$/;
 
 /**
  * Default restricted allowlist for recipients without `allowFullProxy`.

@@ -24429,8 +24429,8 @@
     },
     {
       "path": "apps/server/src/federation/hub-proxy-path.ts",
-      "size": 2862,
-      "sha256": "44360f99edda703de474ad92e5ae54341f67c18d92e965444e2ffe564ceef896",
+      "size": 2881,
+      "sha256": "80c4cbffe2c1377d00b5c542386facae575a3853bdae9804e9611f17fa6d2661",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -40747,8 +40747,8 @@
     },
     {
       "path": "apps/server/src/routes/hub-async.test.ts",
-      "size": 15238,
-      "sha256": "21cdd30f275bf123ce387ff1df50d68c2c55f5dd6235d6c8a6b3f2c6466d90d8",
+      "size": 16489,
+      "sha256": "95ef91a6dd8a86a91f256367ce63e430b16524ca3d49eac1af5fe1342f3a6bb0",
       "module": "api-auth",
       "kind": "test",
       "depth": "semantic",
@@ -40765,8 +40765,8 @@
     },
     {
       "path": "apps/server/src/routes/hub-async.ts",
-      "size": 27228,
-      "sha256": "b46f251c9328138fd94af51d460f9f40141441794e41bceb9eafdcd078838dbe",
+      "size": 27617,
+      "sha256": "647205454a140b2aec738a8df2f458d559fe46acf12ce567fc09f92b0bb3ff97",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -59180,8 +59180,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "329265b4220863539863e2f6890cc76868f14f375b0f0ede2100cdd60a6d09fe",
-      "size": 435703,
+      "sha256": "db48a7d549063a3e5fbc1e39d8647e88c3678ee6f6f0486f95c598cec457c3d4",
+      "size": 435738,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",

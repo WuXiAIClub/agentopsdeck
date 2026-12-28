@@ -57,6 +57,7 @@ import { registerAsyncHubUsageManifests } from './hub-async-usage-manifests.js';
 import { registerHubTaskSessions } from './hub-task-sessions.js';
 import { registerHubRemoteRoutes } from './hub-workspace-remote.js';
 import { registerHubOrchestrationRoutes } from './hub-workspace-orchestration.js';
+import { registerHubScheduledMessages } from './hub-scheduled-messages.js';
 import { registerHubResearchRoutes } from './hub-workspace-research.js';
 import { registerHubBrowser } from './hub-workspace-browser.js';
 import { registerHubQuickChat } from './hub-quick-chat.js';
@@ -247,6 +248,13 @@ export async function registerAsyncHubRoutes(outer: Hono, deps: AsyncHubRouteDep
     build(remote, () => remote.close(), access => registerHubRemoteRoutes(app, { mode: 'async', access }));
     const orchestration = services.createWorkspaceRemoteAccess();
     build(orchestration, () => orchestration.close(), access => registerHubOrchestrationRoutes(app, {
+      mode: 'async',
+      access,
+      hubDatabaseFile: deps.config.hub.databaseFile,
+      asyncConnectorClient: resolver,
+    }));
+    const scheduledMessages = services.createWorkspaceRemoteAccess();
+    build(scheduledMessages, () => scheduledMessages.close(), access => registerHubScheduledMessages(app, {
       mode: 'async',
       access,
       hubDatabaseFile: deps.config.hub.databaseFile,

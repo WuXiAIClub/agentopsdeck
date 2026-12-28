@@ -121,6 +121,7 @@ function preloadWorkspaceBootChunks(scope?: string): Promise<unknown> {
   if (!workspaceBootPreload) {
     const imports: Promise<unknown>[] = [
       startupAuthChunk(),
+      import('./components/auth'),
       import('./components/SessionWorkspaceView'),
       import('./components/WorkspaceSessionHub'),
       preloadMessageRichMarkdown(),
