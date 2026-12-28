@@ -98,3 +98,26 @@ test('FederatedSessionsHost supports paginated older history loading and preserv
   assert.match(hostSrc, /data-message-search-id=\{item\.message\.id\}/);
   assert.match(hostSrc, /api\.sessionMessages\(\s*session\.sessionKey,\s*FEDERATED_HISTORY_PAGE_SIZE,\s*signal,\s*before,/);
 });
+
+test('FederatedSessionsHost renders RemoteSessionControls for model/rename/tokens/files/skills/search parity', () => {
+  const hostSrc = readFileSync('src/components/FederatedSessionsHost.tsx', 'utf8');
+  assert.match(hostSrc, /<RemoteSessionControls/);
+  const controlsSrc = readFileSync('src/components/RemoteSessionControls.tsx', 'utf8');
+  assert.match(controlsSrc, /api\.runtimeModels\(/);
+  assert.match(controlsSrc, /api\.updateSettings\(/);
+  assert.match(controlsSrc, /api\.sessionTokenUsage\(/);
+  assert.match(controlsSrc, /api\.sessionFiles\(/);
+  assert.match(controlsSrc, /api\.sessionSkills\(/);
+});
+
+test('source preview approval bar and inline preview preserve scroll anchor and coalesce updates', () => {
+  const barSrc = readFileSync('src/components/SourcePreviewApprovalBar.tsx', 'utf8');
+  assert.match(barSrc, /agentopsdeck:preserve-scroll-anchor/);
+  assert.match(barSrc, /requestAnimationFrame/);
+  assert.match(barSrc, /APPROVAL_CONCURRENCY/);
+  assert.match(barSrc, /frozenPending/);
+
+  const previewSrc = readFileSync('src/components/SourceReferencePreviewContent.tsx', 'utf8');
+  assert.match(previewSrc, /agentopsdeck:preserve-scroll-anchor/);
+  assert.match(previewSrc, /preserveScrollAnchor/);
+});

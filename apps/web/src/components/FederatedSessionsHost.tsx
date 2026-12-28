@@ -101,7 +101,8 @@ function mergeOptimisticMessages(remote: readonly ChatMessage[], optimistic: rea
   return [...remote, ...remaining.map(entry => entry.message)];
 }
 import { FederatedNativeComposer, type FederatedAttachment } from './FederatedNativeComposer';
-import { AutoScrollControl, SessionHubAutoScrollContext } from './AutoScrollControl';
+import { RemoteSessionControls } from './RemoteSessionControls';
+import { SessionHubAutoScrollContext } from './AutoScrollControl';
 import { ScheduledMessageButton, ScheduledMessagesBar, useSessionScheduledMessages } from './ScheduledMessageControls';
 
 export type FederatedSessionsData = {
@@ -145,6 +146,8 @@ function RemoteSessionPane({
   const [error, setError] = useState('');
   const [olderError, setOlderError] = useState('');
   const [notice, setNotice] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [activeMatchIndex, setActiveMatchIndex] = useState(0);
   const [showJumpLatest, setShowJumpLatest] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const stickBottomRef = useRef(true);
@@ -408,6 +411,23 @@ function RemoteSessionPane({
   }, [autoScrollEnabled, scrollToBottom]);
 
   const items = useMemo(() => desktopMessageItems(visibleRemoteMessages), [visibleRemoteMessages]);
+  const matchIds = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    return visibleRemoteMessages
+      .filter(m => (m.text ?? '').toLowerCase().includes(q))
+      .map(m => m.id);
+  }, [searchQuery, visibleRemoteMessages]);
+  useEffect(() => { setActiveMatchIndex(0); }, [searchQuery]);
+  useEffect(() => {
+    const targetId = matchIds[activeMatchIndex];
+    if (!targetId || !scrollRef.current) return;
+    const escaped = typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+      ? CSS.escape(targetId)
+      : targetId.replace(/["\\]/g, '\\$&');
+    const node = scrollRef.current.querySelector<HTMLElement>(`[data-message-search-id="${escaped}"]`);
+    node?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [matchIds, activeMatchIndex]);
   const fetchDetail = useCallback(
     (sessionKey: string, messageId: string, signal: AbortSignal) => api.sessionMessageDetail(sessionKey, messageId, signal),
     [api],
@@ -561,15 +581,27 @@ function RemoteSessionPane({
               {olderError ? <p className="text-[11px] text-red-600 dark:text-red-400">{olderError}</p> : null}
             </div>
           ) : null}
-          {items.map((item, idx) =>
-            item.kind === 'toolGroup'
-              ? <DesktopToolTimeline key={`tool-group-${item.messages[0]?.toolCallId ?? item.messages[0]?.id ?? item.startIndex}`} messages={item.messages} />
-              : (
-                <div key={item.message.id} data-message-search-id={item.message.id}>
-                  <DesktopMessageWithTools message={item.message} attachedTools={item.attachedTools} isRecent={idx >= items.length - 4} onMediaLoad={handleMediaLoad} remote />
-                </div>
-              ),
-          )}
+          {items.map((item, idx) => {
+            if (item.kind === 'toolGroup') {
+              return <DesktopToolTimeline key={`tool-group-${item.messages[0]?.toolCallId ?? item.messages[0]?.id ?? item.startIndex}`} messages={item.messages} />;
+            }
+            const matchIdx = matchIds.indexOf(item.message.id);
+            const isMatch = matchIdx !== -1;
+            const isActiveMatch = isMatch && matchIdx === activeMatchIndex;
+            return (
+              <div
+                key={item.message.id}
+                data-message-search-id={item.message.id}
+                className={isActiveMatch
+                  ? 'rounded-2xl bg-amber-100/75 ring-2 ring-amber-400'
+                  : isMatch
+                    ? 'rounded-2xl bg-amber-100/40 ring-1 ring-amber-300/70'
+                    : undefined}
+              >
+                <DesktopMessageWithTools message={item.message} attachedTools={item.attachedTools} isRecent={idx >= items.length - 4} onMediaLoad={handleMediaLoad} remote />
+              </div>
+            );
+          })}
         </div>
       </div>
       {showJumpLatest && (
@@ -584,6 +616,7 @@ function RemoteSessionPane({
       )}
     </div>
   ), [
+    activeMatchIndex,
     contentRef,
     displayedMessages.length,
     handleMediaLoad,
@@ -592,6 +625,7 @@ function RemoteSessionPane({
     items,
     jumpToLatest,
     loadOlderMessagesNow,
+    matchIds,
     olderError,
     olderHistoryAvailable,
     olderHistoryTotal,
@@ -602,22 +636,21 @@ function RemoteSessionPane({
   return (
     <ToolDetailFetcherContext.Provider value={fetchDetail}>
       <div data-font-area="chat" className="desktop-session-frame relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden text-sm">
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-slate-200/70 px-3 py-1.5 text-xs dark:border-slate-700/70">
-          <div className="flex min-w-0 items-center gap-1.5">
-            {runtime && <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">{runtime}</span>}
-            {session.model && <span className="truncate rounded-md bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">{session.model}</span>}
-            {running && (
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-500" />
-                {t('Running')}
-              </span>
-            )}
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {hubAutoScroll ? <AutoScrollControl enabled={hubAutoScroll.enabled} onChange={hubAutoScroll.toggle} /> : null}
-            <span className="truncate text-[11px] text-slate-500 dark:text-slate-400">{binding}</span>
-          </div>
-        </div>
+        <RemoteSessionControls
+          api={api}
+          binding={binding}
+          session={session}
+          running={running}
+          autoScroll={autoScrollEnabled}
+          onToggleAutoScroll={hubAutoScroll?.toggle}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          matchCount={matchIds.length}
+          activeMatchIndex={activeMatchIndex}
+          onPrevMatch={() => setActiveMatchIndex(i => matchIds.length ? (i - 1 + matchIds.length) % matchIds.length : 0)}
+          onNextMatch={() => setActiveMatchIndex(i => matchIds.length ? (i + 1) % matchIds.length : 0)}
+          onRefresh={triggerBurstRefresh}
+        />
         {remoteMessagePane}
         <FederatedNativeComposer
           draft={draft}
