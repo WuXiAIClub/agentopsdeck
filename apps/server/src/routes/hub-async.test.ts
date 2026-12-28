@@ -173,6 +173,31 @@ for (const mode of ['original', 'worker'] as const) {
     assert.doesNotMatch(JSON.stringify(users), /must-not-create|"label":"new"/);
   });
 
+  test(`async Hub ${mode}: scheduled messages CRUD works through registerAsyncHubRoutes`, async t => {
+    const f = await fixture(t, mode), routes = await f.mount(); await routes.activate();
+    const sid = encodeURIComponent(`local:${Buffer.from('codex:sched-test', 'utf8').toString('base64url')}`);
+    const sendAt = Date.now() + 3_600_000;
+    const createRes = await f.request(`${base}/sessions/${sid}/scheduled-messages`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text: 'Scheduled ping', sendAt }),
+    });
+    assert.equal(createRes.status, 201);
+    const created = await createRes.json() as { message: { id: string; status: string } };
+    assert.ok(created.message.id);
+    assert.equal(created.message.status, 'pending');
+
+    const listRes = await f.request(`${base}/sessions/${sid}/scheduled-messages`);
+    assert.equal(listRes.status, 200);
+    const listed = await listRes.json() as { messages: Array<{ id: string }> };
+    assert.equal(listed.messages.length, 1);
+
+    const delRes = await f.request(`${base}/sessions/${sid}/scheduled-messages/${encodeURIComponent(created.message.id)}`, {
+      method: 'DELETE',
+    });
+    assert.equal(delRes.status, 200);
+  });
+
   test(`async Hub ${mode}: legacy update writes stay retired and never dispatch`, async t => {
     const f = await fixture(t, mode), routes = await f.mount(); await routes.activate();
     for (const operation of ['apply', 'rollback']) {
