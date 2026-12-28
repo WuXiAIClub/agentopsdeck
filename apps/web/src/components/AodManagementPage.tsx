@@ -22,7 +22,8 @@ import {
 import { Card } from './ui/card';
 import { Badge } from './ui/badge';
 import { ConnectionHealthPill, connectionHealthSummary } from './ConnectionHealth';
-import { FileBrowser } from './FileBrowser';
+
+const LazyFileBrowser = lazy(() => import('./FileBrowser').then(module => ({ default: module.FileBrowser })));
 
 const LazyGatewayStatus = lazy(() => import('./GatewayStatus').then(module => ({ default: module.GatewayStatus })));
 const LazyAodSelfUpdatePanel = lazy(() => import('./AodSelfUpdatePanel'));
@@ -316,11 +317,13 @@ export function AodManagementPage({
               <Suspense fallback={<p role="status">{t('Loading…')}</p>}>
                 <LazyGatewayStatus gateway={gateway} />
               </Suspense>
-              <FileBrowser
-                title={t('Gateway OpenClaw browser')}
-                description={t("Rooted at the server's configured OpenClaw home. Sensitive items are hidden/blocked; openclaw.json files are read-only and not downloadable.")}
-                mode="gateway"
-              />
+              <Suspense fallback={<p role="status">{t('Loading…')}</p>}>
+                <LazyFileBrowser
+                  title={t('Gateway OpenClaw browser')}
+                  description={t("Rooted at the server's configured OpenClaw home. Sensitive items are hidden/blocked; openclaw.json files are read-only and not downloadable.")}
+                  mode="gateway"
+                />
+              </Suspense>
             </Card>
           ) : null}
         </div>

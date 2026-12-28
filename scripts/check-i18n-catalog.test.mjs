@@ -18,5 +18,5 @@ test('all literal translation calls and English/Chinese placeholders agree', () 
 });
 
 test('dynamic translation inputs are counted, not claimed to be statically verified', () => {
-  assert.deepEqual(translationCalls("t('Hello'); translateMessage(`Welcome`, locale); t(key); translate(variable);", 'fixture.ts'), { keys: ['Hello', 'Welcome'], dynamic: [1, 1] });
+  assert.deepEqual(translationCalls("t('Hello'); tr('World'); translateMessage(`Welcome`, locale); t(key); translate(variable);", 'fixture.ts'), { keys: ['Hello', 'World', 'Welcome'], dynamic: [1, 1] });
 });

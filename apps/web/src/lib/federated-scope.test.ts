@@ -5,11 +5,11 @@ import { getActiveFederatedBinding, rewriteFederatedApiPath, withFederatedBindin
 import { isSourceMediaUrl } from './source-preview.js';
 
 test('rewriteFederatedApiPath prefixes API paths once and leaves auth/federation paths alone', () => {
-  const once = rewriteFederatedApiPath('/api/hub/v1/sessions/local%3Aabc/messages?limit=160', 'pigclaw-kerosaod');
-  assert.equal(once, '/api/hub/v1/federation/proxy/pigclaw-kerosaod/api/hub/v1/sessions/local%3Aabc/messages?limit=160');
-  assert.equal(rewriteFederatedApiPath(once, 'pigclaw-kerosaod'), once);
-  assert.equal(rewriteFederatedApiPath('/api/auth/login', 'pigclaw-kerosaod'), '/api/auth/login');
-  assert.equal(rewriteFederatedApiPath('/api/hub/v1/federation/mounts', 'pigclaw-kerosaod'), '/api/hub/v1/federation/mounts');
+  const once = rewriteFederatedApiPath('/api/hub/v1/sessions/local%3Aabc/messages?limit=160', 'peer-hub-a');
+  assert.equal(once, '/api/hub/v1/federation/proxy/peer-hub-a/api/hub/v1/sessions/local%3Aabc/messages?limit=160');
+  assert.equal(rewriteFederatedApiPath(once, 'peer-hub-a'), once);
+  assert.equal(rewriteFederatedApiPath('/api/auth/login', 'peer-hub-a'), '/api/auth/login');
+  assert.equal(rewriteFederatedApiPath('/api/hub/v1/federation/mounts', 'peer-hub-a'), '/api/hub/v1/federation/mounts');
 });
 
 test('withFederatedBinding restores previous binding on return and throw', () => {
@@ -55,8 +55,8 @@ test('messages.tsx enables SourcePreviewApprovalBar and deferred approvals insid
 
 test('isSourceMediaUrl allows federated proxy media URLs while blocking traversal', () => {
   const hash = 'a'.repeat(64);
-  assert.equal(isSourceMediaUrl(`/api/hub/v1/federation/proxy/pigclaw-kerosaod/api/hub/v1/sessions/local%3Aabc/messages/m1/media/${hash}`), true);
-  assert.equal(isSourceMediaUrl(`/api/hub/v1/federation/proxy/pigclaw-kerosaod/api/hub/v1/sessions/../messages/m1/media/${hash}`), false);
+  assert.equal(isSourceMediaUrl(`/api/hub/v1/federation/proxy/peer-hub-a/api/hub/v1/sessions/local%3Aabc/messages/m1/media/${hash}`), true);
+  assert.equal(isSourceMediaUrl(`/api/hub/v1/federation/proxy/peer-hub-a/api/hub/v1/sessions/../messages/m1/media/${hash}`), false);
 });
 
 test('federated source previews, approval bar, and file change record route through proxy binding', () => {
@@ -85,6 +85,6 @@ test('remote federated and mounted views render live trailing toolGroup timeline
   assert.match(hostSrc, /item\.kind === 'toolGroup'[\s\S]{0,160}<DesktopToolTimeline/);
   assert.match(hostSrc, /function messagesSignature\(/);
 
-  const mountedSrc = readFileSync('src/components/MountedSessionsGroup.tsx', 'utf8');
+  const mountedSrc = readFileSync('src/components/MountedTranscript.tsx', 'utf8');
   assert.match(mountedSrc, /item\.kind === 'toolGroup'[\s\S]{0,160}<DesktopToolTimeline/);
 });

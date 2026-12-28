@@ -162,7 +162,7 @@ test('federation /proxy forwards safe download filename, length, and approval he
       status: 200,
       headers: {
         'content-type': 'application/vnd.android.package-archive',
-        'content-disposition': 'attachment; filename="xiaoma-player-debug.apk"',
+        'content-disposition': 'attachment; filename="demo-app-debug.apk"',
         'content-length': '4',
         'x-agentopsdeck-artifact-approval': 'available',
       },
@@ -170,7 +170,7 @@ test('federation /proxy forwards safe download filename, length, and approval he
   }]);
   const res = await app.request('/proxy/pair-dl/api/hub/v1/sessions/local%3Aabc/messages/m1/media/' + 'a'.repeat(64));
   assert.equal(res.status, 200);
-  assert.equal(res.headers.get('content-disposition'), 'attachment; filename="xiaoma-player-debug.apk"');
+  assert.equal(res.headers.get('content-disposition'), 'attachment; filename="demo-app-debug.apk"');
   assert.equal(res.headers.get('content-length'), '4');
   assert.equal(res.headers.get('x-agentopsdeck-artifact-approval'), 'available');
   assert.equal(res.headers.get('x-content-type-options'), 'nosniff');

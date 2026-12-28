@@ -36,7 +36,7 @@ export function translationCalls(text, filename) {
   const source = ts.createSourceFile(filename, text, ts.ScriptTarget.Latest, true, filename.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const keys = [], dynamic = [];
   function visit(node) {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && ['t', 'translate', 'translateMessage'].includes(node.expression.text)) {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && ['t', 'tr', 'translate', 'translateMessage'].includes(node.expression.text)) {
       const argument = node.arguments[0];
       if (argument && (ts.isStringLiteral(argument) || ts.isNoSubstitutionTemplateLiteral(argument))) keys.push(argument.text);
       else dynamic.push(source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1);

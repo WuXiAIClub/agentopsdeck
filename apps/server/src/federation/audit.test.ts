@@ -11,9 +11,9 @@ test('FederationAuditLog records Hub/sender provenance and attaches origins to u
     id: 'cmd-1',
     ts: now,
     event: 'remote_command',
-    bindingId: 'pigclaw-kerosaod',
-    hubId: 'hub-85',
-    hubLabel: 'PigClaw (.85)',
+    bindingId: 'peer-hub-a',
+    hubId: 'hub-b',
+    hubLabel: 'Hub B (.20)',
     actorSubject: 'alice',
     senderLabel: 'Alice\n\u0007',
     grantId: 'grant-1',
@@ -28,8 +28,8 @@ test('FederationAuditLog records Hub/sender provenance and attaches origins to u
     id: 'cmd-2',
     ts: now + 1000,
     event: 'hub_proxy',
-    bindingId: 'pigclaw-kerosaod',
-    hubId: 'hub-85',
+    bindingId: 'peer-hub-a',
+    hubId: 'hub-b',
     actorSubject: 'alice',
     action: 'POST /api/hub/v1/workspace/boards',
     textChars: 42,
@@ -40,7 +40,7 @@ test('FederationAuditLog records Hub/sender provenance and attaches origins to u
   const all = log.recent({ limit: 10 });
   assert.equal(all.length, 2);
   assert.equal(all[1]?.senderLabel, 'Alice');
-  assert.equal(all[1]?.hubLabel, 'PigClaw (.85)');
+  assert.equal(all[1]?.hubLabel, 'Hub B (.20)');
   assert.equal(all[0]?.event, 'hub_proxy');
 
   const msgs = [
@@ -50,9 +50,9 @@ test('FederationAuditLog records Hub/sender provenance and attaches origins to u
   ];
   const enriched = attachFederationOrigins(msgs, log.originsForSession('codex:s1'));
   assert.deepEqual(enriched[0]?.federationOrigin, {
-    bindingId: 'pigclaw-kerosaod',
-    hubId: 'hub-85',
-    hubLabel: 'PigClaw (.85)',
+    bindingId: 'peer-hub-a',
+    hubId: 'hub-b',
+    hubLabel: 'Hub B (.20)',
     subject: 'alice',
     senderLabel: 'Alice',
     receivedAt: now,
@@ -68,8 +68,8 @@ test('FederationAuditLog records Hub/sender provenance and attaches origins to u
     id: 'cmd-1',
     ts: now + 2000,
     event: 'remote_command',
-    bindingId: 'pigclaw-kerosaod',
-    hubId: 'hub-85',
+    bindingId: 'peer-hub-a',
+    hubId: 'hub-b',
     actorSubject: 'alice',
     sessionKey: 'codex:s1',
     action: 'send',

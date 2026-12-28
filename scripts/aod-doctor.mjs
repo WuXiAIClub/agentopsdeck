@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
 import { platform, version as nodeVersion } from 'node:process';
+import { fileURLToPath } from 'node:url';
 
 export function checkNodeVersion(ver = nodeVersion) {
   const match = /^v?(\d+)\.(\d+)\.(\d+)/.exec(ver);
@@ -32,7 +34,7 @@ export function runDoctor() {
   return { ok: node.ok && binaries.git.found, platform, node, binaries };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const report = runDoctor();
   console.log(JSON.stringify(report, null, 2));
   if (!report.ok) process.exit(1);

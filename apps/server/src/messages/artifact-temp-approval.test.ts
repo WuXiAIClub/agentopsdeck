@@ -8,21 +8,21 @@ import { artifactCandidateMedia, sourceApprovalTarget } from './source-preview.j
 import { SourceApprovals } from './source-approval.js';
 
 test('parseDeliverableArtifactPath and deliverableArtifactReferences extract safe deliverable paths including fenced adb commands', () => {
-  assert.equal(parseDeliverableArtifactPath('/home/keros/repos/xiaoma/xiaoma-player-debug.apk')?.name, 'xiaoma-player-debug.apk');
-  assert.equal(parseDeliverableArtifactPath('file:///home/keros/repos/xiaoma/xiaoma-player-debug.apk')?.path, '/home/keros/repos/xiaoma/xiaoma-player-debug.apk');
+  assert.equal(parseDeliverableArtifactPath('/workspace/demo-app/demo-app-debug.apk')?.name, 'demo-app-debug.apk');
+  assert.equal(parseDeliverableArtifactPath('file:///workspace/demo-app/demo-app-debug.apk')?.path, '/workspace/demo-app/demo-app-debug.apk');
   assert.equal(parseDeliverableArtifactPath('https://example.test/app.apk'), undefined);
-  assert.equal(parseDeliverableArtifactPath('/home/keros/../etc/passwd.zip'), undefined);
-  assert.equal(parseDeliverableArtifactPath('/home/keros/repos/app.ts'), undefined);
+  assert.equal(parseDeliverableArtifactPath('/workspace/demo/../etc/passwd.zip'), undefined);
+  assert.equal(parseDeliverableArtifactPath('/workspace/repos/app.ts'), undefined);
 
   const refs = deliverableArtifactReferences([
-    'Build complete: `/home/keros/repos/xiaoma/app-debug.apk`',
+    'Build complete: `/workspace/demo-app/app-debug.apk`',
     '```bash',
-    'adb install -r /home/keros/repos/xiaoma/xiaoma-player-debug.apk',
+    'adb install -r /workspace/demo-app/demo-app-debug.apk',
     '```',
   ].join('\n'));
   assert.deepEqual(
     refs.map(r => r.name),
-    ['app-debug.apk', 'xiaoma-player-debug.apk'],
+    ['app-debug.apk', 'demo-app-debug.apk'],
   );
 });
 
@@ -31,19 +31,19 @@ test('artifactCandidateMedia skips already-bridged artifacts and sensitive paths
     id: 'm1',
     sessionKey: 'local:test',
     role: 'assistant',
-    text: 'Files: `/tmp/out/xiaoma-player-debug.apk` `/tmp/out/already.zip` `/tmp/out/secret-token.zip`',
+    text: 'Files: `/tmp/out/demo-app-debug.apk` `/tmp/out/already.zip` `/tmp/out/secret-token.zip`',
     media: [{ type: 'file', name: 'already.zip', url: '/api/artifacts/' + 'a'.repeat(32) }],
     createdAt: 1,
   });
-  assert.deepEqual(media.map(m => m.name), ['xiaoma-player-debug.apk']);
-  assert.equal(media[0]?.artifactReference?.path, '/tmp/out/xiaoma-player-debug.apk');
+  assert.deepEqual(media.map(m => m.name), ['demo-app-debug.apk']);
+  assert.equal(media[0]?.artifactReference?.path, '/tmp/out/demo-app-debug.apk');
   assert.equal(media[0]?.mimeType, 'application/vnd.android.package-archive');
 });
 
 test('sourceApprovalTarget kind=artifact allows admin exact-file approval and blocks non-admin, symlinks, and sensitive names', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'aod-artifact-approval-'));
   try {
-    const apk = path.join(root, 'xiaoma-player-debug.apk');
+    const apk = path.join(root, 'demo-app-debug.apk');
     const link = path.join(root, 'alias.apk');
     const secret = path.join(root, 'credentials-backup.zip');
     await writeFile(apk, Buffer.from('PK\x03\x04apk-bytes'));

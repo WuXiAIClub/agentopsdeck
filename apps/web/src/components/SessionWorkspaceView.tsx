@@ -28,7 +28,7 @@ import { arrangeDock, emptyWorkspace, equalizeDock, closeWorkspacePane, removeDo
   resizeDock, previewSessionCardDrop, previewResourceDrop, isSessionPane, paneKey, pruneWorkspaceSessions, closePreviewPanes, openDashboardPane, openResourcePane, selectWorkspaceSession, canPlaceWorkspacePane, MAX_RESOURCE_PANES, type DockDrop, type PaneRect, type FloatingPane, type WorkspacePreset, type NotebookPane } from '../lib/workspace-layout';
 import { currentSessionCardDrag, endSessionCardDrag, sessionCardDragType } from '../lib/session-card-drag';
 import { useVisibleSessions } from '../lib/visible-sessions';
-import { Transcript } from './MountedSessionsGroup';
+import { Transcript } from './MountedTranscript';
 import { FederatedSessionsHost } from './FederatedSessionsHost';
 import { FederatedBindingContext } from '../lib/federated-scope';
 import type { PaneFederation } from '../lib/workspace-layout';
