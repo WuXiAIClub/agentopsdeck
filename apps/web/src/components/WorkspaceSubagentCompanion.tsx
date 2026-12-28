@@ -209,8 +209,32 @@ export default function WorkspaceSubagentCompanion({
 
   useEffect(() => {
     if (!anyActive) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
+    let timer: number | undefined;
+    const start = () => {
+      if (timer === undefined && !document.hidden) {
+        timer = window.setInterval(() => setNow(Date.now()), 1000);
+      }
+    };
+    const stop = () => {
+      if (timer !== undefined) {
+        window.clearInterval(timer);
+        timer = undefined;
+      }
+    };
+    const onVisibility = () => {
+      if (document.hidden) {
+        stop();
+      } else {
+        setNow(Date.now());
+        start();
+      }
+    };
+    start();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [anyActive]);
 
   const isPinned = !!pinnedSessionKey && targetEntry?.session.sessionKey === pinnedSessionKey;

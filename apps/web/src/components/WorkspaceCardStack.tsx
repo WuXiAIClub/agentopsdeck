@@ -375,6 +375,7 @@ export default function WorkspaceCardStack({
         <div className="card-stack-header-group">
           <Plus size={13} aria-hidden="true" />
           <select
+            name="card-stack-add"
             className="card-stack-select"
             aria-label={t('Add card to stack')}
             value={addSelection}
@@ -413,6 +414,7 @@ export default function WorkspaceCardStack({
             <span>{!config.autoRotate ? t('Paused') : interactionPaused ? t('Hover paused') : t('Auto')}</span>
           </button>
           <select
+            name="card-stack-interval"
             className="card-stack-select"
             aria-label={t('Switch interval')}
             value={String(config.intervalSec)}
@@ -449,6 +451,7 @@ export default function WorkspaceCardStack({
             </span>
           </button>
           <select
+            name="card-stack-density"
             className="card-stack-select"
             aria-label={t('Tile size')}
             value={config.density}

@@ -27,24 +27,6 @@ const LazyMessageRichMarkdown = lazy(() => preloadMessageRichMarkdown());
 
 function RichMarkdownLoadingFallback({ text }: { text: string }) {
   const blocks = text.split(/\r?\n(?:\r?\n)+/);
-  const [showPlain, setShowPlain] = useState(false);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setShowPlain(true), 250);
-    return () => window.clearTimeout(timer);
-  }, []);
-  if (!showPlain) {
-    return (
-      <div className="markdown-loading-skeleton space-y-1.5 py-0.5" aria-busy="true" aria-hidden="true">
-        {blocks.slice(0, 4).map((_, index) => (
-          <div
-            key={index}
-            className="h-3 rounded bg-current opacity-10"
-            style={{ width: `${Math.max(42, 92 - index * 14)}%` }}
-          />
-        ))}
-      </div>
-    );
-  }
   return <>
     {blocks.map((block, index) => <p key={index} className="mb-1 whitespace-pre-wrap break-words [overflow-wrap:anywhere] last:mb-0">{block}</p>)}
   </>;
@@ -1616,8 +1598,32 @@ function useLiveToolNow(hasExecutingTool: boolean) {
   useEffect(() => {
     if (!hasExecutingTool) return;
     setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 1_000);
-    return () => window.clearInterval(timer);
+    let timer: number | undefined;
+    const start = () => {
+      if (timer === undefined && !document.hidden) {
+        timer = window.setInterval(() => setNow(Date.now()), 1_000);
+      }
+    };
+    const stop = () => {
+      if (timer !== undefined) {
+        window.clearInterval(timer);
+        timer = undefined;
+      }
+    };
+    const onVisibility = () => {
+      if (document.hidden) {
+        stop();
+      } else {
+        setNow(Date.now());
+        start();
+      }
+    };
+    start();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [hasExecutingTool]);
   return hasExecutingTool ? now : undefined;
 }

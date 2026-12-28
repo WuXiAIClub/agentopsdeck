@@ -1282,6 +1282,7 @@ export default function WorkspaceSessionHub({
               >
                 <input
                   type="text"
+                  name="virtual-session-search"
                   value={virtualPickerQuery}
                   onChange={e => setVirtualPickerQuery(e.target.value)}
                   placeholder={t('Search sessions')}
@@ -1305,6 +1306,7 @@ export default function WorkspaceSessionHub({
                             >
                               <input
                                 type="checkbox"
+                                name={`virtual-member-${s.sessionKey}`}
                                 checked={checked}
                                 onChange={() => {
                                   updateVirtualMembers(prev =>
@@ -1348,6 +1350,7 @@ export default function WorkspaceSessionHub({
                         >
                           <input
                             type="checkbox"
+                            name={`virtual-mount-${m.mountId}`}
                             checked={checked}
                             onChange={() => {
                               updateVirtualMembers(prev =>
