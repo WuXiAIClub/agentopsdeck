@@ -1146,6 +1146,26 @@ export const api = {
       ...(scope ? { headers: { 'x-agentopsdeck-recovery-scope': scope } } : {}),
       body: JSON.stringify(sessionMessagePayload(sessionKey, message, deliveryMode, media, idempotencyKey, expectedRunId)),
     }),
+  listScheduledMessages: (sessionKey: string, signal?: AbortSignal) =>
+    readJson<{ messages: import('@agentopsdeck/shared').ScheduledMessageRecord[] }>(
+      `${ownerSessionPath(sessionKey)}/scheduled-messages`,
+      { ...(signal ? { signal } : {}), cache: 'no-store' },
+    ),
+  createScheduledMessage: (sessionKey: string, input: import('@agentopsdeck/shared').CreateScheduledMessageInput) =>
+    json<{ message: import('@agentopsdeck/shared').ScheduledMessageRecord }>(
+      `${ownerSessionPath(sessionKey)}/scheduled-messages`,
+      { method: 'POST', body: JSON.stringify(input) },
+    ),
+  cancelScheduledMessage: (sessionKey: string, id: string) =>
+    json<{ message: import('@agentopsdeck/shared').ScheduledMessageRecord }>(
+      `${ownerSessionPath(sessionKey)}/scheduled-messages/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+    ),
+  sendScheduledMessageNow: (sessionKey: string, id: string) =>
+    json<{ message: import('@agentopsdeck/shared').ScheduledMessageRecord }>(
+      `${ownerSessionPath(sessionKey)}/scheduled-messages/${encodeURIComponent(id)}/send-now`,
+      { method: 'POST', body: '{}', timeoutMs: LONG_TIMEOUT_MS },
+    ),
   compactSession: (sessionKey: string, sdk = false, idempotencyKey = newCommandKey(), scope?: string) =>
     json<CompactSessionResponse>(`${ownerSessionPath(sessionKey, !sdk)}/compact`, {
       method: 'POST',

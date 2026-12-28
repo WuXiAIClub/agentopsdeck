@@ -4165,6 +4165,22 @@ export const chinese = {
   "Auto-update paused: repository working tree has uncommitted changes.": "自动更新已暂停：仓库工作区存在未提交改动。",
   "Auto-update schedule saved.": "自动更新计划已保存。",
   "Failed to save auto-update schedule.": "保存自动更新计划失败。",
+  "Scheduled messages": "定时发送队列",
+  "Schedule message": "定时发送消息",
+  "Schedule send": "定时发送",
+  "Send now": "立即发送",
+  "Message scheduled.": "已加入定时发送队列。",
+  "Type a message before scheduling.": "请先输入消息内容再设置定时发送。",
+  "Type a message in the box first, then pick a send time.": "请先在输入框填写消息内容，再选择发送时间。",
+  "Choose a future time to send.": "请选择未来的发送时间。",
+  "Failed to schedule message.": "设置定时发送失败。",
+  "Antigravity quota reset": "Antigravity 额度重置时间",
+  "After 5h reset": "5 小时重置后",
+  "After 5h reset (+1m)": "5 小时额度重置后（+1 分钟）",
+  "After weekly reset": "周额度重置后",
+  "After weekly reset (+1m)": "每周额度重置后（+1 分钟）",
+  "Custom send time": "自定义发送时间",
+  "Scheduled": "定时发送",
 } as const;
 
 export type TranslationKey = keyof typeof chinese;
