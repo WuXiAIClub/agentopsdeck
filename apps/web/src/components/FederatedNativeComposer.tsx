@@ -85,7 +85,7 @@ export function FederatedNativeComposer({
   const [localError, setLocalError] = useState('');
 
   const messageTooLong = draft.length > maxChars;
-  const sendDisabled = busy || messageTooLong || (!draft.trim() && attachments.length === 0);
+  const sendDisabled = messageTooLong || (!draft.trim() && attachments.length === 0);
   const totalBytes = attachments.reduce((sum, item) => sum + item.size, 0);
 
   const addFiles = async (files: FileList | File[]) => {
@@ -160,7 +160,7 @@ export function FederatedNativeComposer({
       textareaName="sharedDraft"
       textareaAriaLabel={t('Message this agent…')}
       text={draft}
-      disabled={busy}
+      disabled={false}
       placeholder={t(running ? 'Previous run is active; your message will be queued…' : 'Message this agent…')}
       onPaste={event => {
         if (!canAttach || !event.clipboardData.files.length) return;
@@ -217,13 +217,13 @@ export function FederatedNativeComposer({
           </Button>
         ) : null}
       </>}
-      attachDisabled={busy || !canAttach || attachments.length >= MAX_MEDIA_ITEMS}
+      attachDisabled={!canAttach || attachments.length >= MAX_MEDIA_ITEMS}
       attachLabel={t('Attach file')}
       attachTitle={t(canAttach ? 'Attach file' : 'This Agent accepts text only')}
       collapseLabel={t('Collapse message box')}
       sendDisabled={sendDisabled}
       sendLabel={t('Send message')}
-      sendContent={busy ? '...' : <><Send size={17} /> {t(running ? 'Queue' : 'Send')}</>}
+      sendContent={<><Send size={17} /> {t(running ? 'Queue' : 'Send')}</>}
       onSubmit={event => {
         event.preventDefault();
         if (!sendDisabled) void onSubmit();

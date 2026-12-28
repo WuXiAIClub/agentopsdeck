@@ -20,9 +20,33 @@ function messagesSignature(messages: readonly ChatMessage[]): string {
   const parts = [`${messages.length}:${messages[0]?.id ?? ''}`];
   for (let i = start; i < messages.length; i++) {
     const m = messages[i]!;
-    parts.push(`${m.id}|${m.status ?? ''}|${m.text?.length ?? 0}|${m.toolPhase ?? ''}|${m.toolName ?? ''}|${m.toolDetailAvailable ? 1 : 0}|${m.toolPreview?.length ?? 0}`);
+    const tail = m.text ? m.text.slice(-64) : '';
+    parts.push(`${m.id}|${m.status ?? ''}|${m.createdAt ?? 0}|${m.text?.length ?? 0}|${tail}|${m.toolPhase ?? ''}|${m.toolName ?? ''}|${m.toolDetailAvailable ? 1 : 0}|${m.toolPreview?.length ?? 0}`);
   }
   return parts.join(';');
+}
+
+type OptimisticEntry = {
+  id: string;
+  sentAt: number;
+  text: string;
+  message: ChatMessage;
+};
+
+function mergeOptimisticMessages(remote: readonly ChatMessage[], optimistic: readonly OptimisticEntry[]): ChatMessage[] {
+  if (!optimistic.length) return remote as ChatMessage[];
+  const now = Date.now();
+  const remaining = optimistic.filter(entry => {
+    if (now - entry.sentAt > 45_000) return false;
+    const trimmed = entry.text.trim();
+    return !remote.some(msg =>
+      msg.role === 'user'
+      && msg.text.trim() === trimmed
+      && (typeof msg.createdAt !== 'number' || msg.createdAt >= entry.sentAt - 15_000),
+    );
+  });
+  if (!remaining.length) return remote as ChatMessage[];
+  return [...remote, ...remaining.map(entry => entry.message)];
 }
 import { FederatedNativeComposer, type FederatedAttachment } from './FederatedNativeComposer';
 import { AutoScrollControl, SessionHubAutoScrollContext } from './AutoScrollControl';
@@ -36,7 +60,15 @@ export type FederatedSessionsData = {
   renderPane: (session: SessionSummary) => ReactNode;
 };
 
-function RemoteSessionPane({ binding, session }: { binding: string; session: SessionSummary }) {
+function RemoteSessionPane({
+  binding,
+  session,
+  onRefreshSessions,
+}: {
+  binding: string;
+  session: SessionSummary;
+  onRefreshSessions?: () => void;
+}) {
   const { locale, t } = useI18n();
   const localeRef = useRef(locale);
   localeRef.current = locale;
@@ -44,18 +76,21 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
   const autoScrollEnabled = hubAutoScroll ? hubAutoScroll.enabled : true;
   const api = useMemo(() => scopedApi(binding), [binding]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [optimistic, setOptimistic] = useState<OptimisticEntry[]>([]);
   const [draft, setDraft] = useState('');
   const [attachments, setAttachments] = useState<FederatedAttachment[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [controlBusy, setControlBusy] = useState(false);
+  const [pendingSends, setPendingSends] = useState(0);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [tick, setTick] = useState(0);
   const [showJumpLatest, setShowJumpLatest] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const stickBottomRef = useRef(true);
   const initialScrollRef = useRef(false);
   const prevAutoScrollRef = useRef(autoScrollEnabled);
-  const running = session.status === 'running' || session.hasActiveRun === true;
+  const triggerPollRef = useRef<(() => void) | null>(null);
+  const burstUntilRef = useRef(0);
+  const running = session.status === 'running' || session.hasActiveRun === true || pendingSends > 0;
   const runtime = session.agentId || session.sessionKey.split(':')[0] || '';
   const canCompact = runtime === 'claude-code' || runtime === 'ghcp' || runtime === 'antigravity';
   const canAttach = runtime !== 'hermes';
@@ -74,15 +109,26 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
     let timer: number | undefined;
     let lastSig = '';
     let failures = 0;
+    let inFlight = false;
+    let queued = false;
     const schedule = () => {
       window.clearTimeout(timer);
       if (ac.signal.aborted || document.hidden) return;
-      const base = failures > 0 ? Math.min(10_000, 1000 * 2 ** Math.min(failures - 1, 4)) : (running ? 1500 : 8000);
+      const bursting = Date.now() < burstUntilRef.current;
+      const base = failures > 0
+        ? Math.min(10_000, 1000 * 2 ** Math.min(failures - 1, 4))
+        : ((running || bursting) ? 1500 : 8000);
       const delay = Math.round(base * (0.85 + Math.random() * 0.3));
       timer = window.setTimeout(() => { void load(); }, delay);
     };
     const load = async () => {
       if (ac.signal.aborted || document.hidden) return;
+      if (inFlight) {
+        queued = true;
+        return;
+      }
+      inFlight = true;
+      window.clearTimeout(timer);
       try {
         const res = await api.sessionMessages(session.sessionKey, 160, ac.signal);
         if (!ac.signal.aborted) {
@@ -91,6 +137,20 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
           if (sig !== lastSig) {
             lastSig = sig;
             setMessages(next);
+            setOptimistic(prev => {
+              if (!prev.length) return prev;
+              const now = Date.now();
+              const kept = prev.filter(entry => {
+                if (now - entry.sentAt > 45_000) return false;
+                const trimmed = entry.text.trim();
+                return !next.some(msg =>
+                  msg.role === 'user'
+                  && msg.text.trim() === trimmed
+                  && (typeof msg.createdAt !== 'number' || msg.createdAt >= entry.sentAt - 15_000),
+                );
+              });
+              return kept.length === prev.length ? prev : kept;
+            });
           }
           failures = 0;
           setError('');
@@ -109,8 +169,25 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
             setError(`${base}${detail}`);
           }
         }
+      } finally {
+        inFlight = false;
+        if (!ac.signal.aborted) {
+          if (queued && !document.hidden) {
+            queued = false;
+            void load();
+          } else {
+            schedule();
+          }
+        }
       }
-      schedule();
+    };
+    triggerPollRef.current = () => {
+      if (ac.signal.aborted || document.hidden) return;
+      if (inFlight) {
+        queued = true;
+        return;
+      }
+      void load();
     };
     const onVisibility = () => {
       if (document.hidden) {
@@ -122,18 +199,23 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
     document.addEventListener('visibilitychange', onVisibility);
     void load();
     return () => {
+      triggerPollRef.current = null;
       document.removeEventListener('visibilitychange', onVisibility);
       ac.abort();
       window.clearTimeout(timer);
     };
-  }, [api, session.sessionKey, running, tick]);
+  }, [api, session.sessionKey, running]);
 
-  const contentSig = useMemo(() => messagesSignature(messages), [messages]);
+  const displayedMessages = useMemo(
+    () => mergeOptimisticMessages(messages, optimistic),
+    [messages, optimistic],
+  );
+  const contentSig = useMemo(() => messagesSignature(displayedMessages), [displayedMessages]);
 
   useLayoutEffect(() => {
     const wasEnabled = prevAutoScrollRef.current;
     prevAutoScrollRef.current = autoScrollEnabled;
-    if (!messages.length) return;
+    if (!displayedMessages.length) return;
     if (!initialScrollRef.current) {
       initialScrollRef.current = true;
       scrollToBottom('auto', true);
@@ -146,7 +228,7 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
     if (autoScrollEnabled && stickBottomRef.current) {
       scrollToBottom('auto', false);
     }
-  }, [contentSig, autoScrollEnabled, messages.length, scrollToBottom]);
+  }, [contentSig, autoScrollEnabled, displayedMessages.length, scrollToBottom]);
 
   const jumpToLatest = () => {
     scrollToBottom('auto', true);
@@ -158,7 +240,7 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
     }
   }, [autoScrollEnabled, scrollToBottom]);
 
-  const items = useMemo(() => desktopMessageItems(messages), [messages]);
+  const items = useMemo(() => desktopMessageItems(displayedMessages), [displayedMessages]);
   const fetchDetail = useCallback(
     (sessionKey: string, messageId: string, signal: AbortSignal) => api.sessionMessageDetail(sessionKey, messageId, signal),
     [api],
@@ -178,52 +260,121 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
     noticeTimerRef.current = window.setTimeout(() => setNotice(''), 3000);
   }, []);
 
+  const triggerBurstRefresh = useCallback(() => {
+    burstUntilRef.current = Math.max(burstUntilRef.current, Date.now() + 25_000);
+    api.invalidateSessionMessagesCache(session.sessionKey, 160);
+    onRefreshSessions?.();
+    triggerPollRef.current?.();
+    window.clearTimeout(followUpTimerRef.current);
+    followUpTimerRef.current = window.setTimeout(() => {
+      api.invalidateSessionMessagesCache(session.sessionKey, 160);
+      triggerPollRef.current?.();
+    }, 1200);
+  }, [api, onRefreshSessions, session.sessionKey]);
+
   const sendAction = async (action: 'send' | 'stop' | 'compact') => {
-    if (busy) return;
-    if (action === 'send' && !draft.trim() && !attachments.length) return;
-    setBusy(true);
+    const scope = recoveryScope();
+    const idempotencyKey = crypto.randomUUID();
+    if (action !== 'send') {
+      if (controlBusy) return;
+      setControlBusy(true);
+      setError('');
+      setNotice('');
+      try {
+        if (action === 'compact') {
+          await api.compactSession(session.sessionKey, false, idempotencyKey, scope);
+          flashNotice(t('Compact session'));
+        } else {
+          await api.sendMessage(session.sessionKey, '/stop', 'web-only', [], idempotencyKey, scope);
+          flashNotice(t('Stop current run'));
+        }
+        triggerBurstRefresh();
+      } catch (err) {
+        if (err instanceof ApiResponseError) {
+          const detail = err.message && err.message !== `HTTP ${err.status}` ? ` (${err.status}: ${err.message})` : ` (HTTP ${err.status})`;
+          setError(`${t('Could not confirm the change. Check sharing status before trying again.')}${detail}`);
+        } else {
+          setError(t('Could not confirm the change. Check sharing status before trying again.'));
+        }
+      } finally {
+        setControlBusy(false);
+      }
+      return;
+    }
+
+    const textToSend = draft;
+    const attachmentsToSend = attachments;
+    if (!textToSend.trim() && !attachmentsToSend.length) return;
+
+    const sentAt = Date.now();
+    const optimisticId = `optimistic-${idempotencyKey}`;
+    const optimisticMessage: ChatMessage = {
+      id: optimisticId,
+      sessionKey: session.sessionKey,
+      role: 'user',
+      text: textToSend,
+      createdAt: sentAt,
+      status: 'sending',
+      ...(attachmentsToSend.length
+        ? {
+            media: attachmentsToSend.map(item => ({
+              type: item.mimeType.startsWith('image/') ? ('image' as const) : ('file' as const),
+              url: item.dataUrl,
+              name: item.name,
+              mimeType: item.mimeType,
+              size: item.size,
+            })),
+          }
+        : {}),
+    };
+
+    // Optimistically clear composer and append user bubble so input never freezes.
+    setDraft('');
+    setAttachments([]);
     setError('');
     setNotice('');
+    setOptimistic(prev => [...prev, { id: optimisticId, sentAt, text: textToSend, message: optimisticMessage }]);
+    setPendingSends(n => n + 1);
+    burstUntilRef.current = Math.max(burstUntilRef.current, sentAt + 25_000);
+    scrollToBottom('auto', true);
+
     try {
-      const scope = recoveryScope();
-      const idempotencyKey = crypto.randomUUID();
-      if (action === 'compact') {
-        await api.compactSession(session.sessionKey, false, idempotencyKey, scope);
-        flashNotice(t('Compact session'));
-      } else if (action === 'stop') {
-        await api.sendMessage(session.sessionKey, '/stop', 'web-only', [], idempotencyKey, scope);
-        flashNotice(t('Stop current run'));
-      } else {
-        await api.sendMessage(
-          session.sessionKey,
-          draft,
-          'web-only',
-          attachments.map(({ name, mimeType, dataUrl, size }) => ({
-            type: mimeType.startsWith('image/') ? ('image' as const) : ('file' as const),
-            name,
-            mimeType,
-            dataUrl,
-            size,
-          })),
-          idempotencyKey,
-          scope,
-        );
-        setDraft('');
-        setAttachments([]);
-        scrollToBottom('auto', true);
-      }
-      setTick(n => n + 1);
-      window.clearTimeout(followUpTimerRef.current);
-      followUpTimerRef.current = window.setTimeout(() => setTick(n => n + 1), 800);
+      await api.sendMessage(
+        session.sessionKey,
+        textToSend,
+        'web-only',
+        attachmentsToSend.map(({ name, mimeType, dataUrl, size }) => ({
+          type: mimeType.startsWith('image/') ? ('image' as const) : ('file' as const),
+          name,
+          mimeType,
+          dataUrl,
+          size,
+        })),
+        idempotencyKey,
+        scope,
+      );
+      setOptimistic(prev => prev.map(entry =>
+        entry.id === optimisticId
+          ? { ...entry, message: { ...entry.message, status: 'sent' } }
+          : entry,
+      ));
+      triggerBurstRefresh();
     } catch (err) {
-      if (err instanceof ApiResponseError) {
+      const definitiveClientReject = err instanceof ApiResponseError && err.status >= 400 && err.status < 500;
+      if (definitiveClientReject) {
+        setOptimistic(prev => prev.filter(entry => entry.id !== optimisticId));
+        setDraft(current => current || textToSend);
+        setAttachments(current => current.length ? current : attachmentsToSend);
         const detail = err.message && err.message !== `HTTP ${err.status}` ? ` (${err.status}: ${err.message})` : ` (HTTP ${err.status})`;
         setError(`${t('Could not confirm the change. Check sharing status before trying again.')}${detail}`);
       } else {
-        setError(t('Could not confirm the change. Check sharing status before trying again.'));
+        // 5xx/network/timeout: remote Hub may have accepted the message; keep the
+        // optimistic bubble and let burst polling reconcile cleanly.
+        flashNotice(t('Confirming delivery…'));
+        triggerBurstRefresh();
       }
     } finally {
-      setBusy(false);
+      setPendingSends(n => Math.max(0, n - 1));
     }
   };
 
@@ -272,7 +423,7 @@ function RemoteSessionPane({ binding, session }: { binding: string; session: Ses
           onDraftChange={setDraft}
           attachments={attachments}
           onAttachmentsChange={setAttachments}
-          busy={busy}
+          busy={controlBusy}
           running={running}
           canAttach={canAttach}
           canCompact={canCompact}
@@ -300,9 +451,11 @@ export function FederatedSessionsHost({
   const [groups, setGroups] = useState<OrchestrationGroupSummary[]>([]);
   const [activeGroup, setActiveGroup] = useState<OrchestrationGroup | null>(null);
   const [activeGroupTasks, setActiveGroupTasks] = useState<OrchestrationTask[]>([]);
-  const [refreshTick, setRefreshTick] = useState(0);
+  const triggerRefreshRef = useRef<(() => void) | null>(null);
 
-  const refresh = useCallback(() => setRefreshTick(n => n + 1), []);
+  const refresh = useCallback(() => {
+    triggerRefreshRef.current?.();
+  }, []);
 
   useEffect(() => {
     const ac = new AbortController();
@@ -313,6 +466,8 @@ export function FederatedSessionsHost({
     let lastGroupsSig = '';
     let lastGroupSig = '';
     let lastTasksSig = '';
+    let inFlight = false;
+    let queued = false;
     const schedule = () => {
       window.clearTimeout(timer);
       if (ac.signal.aborted || document.hidden) return;
@@ -321,6 +476,12 @@ export function FederatedSessionsHost({
     };
     const load = async () => {
       if (ac.signal.aborted || document.hidden) return;
+      if (inFlight) {
+        queued = true;
+        return;
+      }
+      inFlight = true;
+      window.clearTimeout(timer);
       const shouldCheckOrch = tickCount === 0 || hadOrch || tickCount % 3 === 0;
       tickCount++;
       try {
@@ -377,8 +538,25 @@ export function FederatedSessionsHost({
         }
       } catch {
         // Keep previous snapshot on transient errors
+      } finally {
+        inFlight = false;
+        if (!ac.signal.aborted) {
+          if (queued && !document.hidden) {
+            queued = false;
+            void load();
+          } else {
+            schedule();
+          }
+        }
       }
-      schedule();
+    };
+    triggerRefreshRef.current = () => {
+      if (ac.signal.aborted || document.hidden) return;
+      if (inFlight) {
+        queued = true;
+        return;
+      }
+      void load();
     };
     const onVisibility = () => {
       if (document.hidden) {
@@ -390,15 +568,16 @@ export function FederatedSessionsHost({
     document.addEventListener('visibilitychange', onVisibility);
     void load();
     return () => {
+      triggerRefreshRef.current = null;
       document.removeEventListener('visibilitychange', onVisibility);
       ac.abort();
       window.clearTimeout(timer);
     };
-  }, [api, refreshTick]);
+  }, [api]);
 
   const renderPane = useCallback((session: SessionSummary) => (
-    <RemoteSessionPane key={`${binding}:${session.sessionKey}`} binding={binding} session={session} />
-  ), [binding]);
+    <RemoteSessionPane key={`${binding}:${session.sessionKey}`} binding={binding} session={session} onRefreshSessions={refresh} />
+  ), [binding, refresh]);
 
   return <>{children({ sessions, groups, activeGroup, activeGroupTasks, refresh, renderPane })}</>;
 }

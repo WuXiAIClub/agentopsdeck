@@ -92,7 +92,6 @@ function buildActivitySeries(allSessions: SessionSummary[], nowMs: number): Acti
     };
   });
 
-  let anyInWindow = false;
   for (const session of allSessions) {
     const ts = session.lastActiveAt ?? 0;
     if (ts >= startMs && ts <= endAligned) {
@@ -100,18 +99,7 @@ function buildActivitySeries(allSessions: SessionSummary[], nowMs: number): Acti
       buckets[idx]!.sessions += 1;
       buckets[idx]!.messages += estimateMessageCount(session);
       buckets[idx]!.tokens += estimateSessionListTokens(session);
-      anyInWindow = true;
     }
-  }
-
-  if (!anyInWindow && allSessions.length > 0) {
-    const sorted = [...allSessions].sort((a, b) => (a.lastActiveAt ?? 0) - (b.lastActiveAt ?? 0));
-    sorted.forEach((session, idx) => {
-      const bucketIdx = Math.min(bucketCount - 1, Math.floor((idx / Math.max(1, sorted.length)) * bucketCount));
-      buckets[bucketIdx]!.sessions += 1;
-      buckets[bucketIdx]!.messages += estimateMessageCount(session);
-      buckets[bucketIdx]!.tokens += estimateSessionListTokens(session);
-    });
   }
 
   return buckets;

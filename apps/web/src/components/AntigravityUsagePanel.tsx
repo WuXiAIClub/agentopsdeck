@@ -6,6 +6,7 @@ import type {
   AntigravityWeeklyQuotaGuardAction,
 } from '@agentopsdeck/shared';
 import { ApiResponseError, useScopedApi, recoveryEpoch, recoveryScope, subscribeRecoveryScope, type HubConnection } from '../api';
+import { useFederatedBinding } from '../lib/federated-scope';
 import { formatQuotaResetRelative, isEmptyQuotaFraction, isLowQuotaFraction, resolveQuotaSampleGroupIndex } from '../lib/antigravity-quota';
 import { useAntigravityQuotaFxEnabled } from '../lib/antigravity-quota-fx';
 import { usePrefersReducedMotion } from '../lib/reduced-motion';
@@ -73,13 +74,15 @@ export default function AntigravityUsagePanel({
   onCardConfigChange?: ((next: SyncedCardConfig) => void) | undefined;
 }) {
   const api = useScopedApi();
+  const fedBinding = useFederatedBinding();
+  const storageScope = fedBinding ? `${scope || 'default'}@${fedBinding}` : scope;
   const { t, locale } = useI18n();
   const [fxEnabled, setFxEnabled] = useAntigravityQuotaFxEnabled();
   const reducedMotion = usePrefersReducedMotion();
   const [epoch, setEpoch] = useState(recoveryEpoch);
   const [connections, setConnections] = useState<HubConnection[]>([]);
   const [connectionsLoaded, setConnectionsLoaded] = useState(false);
-  const syncedConfig = readCardConfig(scope, cardId, cardConfig);
+  const syncedConfig = readCardConfig(storageScope, cardId, cardConfig);
   const syncedConnectorId = syncedConfig.connectorId;
   const syncedShowOther = syncedConfig.showOtherModels;
   const [selectedConnection, setSelectedConnection] = useState(() => syncedConnectorId ?? '');
@@ -99,7 +102,7 @@ export default function AntigravityUsagePanel({
   const [guardError, setGuardError] = useState(false);
   const [guardSettingsOpen, setGuardSettingsOpen] = useState(false);
   const [motionTipOpen, setMotionTipOpen] = useState(false);
-  const showOtherKey = `aod.antigravity-quota-show-other:${scope || 'default'}:${selectedConnection || 'local'}`;
+  const showOtherKey = `aod.antigravity-quota-show-other:${storageScope || 'default'}:${selectedConnection || 'local'}`;
   const [showOtherModels, setShowOtherModels] = useState<boolean>(() => {
     if (syncedShowOther !== undefined) return syncedShowOther;
     try {
@@ -150,8 +153,8 @@ export default function AntigravityUsagePanel({
       if (!alive || epoch !== recoveryEpoch() || scope !== recoveryScope()) return;
       const activeConnections = response.connections.filter(conn => conn.status !== 'disabled');
       setConnections(activeConnections);
-      const fromSynced = readCardConfig(scope, cardId, cardConfig).connectorId;
-      const saved = readSourceSelection(scope, selectionKey);
+      const fromSynced = readCardConfig(storageScope, cardId, cardConfig).connectorId;
+      const saved = readSourceSelection(storageScope, selectionKey);
       if (fromSynced && activeConnections.some(conn => conn.id === fromSynced)) {
         setSelectedConnection(fromSynced);
       } else if (saved?.connection && activeConnections.some(conn => conn.id === saved.connection)) {
@@ -167,7 +170,7 @@ export default function AntigravityUsagePanel({
       setConnectionsLoaded(true);
     });
     return () => { alive = false; };
-  }, [scope, epoch, selectionKey, api]);
+  }, [scope, storageScope, epoch, selectionKey, api]);
 
   useEffect(() => {
     if (!scope || scope !== recoveryScope()) return;
@@ -190,11 +193,11 @@ export default function AntigravityUsagePanel({
     if (!scope || scope !== recoveryScope() || !connectionsLoaded) return;
     const controller = new AbortController();
     const targetConnection = selectedConnection;
-    const cacheId = quotaCacheKey(scope, targetConnection);
+    const cacheId = quotaCacheKey(storageScope, targetConnection);
     const getCached = () => {
       const mem = lastGoodRef.current.get(cacheId);
       if (mem) return mem;
-      const disk = readCachedQuota(scope, targetConnection);
+      const disk = readCachedQuota(storageScope, targetConnection);
       if (disk) lastGoodRef.current.set(cacheId, disk);
       return disk;
     };
@@ -219,7 +222,7 @@ export default function AntigravityUsagePanel({
         if (response.usage) {
           const entry: CachedQuotaEntry = { usage: response.usage, quotaGuard: response.quotaGuard };
           lastGoodRef.current.set(cacheId, entry);
-          writeCachedQuota(scope, targetConnection, entry);
+          writeCachedQuota(storageScope, targetConnection, entry);
         }
         update(response.usage, response.quotaGuard);
       },
@@ -238,12 +241,12 @@ export default function AntigravityUsagePanel({
       },
     );
     return () => controller.abort();
-  }, [scope, epoch, connectionsLoaded, selectedConnection, generation, guardDirty, api]);
+  }, [scope, storageScope, epoch, connectionsLoaded, selectedConnection, generation, guardDirty, api]);
 
   if (!scope || scope !== recoveryScope()) return null;
   const activeConnObj = connections.find(conn => conn.id === selectedConnection);
-  const activeCacheId = quotaCacheKey(scope, selectedConnection);
-  const cachedFallback = lastGoodRef.current.get(activeCacheId) ?? readCachedQuota(scope, selectedConnection);
+  const activeCacheId = quotaCacheKey(storageScope, selectedConnection);
+  const cachedFallback = lastGoodRef.current.get(activeCacheId) ?? readCachedQuota(storageScope, selectedConnection);
   const busy = !connectionsLoaded || result?.generation !== generation || result?.connection !== selectedConnection;
   const currentResult = result?.connection === selectedConnection ? result : undefined;
   const usage = currentResult?.usage !== undefined ? currentResult.usage : cachedFallback?.usage;
@@ -283,8 +286,8 @@ export default function AntigravityUsagePanel({
     setGuardError(false);
     setGuardSettingsOpen(false);
     if (scope === recoveryScope()) {
-      saveSourceSelection(scope, selectionKey, { connection: nextId, source: 'antigravity-quota' });
-      writeCardConfig(scope, cardId, { connectorId: nextId, showOtherModels }, syncedConfig, onCardConfigChange);
+      saveSourceSelection(storageScope, selectionKey, { connection: nextId, source: 'antigravity-quota' });
+      writeCardConfig(storageScope, cardId, { connectorId: nextId, showOtherModels }, syncedConfig, onCardConfigChange);
     }
   };
   const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
@@ -306,7 +309,7 @@ export default function AntigravityUsagePanel({
     const next = !showOtherModels;
     setShowOtherModels(next);
     try { window.localStorage.setItem(showOtherKey, String(next)); } catch { /* ignore */ }
-    writeCardConfig(scope, cardId, { ...(selectedConnection ? { connectorId: selectedConnection } : {}), showOtherModels: next }, syncedConfig, onCardConfigChange);
+    writeCardConfig(storageScope, cardId, { ...(selectedConnection ? { connectorId: selectedConnection } : {}), showOtherModels: next }, syncedConfig, onCardConfigChange);
   };
   const compactBuckets = visibleGroups.flatMap(group => {
     const groupLabel = group.name === 'Gemini Models' ? t('Gemini Models') : group.name === 'Claude and GPT models' ? t('Claude and GPT models') : group.name;

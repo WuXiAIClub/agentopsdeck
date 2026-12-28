@@ -841,7 +841,10 @@ export const api = {
   fileCardConfiguration: (id: string, signal?: AbortSignal) => json<{ document: (import('@agentopsdeck/shared').WorkspaceFileCard & { revision: number }) | null }>(`/api/hub/v1/workspace/file-cards/${encodeURIComponent(id)}/configuration`, { signal: signal ?? null, cache: 'no-store' }),
   saveFileCardDocument: (id: string, value: import('@agentopsdeck/shared').WorkspaceFileCardWrite, bindingId: string | null, signal?: AbortSignal) => json<import('@agentopsdeck/shared').WorkspaceFileCard & { revision: number }>(`/api/hub/v1/workspace/file-cards/${encodeURIComponent(id)}/document`, { method: 'PUT', headers: { 'X-AgentOpsDeck-File-Binding': bindingId ?? 'none' }, body: JSON.stringify(value), signal: signal ?? null }),
   saveFileCardConfiguration: (id: string, value: import('@agentopsdeck/shared').WorkspaceFileCardWrite, signal?: AbortSignal) => json<import('@agentopsdeck/shared').WorkspaceFileCard & { revision: number }>(`/api/hub/v1/workspace/file-cards/${encodeURIComponent(id)}/configuration`, { method: 'PUT', body: JSON.stringify(value), signal: signal ?? null }),
-  fileCardBinding: (id: string, signal?: AbortSignal) => bindingReads(`${activeRecoveryScope ?? ''}:card:${id}:${snapshotGeneration}`, sig => json<{ enabled: boolean; binding: import('./lib/workspace-file-board.js').FileBoardBinding | null }>(`/api/hub/v1/workspace/file-cards/${encodeURIComponent(id)}/file-binding`, { signal: sig, cache: 'no-store' }), signal),
+  fileCardBinding: (id: string, signal?: AbortSignal) => {
+    const fed = getActiveFederatedBinding();
+    return bindingReads(`${activeRecoveryScope ?? ''}:${fed ?? 'local'}:card:${id}:${snapshotGeneration}`, sig => withFederatedBinding(fed, () => json<{ enabled: boolean; binding: import('./lib/workspace-file-board.js').FileBoardBinding | null }>(`/api/hub/v1/workspace/file-cards/${encodeURIComponent(id)}/file-binding`, { signal: sig, cache: 'no-store' })), signal);
+  },
   includeFileCardArchive: (id: string, binding: string, input: { requestId: string; revision: number }, signal?: AbortSignal) => json<{ notAdmitted: true } | { receipt: { mutationId: string; state: 'saved' | 'conflict' | 'uncertain' } }>(`/api/hub/v1/workspace/file-cards/${encodeURIComponent(id)}/file-binding/${encodeURIComponent(binding)}/include-archive`, { method: 'POST', body: JSON.stringify(input), signal: signal ?? null, cache: 'no-store' }),
   fileCardCapabilities: (id: string, signal?: AbortSignal) => json<{ writable: boolean }>(`/api/hub/v1/workspace/file-cards/${encodeURIComponent(id)}/file-binding/capabilities`, { signal: signal ?? null, cache: 'no-store' }),
   writeFileCard: (id: string, binding: string, value: import('@agentopsdeck/shared').WorkspaceFileCardWrite, signal?: AbortSignal) => json<{ receipt: { mutationId: string; state: 'saved' | 'conflict' | 'uncertain' } }>(`/api/hub/v1/workspace/file-cards/${encodeURIComponent(id)}/file-binding/${encodeURIComponent(binding)}/writes`, { method: 'POST', body: JSON.stringify(value), signal: signal ?? null }),
@@ -872,7 +875,10 @@ export const api = {
   }),
   workspacePreferences: (signal?: AbortSignal) => json<WorkspacePreferences>('/api/hub/v1/workspace/preferences', signal ? { signal } : undefined),
   workspaceBoard: (id: string, signal?: AbortSignal) => json<import('@agentopsdeck/shared').BoardDocument & { fileBinding?: import('./lib/workspace-file-board.js').FileBoardBinding }>(`/api/hub/v1/workspace/boards/${encodeURIComponent(id)}`, signal ? { signal } : undefined),
-  fileBoardBinding: (id: string, signal?: AbortSignal) => bindingReads(`${activeRecoveryScope ?? ''}:board:${id}:${snapshotGeneration}`, sig => json<{ enabled: boolean; binding: import('./lib/workspace-file-board.js').FileBoardBinding | null }>(`/api/hub/v1/workspace/boards/${encodeURIComponent(id)}/file-binding`, { signal: sig, cache: 'no-store' }), signal),
+  fileBoardBinding: (id: string, signal?: AbortSignal) => {
+    const fed = getActiveFederatedBinding();
+    return bindingReads(`${activeRecoveryScope ?? ''}:${fed ?? 'local'}:board:${id}:${snapshotGeneration}`, sig => withFederatedBinding(fed, () => json<{ enabled: boolean; binding: import('./lib/workspace-file-board.js').FileBoardBinding | null }>(`/api/hub/v1/workspace/boards/${encodeURIComponent(id)}/file-binding`, { signal: sig, cache: 'no-store' })), signal);
+  },
   fileBoardCapabilities: (id: string, signal?: AbortSignal) => json<{ writable: boolean }>(`/api/hub/v1/workspace/boards/${encodeURIComponent(id)}/file-binding/capabilities`, { signal: signal ?? null, cache: 'no-store' }),
   writeFileBoard: (id: string, binding: string, value: import('@agentopsdeck/shared').BoardWrite) => json<{ receipt: { mutationId: string; state: 'saved' | 'conflict' | 'uncertain' } }>(`/api/hub/v1/workspace/boards/${encodeURIComponent(id)}/file-binding/${encodeURIComponent(binding)}/writes`, { method: 'POST', body: JSON.stringify(value) }),
   cancelFileBoard: (id: string, binding: string, signal: AbortSignal) => json<{ cancelled: true; cleanup: 'confirmed' | 'pending' }>(`/api/hub/v1/workspace/boards/${encodeURIComponent(id)}/file-binding/${encodeURIComponent(binding)}/cancel`, { method: 'POST', signal, cache: 'no-store' }),
@@ -937,6 +943,16 @@ export const api = {
     const rawPath = `${sessionAddress(sessionKey).path}/messages?limit=${limit}`;
     return recoveryScope()
       ? navigationHistory.get(historyRequestKey(rewriteFederatedApiPath(rawPath, federatedBinding))) : undefined;
+  },
+  invalidateSessionMessagesCache: (sessionKey: SessionTarget, limit = 200) => {
+    const federatedBinding = getActiveFederatedBinding();
+    const address = sessionAddress(sessionKey);
+    const rawPath = `${address.path}/messages?limit=${limit}`;
+    const path = rewriteFederatedApiPath(rawPath, federatedBinding);
+    const cacheKey = historyRequestKey(path);
+    conditionalHistoryCache.remove(cacheKey);
+    const addressKey = federatedBinding ? `federated:${federatedBinding}:${address.key}` : address.key;
+    navigationHistory.clear(key => key === addressKey);
   },
   sessionMessages: async (sessionKey: SessionTarget, limit = 200, signal?: AbortSignal, before?: string, calibration = false, schedule?: HistoryReadSchedule) => {
     const federatedBinding = getActiveFederatedBinding();
@@ -1156,16 +1172,19 @@ export const api = {
       cache: 'no-store', headers: { 'x-agentopsdeck-recovery-scope': scope }, ...(signal ? { signal } : {}),
     }),
   agents: (maxAgeMs = 0) => {
+    const fed = getActiveFederatedBinding();
     const scopeKey = requestKey('/api/agents');
-    if (forbiddenAgentsScopeKey === scopeKey || isLocalRuntimeForbiddenInStorage('agents')) {
-      forbiddenAgentsScopeKey = scopeKey;
+    if (forbiddenAgentsScopeKey === scopeKey || (!fed && isLocalRuntimeForbiddenInStorage('agents'))) {
+      if (!fed) forbiddenAgentsScopeKey = scopeKey;
       return Promise.resolve({ agents: [], updatedAt: 0 });
     }
     return readAgents(`${scopeKey} ${snapshotGeneration}:${metadataGeneration}`, maxAgeMs,
-      () => readJson<{ agents: AgentSummary[]; updatedAt: number }>('/api/agents', { timeoutMs: 12_000 }, true).catch(error => {
+      () => withFederatedBinding(fed, () => readJson<{ agents: AgentSummary[]; updatedAt: number }>('/api/agents', { timeoutMs: 12_000 }, true)).catch(error => {
         if (error instanceof ApiResponseError && error.status === 403 && requestKey('/api/agents') === scopeKey) {
-          forbiddenAgentsScopeKey = scopeKey;
-          markLocalRuntimeForbiddenInStorage('agents');
+          if (!fed) {
+            forbiddenAgentsScopeKey = scopeKey;
+            markLocalRuntimeForbiddenInStorage('agents');
+          }
           return { agents: [], updatedAt: 0 };
         }
         throw error;
@@ -1260,16 +1279,19 @@ export const api = {
       `/api/git/repo-status?${query}`, { signal, timeoutMs: 20_000 });
   },
   gatewayStatus: (maxAgeMs = 0) => {
+    const fed = getActiveFederatedBinding();
     const scopeKey = requestKey('/api/gateway/status');
-    if (forbiddenGatewayScopeKey === scopeKey || isLocalRuntimeForbiddenInStorage('gateway')) {
-      forbiddenGatewayScopeKey = scopeKey;
+    if (forbiddenGatewayScopeKey === scopeKey || (!fed && isLocalRuntimeForbiddenInStorage('gateway'))) {
+      if (!fed) forbiddenGatewayScopeKey = scopeKey;
       return Promise.resolve({ ok: false, enabled: false, status: 'offline' as const, updatedAt: 0 } satisfies GatewayHealth);
     }
     return readGateway(`${scopeKey} ${snapshotGeneration}:${metadataGeneration}`, maxAgeMs,
-      () => readJson<GatewayHealth>('/api/gateway/status', { timeoutMs: 12_000 }, true).catch(error => {
+      () => withFederatedBinding(fed, () => readJson<GatewayHealth>('/api/gateway/status', { timeoutMs: 12_000 }, true)).catch(error => {
         if (error instanceof ApiResponseError && error.status === 403 && requestKey('/api/gateway/status') === scopeKey) {
-          forbiddenGatewayScopeKey = scopeKey;
-          markLocalRuntimeForbiddenInStorage('gateway');
+          if (!fed) {
+            forbiddenGatewayScopeKey = scopeKey;
+            markLocalRuntimeForbiddenInStorage('gateway');
+          }
           return { ok: false, enabled: false, status: 'offline' as const, updatedAt: 0 } satisfies GatewayHealth;
         }
         throw error;
@@ -1730,16 +1752,17 @@ function fetchRuntimeModelsCached(
   runtime: string,
   signal?: AbortSignal,
 ): Promise<{ models: Array<{ id: string; label: string }> }> {
-  const cacheKey = `${connectionId}\0${runtime}`;
+  const fed = getActiveFederatedBinding();
+  const cacheKey = `${fed ?? 'local'}\0${connectionId}\0${runtime}`;
   const cached = runtimeModelsCache.get(cacheKey);
   if (cached && Date.now() - cached.at < RUNTIME_MODELS_CACHE_TTL_MS) {
     return Promise.resolve({ models: cached.data.models.map((item) => ({ ...item })) });
   }
   let inflight = runtimeModelsInflight.get(cacheKey);
   if (!inflight) {
-    inflight = readJson<{ models: Array<{ id: string; label: string }> }>(
+    inflight = withFederatedBinding(fed, () => readJson<{ models: Array<{ id: string; label: string }> }>(
       `/api/hub/v1/connections/${encodeURIComponent(connectionId)}/models/${encodeURIComponent(runtime)}`,
-    ).then((data) => {
+    )).then((data) => {
       runtimeModelsCache.set(cacheKey, { at: Date.now(), data });
       return data;
     }).finally(() => {

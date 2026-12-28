@@ -86,6 +86,7 @@ export default function WorkspaceDocker({
 }) {
   const api = useScopedApi();
   const fedBinding = useFederatedBinding();
+  const storageScope = fedBinding ? `${scope || 'default'}@${fedBinding}` : scope;
   const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<DockerTabId>('sandboxes');
   const [loading, setLoading] = useState(false);
@@ -97,7 +98,7 @@ export default function WorkspaceDocker({
     totalMemoryAllocatedMb: 0,
   });
   const [sandboxes, setSandboxes] = useState<HubDockerSandboxInstance[]>(() =>
-    readLocalSandboxes(scope),
+    readLocalSandboxes(storageScope),
   );
   const [containers, setContainers] = useState<DockerHostContainerItem[]>([]);
   const [connections, setConnections] = useState<HubConnection[]>([]);
@@ -187,14 +188,14 @@ export default function WorkspaceDocker({
           containers?: DockerHostContainerItem[];
         };
         const remoteSandboxes = Array.isArray(data.sandboxes) ? data.sandboxes : [];
-        const localSandboxes = readLocalSandboxes(scope);
+        const localSandboxes = readLocalSandboxes(storageScope);
         const mergedMap = new Map<string, HubDockerSandboxInstance>();
         for (const item of [...remoteSandboxes, ...localSandboxes]) {
           if (!mergedMap.has(item.id)) mergedMap.set(item.id, item);
         }
         const mergedSandboxes = [...mergedMap.values()].sort((a, b) => b.createdAt - a.createdAt);
         setSandboxes(mergedSandboxes);
-        writeLocalSandboxes(scope, mergedSandboxes);
+        writeLocalSandboxes(storageScope, mergedSandboxes);
 
         if (data.engine) {
           setEngine(data.engine);
@@ -218,7 +219,7 @@ export default function WorkspaceDocker({
         }
       } else {
         // Fallback to local sandboxes + reverse docker connections if server endpoint isn't active yet
-        const local = readLocalSandboxes(scope);
+        const local = readLocalSandboxes(storageScope);
         setSandboxes(local);
         const active = local.filter((s) => s.status === 'running' || s.status === 'simulated');
         setEngine({
@@ -244,7 +245,7 @@ export default function WorkspaceDocker({
     } finally {
       setLoading(false);
     }
-  }, [scope]);
+  }, [api, fedBinding, storageScope]);
 
   useEffect(() => {
     void refreshAll();
@@ -356,7 +357,7 @@ export default function WorkspaceDocker({
 
       const nextList = [createdSandbox, ...sandboxes.filter((s) => s.id !== createdSandbox!.id)];
       setSandboxes(nextList);
-      writeLocalSandboxes(scope, nextList);
+      writeLocalSandboxes(storageScope, nextList);
       setActiveTab('sandboxes');
       setNotice(t('Ephemeral Docker sandbox provisioned and reverse connector slot registered.'));
       void refreshAll();
@@ -364,6 +365,8 @@ export default function WorkspaceDocker({
       setLoading(false);
     }
   }, [
+    api,
+    fedBinding,
     secretKeysInput,
     sandboxName,
     profileId,
@@ -378,7 +381,7 @@ export default function WorkspaceDocker({
     runtimes,
     executeOnHost,
     sandboxes,
-    scope,
+    storageScope,
     t,
     refreshAll,
   ]);
@@ -411,10 +414,10 @@ export default function WorkspaceDocker({
           : s,
       );
       setSandboxes(updated);
-      writeLocalSandboxes(scope, updated);
+      writeLocalSandboxes(storageScope, updated);
       setNotice(t('Sandbox lease extended by +60m.'));
     },
-    [refreshAll, sandboxes, scope, t],
+    [fedBinding, refreshAll, sandboxes, storageScope, t],
   );
 
   const handleStopSandbox = useCallback(
@@ -436,11 +439,11 @@ export default function WorkspaceDocker({
             s.id === sandboxId ? { ...s, status: 'stopped' as const, stoppedAt: Date.now() } : s,
           );
       setSandboxes(updated);
-      writeLocalSandboxes(scope, updated);
+      writeLocalSandboxes(storageScope, updated);
       setNotice(removeRecord ? t('Sandbox removed.') : t('Sandbox stopped and isolated tmpfs reclaimed.'));
       void refreshAll();
     },
-    [refreshAll, sandboxes, scope, t],
+    [fedBinding, refreshAll, sandboxes, storageScope, t],
   );
 
   const handleContainerAction = useCallback(

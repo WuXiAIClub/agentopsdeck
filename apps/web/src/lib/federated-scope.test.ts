@@ -37,11 +37,20 @@ test('api.ts captures federated binding synchronously across historyReads, readJ
   assert.match(source, /const federated = Boolean\(federatedBinding\) \|\| targetPath\.startsWith\('\/api\/hub\/v1\/federation\/proxy\/'\);/);
 });
 
-test('FederatedSessionsHost avoids unstable t() polling loop and keeps ResizeObserver scroll sync', () => {
+test('FederatedSessionsHost avoids unstable t() polling loop, uses non-aborting poll triggers, and keeps ResizeObserver scroll sync', () => {
   const source = readFileSync('src/components/FederatedSessionsHost.tsx', 'utf8');
-  assert.match(source, /\}, \[api, session\.sessionKey, running, tick\]\);/);
+  assert.match(source, /\}, \[api, session\.sessionKey, running\]\);/);
+  assert.match(source, /triggerPollRef\.current/);
+  assert.match(source, /mergeOptimisticMessages/);
+  assert.match(source, /invalidateSessionMessagesCache/);
   assert.match(source, /useChatAutoScroll\(/);
   assert.match(source, /key=\{`\$\{binding\}:\$\{session\.sessionKey\}`\}/);
+});
+
+test('messages.tsx enables SourcePreviewApprovalBar and deferred approvals inside federated multi-session panes', () => {
+  const source = readFileSync('src/components/messages.tsx', 'utf8');
+  assert.match(source, /const hasApprovableSources = !isUser && \(!remote \|\| !!fedBinding\)/);
+  assert.match(source, /<SourceReferencePreview reference=\{reference\} media=\{item\} className=\{style\} deferApproval=\{Boolean\(fedBinding\)\}>/);
 });
 
 test('isSourceMediaUrl allows federated proxy media URLs while blocking traversal', () => {

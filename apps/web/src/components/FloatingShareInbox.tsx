@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Share2, X } from 'lucide-react';
-import { openMountedSessions, recoveryScope, subscribeRecoveryScope } from '../api';
+import { openMountedSessions, recoveryEpoch, recoveryScope, subscribeRecoveryScope } from '../api';
 import type { InboxInvitation } from '../lib/mounted-sessions';
 import { isFederationShareEnabled } from './QuickShareSessionDialog';
 import { useI18n } from '../lib/i18n';
@@ -40,15 +40,16 @@ export function FloatingShareInbox() {
   useEffect(() => {
     if (!isFederationShareEnabled() || !scope) return;
     let active = true;
+    let inFlight = false;
     let timer: number | undefined;
     const controller = new AbortController();
 
     const poll = async () => {
-      if (!active || recoveryScope() !== scope) return;
-      if (document.visibilityState === 'hidden') {
-        timer = window.setTimeout(() => void poll(), POLL_INTERVAL_MS);
-        return;
-      }
+      if (!active || inFlight || recoveryScope() !== scope) return;
+      if (document.visibilityState === 'hidden') return;
+      inFlight = true;
+      window.clearTimeout(timer);
+      timer = undefined;
       try {
         const client = await openMountedSessions(true);
         const res = await client.inbox(controller.signal);
@@ -57,24 +58,40 @@ export function FloatingShareInbox() {
         }
       } catch {
         // Ignore transient offline/unpaired errors.
+      } finally {
+        inFlight = false;
+        if (active && !document.hidden) {
+          timer = window.setTimeout(() => void poll(), POLL_INTERVAL_MS);
+        }
       }
-      if (active) timer = window.setTimeout(() => void poll(), POLL_INTERVAL_MS);
     };
 
     const triggerNow = () => {
-      if (!active || document.visibilityState === 'hidden') return;
-      if (timer !== undefined) window.clearTimeout(timer);
+      if (!active) return;
+      if (document.visibilityState === 'hidden') {
+        if (timer !== undefined) {
+          window.clearTimeout(timer);
+          timer = undefined;
+        }
+        return;
+      }
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+        timer = undefined;
+      }
       void poll();
     };
 
     void poll();
     document.addEventListener('visibilitychange', triggerNow);
+    window.addEventListener('aod:mount-changed', triggerNow);
     window.addEventListener('agentopsdeck:mounted-changed', triggerNow);
     return () => {
       active = false;
       controller.abort();
       if (timer !== undefined) window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', triggerNow);
+      window.removeEventListener('aod:mount-changed', triggerNow);
       window.removeEventListener('agentopsdeck:mounted-changed', triggerNow);
     };
   }, [scope]);
@@ -94,6 +111,7 @@ export function FloatingShareInbox() {
       await client.accept(item.binding, item.id, controller.signal);
       if (controller.signal.aborted) return;
       setInvitations(prev => prev.filter(row => !(row.binding === item.binding && row.id === item.id)));
+      window.dispatchEvent(new CustomEvent('aod:mount-changed', { detail: { epoch: recoveryEpoch() } }));
       window.dispatchEvent(new CustomEvent('agentopsdeck:mounted-changed'));
     } catch {
       if (!controller.signal.aborted) {

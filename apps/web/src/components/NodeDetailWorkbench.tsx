@@ -263,6 +263,18 @@ export function NodeDetailWorkbench({
   }, [conn.id, conn.ownerUserId, conn.updatedAt, conn.connectorUrl, conn.kind, conn.status, recovery.scope, recovery.epoch]);
 
   useEffect(() => {
+    if (tab !== 'advanced' || conn.status === 'disabled' || model) return;
+    let alive = true;
+    const epoch = recovery.epoch;
+    void api.hubModelSetStatus(conn.id)
+      .then((res) => {
+        if (alive && epoch === recoveryEpoch()) setModel(res);
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [tab, conn.id, conn.status, model, recovery.epoch]);
+
+  useEffect(() => {
     if (!selfUpdate || !isAodSelfUpdateActivePhase(selfUpdate.phase)) return;
     let cancelled = false;
     const timer = window.setInterval(() => {
