@@ -3,7 +3,7 @@
 **简体中文 · [English](README.md)**
 
 面向多智能体、多主机协同的自托管双语运维工作台。
-当前目标版本：**v1.0.8**（遵循周度发布列车，详见
+当前目标版本：**v1.0.9**（遵循周度发布列车，详见
 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md) 与 [许可状态](LICENSE-STATUS.md)）。
 
 **版本说明与审查记录：**详见 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md) 与
@@ -21,7 +21,8 @@
 ## 包含的能力
 
 - **多 Hub 与多 Connector 架构**：支持 Hub / Connector / `all` 一体化部署角色、按需懒加载的响应式 React PWA 与中英文双语界面。
-- **跨 Hub 资源联邦与热配对**（[指南](docs/federation.zh-CN.md)）：可选开启的跨 Hub 会话共享，同时支持**直连 mTLS** 与 **HTTPS 应用层签名对端传输**（`/api/federation/peer/v1/*`，可直接穿过 Cloudflare Tunnel 等 TLS 终结型 HTTP 隧道）；支持配对卡片免重启热配对（动态刷新受信叶证书 + 严格指纹钉扎）、默认长期共享（`hours: 0`）、全 26 类卡片一键打包分享、原生输入区/工具时间线/媒体/模型设置对等体验、收件箱自动拉取待接受邀请、带 Hub/发送者来源审计的协作、多源故障回退，以及经发布端代理的只读文件引用预览。
+- **跨 Hub 资源联邦与热配对**（[指南](docs/federation.zh-CN.md)）：可选开启的跨 Hub 会话共享，同时支持**直连 mTLS** 与 **HTTPS 应用层签名对端传输**（`/api/federation/peer/v1/*`，可直接穿过 Cloudflare Tunnel 等 TLS 终结型 HTTP 隧道）；支持内网直连 / 外网 HTTPS 双模式配对卡片、按接收端显式授权完整代理（默认仅开放共享资源白名单）、默认长期共享（`hours: 0`）、全 26 类卡片单卡添加与整组分享、右上角悬浮分享收件箱、原生输入区/实时工具时间线/64MB 附件下载/多文件预览审批对等体验、带 Hub/发送者来源审计的协作及多源故障回退。
+- **Control Plane 2.0、定时闲置自动更新与定时发送消息**：全新统一四标签 Hub/Connector/联邦管理工作台与仪表盘，支持 Hub 与各 Connector 按 `main`/`dev` 分支定期检查并在闲置窗口自动更新，支持 Hub 持久化定时/延迟发送消息（联动 Antigravity 5 小时/每周额度重置时间一键预设）、持久化虚拟会话组、跨 Agent 会话交接与 Antigravity 单会话 Gemini 周额度上限保护。
 - **内置流量防护**：内存有界的 `TrafficGuard` 滑窗限流（IPv6 `/64` 精确展开分桶、共享溢出桶不连坐封禁）与递增临时封禁，覆盖常规 Auth/Hub、Hub ↔ Hub 联邦与 Hub ↔ Connector 三层边界。
 - **会话运维与高可靠恢复**：会话历史、消息与工具时间线、排队控制、工作区看板、TipTap `3.35` 富文本 Markdown 笔记、文件浏览（含本地 `file://` URI 预览）、Antigravity 图片附件转发、WebAuthn Passkey（`@simplewebauthn` v14）与权限管理；内置执行身份恢复、冷启动历史停止证明与 `outcome_unknown` 队列保护。
 - **后台自主多智能体编排**（[指南](docs/orchestration.zh-CN.md)）：事件驱动的 Connector SSE 精准指令收割、主持人 / 执行者 / 评审者 / 观察者角色、动态编排舞台、堆叠卡片组与笔记本组工作区卡片，并针对高分小屏优化紧凑布局。
