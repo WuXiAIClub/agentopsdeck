@@ -53,7 +53,8 @@ import type { AgentSummary, ChatMessage, GatewayHealth, SessionHistoryStatus, Se
 import { api, useScopedApi, eventStreamUrl, invalidateMetadataReads, invalidateSnapshotReads, invalidateStreamSnapshotReads, invalidateNavigationHistory, recoveryScope, recoveryEpoch, setRecoveryScope, subscribeRecoveryScope, type ConnectorUsersByConnection, type HubConnection, type HubDeckEvent as DeckEvent, type HubSessionsState, type HubUser } from './api';
 import { lockDeck } from './lib/lock-deck';
 import type { StartupAuthStatus } from './lib/startup-auth';
-const StartupAuth = lazy(() => import('./components/StartupAuth'));
+const startupAuthChunk = () => import('./components/StartupAuth');
+const StartupAuth = lazy(startupAuthChunk);
 const LazyUnlockScreen = lazy(() => import('./components/auth').then(module => ({ default: module.UnlockScreen })));
 const UnlockScreen = (props: React.ComponentProps<typeof LazyUnlockScreen>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyUnlockScreen {...props} /></Suspense>;
 import { DesktopComposerDock } from './components/DesktopComposerDock';
@@ -114,20 +115,24 @@ function detectInitialOsDesktopBoot(scope?: string): boolean {
   }
   return active;
 }
-let osDesktopBootPreload: Promise<unknown> | undefined;
-function preloadOsDesktopChunks(scope?: string): Promise<unknown> | undefined {
-  if (!detectInitialOsDesktopBoot(scope)) return undefined;
-  if (!osDesktopBootPreload) {
-    osDesktopBootPreload = Promise.all([
+let workspaceBootPreload: Promise<unknown> | undefined;
+function preloadWorkspaceBootChunks(scope?: string): Promise<unknown> {
+  if (!workspaceBootPreload) {
+    const imports: Promise<unknown>[] = [
+      startupAuthChunk(),
       import('./components/SessionWorkspaceView'),
-      import('./components/WorkspaceOsDesktop'),
+      import('./components/WorkspaceSessionHub'),
       preloadMessageRichMarkdown(),
-    ]).catch(() => undefined);
+    ];
+    if (detectInitialOsDesktopBoot(scope)) {
+      imports.push(import('./components/WorkspaceOsDesktop'));
+    }
+    workspaceBootPreload = Promise.all(imports).catch(() => undefined);
   }
-  return osDesktopBootPreload;
+  return workspaceBootPreload;
 }
 if (typeof document !== 'undefined') {
-  void preloadOsDesktopChunks();
+  void preloadWorkspaceBootChunks();
 }
 const LazySessionWorkspaceView = lazy(() => import('./components/SessionWorkspaceView').then(module => ({ default: module.SessionWorkspaceView })));
 function OsPowerBootFallback({ progress = '38%', stage = '01', subtitleKey = 'Checking AgentOpsDeck auth…' }: { progress?: string; stage?: string; subtitleKey?: string }) {
@@ -1201,7 +1206,7 @@ const DesktopSessionPane = memo(function DesktopSessionPane({ session, active, r
       if (messageStateRef.current.sessionKey === selectedKey && messageStateRef.current.loading && messageStateRef.current.items.length === 0) {
         void refreshSelectedMessagesNow(selectedKey).catch(() => undefined);
       }
-    }, 450);
+    }, 80);
     return () => window.clearTimeout(timer);
   }, [selectedKey]);
 
@@ -2397,8 +2402,32 @@ function RunProgressNotice({ session, messages, syncError, refreshing = false, o
   useEffect(() => {
     if (!needsLiveClock) return;
     setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 1_000);
-    return () => window.clearInterval(timer);
+    let timer: number | undefined;
+    const start = () => {
+      if (timer === undefined && !document.hidden) {
+        timer = window.setInterval(() => setNow(Date.now()), 1_000);
+      }
+    };
+    const stop = () => {
+      if (timer !== undefined) {
+        window.clearInterval(timer);
+        timer = undefined;
+      }
+    };
+    const onVisibility = () => {
+      if (document.hidden) {
+        stop();
+      } else {
+        setNow(Date.now());
+        start();
+      }
+    };
+    start();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [needsLiveClock]);
   const notice = runSyncNotice(session, now, !!syncError);
   const outcome = sessionRunOutcome(session);
@@ -6993,23 +7022,7 @@ function App() {
   const authChecked = useCallback((status: StartupAuthStatus) => {
     if (status.authenticated) {
       setRecoveryScope(status.recoveryScope);
-      const preload = preloadOsDesktopChunks(status.recoveryScope);
-      if (preload) {
-        let settled = false;
-        const finish = () => {
-          if (settled) return;
-          settled = true;
-          setUnlocked(true);
-          setAuthBlocked(false);
-          setCheckingAuth(false);
-        };
-        const timer = window.setTimeout(finish, 600);
-        void preload.finally(() => {
-          window.clearTimeout(timer);
-          finish();
-        });
-        return;
-      }
+      void preloadWorkspaceBootChunks(status.recoveryScope);
       setUnlocked(true);
       setAuthBlocked(false);
     }

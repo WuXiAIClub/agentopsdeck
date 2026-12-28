@@ -220,9 +220,38 @@ function WorkspaceOrchestrationOverlayImpl({
     };
 
     const resize = new ResizeObserver(scheduleDebounced);
-    const mutation = new MutationObserver(scheduleDebounced);
+    const observedPanes = new Set<Element>();
+    const syncPaneObservers = () => {
+      const currentPanes = new Set(host.querySelectorAll(':scope > [data-workspace-pane]'));
+      for (const pane of observedPanes) {
+        if (!currentPanes.has(pane)) {
+          resize.unobserve(pane);
+          observedPanes.delete(pane);
+        }
+      }
+      for (const pane of currentPanes) {
+        if (!observedPanes.has(pane)) {
+          resize.observe(pane);
+          observedPanes.add(pane);
+        }
+      }
+    };
+    const paneAttrObserver = new MutationObserver(scheduleDebounced);
+    const observePaneStyles = () => {
+      paneAttrObserver.disconnect();
+      for (const pane of host.querySelectorAll(':scope > [data-workspace-pane]')) {
+        paneAttrObserver.observe(pane, { attributes: true, attributeFilter: ['style', 'data-maximized', 'data-collapsed'] });
+      }
+    };
+    const mutation = new MutationObserver(() => {
+      syncPaneObservers();
+      observePaneStyles();
+      scheduleDebounced();
+    });
     resize.observe(host);
-    mutation.observe(host, { attributes: true, subtree: true, attributeFilter: ['style', 'data-has-maximized'] });
+    syncPaneObservers();
+    observePaneStyles();
+    mutation.observe(host, { childList: true, attributes: true, attributeFilter: ['data-has-maximized'] });
     host.addEventListener('scroll', schedule, { passive: true });
     measure();
 
@@ -230,6 +259,7 @@ function WorkspaceOrchestrationOverlayImpl({
       cancelAnimationFrame(frame);
       if (settleTimer !== undefined) clearTimeout(settleTimer);
       resize.disconnect();
+      paneAttrObserver.disconnect();
       mutation.disconnect();
       host.removeEventListener('scroll', schedule);
     };

@@ -342,6 +342,7 @@ export function AddFederatedCardDialog({
               <Search size={14} className="pointer-events-none absolute left-2.5 text-slate-400" aria-hidden="true" />
               <input
                 type="search"
+                name="federated-card-search"
                 value={query}
                 onChange={e => setQuery(e.target.value)}
                 placeholder={t('Search shared cards…')}

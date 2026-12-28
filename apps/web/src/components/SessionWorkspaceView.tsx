@@ -1474,7 +1474,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
     const rawBody = (
       pane.mounted ? (document.querySelector('meta[name="aod-federation-import"]')
         ? <Transcript key={pane.mounted} id={pane.mounted} desktop /> : <p>{t('Session unavailable')}</p>) :
-      pane.vacancy ? <select className="m-2 max-w-full rounded border p-2" aria-label={t('Fill with my chat')} value=""
+      pane.vacancy ? <select name="vacancy-session-picker" className="m-2 max-w-full rounded border p-2" aria-label={t('Fill with my chat')} value=""
         onChange={event => {
           const sessionKey = event.target.value;
           if (!available.has(sessionKey)) return;

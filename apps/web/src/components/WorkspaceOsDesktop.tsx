@@ -998,23 +998,15 @@ export default function WorkspaceOsDesktop({
     });
   }, []);
 
-  // OS Boot-up animation sequence on Desktop UI entry / page refresh
+  // Fast OS Boot-up transition on Desktop UI entry (keeps smooth fade-out without 1.28s LCP stall)
   useEffect(() => {
-    setPowerPhase('booting');
-    setBootStepIndex(0);
-    const t1 = window.setTimeout(() => setBootStepIndex(1), 240);
-    const t2 = window.setTimeout(() => setBootStepIndex(2), 500);
-    const t3 = window.setTimeout(() => {
-      setPowerPhase((prev) => (prev === 'booting' ? 'boot-fading' : prev));
-    }, 760);
-    const t4 = window.setTimeout(() => {
+    setPowerPhase('boot-fading');
+    setBootStepIndex(2);
+    const tReady = window.setTimeout(() => {
       setPowerPhase((prev) => (prev === 'boot-fading' || prev === 'booting' ? 'ready' : prev));
-    }, 1280);
+    }, 160);
     return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-      window.clearTimeout(t3);
-      window.clearTimeout(t4);
+      window.clearTimeout(tReady);
       if (bootFadeTimerRef.current !== null) {
         window.clearTimeout(bootFadeTimerRef.current);
         bootFadeTimerRef.current = null;
@@ -8098,35 +8090,13 @@ export default function WorkspaceOsDesktop({
 
             const resolveNodeRect = (iconId: string, fallbackIndex: number): { rect: BindingRect; winId?: string } => {
               const matchedWin = findMatchingOpenWindow(iconId);
-              if (shellEl) {
-                const sb = shellEl.getBoundingClientRect();
-                if (matchedWin) {
-                  const winEl = shellEl.querySelector<HTMLElement>(`[data-os-window="${CSS.escape(matchedWin.id)}"]`);
-                  if (winEl) {
-                    const r = winEl.getBoundingClientRect();
-                    if (r.width > 0 && r.height > 0) {
-                      return {
-                        rect: { x: r.left - sb.left, y: r.top - sb.top, width: r.width, height: r.height },
-                        winId: matchedWin.id,
-                      };
-                    }
-                  }
-                  const wr = windowRects[matchedWin.id];
-                  if (wr) {
-                    return {
-                      rect: { x: wr.x, y: wr.y, width: wr.width, height: wr.height },
-                      winId: matchedWin.id,
-                    };
-                  }
-                }
-                const iconEl = shellEl.querySelector<HTMLElement>(`[data-desktop-icon="${CSS.escape(iconId)}"]`);
-                if (iconEl) {
-                  const r = iconEl.getBoundingClientRect();
-                  if (r.width > 0 && r.height > 0) {
-                    return {
-                      rect: { x: r.left - sb.left, y: r.top - sb.top, width: r.width, height: r.height },
-                    };
-                  }
+              if (matchedWin) {
+                const wr = windowRects[matchedWin.id];
+                if (wr) {
+                  return {
+                    rect: { x: wr.x, y: wr.y, width: wr.width, height: wr.height },
+                    winId: matchedWin.id,
+                  };
                 }
               }
               const pos = iconPositions[iconId];

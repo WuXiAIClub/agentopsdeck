@@ -140,6 +140,7 @@ export default function WorkspaceNotebookGroup({
       <div className="notebook-group-header">
         <input
           type="text"
+          name="notebook-group-title"
           className="notebook-group-title-input"
           aria-label={t("Notebook group name")}
           placeholder={t("Notebook Group")}
@@ -151,6 +152,7 @@ export default function WorkspaceNotebookGroup({
         <div className="notebook-group-header-group">
           <Plus size={13} aria-hidden="true" />
           <select
+            name="notebook-group-add"
             className="notebook-group-select"
             aria-label={t("Add notebook to group")}
             value={addSelection}

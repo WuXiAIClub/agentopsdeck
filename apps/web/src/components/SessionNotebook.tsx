@@ -555,7 +555,7 @@ function Notebook({ sessionKey, globalId, title, renderTrigger, layout, onLayout
       <div className="notebook-body" style={collapsed ? { display: 'none' } : undefined}>
         <RenderRecoveryBoundary scope="notebook" fallback={<>
           <p>{t('Plain-text mode · formatting is preserved as Markdown. Changes use the normal notebook save flow.')}</p>
-          <textarea aria-label={t(global ? 'Global notes' : 'Session notes')} value={state.text} maxLength={NOTEBOOK_MAX_CHARS}
+          <textarea name="sessionnotebook-fallback-textarea" aria-label={t(global ? 'Global notes' : 'Session notes')} value={state.text} maxLength={NOTEBOOK_MAX_CHARS}
             disabled={paused || archiveBusy || !state.document || state.phase === 'loading' || state.phase === 'conflict'}
             onChange={event => controller.edit(event.target.value)}
             onKeyDown={event => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); void controller.flush(); } }} />

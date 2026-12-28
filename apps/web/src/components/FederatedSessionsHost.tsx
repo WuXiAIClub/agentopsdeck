@@ -26,6 +26,44 @@ function messagesSignature(messages: readonly ChatMessage[]): string {
   return parts.join(';');
 }
 
+const FEDERATED_MSG_CACHE_PREFIX = 'aod.fed-msgs:v1:';
+const FEDERATED_MSG_CACHE_LIMIT = 20;
+
+function federatedMessageCacheKey(scope: string | undefined, binding: string, sessionKey: string): string | undefined {
+  if (!scope) return undefined;
+  return `${FEDERATED_MSG_CACHE_PREFIX}${JSON.stringify([scope, binding, sessionKey])}`;
+}
+
+function readFederatedMessageCache(scope: string | undefined, binding: string, sessionKey: string): ChatMessage[] {
+  const key = federatedMessageCacheKey(scope, binding, sessionKey);
+  if (!key || typeof localStorage === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as ChatMessage[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeFederatedMessageCache(scope: string | undefined, binding: string, sessionKey: string, messages: readonly ChatMessage[]): void {
+  const key = federatedMessageCacheKey(scope, binding, sessionKey);
+  if (!key || typeof localStorage === 'undefined') return;
+  try {
+    const trimmed = messages.slice(-FEDERATED_MSG_CACHE_LIMIT).map(msg => ({
+      ...msg,
+      ...(msg.media?.length ? { media: msg.media.filter(item => !item.url.startsWith('data:')) } : {}),
+    }));
+    const serialized = JSON.stringify(trimmed);
+    if (serialized.length <= 28_000) {
+      localStorage.setItem(key, serialized);
+    }
+  } catch {
+    /* ignore storage quota errors */
+  }
+}
+
 type OptimisticEntry = {
   id: string;
   sentAt: number;
@@ -75,7 +113,9 @@ function RemoteSessionPane({
   const hubAutoScroll = useContext(SessionHubAutoScrollContext);
   const autoScrollEnabled = hubAutoScroll ? hubAutoScroll.enabled : true;
   const api = useMemo(() => scopedApi(binding), [binding]);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>(() =>
+    readFederatedMessageCache(recoveryScope(), binding, session.sessionKey),
+  );
   const [optimistic, setOptimistic] = useState<OptimisticEntry[]>([]);
   const [draft, setDraft] = useState('');
   const [attachments, setAttachments] = useState<FederatedAttachment[]>([]);
@@ -137,6 +177,7 @@ function RemoteSessionPane({
           if (sig !== lastSig) {
             lastSig = sig;
             setMessages(next);
+            writeFederatedMessageCache(recoveryScope(), binding, session.sessionKey, next);
             setOptimistic(prev => {
               if (!prev.length) return prev;
               const now = Date.now();

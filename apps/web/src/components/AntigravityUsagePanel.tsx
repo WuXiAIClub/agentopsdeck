@@ -327,6 +327,7 @@ export default function AntigravityUsagePanel({
     <ResourceToolbar>
       {connections.length > 0 ? (
         <select
+          name="antigravity-connector-select"
           className="antigravity-quota-connector-select"
           aria-label={t('Connector')}
           data-antigravity-connector-select

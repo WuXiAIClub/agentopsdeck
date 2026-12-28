@@ -17,12 +17,12 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3938,
+    "totalFiles": 3939,
     "byKind": {
       "config": 64,
       "docs": 71,
       "asset": 8,
-      "test": 1880,
+      "test": 1881,
       "runtime": 1901,
       "generated": 14
     },
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 125,
+      "web": 126,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3884,
+      "semantic": 3885,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3903,
+      "no-finding": 3904,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -47163,8 +47163,8 @@
     },
     {
       "path": "apps/web/src/components/AddFederatedCardDialog.tsx",
-      "size": 19059,
-      "sha256": "85c3d842024e41b1ed4d4882df793a658a47223aa4e7588f930b37b995d74e49",
+      "size": 19104,
+      "sha256": "9bc4cad12c9dc4236713925a3a3388f055cd02372f39af8edd4799ded8491a11",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -47261,8 +47261,8 @@
     },
     {
       "path": "apps/web/src/components/AntigravityQuotaWaitBanner.tsx",
-      "size": 5122,
-      "sha256": "b34e1b595b051fe7a375c329886e1579a773470901c0b015617353c5f750203e",
+      "size": 5666,
+      "sha256": "b175266889da5fa2e8b7ad97c57b4b5ae54c826dac8d5431123198ce6d4aaec4",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -47275,8 +47275,8 @@
     },
     {
       "path": "apps/web/src/components/AntigravityUsagePanel.tsx",
-      "size": 29924,
-      "sha256": "f3e9ab52763ca49120783a9b641e4368e7cbf576ae541f502b7b415ecdb9525f",
+      "size": 29970,
+      "sha256": "4b018e8f763cb05b90c58d04bf593e6142dfe56cb9aa0d768e371273ec7c319d",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -47579,8 +47579,8 @@
     },
     {
       "path": "apps/web/src/components/DesktopComposerDock.tsx",
-      "size": 6549,
-      "sha256": "37675382b5ca108175a331d6ca80718c70228d6c6afac85858db2476a49b8824",
+      "size": 6573,
+      "sha256": "a78556b566d66c368e613ca38c172a3b1e2ee62000da21f725a94c0e450893cf",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -47630,8 +47630,8 @@
     },
     {
       "path": "apps/web/src/components/FederatedNativeComposer.tsx",
-      "size": 8102,
-      "sha256": "132bc9f4e921da21f4c352293d588d5f93f1f26861c1ac5f3ba0ba05989e4c34",
+      "size": 8154,
+      "sha256": "f83ac282a8af8c15b5737bdf019899d99429694356b3a51c97b216c3cc47c5da",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -47644,8 +47644,8 @@
     },
     {
       "path": "apps/web/src/components/FederatedSessionsHost.tsx",
-      "size": 23252,
-      "sha256": "2e6e353fdcaf3482531446e94ace297fdc898e3e6116717229dc5469996ec646",
+      "size": 24911,
+      "sha256": "33bb23897565d6aa3caaab665a5f00c68645200d99fd8d354dc5f9887504dffb",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -48015,8 +48015,8 @@
     },
     {
       "path": "apps/web/src/components/MountedSessionControls.tsx",
-      "size": 20777,
-      "sha256": "4ffe6b7707027725fd832243f1f33c63124dcbdcdf4b849afbf0935284d5378c",
+      "size": 20974,
+      "sha256": "b8e7a599f415263b77c67c231c9c72fdc31bdf96ad87886dac34bfa67bc93bde",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -48222,8 +48222,8 @@
     },
     {
       "path": "apps/web/src/components/NotebooksPage.tsx",
-      "size": 37320,
-      "sha256": "d14d68aec1a5158724720c0f81f148a4ae7881ca0d54abfd7f0642187116ae6c",
+      "size": 37428,
+      "sha256": "26723dedb2d9997981e4ee6831c50c5791716bf6b688bdff2a8e1a9a7f574dca",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -48352,8 +48352,8 @@
     },
     {
       "path": "apps/web/src/components/QuickShareSessionDialog.tsx",
-      "size": 9724,
-      "sha256": "7c2880d9782ebf613b91c6bef8e308ac98134d2bd437c316b9d9498ce9d4f1bf",
+      "size": 9820,
+      "sha256": "0d1de23c0de21594760cee26c08d71904ca7821a81ce3d4a6b730bd5bbcc68d1",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -48524,8 +48524,8 @@
     },
     {
       "path": "apps/web/src/components/SessionContextTokenPill.css",
-      "size": 7034,
-      "sha256": "83a88284e71d82768285ab2f969f482218ec0c7ff2bdf9951f1e9241bee8ba34",
+      "size": 6966,
+      "sha256": "2a2a30efc6f3d17d6dfe69f9cfca1b71f934ef6c83bdd734e2cb22e9f988bca5",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -48758,8 +48758,8 @@
     },
     {
       "path": "apps/web/src/components/SessionNotebook.tsx",
-      "size": 49756,
-      "sha256": "29f623dfc2e378fa8f5a10b48f944e020e6ffaa0d182f2013139dc53ec79d8c3",
+      "size": 49797,
+      "sha256": "82292faa8f9ad223058015f20dc7f741f29c812123f3acc677971301091750c2",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -48809,8 +48809,8 @@
     },
     {
       "path": "apps/web/src/components/SessionQuotaBudgetControl.tsx",
-      "size": 3092,
-      "sha256": "8929234a3ef2bf4b79a7f15af736a9cf18eeb72a867d75ab1c343e3c6a5d8c17",
+      "size": 3138,
+      "sha256": "65f59e6d81d4ce075bf0545a230a58c299b63cd0a98105855f0b5052421f8456",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -48964,8 +48964,8 @@
     },
     {
       "path": "apps/web/src/components/SessionWorkspaceView.tsx",
-      "size": 160155,
-      "sha256": "5d98ecdd6209fa1c40383a55a681e10c10f5971258557712e46319125fdf1fad",
+      "size": 160185,
+      "sha256": "e963126f5f80c4ff6ad29370d692129105d3da004930e597008cdf66deb698cd",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -49010,8 +49010,8 @@
     },
     {
       "path": "apps/web/src/components/SharedLayouts.tsx",
-      "size": 17399,
-      "sha256": "d4c25ec7419959bed2ff9a9004a66f2f67bdd443777c6ab7bb387bc2aac97ad6",
+      "size": 17613,
+      "sha256": "f15c71ccf770701cd3f761a093146426adfe09f2c5db212ef26bdca153183492",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -49084,8 +49084,8 @@
     },
     {
       "path": "apps/web/src/components/SharedSessionView.tsx",
-      "size": 21970,
-      "sha256": "eacdc9c22d4d416609bba91c2955329514fed7df57aa718e3eb5c34f301c8346",
+      "size": 22004,
+      "sha256": "ba5a8abb5cec98e44afce4dd66df51746bd6a25553a1ee923d401ec00e23b67c",
       "lineCount": 259,
       "module": "web-ui",
       "kind": "runtime",
@@ -49502,8 +49502,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceCardStack.tsx",
-      "size": 23290,
-      "sha256": "e1bc715304ee53f42526dc6cd74d1bc1312a10a5829875634d7b29618bafaaac",
+      "size": 23401,
+      "sha256": "d145d4d3a45c2d3a1958225c6087d2f0b7f5357ba265834922678c88dbba6691",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -49823,8 +49823,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceNotebookGroup.tsx",
-      "size": 13530,
-      "sha256": "97da14bb48e8328af7ea8d36f738692605719fd464388fe510bb674bf0a2a137",
+      "size": 13606,
+      "sha256": "f15fe8f31d00410d04b8d65dbace559a6a7f97bb82289eeae412877c89e11330",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -49837,8 +49837,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceOrchestrationDrawer.tsx",
-      "size": 35680,
-      "sha256": "9831de3ea6e2002bbfa83b2ab2cdfb1f6c7bebb674261fd8eb3496c02bd16e7e",
+      "size": 36241,
+      "sha256": "471165a2a3e0403f85882b9026edbd3c22a28a78a71fab98ce779674a5567e05",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -49851,8 +49851,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceOrchestrationOverlay.tsx",
-      "size": 10811,
-      "sha256": "647a24b20785fe6a2c0de660bedd4f98b19c3fb17dce5fa97375b1b6afda3f27",
+      "size": 11859,
+      "sha256": "99e9fed07ae423c50bc357bfa70774c56bbe393133ff88d2a77e6730e10e9c7d",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -49879,8 +49879,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceOsDesktop.tsx",
-      "size": 413659,
-      "sha256": "333beaef683a59e69bf359f28212010b692947e6316e0b0e7fdc14ded15d25fa",
+      "size": 412251,
+      "sha256": "1d96fc049df8040add9e91100efcd5d2d7a23b190f57c71e3a9323a65efd6b10",
       "lineCount": 9609,
       "module": "web-ui",
       "kind": "runtime",
@@ -50030,8 +50030,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceSessionHub.tsx",
-      "size": 73826,
-      "sha256": "4cb9d4dc53f4fdb5e462b4084f2586555a5dd5eb84cd6ffac0124270b35915d1",
+      "size": 74010,
+      "sha256": "5f39bc5cbc9ea0e0534c66c30b7a53cbc70411fa5989c4b50ea52debb541017e",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -50076,8 +50076,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceSubagentCompanion.tsx",
-      "size": 18563,
-      "sha256": "ed9d5548daf2f0aa7c9e2cb99da3841b835ebe392cb3c7807a7fdde5fe2bc3bd",
+      "size": 19122,
+      "sha256": "82db3f9575835b4d7f35e0abc4e66ba7f394f756a5cfd428ba2a9da559691e02",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -50439,8 +50439,8 @@
     },
     {
       "path": "apps/web/src/components/messages.tsx",
-      "size": 96834,
-      "sha256": "a9b00fb7c42981e86cc0772589f910a7cfe811c42d7cafa99f03e08435c52fa1",
+      "size": 96798,
+      "sha256": "e8b494043132a64a5747025eac6cb321441c0aba709dec09d2570655d5ce21da",
       "lineCount": 1281,
       "module": "web-ui",
       "kind": "runtime",
@@ -50555,8 +50555,8 @@
     },
     {
       "path": "apps/web/src/components/session-input-map.css",
-      "size": 6769,
-      "sha256": "eedefaf9108def1b421749ce93057e19c60e35f0f9381f34a922dc7aa95e95ee",
+      "size": 6737,
+      "sha256": "e99e399eb306465908a4f493e38715048af70f46f301702838129072e79690ae",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -54905,6 +54905,20 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/lib/perf-guard.test.ts",
+      "size": 2396,
+      "sha256": "604521a3d6f36793aaad6817f9b48511d0047c51e4327406fc44e64ee1c1a3d8",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/lib/preview-retention.test.ts",
       "size": 4110,
       "sha256": "373b74e6f896ea98047d24dea873faea938e0dd892e8cc9c7d071cd1b2dedc94",
@@ -59068,8 +59082,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "0dd2de4ea60e34a04b490cb0188461da395350fbd5278005ee1da9e83e99764b",
-      "size": 434863,
+      "sha256": "bbc367b95ecf72f3178595f8610e3abe35d7feba61912c655629d4439e6c7dfb",
+      "size": 435153,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
@@ -59088,8 +59102,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "c284819140aaa5da80c2cf6916e382e277aa3fe084850756f6238ab5e1fe15e8",
-      "size": 685259,
+      "sha256": "98cad87e20b14642215c2c75b0af4ac599bc962b8f1fc63a24b6807ab75dd66a",
+      "size": 683553,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"

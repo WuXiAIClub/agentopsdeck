@@ -254,6 +254,7 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
         <label className="grid gap-1">
           <span className="font-medium text-slate-700 dark:text-slate-200">{t('Deck name')}</span>
           <input
+            name="shared-deck-name"
             className={fieldCls}
             maxLength={80}
             value={deckName}
@@ -265,6 +266,7 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
           <label className="grid gap-1">
             <span className="font-medium text-slate-700 dark:text-slate-200">{t('Share with')}</span>
             <select
+              name="shared-deck-target"
               className={fieldCls}
               value={targetPeer.binding}
               onChange={e => setSelectedBinding(e.target.value)}
@@ -290,6 +292,7 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
                   <label key={pane.id} className="flex cursor-pointer items-center gap-1.5 truncate">
                     <input
                       type="checkbox"
+                      name={`shared-deck-card-${pane.id}`}
                       checked={checked}
                       onChange={e => {
                         const next = new Set(excludedKeys);
@@ -309,6 +312,7 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
           <label className="grid gap-1">
             <span className="font-medium text-slate-700 dark:text-slate-200">{t('Sharing duration')}</span>
             <select
+              name="shared-deck-hours"
               className={fieldCls}
               value={shareHours}
               onChange={e => setShareHours(Number(e.target.value) as 0 | 1 | 24 | 168 | 720)}
@@ -323,6 +327,7 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
           <label className="flex cursor-pointer items-center gap-2 py-0.5">
             <input
               type="checkbox"
+              name="shared-deck-collab"
               checked={allowCollab}
               onChange={e => setAllowCollab(e.target.checked)}
             />

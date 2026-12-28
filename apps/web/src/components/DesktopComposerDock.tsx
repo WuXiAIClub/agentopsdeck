@@ -9,7 +9,7 @@ export function DesktopComposerDock({
   onReveal,
   inputRef,
   fileInputRef,
-  fileInputName,
+  fileInputName = 'composer-attachment',
   fileAccept,
   onFilesSelected,
   onDropFiles,

@@ -416,6 +416,7 @@ export function WorkspaceOrchestrationDrawer({
                 <span>{t('Group name')}</span>
                 <input
                   type="text"
+                  name="orch-new-group-name"
                   value={newGroupName}
                   placeholder={t('e.g. Multi-repo release squad')}
                   onChange={event => setNewGroupName(event.target.value)}
@@ -425,6 +426,7 @@ export function WorkspaceOrchestrationDrawer({
                 <span>{t('Description')}</span>
                 <input
                   type="text"
+                  name="orch-new-group-desc"
                   value={newGroupDesc}
                   placeholder={t('Optional coordination goal')}
                   onChange={event => setNewGroupDesc(event.target.value)}
@@ -532,16 +534,16 @@ export function WorkspaceOrchestrationDrawer({
                       </label>
                       <label>
                         <span>{t('Display label')}</span>
-                        <input type="text" value={memberLabel} placeholder={t('e.g. Backend Lead')} onChange={event => setMemberLabel(event.target.value)} />
+                        <input type="text" name="orch-member-label" value={memberLabel} placeholder={t('e.g. Backend Lead')} onChange={event => setMemberLabel(event.target.value)} />
                       </label>
                       <label>
                         <span>{t('Specialty')}</span>
-                        <input type="text" value={memberSpecialty} placeholder={t('e.g. TypeScript / API / CI')} onChange={event => setMemberSpecialty(event.target.value)} />
+                        <input type="text" name="orch-member-specialty" value={memberSpecialty} placeholder={t('e.g. TypeScript / API / CI')} onChange={event => setMemberSpecialty(event.target.value)} />
                       </label>
                     </div>
                     <label className="orch-field-full">
                       <span>{t('Role guidance')}</span>
-                      <textarea rows={2} value={memberGuidance} placeholder={t('Optional instructions injected into this session')} onChange={event => setMemberGuidance(event.target.value)} />
+                      <textarea name="orch-member-guidance" rows={2} value={memberGuidance} placeholder={t('Optional instructions injected into this session')} onChange={event => setMemberGuidance(event.target.value)} />
                     </label>
                     <div className="orch-form-actions">
                       <button type="button" className="orch-btn orch-btn-primary" disabled={busy || !memberSessionId} onClick={handleUpsertMember}>
@@ -565,6 +567,7 @@ export function WorkspaceOrchestrationDrawer({
                         </div>
                         <div className="orch-member-actions">
                           <select
+                            name={`orch-member-role-${member.sessionId}`}
                             aria-label={t('Change role')}
                             value={member.role}
                             disabled={busy}
@@ -591,7 +594,7 @@ export function WorkspaceOrchestrationDrawer({
                     <div className="orch-form-grid">
                       <label>
                         <span>{t('From (Moderator)')}</span>
-                        <select value={taskFromSessionId} onChange={event => setTaskFromSessionId(event.target.value)}>
+                        <select name="orch-task-from" value={taskFromSessionId} onChange={event => setTaskFromSessionId(event.target.value)}>
                           <option value="">{t('Choose source session')}</option>
                           {activeGroup.members.map(member => (
                             <option key={member.sessionId} value={member.sessionId}>{memberSessionName(member.sessionId)}</option>
@@ -600,7 +603,7 @@ export function WorkspaceOrchestrationDrawer({
                       </label>
                       <label>
                         <span>{t('To (Worker / Reviewer)')}</span>
-                        <select value={taskToSessionId} onChange={event => setTaskToSessionId(event.target.value)}>
+                        <select name="orch-task-to" value={taskToSessionId} onChange={event => setTaskToSessionId(event.target.value)}>
                           <option value="">{t('Choose target session')}</option>
                           {activeGroup.members.map(member => (
                             <option key={member.sessionId} value={member.sessionId}>{memberSessionName(member.sessionId)}</option>
@@ -609,11 +612,11 @@ export function WorkspaceOrchestrationDrawer({
                       </label>
                       <label>
                         <span>{t('Task title')}</span>
-                        <input type="text" value={taskTitle} placeholder={t('e.g. Fix CI lint failure')} onChange={event => setTaskTitle(event.target.value)} />
+                        <input type="text" name="orch-task-title" value={taskTitle} placeholder={t('e.g. Fix CI lint failure')} onChange={event => setTaskTitle(event.target.value)} />
                       </label>
                       <label>
                         <span>{t('Priority')}</span>
-                        <select value={taskPriority} onChange={event => setTaskPriority(event.target.value as 'low' | 'normal' | 'high' | 'urgent')}>
+                        <select name="orch-task-priority" value={taskPriority} onChange={event => setTaskPriority(event.target.value as 'low' | 'normal' | 'high' | 'urgent')}>
                           <option value="low">{t('Low')}</option>
                           <option value="normal">{t('Normal')}</option>
                           <option value="high">{t('High')}</option>
@@ -623,7 +626,7 @@ export function WorkspaceOrchestrationDrawer({
                     </div>
                     <label className="orch-field-full">
                       <span>{t('Task prompt')}</span>
-                      <textarea rows={3} value={taskPrompt} placeholder={t('Describe the concrete deliverable and acceptance checks')} onChange={event => setTaskPrompt(event.target.value)} />
+                      <textarea name="orch-task-prompt" rows={3} value={taskPrompt} placeholder={t('Describe the concrete deliverable and acceptance checks')} onChange={event => setTaskPrompt(event.target.value)} />
                     </label>
                     <div className="orch-form-actions">
                       <button
@@ -644,7 +647,7 @@ export function WorkspaceOrchestrationDrawer({
                       <div className="orch-form-row">
                         <label>
                           <span>{t('Result status')}</span>
-                          <select value={reportStatus} onChange={event => setReportStatus(event.target.value as 'completed' | 'failed')}>
+                          <select name="orch-report-status" value={reportStatus} onChange={event => setReportStatus(event.target.value as 'completed' | 'failed')}>
                             <option value="completed">{t('Completed')}</option>
                             <option value="failed">{t('Failed')}</option>
                           </select>
@@ -652,7 +655,7 @@ export function WorkspaceOrchestrationDrawer({
                       </div>
                       <label className="orch-field-full">
                         <span>{t('Summary')}</span>
-                        <textarea rows={3} value={reportSummary} placeholder={t('Summarize outcome, changed files, and verification')} onChange={event => setReportSummary(event.target.value)} />
+                        <textarea name="orch-report-summary" rows={3} value={reportSummary} placeholder={t('Summarize outcome, changed files, and verification')} onChange={event => setReportSummary(event.target.value)} />
                       </label>
                       <div className="orch-form-actions">
                         <button type="button" className="orch-btn orch-btn-primary" disabled={busy || !reportSummary.trim()} onClick={handleSubmitReport}>
@@ -707,7 +710,7 @@ export function WorkspaceOrchestrationDrawer({
                     <div className="orch-form-grid">
                       <label>
                         <span>{t('Dispatch mode')}</span>
-                        <select value={policyDispatchMode} onChange={event => setPolicyDispatchMode(event.target.value as OrchestrationDispatchMode)}>
+                        <select name="orch-policy-dispatch" value={policyDispatchMode} onChange={event => setPolicyDispatchMode(event.target.value as OrchestrationDispatchMode)}>
                           {ORCHESTRATION_DISPATCH_MODES.map(mode => (
                             <option key={mode} value={mode}>{t(DISPATCH_MODE_KEYS[mode])}</option>
                           ))}
@@ -715,7 +718,7 @@ export function WorkspaceOrchestrationDrawer({
                       </label>
                       <label>
                         <span>{t('Report mode')}</span>
-                        <select value={policyReportMode} onChange={event => setPolicyReportMode(event.target.value as OrchestrationReportMode)}>
+                        <select name="orch-policy-report" value={policyReportMode} onChange={event => setPolicyReportMode(event.target.value as OrchestrationReportMode)}>
                           {ORCHESTRATION_REPORT_MODES.map(mode => (
                             <option key={mode} value={mode}>{t(REPORT_MODE_KEYS[mode])}</option>
                           ))}
@@ -723,15 +726,15 @@ export function WorkspaceOrchestrationDrawer({
                       </label>
                       <label>
                         <span>{t('Max hops (1–12)')}</span>
-                        <input type="number" min={1} max={12} value={policyMaxHops} onChange={event => setPolicyMaxHops(Number(event.target.value) || 1)} />
+                        <input type="number" name="orch-policy-max-hops" min={1} max={12} value={policyMaxHops} onChange={event => setPolicyMaxHops(Number(event.target.value) || 1)} />
                       </label>
                       <label>
                         <span>{t('Max concurrent dispatches (1–16)')}</span>
-                        <input type="number" min={1} max={16} value={policyMaxConcurrent} onChange={event => setPolicyMaxConcurrent(Number(event.target.value) || 1)} />
+                        <input type="number" name="orch-policy-max-concurrent" min={1} max={16} value={policyMaxConcurrent} onChange={event => setPolicyMaxConcurrent(Number(event.target.value) || 1)} />
                       </label>
                     </div>
                     <label className="orch-checkbox-row">
-                      <input type="checkbox" checked={policyAutoInject} onChange={event => setPolicyAutoInject(event.target.checked)} />
+                      <input type="checkbox" name="orch-policy-auto-inject" checked={policyAutoInject} onChange={event => setPolicyAutoInject(event.target.checked)} />
                       <span>{t('Auto-inject role context when starting orchestration')}</span>
                     </label>
                     <div className="orch-form-actions">

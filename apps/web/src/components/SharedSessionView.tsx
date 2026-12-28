@@ -236,7 +236,7 @@ function SharedSessionView({ target, paused }: { target: SharedSessionTarget; pa
           <Button type="submit" size="sm" disabled={sending || readingImages || paused || state.denied || !state.access?.messagesSend || (deliveryMode === 'mirror' && !state.access.messagesMirror) || state.historySync !== 'ready' || !draft.trim() && !media.length || draft.length > messageLimit}>{tr(sending ? 'Submitting…' : 'Send')}</Button>
         </form>
         <label className="mt-2 block text-xs">{tr('Attach images (up to 8, 5 MiB each, 20 MiB total)')}
-          <input type="file" accept={SHARED_IMAGE_ACCEPT} multiple onChange={selectImages} disabled={sending || readingImages || paused || state.denied || !state.access?.messagesSend} className="mt-1 block max-w-full" />
+          <input name="shared-session-attachments" type="file" accept={SHARED_IMAGE_ACCEPT} multiple onChange={selectImages} disabled={sending || readingImages || paused || state.denied || !state.access?.messagesSend} className="mt-1 block max-w-full" />
         </label>
         {readingImages ? <p role="status" className="mt-1 text-xs">{tr('Reading images…')}</p> : null}
         {media.length ? <div className="mt-1 flex flex-wrap items-center gap-2 text-xs"><span className="min-w-0 break-all">{media.map(item => item.name).join(', ')}</span><Button size="sm" variant="secondary" onClick={clearImages} disabled={sending}>{tr('Clear attachments')}</Button></div> : null}

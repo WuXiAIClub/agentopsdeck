@@ -48,6 +48,7 @@ export function SessionQuotaBudgetControl({
       <div className="flex items-center gap-1.5">
         <input
           type="number"
+          name="session-quota-budget-percent"
           min={0}
           max={100}
           step={1}

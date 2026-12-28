@@ -119,6 +119,7 @@ export function FederatedNativeComposer({
       revealLabel={t(draft || attachments.length ? 'Continue draft' : 'Write a message')}
       inputRef={inputRef}
       fileInputRef={fileInputRef}
+      fileInputName="federated-composer-attachment"
       fileAccept="image/*,.txt,.md,.json,.csv,.log,.ts,.tsx,.js,.py"
       onFilesSelected={files => { void addFiles(files); }}
       onDropFiles={files => { void addFiles(files); }}
