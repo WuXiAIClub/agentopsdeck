@@ -17,6 +17,7 @@ import { useI18n } from '../lib/i18n';
 import type { MountMeta } from '../lib/mounted-sessions';
 import { Button } from './ui/button';
 import { editText } from './ui/edit-text';
+import { extractFileEntries, summarizeTokenUsage } from './RemoteSessionControls';
 
 type MountedWriter = {
   updateSettings: (
@@ -192,7 +193,8 @@ export function MountedSessionControls({
   };
 
   const totalTokens = typeof session?.totalTokens === 'number' ? session.totalTokens : undefined;
-  const filesList = Array.isArray(resourceData?.files) ? resourceData.files as Array<Record<string, unknown>> : [];
+  const filesList = extractFileEntries(resourceData);
+  const tokenSummary = openPanel === 'tokens' ? summarizeTokenUsage(resourceData) : null;
   const skillsList = Array.isArray(resourceData?.skills) ? resourceData.skills as Array<Record<string, unknown>> : [];
 
   return (
@@ -406,7 +408,28 @@ export function MountedSessionControls({
               {totalTokens !== undefined && (
                 <div className="flex justify-between"><span className="text-slate-500">{t('Total')}</span><strong className="tabular-nums">{totalTokens.toLocaleString()}</strong></div>
               )}
-              {resourceData?.summary && typeof resourceData.summary === 'object' ? (
+              {tokenSummary ? (
+                <>
+                  <div className="flex justify-between gap-2"><span className="text-slate-500">{t('Input tokens')}</span><span className="tabular-nums font-medium">{tokenSummary.inputTokens.toLocaleString()}</span></div>
+                  <div className="flex justify-between gap-2"><span className="text-slate-500">{t('Output tokens')}</span><span className="tabular-nums font-medium">{tokenSummary.outputTokens.toLocaleString()}</span></div>
+                  {tokenSummary.cacheReadTokens > 0 && (
+                    <div className="flex justify-between gap-2"><span className="text-slate-500">{t('Cache read')}</span><span className="tabular-nums font-medium">{tokenSummary.cacheReadTokens.toLocaleString()}</span></div>
+                  )}
+                  {tokenSummary.cacheWriteTokens > 0 && (
+                    <div className="flex justify-between gap-2"><span className="text-slate-500">{t('Cache write')}</span><span className="tabular-nums font-medium">{tokenSummary.cacheWriteTokens.toLocaleString()}</span></div>
+                  )}
+                  {tokenSummary.models.length > 0 && (
+                    <div className="mt-1.5 border-t border-slate-200/70 pt-1.5 dark:border-slate-700/70">
+                      {tokenSummary.models.map(item => (
+                        <div key={item.model} className="flex justify-between gap-2 text-[11px]">
+                          <span className="truncate font-mono text-slate-600 dark:text-slate-300">{item.model}</span>
+                          <span className="shrink-0 tabular-nums text-slate-500">{(item.inputTokens + item.outputTokens).toLocaleString()}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : resourceData?.summary && typeof resourceData.summary === 'object' ? (
                 Object.entries(resourceData.summary as Record<string, unknown>)
                   .filter(([, v]) => typeof v === 'number' || typeof v === 'string')
                   .map(([k, v]) => (
@@ -416,9 +439,7 @@ export function MountedSessionControls({
                     </div>
                   ))
               ) : (
-                <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded bg-slate-50 p-2 text-[10px] dark:bg-slate-800">
-                  {JSON.stringify(resourceData ?? {}, null, 2)}
-                </pre>
+                <p className="text-slate-500">—</p>
               )}
             </div>
           ) : openPanel === 'files' ? (
@@ -427,8 +448,9 @@ export function MountedSessionControls({
             ) : (
               <ul className="space-y-1">
                 {filesList.slice(0, 60).map((f, idx) => (
-                  <li key={idx} className="truncate rounded px-1.5 py-0.5 font-mono text-[11px] hover:bg-slate-100 dark:hover:bg-slate-800">
-                    {String(f.path ?? f.name ?? JSON.stringify(f))}
+                  <li key={`${f.path}-${idx}`} className="flex items-center gap-1.5 rounded px-1.5 py-0.5 text-[11px] hover:bg-slate-100 dark:hover:bg-slate-800">
+                    {f.kind && <span className="shrink-0 rounded bg-slate-100 px-1 text-[10px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">{f.kind}</span>}
+                    <span className="min-w-0 truncate font-mono">{f.path}</span>
                   </li>
                 ))}
               </ul>
