@@ -29,10 +29,18 @@ function currentAgentId(session: SessionSummary): string {
   return session.agentId || 'codex';
 }
 
+const NON_CONNECTION_KEY_PREFIXES = new Set([
+  'codex', 'antigravity', 'claude-code', 'ghcp', 'hermes', 'agent', 'shared', 'openclaw',
+]);
+
 function currentConnectionId(session: SessionSummary): string {
   const explicit = (session as SessionSummary & { envConnectionId?: string }).envConnectionId;
   if (explicit && explicit.trim()) return explicit.trim();
-  if (session.sessionRef?.nodeId?.trim()) return session.sessionRef.nodeId.trim();
+  const colon = session.sessionKey.indexOf(':');
+  if (colon > 0) {
+    const prefix = session.sessionKey.slice(0, colon).trim();
+    if (prefix && !NON_CONNECTION_KEY_PREFIXES.has(prefix)) return prefix;
+  }
   return 'local';
 }
 

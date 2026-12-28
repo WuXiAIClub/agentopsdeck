@@ -50,7 +50,7 @@ import { AlertTriangle, Archive, ArchiveRestore, ArrowLeft, BookOpen, Bot, Check
 import { COLOR_MODE_CHANGE_EVENT, readWorkspaceColorMode, toggleWorkspaceColorMode, type WorkspaceColorMode } from './lib/desktop-os-mode';
 import { handleContextMenuKeyDown, useContextMenuPosition } from './lib/context-menu-position';
 import type { AgentSummary, ChatMessage, GatewayHealth, SessionHistoryStatus, SendDeliveryMode, SendMessageUpload, SessionSummary } from '@agentopsdeck/shared';
-import { api, eventStreamUrl, invalidateMetadataReads, invalidateSnapshotReads, invalidateStreamSnapshotReads, invalidateNavigationHistory, recoveryScope, recoveryEpoch, setRecoveryScope, subscribeRecoveryScope, type ConnectorUsersByConnection, type HubConnection, type HubDeckEvent as DeckEvent, type HubSessionsState, type HubUser } from './api';
+import { api, useScopedApi, eventStreamUrl, invalidateMetadataReads, invalidateSnapshotReads, invalidateStreamSnapshotReads, invalidateNavigationHistory, recoveryScope, recoveryEpoch, setRecoveryScope, subscribeRecoveryScope, type ConnectorUsersByConnection, type HubConnection, type HubDeckEvent as DeckEvent, type HubSessionsState, type HubUser } from './api';
 import { lockDeck } from './lib/lock-deck';
 import type { StartupAuthStatus } from './lib/startup-auth';
 const StartupAuth = lazy(() => import('./components/StartupAuth'));
@@ -1747,6 +1747,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
       void refresh();
     };
     window.addEventListener('hashchange', onHashChange);
+    window.addEventListener('agentopsdeck:route-changed', onHashChange);
     const initialRoute = readHashRoute();
     if (initialRoute.sessionKey) {
       writeHashRoute({ tab: 'sessions' });
@@ -1756,8 +1757,31 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
       unsubscribeCatchup();
       events?.close();
       window.removeEventListener('hashchange', onHashChange);
+      window.removeEventListener('agentopsdeck:route-changed', onHashChange);
     };
   }, [showHiddenSessions, showArchivedSessions]);
+
+  useEffect(() => {
+    let rerouteTimer: number | undefined;
+    const onOpenMounted = (event: Event) => {
+      const detail = (event as CustomEvent<{ scope?: string; id?: string; label?: string; _routed?: boolean }>).detail;
+      if (!detail || detail._routed) return;
+      if (tab !== 'sessions') {
+        setSettingsOverlayOpen(false);
+        setTabState('sessions');
+        writeHashRoute({ tab: 'sessions' });
+        window.clearTimeout(rerouteTimer);
+        rerouteTimer = window.setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('aod:open-mounted', { detail: { ...detail, _routed: true } }));
+        }, 80);
+      }
+    };
+    window.addEventListener('aod:open-mounted', onOpenMounted);
+    return () => {
+      window.clearTimeout(rerouteTimer);
+      window.removeEventListener('aod:open-mounted', onOpenMounted);
+    };
+  }, [tab]);
 
 
   const openClawEnabled = gateway?.enabled === true;
@@ -3571,6 +3595,7 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
           <div data-cod145="desktop-session-model-selector" className="min-w-0 max-w-full shrink">
             <SessionModelOverrideControl session={session} onUpdated={onRenamed} active={open} />
           </div>
+          {session.source === 'antigravity' ? <div className="mt-3"><AntigravitySessionQuotaBudgetSection session={session} /></div> : null}
         </>}
       </CaptionPanel>
       {['codex', 'claude-code', 'ghcp', 'antigravity'].includes(session.agentId ?? '') ? <SessionTokenUsage caption sessionKey={session.sessionKey} /> : null}
@@ -4042,11 +4067,13 @@ function MobileApp() {
       void refresh();
     };
     window.addEventListener('hashchange', onHashChange);
+    window.addEventListener('agentopsdeck:route-changed', onHashChange);
     return () => {
       sessionRequests.invalidate();
       unsubscribeCatchup();
       events?.close();
       window.removeEventListener('hashchange', onHashChange);
+      window.removeEventListener('agentopsdeck:route-changed', onHashChange);
     };
   }, []);
 
@@ -5492,6 +5519,7 @@ function SessionModelDialog({ session, onClose, onUpdated }: { session: SessionS
 
 function AntigravitySessionQuotaBudgetSection({ session }: { session: SessionSummary }) {
   const { t: tr } = useI18n();
+  const scoped = useScopedApi();
   const [budget, setBudget] = useState<import('@agentopsdeck/shared').AntigravitySessionQuotaBudgetState | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
@@ -5505,8 +5533,8 @@ function AntigravitySessionQuotaBudgetSection({ session }: { session: SessionSum
     const controller = new AbortController();
     setError(undefined);
     const req = connectionId
-      ? api.connectionAntigravitySessionQuotaBudget(connectionId, session.sessionKey, controller.signal)
-      : api.antigravitySessionQuotaBudget(session.sessionKey, controller.signal);
+      ? scoped.connectionAntigravitySessionQuotaBudget(connectionId, session.sessionKey, controller.signal)
+      : scoped.antigravitySessionQuotaBudget(session.sessionKey, controller.signal);
     void req
       .then(res => {
         if (!controller.signal.aborted) setBudget(res.budget ?? { budgetPercent: 0, usedPercent: 0, resetAt: null, lastBeforeRemainingPercent: null, updatedAt: Date.now() });
@@ -5515,7 +5543,7 @@ function AntigravitySessionQuotaBudgetSection({ session }: { session: SessionSum
         if (!controller.signal.aborted) setBudget(null);
       });
     return () => controller.abort();
-  }, [session.sessionKey, session.source, connectionId]);
+  }, [session.sessionKey, session.source, connectionId, scoped]);
 
   if (session.source !== 'antigravity' || !budget) return null;
 
@@ -5524,8 +5552,8 @@ function AntigravitySessionQuotaBudgetSection({ session }: { session: SessionSum
     setError(undefined);
     try {
       const res = connectionId
-        ? await api.updateConnectionAntigravitySessionQuotaBudget(connectionId, session.sessionKey, nextPercent)
-        : await api.updateAntigravitySessionQuotaBudget(session.sessionKey, nextPercent);
+        ? await scoped.updateConnectionAntigravitySessionQuotaBudget(connectionId, session.sessionKey, nextPercent)
+        : await scoped.updateAntigravitySessionQuotaBudget(session.sessionKey, nextPercent);
       setBudget(res.budget);
     } catch {
       setError(tr('Failed to update session weekly quota cap.'));
@@ -6952,7 +6980,15 @@ function App() {
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [authMessage, setAuthMessage] = useState<string>();
   const [remoteMode, setRemoteMode] = useState(() => location.hash === '#/remote');
-  useEffect(() => { const change = () => setRemoteMode(location.hash === '#/remote'); window.addEventListener('hashchange', change); return () => window.removeEventListener('hashchange', change); }, []);
+  useEffect(() => {
+    const change = () => setRemoteMode(location.hash === '#/remote');
+    window.addEventListener('hashchange', change);
+    window.addEventListener('agentopsdeck:route-changed', change);
+    return () => {
+      window.removeEventListener('hashchange', change);
+      window.removeEventListener('agentopsdeck:route-changed', change);
+    };
+  }, []);
 
   const authChecked = useCallback((status: StartupAuthStatus) => {
     if (status.authenticated) {

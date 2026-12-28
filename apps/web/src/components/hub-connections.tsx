@@ -30,6 +30,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ApiResponseError,
   api,
   recoveryEpoch,
   recoveryScope,
@@ -563,6 +564,7 @@ export function HubConnectionsPanel({
       const data = await api.hubUsers();
       setUsers(data.users);
     } catch (err) {
+      if (err instanceof ApiResponseError && err.status === 403) return;
       setError(err instanceof Error ? err.message : String(err));
     }
   }, []);
@@ -627,6 +629,8 @@ export function HubConnectionsPanel({
             ...(caps ? { caps } : {}),
             ...(selfUpdate ? { selfUpdate } : {}),
           });
+        } else {
+          prefetchedIdsRef.current.delete(conn.id);
         }
       }),
     );

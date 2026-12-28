@@ -4143,6 +4143,7 @@ export const chinese = {
   "Enable full Hub proxy for this recipient? Only enable for Hubs you own.": "确认要为此接收端开启完整 Hub 代理吗？仅建议对自己拥有的 Hub 开启。",
   "Full Hub proxy enabled.": "已开启完整 Hub 代理。",
   "Full Hub proxy disabled.": "已关闭完整 Hub 代理。",
+  "Confirming delivery…": "正在确认送达…",
 } as const;
 
 export type TranslationKey = keyof typeof chinese;

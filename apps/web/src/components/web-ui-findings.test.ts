@@ -257,6 +257,8 @@ test('WEBUI-004 production Markdown image requires URL-specific consent before c
   const render = evaluate<(props: Record<string, unknown>) => Tree>(declaration(messages, 'MarkdownImage'), 'MarkdownImage', {
     markdownImageSource: imageSource, ChatImage, useI18n: () => ({ t: (key: string) => key }),
     useState: () => [accepted, (next: string) => { accepted = next; }],
+    useFederatedBinding: () => undefined, rewriteFederatedApiPath: (p: string) => p,
+    React: { useMemo: (fn: () => unknown) => fn() },
   });
   const props = { src: 'https://images.example/pixel.png', alt: 'Synthetic alternative text' };
   const blocked = render(props);
@@ -277,6 +279,8 @@ test('WEB-PENDING-003 identical Markdown does not reuse another message attachme
   const MarkdownImage = evaluate<(props: Record<string, unknown>) => Tree>(declaration(messages, 'MarkdownImage'), 'MarkdownImage', {
     markdownImageSource: imageSource, ChatImage, useI18n: () => ({ t: (key: string) => key }),
     useState: () => ['', () => {}],
+    useFederatedBinding: () => undefined, rewriteFederatedApiPath: (p: string) => p,
+    React: { useMemo: (fn: () => unknown) => fn() },
   });
   const cache = evaluate<(limit: number) => unknown>(declaration(source('lib/markdown-fast-path.ts'), 'createBoundedMarkdownCache'), 'createBoundedMarkdownCache');
   const render = evaluate<(props: Record<string, unknown>) => Tree>(`const ${declaration(messages, 'MarkdownTextContent')};`, 'MarkdownTextContent', {

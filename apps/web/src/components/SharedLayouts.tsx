@@ -62,7 +62,9 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
     if (colon > 0) {
       try {
         const b64 = sessionKey.slice(colon + 1).replace(/-/g, '+').replace(/_/g, '/');
-        const decoded = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
+        const bin = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
+        const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+        const decoded = new TextDecoder().decode(bytes);
         if (sessionTitles[decoded]) return sessionTitles[decoded]!;
         return decoded;
       } catch { /* ignore */ }
@@ -340,7 +342,7 @@ export function SharedLayouts({ scope, workspace, activeName, onCopy }: {
         const sourceLabel = source.label || source.binding;
         const title = row.name || `${sourceLabel} · ${row.id.slice(0, 8)}`;
         const pendingCount = row.pendingInvitations?.length ?? 0;
-        const activeCount = row.content.slots.filter(s => !!s.ref).length + pendingCount;
+        const activeCount = row.content.slots.filter(s => !!s.ref || !!s.card).length + pendingCount;
         const emptyCount = Math.max(0, row.content.slots.length - activeCount);
         return <div key={key} className="grid gap-1 rounded-md border border-slate-200/80 bg-white/70 p-2 text-xs dark:border-slate-700/70 dark:bg-slate-900/50">
           <div className="flex items-center justify-between gap-1">

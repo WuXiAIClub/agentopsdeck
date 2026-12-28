@@ -230,9 +230,11 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
     };
     window.addEventListener('resize', onResize);
     window.addEventListener('hashchange', onRouteCheck);
+    window.addEventListener('agentopsdeck:route-changed', onRouteCheck);
     return () => {
       window.removeEventListener('resize', onResize);
       window.removeEventListener('hashchange', onRouteCheck);
+      window.removeEventListener('agentopsdeck:route-changed', onRouteCheck);
       delete document.documentElement.dataset.osDesktopImmersive;
     };
   }, [uiMode, scope]);
@@ -1821,7 +1823,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
               const pane = visible.find(item => item.id === id);
               if (!pane) return null;
               const rawPane = rawPaneById.get(pane.id) ?? current.panes.find(value => value.id === pane.id)!;
-              return (
+              const inner = (
                 <PaneToolbarScope key={pane.id}>
                   {(slot, statusSlot) => (
                     <WorkspaceFileCardScope pane={rawPane} scope={scope ?? ''}>
@@ -1846,6 +1848,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
                   )}
                 </PaneToolbarScope>
               );
+              return pane.federation ? <FederatedBindingContext.Provider key={pane.id} value={pane.federation}>{inner}</FederatedBindingContext.Provider> : inner;
             }}
             renderSessionContent={sess => {
               const existingPane = visible.find(item => item.sessionKey === sess.sessionKey);
@@ -1998,12 +2001,17 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
             {enlarged ? <button type="button" aria-label={t('Restore pane')} title={t('Restore pane')} onClick={() => setMaximizedId(undefined)}><Minimize2 size={13} /></button> : <button type="button" aria-label={t('Close pane')} title={t('Close pane')} onClick={() => close(pane.id)}><X size={13} /></button>}
             </CaptionOverflow>
           </div>
-          <WorkspaceFileCardScope pane={current.panes.find(value => value.id === pane.id)!} scope={scope ?? ''}>
-          <FileLinkButton id={pane.id} />
-          <CoBoundSessionsBar id={pane.id} activeSessionKey={selected?.sessionKey} sessionTitles={sessionTitleMap} onSelectSession={handleSelectCoBoundSession} />
-          {!pane.session && <CardConnectionsButton />}
-          <div className="session-pane-content" hidden={collapsed}><RenderRecoveryBoundary scope="pane">{renderPaneBody(pane, collapsed)}</RenderRecoveryBoundary></div>
-          </WorkspaceFileCardScope>
+          {(() => {
+            const fileCardScope = (
+              <WorkspaceFileCardScope pane={current.panes.find(value => value.id === pane.id)!} scope={scope ?? ''}>
+                <FileLinkButton id={pane.id} />
+                <CoBoundSessionsBar id={pane.id} activeSessionKey={selected?.sessionKey} sessionTitles={sessionTitleMap} onSelectSession={handleSelectCoBoundSession} />
+                {!pane.session && <CardConnectionsButton />}
+                <div className="session-pane-content" hidden={collapsed}><RenderRecoveryBoundary scope="pane">{renderPaneBody(pane, collapsed)}</RenderRecoveryBoundary></div>
+              </WorkspaceFileCardScope>
+            );
+            return pane.federation ? <FederatedBindingContext.Provider value={pane.federation}>{fileCardScope}</FederatedBindingContext.Provider> : fileCardScope;
+          })()}
           {!locked && !floating && !enlarged && rect ? (['left', 'right', 'top', 'bottom'] as const).map(edge => <div key={edge} className="session-pane-resize-edge" data-edge={edge} role="separator" tabIndex={0} aria-orientation={edge === 'left' || edge === 'right' ? 'vertical' : 'horizontal'} aria-label={t(edge === 'left' || edge === 'right' ? 'Resize pane width' : 'Resize pane height')} aria-valuenow={Math.round(edge === 'left' || edge === 'right' ? rect.width : rect.height)}
             onPointerDown={event => start(event, (dx, dy) => resizeDocked(edge, dx, dy))} onKeyDown={event => keyboardDelta(event, (dx, dy) => resizeDocked(edge, dx, dy))} {...pointerHandlers} />) : null}
           {!locked && floating && !collapsed && !enlarged && rect ? (['left', 'right', 'top', 'bottom'] as const).map(edge => <div key={edge} className="session-pane-resize-edge" data-edge={edge} role="separator" tabIndex={0} aria-orientation={edge === 'left' || edge === 'right' ? 'vertical' : 'horizontal'} aria-label={t(edge === 'left' || edge === 'right' ? 'Resize pane width' : 'Resize pane height')} aria-valuenow={Math.round(edge === 'left' || edge === 'right' ? rect.width : rect.height)}

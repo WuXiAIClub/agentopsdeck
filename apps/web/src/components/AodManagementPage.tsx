@@ -145,7 +145,7 @@ export function AodManagementPage({
             </span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-black tracking-[-0.03em] text-slate-950 sm:text-lg">
+                <h2 className="text-base font-black tracking-[-0.03em] text-slate-950 dark:text-slate-100 sm:text-lg">
                   {t('Control Plane')}
                 </h2>
                 <span className="rounded-lg bg-slate-100 px-2 py-0.5 font-mono text-[0.68rem] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">

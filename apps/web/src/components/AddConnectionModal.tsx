@@ -210,8 +210,6 @@ export function AddConnectionModal({
     setFormError(undefined);
     setTestState({ phase: 'testing' });
     const token = tokenRef.current;
-    tokenRef.current = '';
-    if (tokenInputRef.current) tokenInputRef.current.value = '';
     try {
       const payload: { connectorUrl: string; token?: string } = { connectorUrl: url };
       if (token) payload.token = token;
@@ -545,7 +543,14 @@ export function AddConnectionModal({
                   </div>
                   <div className="flex flex-col justify-end pb-0.5 text-[0.68rem] text-emerald-900 dark:text-emerald-200">
                     <label className="inline-flex items-center gap-1.5 font-bold">
-                      <input id="hc-docker-ro" name="hc-docker-ro" type="checkbox" checked={dockerBlueprint.readOnlyRootfs} onChange={(e) => setSandboxReadOnly(e.currentTarget.checked)} />
+                      <input
+                        id="hc-docker-ro"
+                        name="hc-docker-ro"
+                        type="checkbox"
+                        checked={dockerBlueprint.readOnlyRootfs}
+                        disabled={sandboxProfile === 'airgapped-review'}
+                        onChange={(e) => setSandboxReadOnly(e.currentTarget.checked)}
+                      />
                       {tr('Read-only RootFS')}
                     </label>
                     <span className="text-[0.62rem] text-emerald-700 dark:text-emerald-300/80">
@@ -576,6 +581,19 @@ export function AddConnectionModal({
                           </button>
                         );
                       })}
+                      {sandboxSecretKeys
+                        .filter((key) => !(DOCKER_SANDBOX_COMMON_SECRET_KEYS as readonly string[]).includes(key))
+                        .map((key) => (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => setSandboxSecretKeys((prev) => prev.filter((k) => k !== key))}
+                            className="rounded bg-emerald-600 px-1.5 py-0.5 font-mono text-[0.62rem] font-bold text-white transition hover:bg-emerald-700"
+                            title={tr('Remove')}
+                          >
+                            ✓ {key} ×
+                          </button>
+                        ))}
                     </div>
                   </div>
                   <div className="mt-1.5 flex items-center gap-1.5">

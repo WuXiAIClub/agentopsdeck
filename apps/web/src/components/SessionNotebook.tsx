@@ -7,6 +7,7 @@ import { createPortal, flushSync } from 'react-dom';
 import { Check, GripHorizontal, Maximize2, Minimize2, Minus, Palette, Pencil, Plus, StickyNote, X } from 'lucide-react';
 import { DEFAULT_HUB_NOTEBOOK_LAYOUT, normalizeNotebookFolder, normalizeNotebookTags, validHubNotebookLayout, type HubNotebookLayout, type SessionNotebookDocument } from '@agentopsdeck/shared';
 import { useScopedApi, recoveryScope } from '../api';
+import { useFederatedBinding } from '../lib/federated-scope';
 import { useI18n } from '../lib/i18n';
 import type { NotebookReadingTransfer } from '../lib/remote-draft';
 import type { NotebookArchiveSelection } from '../lib/notebook-selection';
@@ -240,6 +241,8 @@ function GlobalNotebookItem({ initial }: { initial: SessionNotebookDocument }) {
 
 function Notebook({ sessionKey, globalId, title, renderTrigger, layout, onLayout, layoutNotice, layoutReady = true, embedded = false, workspaceHost, caption = false }: { sessionKey?: string; globalId?: string; title: string; renderTrigger?: (trigger: ReactNode) => ReactNode; layout?: HubNotebookLayout; onLayout?: (change: Partial<HubNotebookLayout>) => void; layoutNotice?: ReactNode; layoutReady?: boolean; embedded?: boolean; workspaceHost?: HTMLElement | undefined; caption?: boolean }) {
   const api = useScopedApi();
+  const fedBinding = useFederatedBinding();
+  const fedScopeKey = fedBinding ?? 'local';
   const inheritedToolbar = usePaneToolbarTarget();
   const inheritedTitleTarget = usePaneTitleTarget();
   // Global notes keep their original React root when docked, so their caption
@@ -268,7 +271,7 @@ function Notebook({ sessionKey, globalId, title, renderTrigger, layout, onLayout
   const global = sessionKey === undefined;
   const label = t(global ? 'Global notebook' : 'Session notebook');
   const scope = recoveryScope();
-  const viewKey = `agentopsdeck.notebook-view:${JSON.stringify([scope, globalId ? `notebook:${globalId}` : sessionKey])}`;
+  const viewKey = `agentopsdeck.notebook-view:${JSON.stringify([scope, fedScopeKey, globalId ? `notebook:${globalId}` : sessionKey])}`;
   const initialView = useMemo(() => {
     try {
       const value = JSON.parse(sessionStorage.getItem(viewKey) ?? 'null');
@@ -293,12 +296,12 @@ function Notebook({ sessionKey, globalId, title, renderTrigger, layout, onLayout
   const noteTitle = appearance.title || (globalId || embedded ? title : label);
   const rename = () => { setNameDraft(appearance.title || noteTitle); setRenaming(true); };
   const saveName = () => { updateAppearance({ title: nameDraft.trim().slice(0, 120) }); setRenaming(false); };
-  const controller = useNotebookController(JSON.stringify(['content', global ? 'hub' : 'session', globalId ?? sessionKey ?? 'default']), {
+  const controller = useNotebookController(JSON.stringify(['content', fedScopeKey, global ? 'hub' : 'session', globalId ?? sessionKey ?? 'default']), {
     read: () => globalId ? api.hubNotebookById(globalId) : sessionKey === undefined ? api.hubNotebook() : api.sessionNotebook(sessionKey),
     write: value => globalId ? api.saveHubNotebookById(globalId, value) : sessionKey === undefined ? api.saveHubNotebook(value) : api.saveSessionNotebook(sessionKey, value),
     storage: () => sessionStorage,
-    key: `agentopsdeck.notebook-draft:${JSON.stringify([scope, globalId && globalId !== 'default' ? `notebook:${globalId}` : sessionKey])}`,
-    cacheKey: JSON.stringify([scope, 'content', global ? 'hub' : 'session', globalId ?? sessionKey ?? 'default']),
+    key: `agentopsdeck.notebook-draft:${JSON.stringify([scope, fedScopeKey, globalId && globalId !== 'default' ? `notebook:${globalId}` : sessionKey])}`,
+    cacheKey: JSON.stringify([scope, fedScopeKey, 'content', global ? 'hub' : 'session', globalId ?? sessionKey ?? 'default']),
   });
   const fileRevision = useWorkspaceBoardRevision(scope ?? '', workspaceFileCardResource('notebook', global ? `hub:${globalId ?? 'default'}` : `session:${sessionKey}`), 'card-file-binding');
   useEffect(() => { if (fileRevision.notice && !paused) void controller.reconcile(); }, [fileRevision.notice, controller, paused]);
@@ -557,7 +560,7 @@ function Notebook({ sessionKey, globalId, title, renderTrigger, layout, onLayout
             onChange={event => controller.edit(event.target.value)}
             onKeyDown={event => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); void controller.flush(); } }} />
         </>}>
-        <Suspense fallback={<p role="status">{t('Loading notebook…')}</p>}><NotebookEditor key={JSON.stringify([scope, state.document?.resourceId])} foldKey={state.document?.resourceId} text={state.text} disabled={paused || archiveBusy || !state.document || state.phase === 'loading' || state.phase === 'conflict'} label={t(global ? 'Global notes' : 'Session notes')} onArchive={setArchiveSelection} onChange={text => controller.edit(text)} onSave={() => void controller.flush()} onReady={focus => { editorFocus.current = focus; if (focus && manualFocus.current && canFocusEditor) { focus(); manualFocus.current = false; } }} /></Suspense>
+        <Suspense fallback={<p role="status">{t('Loading notebook…')}</p>}><NotebookEditor key={JSON.stringify([scope, fedScopeKey, state.document?.resourceId])} foldKey={state.document?.resourceId} text={state.text} disabled={paused || archiveBusy || !state.document || state.phase === 'loading' || state.phase === 'conflict'} label={t(global ? 'Global notes' : 'Session notes')} onArchive={setArchiveSelection} onChange={text => controller.edit(text)} onSave={() => void controller.flush()} onReady={focus => { editorFocus.current = focus; if (focus && manualFocus.current && canFocusEditor) { focus(); manualFocus.current = false; } }} /></Suspense>
         </RenderRecoveryBoundary>
         {state.phase === 'conflict' && state.remote && <div className="notebook-conflict" role="alert">
           <p>{t(state.remote.resourceId !== state.document?.resourceId ? 'This session now points to a different Connector. Copy your old draft before loading its notebook.' : 'Another tab saved this note. Compare before choosing which version to keep.')}</p>
