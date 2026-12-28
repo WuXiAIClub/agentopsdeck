@@ -12,7 +12,7 @@ import type { OpenClawMessagesHttp } from '../connector/openclaw-messages-http.j
 import type { CodexMessagesHttp } from '../connector/codex-messages-http.js';
 import type { SdkLocalHttp } from '../connector/sdk-local-http.js';
 import type { InteractionRuntime } from '../commands/interaction-runtime.js';
-import { AGENTOPSDECK_BUILD, CONNECTOR_PROTOCOL, CONNECTOR_PROTOCOL_HEADER, MAX_MESSAGE_CHARS, MAX_TEXT_MESSAGE_BODY_BYTES, parseAntigravitySessionQuotaBudgetPolicy, parseAntigravityWeeklyQuotaGuardPolicy, parseAodSelfUpdateApplyRequest } from '@agentopsdeck/shared';
+import { AGENTOPSDECK_BUILD, CONNECTOR_PROTOCOL, CONNECTOR_PROTOCOL_HEADER, MAX_MESSAGE_CHARS, MAX_TEXT_MESSAGE_BODY_BYTES, parseAntigravitySessionQuotaBudgetPolicy, parseAntigravityWeeklyQuotaGuardPolicy, parseAodSelfUpdateApplyRequest, parseAodSelfUpdateCheckRequest } from '@agentopsdeck/shared';
 import { AodSelfUpdateError, AodSelfUpdateService } from '../system/self-update.js';
 import { collectConnectorHostInfo } from '../connector/host-info.js';
 import { registerConnectorMachineHttp } from '../connector/machine-http.js';
@@ -64,7 +64,7 @@ import { AntigravityWeeklyQuotaGuard } from '../antigravity/quota-guard.js';
 import {
   AntigravitySessionQuotaBudgetStore,
   antigravitySessionQuotaBudgetFilePath,
-  isValidAntigravitySessionKey,
+  normalizeAntigravityBudgetSessionKey,
 } from '../antigravity/session-quota-budget.js';
 import { sdkModelAllowed, sdkModelChoices } from '../connector/sdk-models.js';
 import type { AgentSummary, ConnectorCapabilities } from '@agentopsdeck/shared';
@@ -319,6 +319,7 @@ export function registerConnectorRoutes(app: Hono, deps: {
         if (!owned) return c.json({ error: 'Requested Agent runtime is disabled' }, 409);
         executionActor(c); // Reject delegation on reads as well as writes.
         const read = c.req.method === 'GET' && /^(?:token-usage(?:\/export)?|files|state|messages(?:\/[^/]+(?:\/media\/[a-f0-9]{64})?)?|queue(?:\/.*)?|commands(?:\/.*)?|compact-commands\/[^/]+|settings-commands\/[^/]+|deletion-commands\/[^/]+)$/.test(suffix);
+        const mediaApproval = ['POST', 'DELETE'].includes(c.req.method) && /^messages\/[^/]+\/media\/[a-f0-9]{64}\/approval$/.test(suffix);
         const send = c.req.method === 'POST' && (suffix === 'messages' || suffix === 'compact' || suffix === 'recovery');
         const queueWrite = ['PATCH', 'DELETE'].includes(c.req.method) && /^(?:queue\/[^/]+|commands\/[^/]+\/queue)$/.test(suffix);
         const settings = c.req.method === 'PATCH' && suffix === '';
@@ -330,7 +331,7 @@ export function registerConnectorRoutes(app: Hono, deps: {
           || c.req.method === 'POST' && /^interactions\/[^/]+\/answer$/.test(suffix);
         const tokenSnapshot = c.req.method === 'POST' && suffix === 'token-usage/snapshots'
           || c.req.method === 'GET' && /^token-usage\/snapshots\/[^/]+$/.test(suffix);
-        if (!read && !send && !queueWrite && !settings && !remove && !rebuild && !interaction && !tokenSnapshot) return c.json({ error: 'This SDK capability is not supported' }, 409);
+        if (!read && !mediaApproval && !send && !queueWrite && !settings && !remove && !rebuild && !interaction && !tokenSnapshot) return c.json({ error: 'This SDK capability is not supported' }, 409);
         if (c.req.method === 'GET' && /^(?:files|state|messages|queue)(?:\/|$)/.test(suffix)
           && sdkJournal(runtime).deletion(c.req.param('sessionKey')!)?.phase === 'deleted') return c.json({ error: 'Session was deleted' }, 404);
         // Sends reach receipt lookup before readiness checks, so an accepted
@@ -543,8 +544,17 @@ export function registerConnectorRoutes(app: Hono, deps: {
     const principal = requireScope(c.req.raw, deps.tokens, 'connector:update');
     if (!principal) return c.json({ error: 'missing connector:update scope' }, 403);
     c.header('Cache-Control', 'no-store');
+    let rawBody: unknown = {};
     try {
-      const update = await selfUpdateService.check(c.req.raw.signal);
+      rawBody = await readJsonBody(c.req.raw, 8192);
+    } catch (error) {
+      if (error instanceof HTTPException && error.status === 413) return error.getResponse();
+      rawBody = {};
+    }
+    const parsed = parseAodSelfUpdateCheckRequest(rawBody);
+    if (!parsed) return c.json({ error: 'invalid_self_update_request' }, 400);
+    try {
+      const update = await selfUpdateService.check(c.req.raw.signal, parsed);
       return c.json({ update });
     } catch (error) {
       if (error instanceof AodSelfUpdateError) {
@@ -568,8 +578,8 @@ export function registerConnectorRoutes(app: Hono, deps: {
     const parsed = parseAodSelfUpdateApplyRequest(rawBody);
     if (!parsed) return c.json({ error: 'invalid_self_update_request' }, 400);
     try {
-      const update = selfUpdateService.startUpdate(parsed);
-      return c.json({ accepted: true, update }, 202);
+      const started = selfUpdateService.startUpdate(parsed);
+      return c.json(started, 202);
     } catch (error) {
       if (error instanceof AodSelfUpdateError) {
         return c.json({ error: error.code, message: error.message, update: selfUpdateService.snapshot() }, error.status);
@@ -719,8 +729,8 @@ export function registerConnectorRoutes(app: Hono, deps: {
     const principal = requireScope(c.req.raw, deps.tokens, 'models:read');
     if (!principal) return c.json({ error: 'missing models:read scope' }, 403);
     c.header('Cache-Control', 'no-store');
-    const sessionKey = c.req.query('sessionKey') ?? '';
-    if (!isValidAntigravitySessionKey(sessionKey)) return c.json({ error: 'invalid_session_key' }, 400);
+    const sessionKey = normalizeAntigravityBudgetSessionKey(c.req.query('sessionKey') ?? '');
+    if (!sessionKey) return c.json({ error: 'invalid_session_key' }, 400);
     if (!antigravitySessionQuotaBudget) return c.json({ budget: null });
     return c.json({ budget: antigravitySessionQuotaBudget.get(sessionKey) });
   });
@@ -740,9 +750,9 @@ export function registerConnectorRoutes(app: Hono, deps: {
     const record = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : undefined;
-    const sessionKey = record?.sessionKey;
+    const sessionKey = normalizeAntigravityBudgetSessionKey(record?.sessionKey);
     const policy = parseAntigravitySessionQuotaBudgetPolicy(record ? { budgetPercent: record.budgetPercent } : undefined);
-    if (!isValidAntigravitySessionKey(sessionKey) || !policy) {
+    if (!sessionKey || !policy) {
       return c.json({ error: 'invalid_session_quota_budget' }, 400);
     }
     try {

@@ -101,6 +101,7 @@ export function createAsyncConnectorClientResolver(owner: Pick<AsyncHubMemberOwn
     };
     const authorization = { authorize: guard, ...(requestPolicy ? { request: requestPolicy } : {}),
       ...(connection.nodeId ? { nodeId: connection.nodeId } : {}),
+      ...(grant ? { delegatedGrant: true } : {}),
       domain: JSON.stringify([initial.principal.userId, epoch, connection.nodeId, grant?.grantId, grant?.version]) };
     if (connection.kind === 'local') {
       if (!local || connection.ownerUserId !== 'default' || local.connectionId !== connection.id)

@@ -17,7 +17,7 @@ import { AntigravityWeeklyQuotaGuard } from './antigravity/quota-guard.js';
 import {
   AntigravitySessionQuotaBudgetStore,
   antigravitySessionQuotaBudgetFilePath,
-  isValidAntigravitySessionKey,
+  normalizeAntigravityBudgetSessionKey,
 } from './antigravity/session-quota-budget.js';
 import { publicGitAccountOptions } from './git-status/config.js';
 import { createGitRepoStatusReader, GitRepoStatusError } from './git-status/service.js';
@@ -186,8 +186,8 @@ export function registerApplicationSystemReadsHttp(app: Hono, deps: SystemReadDe
     }
   });
   original.get('/api/antigravity/session-quota-budget', context => {
-    const sessionKey = context.req.query('sessionKey') ?? '';
-    if (!isValidAntigravitySessionKey(sessionKey)) {
+    const sessionKey = normalizeAntigravityBudgetSessionKey(context.req.query('sessionKey') ?? '');
+    if (!sessionKey) {
       return context.json({ error: 'invalid_session_key' }, 400);
     }
     if (!sessionQuotaBudget) return context.json({ budget: null });
@@ -204,9 +204,9 @@ export function registerApplicationSystemReadsHttp(app: Hono, deps: SystemReadDe
     const record = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : undefined;
-    const sessionKey = record?.sessionKey;
+    const sessionKey = normalizeAntigravityBudgetSessionKey(record?.sessionKey);
     const policy = parseAntigravitySessionQuotaBudgetPolicy(record ? { budgetPercent: record.budgetPercent } : undefined);
-    if (!isValidAntigravitySessionKey(sessionKey) || !policy) {
+    if (!sessionKey || !policy) {
       return context.json({ error: 'invalid_session_quota_budget' }, 400);
     }
     try {

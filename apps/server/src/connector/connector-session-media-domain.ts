@@ -83,15 +83,19 @@ export function executeConnectorSessionMedia<K extends ConnectorSessionMediaKind
   const actor = tokens?.authenticateAuthorization(input.authorization);
   if (!actor || !actor.scopes.includes('messages:read') || !actor.scopes.includes('media:read')
     || input.approval && !hasSourceApproveScope(actor.scopes)) return { error: 403 };
-  const runtime = sessionRuntimeId(input.key), durable = runtime === 'claude-code' || runtime === 'ghcp';
-  const journal = runtime === 'claude-code' ? owner.claudeJournal : runtime === 'ghcp' ? owner.copilotJournal : undefined;
+  const runtime = sessionRuntimeId(input.key), durable = runtime === 'claude-code' || runtime === 'ghcp' || runtime === 'antigravity';
+  const journal = runtime === 'claude-code' ? owner.claudeJournal
+    : runtime === 'ghcp' ? owner.copilotJournal
+    : runtime === 'antigravity' ? owner.antigravityJournal
+    : undefined;
   const session = journal?.session(input.key);
   if (owner.commands.sessionDeletion(input.key) || journal && (!session || journal.deletion(input.key))) return { error: 404 };
   const nativeSessionId = session?.nativeSessionId ?? null;
   if (input.expected && (input.expected.readerId !== actor.tokenId || input.expected.nativeSessionId !== nativeSessionId)) return { error: 409 };
   let source: ChatMessageMedia | null = null;
-  if (runtime === 'ghcp') {
-    const message = owner.copilotTranscript.message(input.key, input.messageId);
+  if (runtime === 'ghcp' || runtime === 'antigravity') {
+    const transcript = runtime === 'ghcp' ? owner.copilotTranscript : owner.antigravityTranscript;
+    const message = transcript.message(input.key, input.messageId);
     if (message?.id === input.messageId && message.sessionKey === input.key)
       source = [...sourceReferenceMedia(message), ...artifactCandidateMedia(message)].find(m => mediaResourceId(m.url) === input.resourceId) ?? null;
   } else if (runtime === 'claude-code') {

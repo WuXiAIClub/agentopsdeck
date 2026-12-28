@@ -63,7 +63,7 @@ export function registerHubSharedReadRoutes(app: Hono, deps: SharedReadDeps) {
   };
   const wrap = (message: ChatMessage, auth: Awaited<ReturnType<typeof access>>) => {
     const base = `/api/hub/v1/shared/${encodeURIComponent(auth.target.ownerUserId)}/sessions/${encodeURIComponent(auth.target.sessionId)}`;
-    const media = projectMessageMedia(message, auth.resource.sessionKey, base);
+    const media = projectMessageMedia(message, auth.resource.sessionKey, base, { includeArtifactCandidates: false });
     return { ...message, sessionKey: auth.target.sessionId, sessionRef: auth.ref, ...(media ? { media } : {}) };
   };
   const failure = (c: Context, error: unknown) => {

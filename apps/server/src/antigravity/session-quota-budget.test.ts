@@ -69,7 +69,36 @@ test('AntigravitySessionQuotaBudgetStore tracks Gemini weekly deltas, persists, 
     reloaded.beginTurn('untracked', makeUsage(90, 90, reset2), reset1 + 12_500);
     reloaded.finishTurn('untracked', makeUsage(85, 90, reset2), reset1 + 13_000);
     assert.equal(reloaded.get('untracked').usedPercent, 0);
+
+    // clearPendingTurn clears stale lastBeforeRemainingPercent cleanly
+    reloaded.beginTurn('s1', makeUsage(90, 90, reset2), reset1 + 14_000);
+    assert.equal(reloaded.get('s1').lastBeforeRemainingPercent, 90);
+    reloaded.clearPendingTurn('s1', reset1 + 14_500);
+    assert.equal(reloaded.get('s1').lastBeforeRemainingPercent, null);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('Antigravity session budget key normalization and Gemini model gating + ReDoS-safe deliverable regex', async () => {
+  const { normalizeAntigravityBudgetSessionKey } = await import('./session-quota-budget.js');
+  const { encodeHubSessionId } = await import('../hub/session-id.js');
+  const { deliverableArtifactReferences, isAntigravityGeminiModel } = await import('@agentopsdeck/shared');
+
+  assert.equal(normalizeAntigravityBudgetSessionKey('antigravity:s1'), 'antigravity:s1');
+  assert.equal(normalizeAntigravityBudgetSessionKey(encodeHubSessionId('local', 'antigravity:s2')), 'antigravity:s2');
+  assert.equal(normalizeAntigravityBudgetSessionKey('codex:s1'), undefined);
+  assert.equal(normalizeAntigravityBudgetSessionKey(''), undefined);
+
+  assert.equal(isAntigravityGeminiModel(undefined), true);
+  assert.equal(isAntigravityGeminiModel('gemini-4-neon-high'), true);
+  assert.equal(isAntigravityGeminiModel('claude-sonnet-4-5'), false);
+  assert.equal(isAntigravityGeminiModel('gpt-5.4'), false);
+
+  // Pathological repeated `=` inside fenced code block must remain linear-time (ReDoS fixed)
+  const pathological = '```\n' + '/a='.repeat(20_000) + '\n```';
+  const t0 = performance.now();
+  const refs = deliverableArtifactReferences(pathological);
+  assert.deepEqual(refs, []);
+  assert.ok(performance.now() - t0 < 500, 'deliverableArtifactReferences must not exhibit quadratic ReDoS');
 });

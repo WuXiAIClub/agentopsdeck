@@ -54,6 +54,12 @@ export function initializeStoppedCodexRecovery(db: DatabaseSync) {
   db.exec(`CREATE TABLE IF NOT EXISTS connector_codex_stopped_recovery (
     session_key TEXT PRIMARY KEY NOT NULL,
     record TEXT NOT NULL CHECK(length(CAST(record AS BLOB)) <= 8192)
+  );
+  CREATE TABLE IF NOT EXISTS connector_codex_stopped_recovery_runs (
+    session_key TEXT NOT NULL,
+    run_id TEXT NOT NULL,
+    record TEXT NOT NULL CHECK(length(CAST(record AS BLOB)) <= 8192),
+    PRIMARY KEY (session_key, run_id)
   )`);
 }
 
@@ -87,8 +93,17 @@ export function hasHistoricalStoppedCodexRecovery(db: DatabaseSync, sessionKey: 
 } | undefined, runId: string): boolean {
   if (!identity(sessionKey, 4096) || !identity(runId, 512)) return false;
   if (current && (current.fenced || current.preparation || current.runId === runId || current.sessionKey !== sessionKey)) return false;
-  const row = db.prepare('SELECT record FROM connector_codex_stopped_recovery WHERE session_key = ?')
-    .get(sessionKey) as { record: string } | undefined;
+  let row: { record: string } | undefined;
+  try {
+    row = db.prepare('SELECT record FROM connector_codex_stopped_recovery_runs WHERE session_key = ? AND run_id = ?')
+      .get(sessionKey, runId) as { record: string } | undefined;
+  } catch {
+    // Legacy database without multi-turn table falls back to latest-per-session table below.
+  }
+  if (!row) {
+    row = db.prepare('SELECT record FROM connector_codex_stopped_recovery WHERE session_key = ?')
+      .get(sessionKey) as { record: string } | undefined;
+  }
   if (!row) return false;
   let receipt: any;
   try { receipt = JSON.parse(row.record); } catch { return false; }
@@ -135,8 +150,17 @@ export function recordStoppedCodexRecovery(db: DatabaseSync, runs: readonly Stop
         || !(['syncing', 'error'].includes(fact.sync) || (fact.sync === 'current' && fact.nativeHistory?.state === 'blocked' && fact.nativeHistory?.reason === 'cleanup-unconfirmed')) || !count(fact.updatedAt) || proof.verifiedAt < fact.updatedAt) throw failure();
     }
     requireDeadline();
-    for (const run of runs) db.prepare(`INSERT INTO connector_codex_stopped_recovery VALUES (?, ?)
-      ON CONFLICT(session_key) DO UPDATE SET record = excluded.record`).run(run.sessionKey, JSON.stringify({ version: 1, run, proof }));
+    for (const run of runs) {
+      const encoded = JSON.stringify({ version: 1, run, proof });
+      db.prepare(`INSERT INTO connector_codex_stopped_recovery VALUES (?, ?)
+        ON CONFLICT(session_key) DO UPDATE SET record = excluded.record`).run(run.sessionKey, encoded);
+      try {
+        db.prepare(`INSERT INTO connector_codex_stopped_recovery_runs VALUES (?, ?, ?)
+          ON CONFLICT(session_key, run_id) DO UPDATE SET record = excluded.record`).run(run.sessionKey, run.runId, encoded);
+      } catch {
+        // Legacy database opened without initializeStoppedCodexRecovery upgrade.
+      }
+    }
     requireDeadline();
   }, diagnostics);
 }
