@@ -17,7 +17,7 @@ import { performanceDiagnostics } from '../diagnostics/performance.js';
  * adapter, mutation replay or whole-file buffering at the HTTP boundary. */
 export function isHubConnectionFileRequest(method: string, path: string) {
   return ['GET', 'HEAD'].includes(method) && /^\/api\/hub\/v1\/connections\/[^/]+\/(?:agents|models\/[^/]+|antigravity\/(?:usage|quota-guard|session-quota-budget)|files\/(?:roots|git\/roots|git\/[^/]+\/(?:tree|preview)|agents\/[^/]+(?:\/(?:preview|download))?)|issues\/(?:sources|[^/]+\/items))$/.test(path)
-    || method === 'POST' && /^\/api\/hub\/v1\/connections\/[^/]+\/files\/agents\/[^/]+\/text$/.test(path)
+    || method === 'POST' && /^\/api\/hub\/v1\/connections\/[^/]+\/(?:files\/agents\/[^/]+\/text|antigravity\/quota-wait\/cancel)$/.test(path)
     || method === 'PUT' && /^\/api\/hub\/v1\/connections\/[^/]+\/antigravity\/(?:quota-guard|session-quota-budget)$/.test(path);
 }
 
@@ -203,6 +203,19 @@ export function registerHubConnectionFiles(app: Hono, deps: HubConnectionProxyRo
     }
     const localKey = resolveSessionKeyForConnection(c.req.param('connectionId')!, record.sessionKey);
     return json(c, 'antigravity/session-quota-budget', { sessionKey: localKey, budgetPercent: record.budgetPercent });
+  }));
+  app.post(`${base}/antigravity/quota-wait/cancel`, c => handle(c, async () => {
+    const raw = await text(c);
+    let body: unknown;
+    try { body = JSON.parse(raw); } catch { return c.json({ error: 'Invalid JSON' }, 400); }
+    const record = body && typeof body === 'object' && !Array.isArray(body)
+      ? (body as Record<string, unknown>)
+      : undefined;
+    if (!record || !isValidAntigravitySessionKey(record.sessionKey)) {
+      return c.json({ error: 'invalid_session_key' }, 400);
+    }
+    const localKey = resolveSessionKeyForConnection(c.req.param('connectionId')!, record.sessionKey);
+    return json(c, 'antigravity/quota-wait/cancel', { sessionKey: localKey });
   }));
   for (const path of ['files/roots', 'files/git/roots', 'issues/sources']) app.get(`${base}/${path}`, c => handle(c, () => json(c, path)));
   app.get(`${base}/issues/:sourceId/items`, c => handle(c, async () => {

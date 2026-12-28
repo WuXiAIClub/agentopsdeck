@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { ChatMessage } from '@agentopsdeck/shared';
 import { countWindowMessages, MESSAGE_WINDOW_CHAT_LIMIT, visibleMessages } from '../components/messages';
 import { createHistoryAnchorIndex } from './history-anchor-index';
@@ -99,9 +99,10 @@ export function useMessageHistory({ messages, hiddenCount, loading, loadMore, co
     manualLoad.current = work;
     return work;
   };
-  const loadOlderNow = () => loadOlder(true);
   const loadOlderRef = useRef(loadOlder);
   loadOlderRef.current = loadOlder;
+  const loadOlderStable = useCallback((explicit = false) => loadOlderRef.current(explicit), []);
+  const loadOlderNow = useCallback(() => loadOlderRef.current(true), []);
   useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -291,5 +292,5 @@ export function useMessageHistory({ messages, hiddenCount, loading, loadMore, co
       }
     });
   }, [messages, hiddenCount, loading, loadMore, retryRevision]);
-  return { visible, loadOlder, loadOlderNow };
+  return { visible, loadOlder: loadOlderStable, loadOlderNow };
 }

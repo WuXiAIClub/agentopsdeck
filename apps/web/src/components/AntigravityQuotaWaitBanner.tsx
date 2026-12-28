@@ -8,7 +8,33 @@ import {
   type SessionSummary,
 } from '@agentopsdeck/shared';
 import { useI18n } from '../lib/i18n';
+import { recoveryScope } from '../api';
 import './antigravity-quota-wait.css';
+
+const QUOTA_CANCEL_STORAGE_PREFIX = 'aod:agy-quota-wait-cancelled:';
+
+function quotaCancelStorageKey(scope: string | undefined, sessionKey: string): string {
+  return `${QUOTA_CANCEL_STORAGE_PREFIX}${JSON.stringify([scope ?? '', sessionKey])}`;
+}
+
+function readCancelledDetectedAt(scope: string | undefined, sessionKey: string): number | null {
+  try {
+    const raw = window.localStorage.getItem(quotaCancelStorageKey(scope, sessionKey));
+    if (!raw) return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCancelledDetectedAt(scope: string | undefined, sessionKey: string, detectedAt: number): void {
+  try {
+    window.localStorage.setItem(quotaCancelStorageKey(scope, sessionKey), String(detectedAt));
+  } catch {
+    /* ignore storage errors */
+  }
+}
 
 export function resolveActiveQuotaWait(
   session: SessionSummary,
@@ -41,19 +67,40 @@ export function AntigravityQuotaWaitBanner({
   messages,
   onRetryNow,
   onAutoResume,
+  onCancel,
 }: {
   session: SessionSummary;
   messages: readonly ChatMessage[];
   onRetryNow: () => void;
   onAutoResume?: () => void;
+  onCancel?: () => void | Promise<void>;
 }) {
   const { t, locale } = useI18n();
+  const scope = recoveryScope();
   const [now, setNow] = useState(() => Date.now());
-  const [cancelledForDetectedAt, setCancelledForDetectedAt] = useState<number | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelledForDetectedAt, setCancelledForDetectedAt] = useState<number | null>(() =>
+    readCancelledDetectedAt(scope, session.sessionKey),
+  );
   const autoResumedForRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setCancelledForDetectedAt(readCancelledDetectedAt(scope, session.sessionKey));
+    setCancelling(false);
+  }, [scope, session.sessionKey]);
 
   const wait = useMemo(() => resolveActiveQuotaWait(session, messages, now), [session, messages, now]);
   const cancelled = wait ? cancelledForDetectedAt === wait.detectedAt : false;
+
+  const cancelCurrentWait = (detectedAt: number, notifyServer: boolean) => {
+    setCancelledForDetectedAt(detectedAt);
+    autoResumedForRef.current = detectedAt;
+    writeCancelledDetectedAt(scope, session.sessionKey, detectedAt);
+    if (notifyServer && onCancel) {
+      setCancelling(true);
+      void Promise.resolve(onCancel()).finally(() => setCancelling(false));
+    }
+  };
 
   useEffect(() => {
     if (!wait || cancelled) return;
@@ -142,8 +189,9 @@ export function AntigravityQuotaWaitBanner({
             <button
               type="button"
               className="antigravity-quota-wait-btn is-primary"
+              disabled={cancelling}
               onClick={() => {
-                setCancelledForDetectedAt(wait.detectedAt);
+                cancelCurrentWait(wait.detectedAt, true);
                 onRetryNow();
               }}
             >
@@ -154,11 +202,13 @@ export function AntigravityQuotaWaitBanner({
           <button
             type="button"
             className="antigravity-quota-wait-btn"
+            disabled={cancelling}
             aria-label={t('Cancel auto-retry')}
             title={t('Cancel auto-retry')}
-            onClick={() => setCancelledForDetectedAt(wait.detectedAt)}
+            onClick={() => cancelCurrentWait(wait.detectedAt, true)}
           >
-            <X size={13} aria-hidden="true" />
+            <X size={12} aria-hidden="true" />
+            <span>{t('Cancel')}</span>
           </button>
         </div>
       </div>

@@ -3,7 +3,11 @@ import type { ChatMessage, OrchestrationGroup, OrchestrationGroupSummary, Orches
 import { ArrowDown } from 'lucide-react';
 import { ApiResponseError, recoveryScope, scopedApi } from '../api';
 import { translate, useI18n } from '../lib/i18n';
+import { prependHistory, refreshHistory } from '../lib/message-history';
+import type { HistoryReadSchedule } from '../lib/history-read-scheduler';
+import type { HistoryBackfillOutcome } from '../lib/history-backfill-attempts';
 import { useChatAutoScroll } from '../lib/use-chat-auto-scroll';
+import { useMessageHistory } from '../lib/use-message-history';
 import { DesktopMessageWithTools, DesktopToolTimeline, ToolDetailFetcherContext, desktopMessageItems } from './messages';
 
 function hasTextSelectionInside(container: HTMLElement | null): boolean {
@@ -28,6 +32,16 @@ function messagesSignature(messages: readonly ChatMessage[]): string {
 
 const FEDERATED_MSG_CACHE_PREFIX = 'aod.fed-msgs:v1:';
 const FEDERATED_MSG_CACHE_LIMIT = 20;
+const FEDERATED_HISTORY_PAGE_SIZE = 200;
+const FEDERATED_HISTORY_TOP_THRESHOLD_PX = 96;
+
+type RemoteHistoryState = {
+  items: ChatMessage[];
+  hiddenCount: number;
+  historyExpanded: boolean;
+  historyLoading: boolean;
+  hasServerSnapshot: boolean;
+};
 
 function federatedMessageCacheKey(scope: string | undefined, binding: string, sessionKey: string): string | undefined {
   if (!scope) return undefined;
@@ -114,15 +128,22 @@ function RemoteSessionPane({
   const hubAutoScroll = useContext(SessionHubAutoScrollContext);
   const autoScrollEnabled = hubAutoScroll ? hubAutoScroll.enabled : true;
   const api = useMemo(() => scopedApi(binding), [binding]);
-  const [messages, setMessages] = useState<ChatMessage[]>(() =>
-    readFederatedMessageCache(recoveryScope(), binding, session.sessionKey),
-  );
+  const [history, setHistory] = useState<RemoteHistoryState>(() => ({
+    items: readFederatedMessageCache(recoveryScope(), binding, session.sessionKey),
+    hiddenCount: 0,
+    historyExpanded: false,
+    historyLoading: false,
+    hasServerSnapshot: false,
+  }));
+  const historyRef = useRef(history);
+  historyRef.current = history;
   const [optimistic, setOptimistic] = useState<OptimisticEntry[]>([]);
   const [draft, setDraft] = useState('');
   const [attachments, setAttachments] = useState<FederatedAttachment[]>([]);
   const [controlBusy, setControlBusy] = useState(false);
   const [pendingSends, setPendingSends] = useState(0);
   const [error, setError] = useState('');
+  const [olderError, setOlderError] = useState('');
   const [notice, setNotice] = useState('');
   const [showJumpLatest, setShowJumpLatest] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -131,7 +152,14 @@ function RemoteSessionPane({
   const prevAutoScrollRef = useRef(autoScrollEnabled);
   const triggerPollRef = useRef<(() => void) | null>(null);
   const burstUntilRef = useRef(0);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   const running = session.status === 'running' || session.hasActiveRun === true || pendingSends > 0;
+  const runningRef = useRef(running);
+  runningRef.current = running;
   const runtime = session.agentId || session.sessionKey.split(':')[0] || '';
   const canCompact = runtime === 'claude-code' || runtime === 'ghcp' || runtime === 'antigravity';
   const canAttach = runtime !== 'hermes';
@@ -172,13 +200,36 @@ function RemoteSessionPane({
       inFlight = true;
       window.clearTimeout(timer);
       try {
-        const res = await api.sessionMessages(session.sessionKey, 160, ac.signal);
+        const res = await api.sessionMessages(session.sessionKey, FEDERATED_HISTORY_PAGE_SIZE, ac.signal);
         if (!ac.signal.aborted) {
           const next = res.messages ?? [];
-          const sig = messagesSignature(next);
-          if (sig !== lastSig) {
+          const hidden = res.hiddenCount ?? 0;
+          const sig = `${messagesSignature(next)}|h:${hidden}`;
+          if (sig !== lastSig || !historyRef.current.hasServerSnapshot) {
             lastSig = sig;
-            setMessages(next);
+            setHistory(current => {
+              if (!current.hasServerSnapshot) {
+                return {
+                  ...current,
+                  items: next,
+                  hiddenCount: hidden,
+                  historyExpanded: false,
+                  hasServerSnapshot: true,
+                };
+              }
+              const refreshed = refreshHistory(
+                current,
+                { messages: next, hiddenCount: hidden },
+                { streaming: runningRef.current },
+              );
+              return {
+                ...current,
+                items: refreshed.items,
+                hiddenCount: refreshed.hiddenCount,
+                historyExpanded: refreshed.historyExpanded,
+                hasServerSnapshot: true,
+              };
+            });
             writeFederatedMessageCache(recoveryScope(), binding, session.sessionKey, next);
             setOptimistic(prev => {
               if (!prev.length) return prev;
@@ -249,16 +300,81 @@ function RemoteSessionPane({
     };
   }, [api, session.sessionKey, running]);
 
+  const loadMoreHistory = useCallback(async (
+    schedule?: HistoryReadSchedule,
+    signal?: AbortSignal,
+  ): Promise<HistoryBackfillOutcome> => {
+    const currentState = historyRef.current;
+    if (currentState.historyLoading || currentState.hiddenCount <= 0) return;
+    const before = currentState.items[0]?.id;
+    if (!before) return;
+    setHistory(current => ({ ...current, historyLoading: true }));
+    try {
+      const data = await api.sessionMessages(
+        session.sessionKey,
+        FEDERATED_HISTORY_PAGE_SIZE,
+        signal,
+        before,
+        false,
+        schedule,
+      );
+      if (!mountedRef.current || signal?.aborted) return 'superseded';
+      setOlderError('');
+      let applied = false;
+      setHistory(current => {
+        const prepended = prependHistory(current.items, data, before);
+        if (prepended) applied = true;
+        return {
+          ...current,
+          ...(prepended ?? {}),
+          historyLoading: false,
+        };
+      });
+      if (!applied && historyRef.current.items[0]?.id !== before) {
+        return 'superseded';
+      }
+      return undefined;
+    } catch (err) {
+      if (!mountedRef.current || signal?.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+        return 'superseded';
+      }
+      if (err instanceof ApiResponseError && err.status === 409) {
+        triggerPollRef.current?.();
+        setHistory(current => ({ ...current, historyLoading: false }));
+        return 'superseded';
+      }
+      setOlderError(err instanceof Error ? err.message : String(err));
+      setHistory(current => ({ ...current, historyLoading: false }));
+      return 'retryable-error';
+    } finally {
+      if (mountedRef.current) {
+        setHistory(current => (current.historyLoading ? { ...current, historyLoading: false } : current));
+      }
+    }
+  }, [api, session.sessionKey]);
+
   const displayedMessages = useMemo(
-    () => mergeOptimisticMessages(messages, optimistic),
-    [messages, optimistic],
+    () => mergeOptimisticMessages(history.items, optimistic),
+    [history.items, optimistic],
   );
-  const contentSig = useMemo(() => messagesSignature(displayedMessages), [displayedMessages]);
+  const { visible: visibleRemoteMessages, loadOlder: loadOlderMessages, loadOlderNow: loadOlderMessagesNow } = useMessageHistory({
+    messages: displayedMessages,
+    hiddenCount: history.hiddenCount,
+    loading: history.historyLoading,
+    loadMore: loadMoreHistory,
+    containerRef: scrollRef,
+    followingRef: stickBottomRef,
+    autoScrollEnabled,
+    automaticReadPriority: () => 4,
+  });
+  const olderHistoryAvailable = visibleRemoteMessages.length < displayedMessages.length || history.hiddenCount > 0;
+  const olderHistoryTotal = Math.max(0, displayedMessages.length - visibleRemoteMessages.length) + Math.max(0, history.hiddenCount);
+  const contentSig = useMemo(() => messagesSignature(visibleRemoteMessages), [visibleRemoteMessages]);
 
   useLayoutEffect(() => {
     const wasEnabled = prevAutoScrollRef.current;
     prevAutoScrollRef.current = autoScrollEnabled;
-    if (!displayedMessages.length) return;
+    if (!visibleRemoteMessages.length) return;
     if (!initialScrollRef.current) {
       initialScrollRef.current = true;
       scrollToBottom('auto', true);
@@ -271,11 +387,19 @@ function RemoteSessionPane({
     if (autoScrollEnabled && stickBottomRef.current) {
       scrollToBottom('auto', false);
     }
-  }, [contentSig, autoScrollEnabled, displayedMessages.length, scrollToBottom]);
+  }, [contentSig, autoScrollEnabled, visibleRemoteMessages.length, scrollToBottom]);
 
-  const jumpToLatest = () => {
+  const handleRemoteScroll = useCallback(() => {
+    const container = scrollRef.current;
+    if (isSelectionActive()) return;
+    handleScroll();
+    if (!container || stickBottomRef.current || container.scrollTop > FEDERATED_HISTORY_TOP_THRESHOLD_PX) return;
+    void loadOlderMessages();
+  }, [handleScroll, isSelectionActive, loadOlderMessages]);
+
+  const jumpToLatest = useCallback(() => {
     scrollToBottom('auto', true);
-  };
+  }, [scrollToBottom]);
 
   const handleMediaLoad = useCallback(() => {
     if (autoScrollEnabled && stickBottomRef.current) {
@@ -283,7 +407,7 @@ function RemoteSessionPane({
     }
   }, [autoScrollEnabled, scrollToBottom]);
 
-  const items = useMemo(() => desktopMessageItems(displayedMessages), [displayedMessages]);
+  const items = useMemo(() => desktopMessageItems(visibleRemoteMessages), [visibleRemoteMessages]);
   const fetchDetail = useCallback(
     (sessionKey: string, messageId: string, signal: AbortSignal) => api.sessionMessageDetail(sessionKey, messageId, signal),
     [api],
@@ -305,12 +429,12 @@ function RemoteSessionPane({
 
   const triggerBurstRefresh = useCallback(() => {
     burstUntilRef.current = Math.max(burstUntilRef.current, Date.now() + 25_000);
-    api.invalidateSessionMessagesCache(session.sessionKey, 160);
+    api.invalidateSessionMessagesCache(session.sessionKey, FEDERATED_HISTORY_PAGE_SIZE);
     onRefreshSessions?.();
     triggerPollRef.current?.();
     window.clearTimeout(followUpTimerRef.current);
     followUpTimerRef.current = window.setTimeout(() => {
-      api.invalidateSessionMessagesCache(session.sessionKey, 160);
+      api.invalidateSessionMessagesCache(session.sessionKey, FEDERATED_HISTORY_PAGE_SIZE);
       triggerPollRef.current?.();
     }, 1200);
   }, [api, onRefreshSessions, session.sessionKey]);
@@ -421,6 +545,60 @@ function RemoteSessionPane({
     }
   };
 
+  const remoteMessagePane = useMemo(() => (
+    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div ref={scrollRef} onScroll={handleRemoteScroll} className="message-selection-surface min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3 py-3">
+        <div ref={contentRef} className="flow-root space-y-3">
+          {history.historyLoading ? (
+            <div className="mx-auto w-fit rounded-full border border-blue-100 bg-blue-50 px-3 py-1 text-[0.68rem] font-bold text-blue-700 dark:border-blue-900/60 dark:bg-blue-950/60 dark:text-blue-300">
+              {t('Loading older history…')}
+            </div>
+          ) : olderHistoryAvailable && displayedMessages.length > 0 ? (
+            <div className="flex flex-col items-center gap-1 py-1">
+              <button type="button" className="history-load-more-btn" onClick={() => void loadOlderMessagesNow()}>
+                {olderHistoryTotal > 0 ? t('Load older messages ({count})', { count: olderHistoryTotal }) : t('Load older messages')}
+              </button>
+              {olderError ? <p className="text-[11px] text-red-600 dark:text-red-400">{olderError}</p> : null}
+            </div>
+          ) : null}
+          {items.map((item, idx) =>
+            item.kind === 'toolGroup'
+              ? <DesktopToolTimeline key={`tool-group-${item.messages[0]?.toolCallId ?? item.messages[0]?.id ?? item.startIndex}`} messages={item.messages} />
+              : (
+                <div key={item.message.id} data-message-search-id={item.message.id}>
+                  <DesktopMessageWithTools message={item.message} attachedTools={item.attachedTools} isRecent={idx >= items.length - 4} onMediaLoad={handleMediaLoad} remote />
+                </div>
+              ),
+          )}
+        </div>
+      </div>
+      {showJumpLatest && (
+        <button
+          type="button"
+          onClick={jumpToLatest}
+          className="absolute bottom-3 right-3 z-10 inline-flex items-center gap-1 rounded-full border border-slate-200/90 bg-white/95 px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-md backdrop-blur hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-200 dark:hover:bg-slate-800"
+        >
+          <ArrowDown size={13} aria-hidden="true" />
+          <span>{t('Jump to latest messages')}</span>
+        </button>
+      )}
+    </div>
+  ), [
+    contentRef,
+    displayedMessages.length,
+    handleMediaLoad,
+    handleRemoteScroll,
+    history.historyLoading,
+    items,
+    jumpToLatest,
+    loadOlderMessagesNow,
+    olderError,
+    olderHistoryAvailable,
+    olderHistoryTotal,
+    showJumpLatest,
+    t,
+  ]);
+
   return (
     <ToolDetailFetcherContext.Provider value={fetchDetail}>
       <div data-font-area="chat" className="desktop-session-frame relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden text-sm">
@@ -440,27 +618,7 @@ function RemoteSessionPane({
             <span className="truncate text-[11px] text-slate-500 dark:text-slate-400">{binding}</span>
           </div>
         </div>
-        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-          <div ref={scrollRef} onScroll={handleScroll} className="message-selection-surface min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3 py-3">
-            <div ref={contentRef} className="flow-root space-y-3">
-              {items.map((item, idx) =>
-                item.kind === 'toolGroup'
-                  ? <DesktopToolTimeline key={`tool-group-${item.messages[0]?.toolCallId ?? item.messages[0]?.id ?? item.startIndex}`} messages={item.messages} />
-                  : <DesktopMessageWithTools key={item.message.id} message={item.message} attachedTools={item.attachedTools} isRecent={idx >= items.length - 4} onMediaLoad={handleMediaLoad} remote />,
-              )}
-            </div>
-          </div>
-          {showJumpLatest && (
-            <button
-              type="button"
-              onClick={jumpToLatest}
-              className="absolute bottom-3 right-3 z-10 inline-flex items-center gap-1 rounded-full border border-slate-200/90 bg-white/95 px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-md backdrop-blur hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-200 dark:hover:bg-slate-800"
-            >
-              <ArrowDown size={13} aria-hidden="true" />
-              <span>{t('Jump to latest messages')}</span>
-            </button>
-          )}
-        </div>
+        {remoteMessagePane}
         <FederatedNativeComposer
           draft={draft}
           onDraftChange={setDraft}

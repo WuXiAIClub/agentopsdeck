@@ -149,7 +149,7 @@ export function DesktopComposerDock({
           <div className="desktop-composer-toolbar flex items-center gap-2 border-t border-slate-100 px-2 pt-1.5 pb-0.5" aria-label={toolbarAriaLabel}>
             <div className="min-w-0 flex-1 text-[0.66rem] font-semibold text-slate-400">
               <span className="block truncate">{statusText}</span>
-              <span className={cn('tabular-nums', charCountError && 'text-red-600')}>{charCount}</span>
+              <span className={cn('block truncate tabular-nums', charCountError && 'text-red-600')}>{charCount}</span>
             </div>
             {toolbarActions}
             <Button

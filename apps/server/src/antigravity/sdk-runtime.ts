@@ -1116,8 +1116,12 @@ export class AntigravityOwnedRuntime extends SdkOwnedRuntime<'antigravity', Anti
       const delay = Math.min(2_000_000_000, Math.max(1_000, retryAt - Date.now()));
       const timer = setTimeout(() => {
         budgetWakeTimers.delete(key);
-        notifyChanged?.(key);
-        wakeSession?.(key);
+        try {
+          notifyChanged?.(key);
+          wakeSession?.(key);
+        } catch {
+          /* Budget wake notifications must never crash the connector timer loop. */
+        }
       }, delay);
       timer.unref?.();
       budgetWakeTimers.set(key, timer);
@@ -1233,17 +1237,35 @@ export class AntigravityOwnedRuntime extends SdkOwnedRuntime<'antigravity', Anti
                 projection: turnProjection,
                 assertOwnership: hooks.assertOwnership,
                 onQuotaWait: (wait, resumePrompt) => {
-                  quotaRetries.schedule(execution.key, wait, resumePrompt, (key, prompt) => {
+                  quotaRetries.schedule(execution.key, wait, resumePrompt, async (key, prompt) => {
                     const actor = lastActors.get(key);
                     if (!actor || !hooks.admissionReady()) return;
+                    const payload = { text: prompt, actorId: actor.actorId, images: [] as [] };
                     if (!options.store.antigravityJournal.canStart(key) || options.store.turns.hasPending('antigravity', key)) return;
-                    if (!options.authorize(key, { text: prompt, actorId: actor.actorId, images: [] }, 'messages:send')) return;
-                    options.store.turns.enqueue('antigravity', {
-                      id: randomUUID(),
-                      sessionKey: key,
-                      createdAt: Date.now(),
-                      payload: { text: prompt, actorId: actor.actorId, images: [] },
-                    });
+                    if (!options.authorize(key, payload, 'messages:send')) return;
+                    // enqueueAsync calls check() before reservation, before commit, AND after commit.
+                    // Only enforce !hasPending / canStart prior to commit so our own newly inserted
+                    // turn row never trips the post-commit check and suppresses wakeSession.
+                    let retryCommitted = false;
+                    await options.store.turns.enqueueAsync(
+                      'antigravity',
+                      {
+                        id: randomUUID(),
+                        sessionKey: key,
+                        createdAt: Date.now(),
+                        payload,
+                      },
+                      () => {
+                        retryCommitted = true;
+                      },
+                      () => {
+                        hooks.assertOwnership();
+                        if (!hooks.admissionReady()) throw new Error('Antigravity quota retry deferred: admission paused');
+                        if (!retryCommitted && (!options.store.antigravityJournal.canStart(key) || options.store.turns.hasPending('antigravity', key))) {
+                          throw new Error('Antigravity quota retry skipped: session busy or pending');
+                        }
+                      },
+                    );
                     wakeSession?.(key);
                   });
                 },
@@ -1392,6 +1414,7 @@ export class AntigravityConnectorRuntime implements ConnectorAgentLifecycle {
   }
   isSessionHistoryReady(key: string) { return !this.closed && !!this.owned?.isSessionHistoryReady(key); }
   recoverSession(key: string, expectedRunId: string) { return !this.closed && !this.failed && !!this.owned?.recoverSession(key, expectedRunId); }
+  cancelQuotaWait(key: string) { return !this.closed && !this.failed && !!this.owned?.cancelQuotaWait(key); }
 
   pauseQueueWorker(): AdmissionPause {
     if (this.closed) throw unavailable();
@@ -1471,8 +1494,12 @@ export async function createAsyncAntigravityOwnedRuntime(options: AsyncAntigravi
     const delay = Math.min(2_000_000_000, Math.max(1_000, retryAt - Date.now()));
     const timer = setTimeout(() => {
       budgetWakeTimers.delete(key);
-      notifyChanged?.(key);
-      void runtimeDriver?.wake(key);
+      try {
+        notifyChanged?.(key);
+        void runtimeDriver?.wake(key);
+      } catch {
+        /* Budget wake notifications must never crash the connector timer loop. */
+      }
     }, delay);
     timer.unref?.();
     budgetWakeTimers.set(key, timer);
@@ -1659,5 +1686,7 @@ export async function createAsyncAntigravityOwnedRuntime(options: AsyncAntigravi
     quotaRetries.close();
     return originalClose();
   };
-  return owned;
+  return Object.assign(owned, {
+    cancelQuotaWait: (key: string) => quotaRetries.cancel(key),
+  });
 }

@@ -1262,6 +1262,14 @@ export const api = {
     `/api/hub/v1/connections/${encodeURIComponent(connectionId)}/antigravity/session-quota-budget`,
     { method: 'PUT', body: JSON.stringify({ sessionKey, budgetPercent }), ...(signal ? { signal } : {}) },
   ),
+  cancelAntigravityQuotaWait: (sessionKey: string, signal?: AbortSignal) => json<{ ok: boolean; cancelled: boolean }>(
+    '/api/antigravity/quota-wait/cancel',
+    { method: 'POST', body: JSON.stringify({ sessionKey }), ...(signal ? { signal } : {}) },
+  ),
+  cancelConnectionAntigravityQuotaWait: (connectionId: string, sessionKey: string, signal?: AbortSignal) => json<{ ok: boolean; cancelled: boolean }>(
+    `/api/hub/v1/connections/${encodeURIComponent(connectionId)}/antigravity/quota-wait/cancel`,
+    { method: 'POST', body: JSON.stringify({ sessionKey }), ...(signal ? { signal } : {}) },
+  ),
   systemUpdateStatus: (signal?: AbortSignal) => readJson<{
     update: import('@agentopsdeck/shared').AodSelfUpdateSnapshot;
   }>('/api/system/update/status', { ...(signal ? { signal } : {}), timeoutMs: 12_000 }),
