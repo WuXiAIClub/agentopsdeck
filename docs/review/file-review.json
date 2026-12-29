@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3950,
+    "totalFiles": 3952,
     "byKind": {
       "config": 64,
       "docs": 71,
       "asset": 8,
       "test": 1884,
-      "runtime": 1909,
+      "runtime": 1911,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 133,
+      "web": 135,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3896,
+      "semantic": 3898,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3915,
+      "no-finding": 3917,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -2553,8 +2553,8 @@
     },
     {
       "path": "apps/server/package.json",
-      "size": 1276,
-      "sha256": "433e273ca1dda62570911b0fd14a1857d78c8193e44627293104fcf467726f8e",
+      "size": 1277,
+      "sha256": "07a26ea93258e0c25d14e654bd7eeedd9d7410bf2a424276a36460a8851e5376",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -46996,7 +46996,7 @@
     {
       "path": "apps/web/package.json",
       "size": 1515,
-      "sha256": "98bfa1cee74f09fe6f7d412a5dfa19452382ab3ba791b79c0fdf20e6770ad03e",
+      "sha256": "b8607cfb11bcd4287a35c1402fa225552e9781dc6eeef7d49340effee91cca6c",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -47317,8 +47317,8 @@
     },
     {
       "path": "apps/web/src/components/AntigravityUsagePanel.tsx",
-      "size": 29970,
-      "sha256": "4b018e8f763cb05b90c58d04bf593e6142dfe56cb9aa0d768e371273ec7c319d",
+      "size": 31176,
+      "sha256": "a00d50189e0ff0c9c8e3dd357f467d655a186603c0af325809daf7f9ad6e061f",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -47700,8 +47700,8 @@
     },
     {
       "path": "apps/web/src/components/FederatedSessionsHost.tsx",
-      "size": 39177,
-      "sha256": "c7463dc56df81f4517b7bb8b5389d8d5fd28ab9efce1ab233decbb597820bc35",
+      "size": 42826,
+      "sha256": "8fe5c5a9b116681b304e9217ebe83b458c162f903143db9475584580dd604065",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -48085,8 +48085,8 @@
     },
     {
       "path": "apps/web/src/components/MountedSessionsGroup.tsx",
-      "size": 103806,
-      "sha256": "3bb11bb1866e593d2b2cdbca60ae67457980bc5e782e4e97a05039428171c974",
+      "size": 104892,
+      "sha256": "bd811206a951c636824f51459c0d937b620e087fd6edea742c309565632d6f5b",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -48436,8 +48436,8 @@
     },
     {
       "path": "apps/web/src/components/RemoteSessionControls.tsx",
-      "size": 29447,
-      "sha256": "6b9d9a58a053c27b30fe7f8f29208fff15f99200f0064fd73308793b8a9467ff",
+      "size": 29590,
+      "sha256": "457d244f103626b4869d345902925e87e6d23c021ad1aae9ae55799e07df7f64",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -49062,8 +49062,8 @@
     },
     {
       "path": "apps/web/src/components/SessionWorkspaceView.tsx",
-      "size": 160475,
-      "sha256": "069e2f990ae5654366547d8e2e0853d8e1a24fd9bfd1eef116fda70348748534",
+      "size": 160494,
+      "sha256": "a4e49eb03ee4a69c1a0925bd4b992e82d82dfd00100921ecc4f6a5d9c50ffb4f",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -49372,6 +49372,20 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "[\"仅结构起点：57行、2个声明、3个静态导入、parseDiagnostics=0。声明形状：TaskMetadataSummary, TaskMetadataEditor。\",\"AST定位而非控制流证明：useLayoutEffect=1；JSX关注属性：aria-label@10, aria-label@35, aria-label@39, role@43, aria-label@43, aria-label@45, aria-label@47。\",\"除下述手工观察另有说明外，未完整阅读运行体/调用者/契约；结构定位不等于XSS、权限、恢复、双语或a11y审查通过。\"]",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/components/ToolChainVerbosityControl.tsx",
+      "size": 1519,
+      "sha256": "c5ff1bfed903405e50e33edf6bd62682e7a55359951a92157fb43a4442498680",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -50128,8 +50142,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceSessionHub.tsx",
-      "size": 74210,
-      "sha256": "1864c725960b9914ae7b414d56af00a37240365e3760ea2839d73855829bb237",
+      "size": 76054,
+      "sha256": "6273179fc094143f64f2c564674899f36db67d7ca52cfb89c214bed8f2df5e5c",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -50358,8 +50372,8 @@
     },
     {
       "path": "apps/web/src/components/antigravity-quota-card.css",
-      "size": 15448,
-      "sha256": "47ffbd44d7e6c5ab162a6f10f7ac864ce84aa39fccb1cb91698f314322600827",
+      "size": 16989,
+      "sha256": "be42425aee50cd13607311c239d96bce510623d4053da1328d5abe21ff2301ea",
       "module": "web",
       "kind": "runtime",
       "depth": "structural",
@@ -50537,8 +50551,8 @@
     },
     {
       "path": "apps/web/src/components/messages.tsx",
-      "size": 96798,
-      "sha256": "e8b494043132a64a5747025eac6cb321441c0aba709dec09d2570655d5ce21da",
+      "size": 98549,
+      "sha256": "0f78d2d43d1748200ecc4088703e81c0da8092004f3104f5ea7bba33b34f633d",
       "lineCount": 1281,
       "module": "web-ui",
       "kind": "runtime",
@@ -57478,6 +57492,20 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/lib/tool-chain-verbosity.ts",
+      "size": 2778,
+      "sha256": "3cf7ee22023d7dad9eea3f42568a106c7f32436255fbb1a62bb1a9054cc60b75",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/lib/tool-detail-format.test.ts",
       "size": 6326,
       "sha256": "16fa751abe714e87c2533fdcf542f4c398e14688ef42809f2431e5711d1028f6",
@@ -57552,8 +57580,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 358459,
-      "sha256": "3c851cb2d41fb92e86873b134c52fe2e13362e3bc86e62f1b937a83f54a6cd58",
+      "size": 358775,
+      "sha256": "629acca8a7c1c3cdd461c94c99c8c5e3e08e317eebc57ac6be0d7966c8917062",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -59222,8 +59250,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "6beabdec9fd61c62757228d310ee69292ea5196551cab22ccf35b9068b9bb948",
-      "size": 433658,
+      "sha256": "9a7e9177e6abc8d6579f81522dde866d99b92e5c03b130f20706b4888881907e",
+      "size": 433814,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
@@ -66009,8 +66037,8 @@
     },
     {
       "path": "package.json",
-      "size": 3303,
-      "sha256": "fcf9b81fc0feffb3cd07f60d7f89e15150d3c9894bfe613b9e911eec442f598f",
+      "size": 3304,
+      "sha256": "6450d4f8a9ae1af5c74d66cad40f6a3bd89c1d23f55ec5c3d0f376919be0aad6",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -67236,8 +67264,8 @@
     },
     {
       "path": "pnpm-lock.yaml",
-      "size": 126736,
-      "sha256": "5673b7d968afca0d5b8d15af53e7a202bd0793294a3d8f4254728a77429829f4",
+      "size": 126967,
+      "sha256": "44bc806309298379c26fcba9eefa55b579d2a2f2d55d0335658db20a728c861b",
       "module": "governance",
       "kind": "config",
       "depth": "semantic",

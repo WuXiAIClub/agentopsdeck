@@ -141,7 +141,7 @@ function HubContextMenu({
   sessions: readonly SessionSummary[];
   flat: boolean;
   onToggleFlat: () => void;
-  onCreateSession?: (() => void) | undefined;
+  onCreateSession?: ((targetGroupId?: string) => void) | undefined;
   onCreateGroup: () => void;
   onRenameGroup: (groupId: string) => void;
   onToggleGroupCollapsed: (groupKind: 'custom' | 'ungrouped', groupId?: string) => void;
@@ -429,7 +429,7 @@ function HubContextMenu({
             type="button"
             role="menuitem"
             className="session-list-context-item is-primary"
-            onClick={() => { onCreateSession(); onClose(); }}
+            onClick={() => { onCreateSession(menu.groupKind === 'custom' ? menu.groupId : undefined); onClose(); }}
           >
             <span className="session-list-context-item-main"><Plus size={14} aria-hidden="true" /><span>{t('New session')}</span></span>
           </button>
@@ -622,7 +622,7 @@ export default function WorkspaceSessionHub({
   active?: boolean | undefined;
   renderPane: (session: SessionSummary, options?: { active?: boolean }) => ReactNode;
   onOpenStandalone?: ((session: SessionSummary) => void) | undefined;
-  onCreateSession?: (() => void) | undefined;
+  onCreateSession?: ((targetGroupId?: string) => void) | undefined;
   onRequestCreateSession?: ((onCreated: (sessionKey: string) => void) => void) | undefined;
   onActiveSessionChange?: ((sessionKey: string | undefined) => void) | undefined;
   sessionActions?: SessionHubActions | undefined;
@@ -907,25 +907,38 @@ export default function WorkspaceSessionHub({
     return visibleSessions[0] ?? allActiveSessions[0];
   }, [selectedKey, sessions, visibleSessions, allActiveSessions]);
 
+  const hubRootRef = useRef<HTMLElement | null>(null);
   const selectSession = useCallback((key: string) => {
     setSelectedMountedId(undefined);
     setSelectedKey(key);
     writeStoredString(selectedKeyStorage, key);
+    const pane = hubRootRef.current?.closest<HTMLElement>('.session-workspace-pane');
+    if (pane) {
+      delete pane.dataset.composerReading;
+      delete pane.dataset.composerCollapsed;
+    }
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
+      && document.activeElement.classList.contains('workspace-session-hub-item')) {
+      document.activeElement.blur();
+    }
   }, [selectedKeyStorage]);
 
   const handleCreateSession = useMemo(() => {
     if (onRequestCreateSession) {
-      return () => {
+      return (targetGroupId?: string) => {
         onRequestCreateSession((createdKey) => {
           setSearch('');
           setFilter('all');
           setConnectorFilter('');
+          if (targetGroupId && prefsReady) {
+            void changePreferences(current => moveWorkspaceSession(current, createdKey, targetGroupId));
+          }
           selectSession(createdKey);
         });
       };
     }
     return onCreateSession;
-  }, [onRequestCreateSession, onCreateSession, selectSession]);
+  }, [onRequestCreateSession, onCreateSession, selectSession, prefsReady, changePreferences]);
 
   useEffect(() => {
     if (!selectedKey && activeSession) {
@@ -1137,6 +1150,7 @@ export default function WorkspaceSessionHub({
 
   return (
     <section
+      ref={hubRootRef}
       className="workspace-session-hub"
       data-session-hub-card
       data-sidebar-collapsed={sidebarCollapsed || undefined}
@@ -1165,7 +1179,7 @@ export default function WorkspaceSessionHub({
           <Pencil size={13} />
         </ResourceAction>
         {handleCreateSession && (
-          <ResourceAction label={t('New session')} onClick={handleCreateSession}>
+          <ResourceAction label={t('New session')} onClick={() => handleCreateSession()}>
             <Plus size={15} />
           </ResourceAction>
         )}
@@ -1440,22 +1454,38 @@ export default function WorkspaceSessionHub({
                         handleDropOnGroup(event, section.groupId);
                       }}
                     >
-                      <button
-                        type="button"
-                        className="workspace-session-hub-group-head"
-                        data-hub-group-id={section.groupId ?? section.id}
-                        data-hub-group-kind={section.kind}
-                        aria-expanded={!section.collapsed}
-                        onClick={() => {
-                          if (canToggle) toggleGroupCollapsed(section.kind === 'custom' ? 'custom' : 'ungrouped', section.groupId);
-                        }}
-                      >
-                        <span className="workspace-session-hub-group-chevron" aria-hidden="true">
-                          {section.collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
-                        </span>
-                        <span className="workspace-session-hub-group-name">{section.name}</span>
-                        <span className="workspace-session-hub-count">{section.sessions.length}</span>
-                      </button>
+                      <div className="flex min-w-0 items-center gap-0.5">
+                        <button
+                          type="button"
+                          className="workspace-session-hub-group-head min-w-0 flex-1"
+                          data-hub-group-id={section.groupId ?? section.id}
+                          data-hub-group-kind={section.kind}
+                          aria-expanded={!section.collapsed}
+                          onClick={() => {
+                            if (canToggle) toggleGroupCollapsed(section.kind === 'custom' ? 'custom' : 'ungrouped', section.groupId);
+                          }}
+                        >
+                          <span className="workspace-session-hub-group-chevron" aria-hidden="true">
+                            {section.collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+                          </span>
+                          <span className="workspace-session-hub-group-name">{section.name}</span>
+                          <span className="workspace-session-hub-count">{section.sessions.length}</span>
+                        </button>
+                        {section.kind === 'custom' && section.groupId && handleCreateSession && (
+                          <button
+                            type="button"
+                            className="mr-1 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-slate-700/70 dark:hover:text-slate-100"
+                            aria-label={t('New session in group')}
+                            title={t('New session in group')}
+                            onClick={event => {
+                              event.stopPropagation();
+                              handleCreateSession(section.groupId);
+                            }}
+                          >
+                            <Plus size={12} aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
                       {!section.collapsed && (
                         <div className="workspace-session-hub-group-items">
                           {section.sessions.length === 0 ? (

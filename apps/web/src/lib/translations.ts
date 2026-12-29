@@ -4187,6 +4187,14 @@ export const chinese = {
   "Will send at {time}": "将于 {time} 发送",
   "Scheduling…": "提交中…",
   "Tomorrow 09:00": "明天 09:00",
+  "Tool chain display": "工具链显示",
+  "New session in group": "在此分组新建会话",
+  "Offline · showing cached snapshot": "暂时离线 · 显示缓存快照",
+  "{count} tool steps": "{count} 个工具步骤",
+  "Show tool chain": "展开工具链",
+  "5h": "5h",
+  "W": "周",
+  "Hidden": "隐藏",
 } as const;
 
 export type TranslationKey = keyof typeof chinese;

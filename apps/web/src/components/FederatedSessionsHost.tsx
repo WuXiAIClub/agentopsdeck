@@ -178,11 +178,52 @@ function RemoteRunStatus({
   );
 }
 
+const FEDERATED_SESSIONS_CACHE_PREFIX = 'aod.fed-sessions:v1:';
+type FederatedSessionsSnapshot = {
+  sessions: SessionSummary[];
+  connections: HubConnection[];
+  groups: OrchestrationGroupSummary[];
+  activeGroup: OrchestrationGroup | null;
+  activeGroupTasks: OrchestrationTask[];
+  updatedAt: number;
+};
+
+function federatedSessionsCacheKey(binding: string): string {
+  return `${FEDERATED_SESSIONS_CACHE_PREFIX}${recoveryScope() ?? 'default'}:${binding}`;
+}
+
+function readFederatedSessionsCache(binding: string): FederatedSessionsSnapshot | null {
+  try {
+    const raw = window.localStorage.getItem(federatedSessionsCacheKey(binding));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<FederatedSessionsSnapshot>;
+    if (!Array.isArray(parsed.sessions)) return null;
+    return {
+      sessions: parsed.sessions,
+      connections: Array.isArray(parsed.connections) ? parsed.connections : [],
+      groups: Array.isArray(parsed.groups) ? parsed.groups : [],
+      activeGroup: parsed.activeGroup ?? null,
+      activeGroupTasks: Array.isArray(parsed.activeGroupTasks) ? parsed.activeGroupTasks : [],
+      updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeFederatedSessionsCache(binding: string, snapshot: FederatedSessionsSnapshot): void {
+  try {
+    window.localStorage.setItem(federatedSessionsCacheKey(binding), JSON.stringify(snapshot));
+  } catch { /* ignore quota errors */ }
+}
+
 export type FederatedSessionsData = {
   sessions: SessionSummary[];
   groups: OrchestrationGroupSummary[];
   activeGroup: OrchestrationGroup | null;
   activeGroupTasks: OrchestrationTask[];
+  offline?: boolean;
+  lastSyncedAt?: number;
   refresh: () => void;
   renderPane: (session: SessionSummary) => ReactNode;
 };
@@ -825,11 +866,22 @@ export function FederatedSessionsHost({
   children: (data: FederatedSessionsData) => ReactNode;
 }) {
   const api = useMemo(() => scopedApi(binding), [binding]);
-  const [sessions, setSessions] = useState<SessionSummary[]>([]);
-  const [connections, setConnections] = useState<HubConnection[]>([]);
-  const [groups, setGroups] = useState<OrchestrationGroupSummary[]>([]);
-  const [activeGroup, setActiveGroup] = useState<OrchestrationGroup | null>(null);
-  const [activeGroupTasks, setActiveGroupTasks] = useState<OrchestrationTask[]>([]);
+  const initialCache = useMemo(() => readFederatedSessionsCache(binding), [binding]);
+  const [sessions, setSessions] = useState<SessionSummary[]>(() => initialCache?.sessions ?? []);
+  const [connections, setConnections] = useState<HubConnection[]>(() => initialCache?.connections ?? []);
+  const [groups, setGroups] = useState<OrchestrationGroupSummary[]>(() => initialCache?.groups ?? []);
+  const [activeGroup, setActiveGroup] = useState<OrchestrationGroup | null>(() => initialCache?.activeGroup ?? null);
+  const [activeGroupTasks, setActiveGroupTasks] = useState<OrchestrationTask[]>(() => initialCache?.activeGroupTasks ?? []);
+  const [offline, setOffline] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | undefined>(() => initialCache?.updatedAt);
+  const snapshotRef = useRef<FederatedSessionsSnapshot>({
+    sessions: initialCache?.sessions ?? [],
+    connections: initialCache?.connections ?? [],
+    groups: initialCache?.groups ?? [],
+    activeGroup: initialCache?.activeGroup ?? null,
+    activeGroupTasks: initialCache?.activeGroupTasks ?? [],
+    updatedAt: initialCache?.updatedAt ?? 0,
+  });
   const triggerRefreshRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
@@ -838,11 +890,13 @@ export function FederatedSessionsHost({
       .then(res => {
         if (!cancelled && Array.isArray(res?.connections)) {
           setConnections(res.connections);
+          snapshotRef.current = { ...snapshotRef.current, connections: res.connections };
+          writeFederatedSessionsCache(binding, snapshotRef.current);
         }
       })
       .catch(() => undefined);
     return () => { cancelled = true; };
-  }, [api]);
+  }, [api, binding]);
 
   const refresh = useCallback(() => {
     triggerRefreshRef.current?.();
@@ -919,6 +973,18 @@ export function FederatedSessionsHost({
           lastSessionsSig = sessionsSig;
           setSessions(flat);
         }
+        snapshotRef.current = { ...snapshotRef.current, sessions: flat, updatedAt: Date.now() };
+        setOffline(false);
+        setLastSyncedAt(snapshotRef.current.updatedAt);
+        if (snapshotRef.current.connections.length === 0) {
+          void api.hubConnections().then(res => {
+            if (!ac.signal.aborted && Array.isArray(res?.connections) && res.connections.length > 0) {
+              setConnections(res.connections);
+              snapshotRef.current = { ...snapshotRef.current, connections: res.connections };
+              writeFederatedSessionsCache(binding, snapshotRef.current);
+            }
+          }).catch(() => undefined);
+        }
         if (orch !== null) {
           const nextGroups = orch.groups ?? [];
           hadOrch = nextGroups.length > 0;
@@ -927,6 +993,7 @@ export function FederatedSessionsHost({
             lastGroupsSig = groupsSig;
             setGroups(nextGroups);
           }
+          snapshotRef.current = { ...snapshotRef.current, groups: nextGroups };
           const targetId = nextGroups.find(g => g.state === 'running')?.id ?? nextGroups[0]?.id;
           if (targetId) {
             const [detail, tasks] = await Promise.all([
@@ -946,16 +1013,20 @@ export function FederatedSessionsHost({
                 lastTasksSig = tSig;
                 setActiveGroupTasks(nextTasks);
               }
+              snapshotRef.current = { ...snapshotRef.current, activeGroup: nextGroup, activeGroupTasks: nextTasks };
             }
           } else if (lastGroupSig !== 'null' || lastTasksSig !== '[]') {
             lastGroupSig = 'null';
             lastTasksSig = '[]';
             setActiveGroup(null);
             setActiveGroupTasks([]);
+            snapshotRef.current = { ...snapshotRef.current, activeGroup: null, activeGroupTasks: [] };
           }
         }
+        writeFederatedSessionsCache(binding, snapshotRef.current);
       } catch {
-        // Keep previous snapshot on transient errors
+        // Keep cached / last-good snapshot on transient disconnects.
+        if (!ac.signal.aborted) setOffline(true);
       } finally {
         inFlight = false;
         if (!ac.signal.aborted) {
@@ -997,5 +1068,5 @@ export function FederatedSessionsHost({
     <RemoteSessionPane key={`${binding}:${session.sessionKey}`} binding={binding} session={session} connections={connections} onRefreshSessions={refresh} />
   ), [binding, connections, refresh]);
 
-  return <>{children({ sessions, groups, activeGroup, activeGroupTasks, refresh, renderPane })}</>;
+  return <>{children({ sessions, groups, activeGroup, activeGroupTasks, offline, ...(lastSyncedAt !== undefined ? { lastSyncedAt } : {}), refresh, renderPane })}</>;
 }
