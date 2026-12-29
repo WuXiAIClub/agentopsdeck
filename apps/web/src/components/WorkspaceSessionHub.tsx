@@ -890,13 +890,13 @@ export default function WorkspaceSessionHub({
   );
 
   const groupedSections = useMemo(
-    () => federatedBinding ? [] : buildHubSessionGroups(visibleSessions, preferences, {
+    () => buildHubSessionGroups(visibleSessions, preferences, {
       flat,
       filter,
       searching: search.trim().length > 0,
       labels: { pinned: t('Pinned sessions'), ungrouped: t('Ungrouped') },
     }),
-    [federatedBinding, visibleSessions, preferences, flat, filter, search, t],
+    [visibleSessions, preferences, flat, filter, search, t],
   );
 
   const activeSession = useMemo(() => {
@@ -1169,15 +1169,13 @@ export default function WorkspaceSessionHub({
             <Plus size={15} />
           </ResourceAction>
         )}
-        {!federatedBinding && (
-          <ResourceAction
-            label={t('New group')}
-            disabled={!prefsReady || prefsSaving || preferences.groups.length >= 100}
-            onClick={() => nameGroup()}
-          >
-            <FolderPlus size={14} />
-          </ResourceAction>
-        )}
+        <ResourceAction
+          label={t('New group')}
+          disabled={!prefsReady || prefsSaving || preferences.groups.length >= 100}
+          onClick={() => nameGroup()}
+        >
+          <FolderPlus size={14} />
+        </ResourceAction>
         {activeSession && onOpenStandalone && (
           <ResourceAction
             label={t('Pop out to standalone card')}

@@ -71,6 +71,46 @@ export function WorkspacePreferencesProvider({ children, paused }: { children: R
   return <Context.Provider value={{ value, ready, saving, error, reload, change }}>{children}</Context.Provider>;
 }
 
+export function LocalWorkspacePreferencesProvider({ storageKey, children }: { storageKey: string; children: React.ReactNode }) {
+  const readStored = () => {
+    try {
+      const raw = typeof window !== 'undefined' ? window.localStorage.getItem(storageKey) : null;
+      if (!raw) return empty();
+      const parsed = JSON.parse(raw) as Partial<WorkspacePreferences>;
+      return {
+        revision: typeof parsed.revision === 'number' ? parsed.revision : 0,
+        groups: Array.isArray(parsed.groups) ? parsed.groups : [],
+        sessions: parsed.sessions && typeof parsed.sessions === 'object' ? parsed.sessions : {},
+      };
+    } catch {
+      return empty();
+    }
+  };
+  const [value, setValue] = useState<WorkspacePreferences>(readStored);
+  const state = useRef(value); state.current = value;
+  useEffect(() => {
+    const next = readStored();
+    state.current = next;
+    setValue(next);
+  }, [storageKey]);
+  const reload = async () => {
+    const next = readStored();
+    state.current = next;
+    setValue(next);
+  };
+  const change = async (edit: (value: WorkspacePreferences) => WorkspacePreferences) => {
+    const next = edit(structuredClone(state.current));
+    next.revision = (state.current.revision ?? 0) + 1;
+    state.current = next;
+    setValue(next);
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(next));
+    } catch { /* ignore storage quota errors */ }
+    return true;
+  };
+  return <Context.Provider value={{ value, ready: true, saving: false, error: '', reload, change }}>{children}</Context.Provider>;
+}
+
 export function WorkspacePreferenceNotice() {
   const { error, reload, saving } = useWorkspacePreferences();
   const { t } = useI18n();

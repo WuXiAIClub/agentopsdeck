@@ -4,6 +4,7 @@ import type { ChatMessage } from '@agentopsdeck/shared';
 import { apiBaseUrl, recoveryScope, sourcePreviewApproval, sourcePreviewUrl } from '../api';
 import { rewriteFederatedApiPath, useFederatedBinding } from '../lib/federated-scope';
 import { useI18n } from '../lib/i18n';
+import { observeOnceVisible } from '../lib/observe-once';
 import { sourcePreviewCache, sourcePreviewCacheKey } from '../lib/source-preview-cache';
 
 type ApprovalTarget = {
@@ -14,13 +15,16 @@ type ApprovalTarget = {
 };
 
 const APPROVAL_CONCURRENCY = 4;
+const BOTTOM_FOLLOW_GAP_PX = 140;
 
 export function SourcePreviewApprovalBar({ media }: { media: ChatMessage['media'] }) {
   const { t: tr } = useI18n();
   const scope = recoveryScope();
   const fedBinding = useFederatedBinding();
   const barRef = useRef<HTMLDivElement>(null);
+  const probeRef = useRef<HTMLSpanElement>(null);
   const rafNotifyRef = useRef<number | undefined>(undefined);
+  const [visible, setVisible] = useState(false);
   const targets = useMemo<ApprovalTarget[]>(() => {
     if (!media?.length) return [];
     const origin = window.location.origin;
@@ -57,6 +61,13 @@ export function SourcePreviewApprovalBar({ media }: { media: ChatMessage['media'
 
   useEffect(() => {
     if (!targets.length) return;
+    const targetEl = probeRef.current ?? barRef.current;
+    if (!targetEl) return;
+    return observeOnceVisible(targetEl, () => setVisible(true));
+  }, [targets.length]);
+
+  useEffect(() => {
+    if (!targets.length) return;
     // Coalesce burst cache updates into at most one React re-render per frame.
     const notify = () => {
       if (rafNotifyRef.current !== undefined) return;
@@ -66,6 +77,8 @@ export function SourcePreviewApprovalBar({ media }: { media: ChatMessage['media'
       });
     };
     const unsubscribes = targets.flatMap(target => target.keys.map(key => sourcePreviewCache.subscribe(key, notify)));
+    // Sync once immediately so cache entries settled before lazy mount are never missed.
+    setTick(value => value + 1);
     return () => {
       if (rafNotifyRef.current !== undefined) {
         cancelAnimationFrame(rafNotifyRef.current);
@@ -74,6 +87,30 @@ export function SourcePreviewApprovalBar({ media }: { media: ChatMessage['media'
       for (const unsubscribe of unsubscribes) unsubscribe();
     };
   }, [targets]);
+
+  // Discover canApprove even in narrow panes where InlineSourceReferencePreview
+  // is deferred until hover/click. Bounded to visible messages only.
+  useEffect(() => {
+    if (!visible || !targets.length) return;
+    const unloaded = targets.filter(target => target.keys.some(key => sourcePreviewCache.peek(key) === undefined));
+    if (!unloaded.length) return;
+    let cancelled = false;
+    const activeScope = scope;
+    void (async () => {
+      for (let i = 0; i < unloaded.length; i += APPROVAL_CONCURRENCY) {
+        if (cancelled || activeScope !== recoveryScope()) return;
+        const batch = unloaded.slice(i, i + APPROVAL_CONCURRENCY);
+        await Promise.allSettled(
+          batch.flatMap(target =>
+            target.keys
+              .filter(key => sourcePreviewCache.peek(key) === undefined)
+              .map(key => sourcePreviewCache.load(key, signal => sourcePreviewUrl(target.url, signal))),
+          ),
+        );
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [visible, targets, scope]);
 
   const livePending = useMemo(() => {
     void tick;
@@ -85,16 +122,19 @@ export function SourcePreviewApprovalBar({ media }: { media: ChatMessage['media'
     if (!items.length || busy) return;
     const activeScope = recoveryScope();
     const container = barRef.current?.closest<HTMLElement>('.message-selection-surface');
+    const wasFollowingBottom = !container
+      || (container.scrollHeight - container.clientHeight - container.scrollTop) <= BOTTOM_FOLLOW_GAP_PX;
     const anchor = barRef.current?.closest<HTMLElement>('[data-message-search-id], [data-mounted-msg-id], .desktop-message-with-tools') ?? barRef.current;
     const topBefore = anchor?.getBoundingClientRect().top;
     const restoreAnchor = () => {
-      if (!container || !anchor || topBefore === undefined || !anchor.isConnected) return;
+      if (wasFollowingBottom || !container || !anchor || topBefore === undefined || !anchor.isConnected) return;
+      if ((container.scrollHeight - container.clientHeight - container.scrollTop) <= BOTTOM_FOLLOW_GAP_PX) return;
       const delta = anchor.getBoundingClientRect().top - topBefore;
       if (Math.abs(delta) > 0.5) {
         container.scrollTop += delta;
       }
     };
-    if (container) {
+    if (container && !wasFollowingBottom) {
       container.dispatchEvent(new CustomEvent('agentopsdeck:preserve-scroll-anchor', { detail: { durationMs: 1200 } }));
     }
 
@@ -125,14 +165,19 @@ export function SourcePreviewApprovalBar({ media }: { media: ChatMessage['media'
     } finally {
       setFrozenPending(null);
       setBusy(null);
-      requestAnimationFrame(() => {
-        restoreAnchor();
-        requestAnimationFrame(restoreAnchor);
-      });
+      if (!wasFollowingBottom) {
+        requestAnimationFrame(() => {
+          restoreAnchor();
+          requestAnimationFrame(restoreAnchor);
+        });
+      }
     }
   }, [busy, livePending, tr]);
 
-  if (!pending.length) return null;
+  if (!targets.length) return null;
+  if (!pending.length) {
+    return <span ref={probeRef} className="sr-only" aria-hidden="true" />;
+  }
 
   const isSingle = pending.length === 1;
   const first = pending[0]!;

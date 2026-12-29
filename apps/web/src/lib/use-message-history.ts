@@ -227,6 +227,8 @@ export function useMessageHistory({ messages, hiddenCount, loading, loadMore, co
     if (!anchor.current) return;
     const saved = anchor.current;
     anchor.current = undefined;
+    // Never yank a user who is already following the bottom back to a dispatch-time old anchor.
+    if (isFollowing()) return;
     const node = anchorIndex.current?.get(saved.id);
     if (node) container.scrollTop += node.getBoundingClientRect().top - saved.top;
   }, [visible, messages, expanded]);
@@ -279,10 +281,8 @@ export function useMessageHistory({ messages, hiddenCount, loading, loadMore, co
       if (automatic.current !== run) return;
       automatic.current = undefined;
       pending.current = false;
-      if (outcome !== undefined) {
-        anchor.current = undefined;
-        bottomPin.current = undefined;
-      }
+      anchor.current = undefined;
+      bottomPin.current = undefined;
       const delay = autoAttempt.retryDelay(attempt, outcome);
       if (delay !== undefined && !run.controller.signal.aborted) {
         clearTimeout(retryTimer.current);

@@ -8,7 +8,7 @@ const MANAGED = ['content-visibility', 'contain-intrinsic-block-size'] as const;
 const PANE_PLACEMENT = ['left', 'top', 'z-index'] as const;
 // Only closed, completed tool tracks opt in to measured containment. Open/live
 // tracks, media and independently scrollable previews keep full layout.
-const RICH = '.source-inline-card, .markdown-file, .long-text-reference, img, video, audio, iframe, canvas, input, textarea, select, details, [contenteditable], [role="dialog"], .desktop-tool-detail, .mobile-tool-strip-detail, .desktop-tool-timeline:not([data-history-tool-layout="stable"]), .mobile-tool-strip:not([data-history-tool-layout="stable"])';
+const RICH = '.source-inline-card, .source-reference-unavailable, .markdown-file, .long-text-reference, img, video, audio, iframe, canvas, input, textarea, select, details, [contenteditable], [role="dialog"], .desktop-tool-detail, .mobile-tool-strip-detail, .desktop-tool-timeline:not([data-history-tool-layout="stable"]), .mobile-tool-strip:not([data-history-tool-layout="stable"])';
 const STABLE_TOOLS = '.desktop-tool-timeline[data-history-tool-layout="stable"]';
 const hasRichContent = (row: HTMLElement) => !!row.querySelector(RICH)
   || Array.from(row.querySelectorAll('.desktop-attached-tools')).some(tools => !tools.matches(STABLE_TOOLS) && !tools.querySelector(STABLE_TOOLS));

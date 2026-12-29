@@ -244,7 +244,7 @@
   min-height: 0;
 }
 .antigravity-quota-concentric-svg {
-  width: min(100%, clamp(84px, 52cqb, 168px));
+  width: min(100%, clamp(48px, 56cqb, 168px));
   aspect-ratio: 1;
   transform: rotate(-90deg);
   overflow: visible;
@@ -338,6 +338,32 @@
 @container (max-height: 195px) {
   .antigravity-quota-body[data-single-group="true"] .antigravity-quota-reset-exact {
     display: none;
+  }
+}
+@container (max-width: 210px), (max-height: 175px) {
+  .antigravity-quota-body {
+    padding: 6px;
+    gap: 0;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .antigravity-quota-groups {
+    display: none;
+  }
+  .antigravity-quota-compact {
+    display: flex;
+    gap: 0;
+    height: 100%;
+    width: 100%;
+  }
+  .antigravity-quota-compact-legend {
+    display: none;
+  }
+  .antigravity-quota-concentric-svg {
+    width: min(100%, 92cqb, 168px);
+    height: auto;
+    max-height: 100%;
   }
 }
 

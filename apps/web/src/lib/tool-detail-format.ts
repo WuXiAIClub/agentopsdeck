@@ -693,7 +693,7 @@ function normalizeStatus(
 function humanizeStatusWord(raw: string): string {
   const lower = raw.trim().toLowerCase();
   if (lower === 'completed' || lower === 'success' || lower === 'succeeded' || lower === 'ok' || lower === 'done') return 'Completed';
-  if (lower === 'inprogress' || lower === 'in_progress' || lower === 'running' || lower === 'executing' || lower === 'sending' || lower === 'pending_init') return 'Running';
+  if (lower === 'inprogress' || lower === 'in_progress' || lower === 'running' || lower === 'executing' || lower === 'sending' || lower === 'pending_init' || lower === 'scheduled' || lower === 'waiting' || lower === 'pending' || lower === 'deferred') return 'Running';
   if (lower === 'failed' || lower === 'error' || lower === 'errored') return 'Failed';
   if (lower === 'timed_out' || lower === 'timeout') return 'Timed out';
   if (lower === 'aborted' || lower === 'cancelled' || lower === 'canceled' || lower === 'declined' || lower === 'interrupted') return 'Cancelled';
@@ -704,7 +704,7 @@ function humanizeStatusWord(raw: string): string {
 function statusToneFromRaw(raw: string): ToolStatusTone {
   const lower = raw.trim().toLowerCase();
   if (['completed', 'success', 'succeeded', 'ok', 'done'].includes(lower)) return 'success';
-  if (['inprogress', 'in_progress', 'running', 'executing', 'sending', 'pending_init'].includes(lower)) return 'running';
+  if (['inprogress', 'in_progress', 'running', 'executing', 'sending', 'pending_init', 'scheduled', 'waiting', 'pending', 'deferred'].includes(lower)) return 'running';
   if (['failed', 'error', 'errored', 'not_found'].includes(lower)) return 'error';
   if (['timed_out', 'timeout', 'aborted', 'cancelled', 'canceled', 'declined', 'interrupted'].includes(lower)) return 'warning';
   return 'neutral';
