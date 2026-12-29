@@ -3,7 +3,7 @@
 **English · [简体中文](README.zh-CN.md)**
 
 A bilingual, self-hosted operations deck for multi-agent, multi-host sessions.
-Current target release: **v1.0.9** (weekly release train — see
+Current target release: **v1.0.10** (weekly release train — see
 [CHANGELOG.md](CHANGELOG.md) and [license status](LICENSE-STATUS.md)).
 
 **Cross-Hub audit & release notes:** see [CHANGELOG.md](CHANGELOG.md) and

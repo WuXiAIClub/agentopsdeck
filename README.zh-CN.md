@@ -3,7 +3,7 @@
 **简体中文 · [English](README.md)**
 
 面向多智能体、多主机协同的自托管双语运维工作台。
-当前目标版本：**v1.0.9**（遵循周度发布列车，详见
+当前目标版本：**v1.0.10**（遵循周度发布列车，详见
 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md) 与 [许可状态](LICENSE-STATUS.md)）。
 
 **版本说明与审查记录：**详见 [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md) 与
