@@ -673,6 +673,41 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
         return c.json({ error: res.error }, res.status);
       }
     });
+    app.post(`${base}/self-update/restart`, async c => {
+      c.header('Cache-Control', 'no-store');
+      try {
+        return await surfaceRoutes.run(async () => {
+          const writer = await control!.writeScope(c.req.raw, 'connector:update');
+          let rawBody: unknown = {};
+          try {
+            rawBody = await readJsonBody(c.req.raw, 8192);
+          } catch (error) {
+            if (error instanceof HTTPException && error.status === 413) throw error;
+            rawBody = {};
+          }
+          assertLive();
+          await writer.check();
+          assertLive();
+          const parsed = parseAodSelfUpdateApplyRequest(rawBody);
+          if (!parsed) {
+            return c.json({ error: 'invalid_self_update_request' }, 400);
+          }
+          try {
+            const started = selfUpdate!.startRestart(parsed);
+            return c.json(started, 202);
+          } catch (error) {
+            if (error instanceof AodSelfUpdateError) {
+              return c.json({ error: error.code, message: error.message, update: selfUpdate!.snapshot() }, error.status);
+            }
+            return c.json({ error: 'self_update_restart_failed', update: selfUpdate!.snapshot() }, 503);
+          }
+        });
+      } catch (error) {
+        if (error instanceof HTTPException && [400, 413].includes(error.status)) return error.getResponse();
+        const res = authFailure(error, 'connector:update');
+        return c.json({ error: res.error }, res.status);
+      }
+    });
     app.post(`${base}/gateway/model-set/reconcile`, async c => {
       c.header('Cache-Control', 'no-store');
       try {
@@ -877,6 +912,34 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
       } catch (error) {
         if (error instanceof HTTPException && [400, 413].includes(error.status)) return error.getResponse();
         const res = authFailure(error, 'models:write');
+        return c.json({ error: res.error }, res.status);
+      }
+    });
+    app.post(`${base}/antigravity/quota-wait/cancel`, async c => {
+      c.header('Cache-Control', 'no-store');
+      try {
+        return await surfaceRoutes.run(async () => {
+          const writer = await control!.writeScope(c.req.raw, 'messages:send');
+          const body = await readJsonBody(c.req.raw, 4096);
+          assertLive();
+          await writer.check();
+          assertLive();
+          const record = body && typeof body === 'object' && !Array.isArray(body)
+            ? (body as Record<string, unknown>)
+            : undefined;
+          const sessionKey = normalizeAntigravityBudgetSessionKey(record?.sessionKey);
+          if (!sessionKey) {
+            return c.json({ error: 'invalid_session_key' }, 400);
+          }
+          const cancelled = assembly?.sdk.cancelAntigravityQuotaWait(sessionKey) ?? false;
+          assertLive();
+          await writer.check();
+          assertLive();
+          return c.json({ ok: true, cancelled });
+        });
+      } catch (error) {
+        if (error instanceof HTTPException && [400, 413].includes(error.status)) return error.getResponse();
+        const res = authFailure(error, 'messages:send');
         return c.json({ error: res.error }, res.status);
       }
     });

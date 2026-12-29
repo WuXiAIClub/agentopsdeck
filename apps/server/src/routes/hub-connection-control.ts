@@ -14,7 +14,7 @@ import { performanceDiagnostics } from '../diagnostics/performance.js';
 export function isHubConnectionControlRequest(method: string, path: string) {
   return ['GET', 'HEAD'].includes(method) && /^\/api\/hub\/v1\/connections\/[^/]+\/(?:capabilities|gateway\/model-set|update\/status|self-update\/status|maintenance\/status|control\/receipts\/[^/]+)$/.test(path)
     || (method === 'POST' || method === 'PUT') && /^\/api\/hub\/v1\/connections\/[^/]+\/self-update\/schedule$/.test(path)
-    || method === 'POST' && /^\/api\/hub\/v1\/connections\/[^/]+\/(?:gateway\/model-set\/reconcile|update\/check|self-update\/check|self-update\/apply)$/.test(path);
+    || method === 'POST' && /^\/api\/hub\/v1\/connections\/[^/]+\/(?:gateway\/model-set\/reconcile|update\/check|self-update\/check|self-update\/apply|self-update\/restart)$/.test(path);
 }
 
 /** Fixed controls only. Original effects and private settlement outlive current
@@ -129,6 +129,19 @@ export function registerHubConnectionControl(app: Hono, deps: ConnectorRouteClie
     const parsed = parseAodSelfUpdateApplyRequest(rest);
     if (!parsed) return c.json({error: 'Invalid control request'}, 400);
     const control: ConnectionControlOperation = {operation: 'selfUpdateApply', request: parsed};
+    if (!validConnectionControlOperation(control)) return c.json({error: 'Invalid control request'}, 400);
+    return dispatch(c, original, control, key);
+  }));
+  app.post(`${base}/self-update/restart`, c => handle(c, async original => {
+    const raw = await body(c), key = raw.idempotencyKey;
+    if (typeof key !== 'string' || !/^[A-Za-z0-9._:-]{1,200}$/.test(key)) return c.json({error: 'A stable idempotencyKey is required; reload the client before starting a new control'}, 428);
+    const rest: Record<string, unknown> = {};
+    for (const [entryKey, entryValue] of Object.entries(raw)) {
+      if (entryKey !== 'idempotencyKey') rest[entryKey] = entryValue;
+    }
+    const parsed = parseAodSelfUpdateApplyRequest(rest);
+    if (!parsed) return c.json({error: 'Invalid control request'}, 400);
+    const control: ConnectionControlOperation = {operation: 'selfUpdateRestart', request: parsed};
     if (!validConnectionControlOperation(control)) return c.json({error: 'Invalid control request'}, 400);
     return dispatch(c, original, control, key);
   }));

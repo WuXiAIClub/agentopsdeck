@@ -16,6 +16,8 @@
   --quota-space: clamp(.5rem, calc(.375rem + var(--quota-unit)), 1.25rem);
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
+  min-height: 0;
   gap: calc(var(--quota-space) * 1.15);
   padding: clamp(.625rem, calc(.4rem + 1.6 * var(--quota-unit)), 1.5rem);
 }
@@ -243,12 +245,61 @@
   width: 100%;
   min-height: 0;
 }
+.antigravity-quota-concentric-wrap {
+  display: grid;
+  place-items: center;
+  width: min(100%, clamp(56px, 56cqb, 168px));
+  aspect-ratio: 1;
+  max-height: 100%;
+  flex: none;
+}
+.antigravity-quota-concentric-wrap > * {
+  grid-area: 1 / 1;
+}
 .antigravity-quota-concentric-svg {
-  width: min(100%, clamp(84px, 52cqb, 168px));
+  width: 100%;
+  height: 100%;
   aspect-ratio: 1;
   transform: rotate(-90deg);
   overflow: visible;
   flex: none;
+}
+.antigravity-quota-center-readout {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 2px 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--aod-glass-base) 76%, transparent);
+  backdrop-filter: blur(4px);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+  pointer-events: none;
+  text-align: center;
+}
+.antigravity-quota-center-row {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  font-size: clamp(8px, 11cqb, 11px);
+  color: var(--aod-ctx-ink);
+  white-space: nowrap;
+}
+.antigravity-quota-center-row em {
+  font-style: normal;
+  font-size: 0.8em;
+  opacity: 0.7;
+}
+.antigravity-quota-center-row strong {
+  font-weight: 700;
+}
+.antigravity-quota-center-row[data-low="true"] strong {
+  color: #b45309;
+}
+.antigravity-quota-center-row[data-empty="true"] strong {
+  color: #b91c1c;
 }
 .antigravity-quota-concentric-track {
   fill: none;
@@ -338,6 +389,49 @@
 @container (max-height: 195px) {
   .antigravity-quota-body[data-single-group="true"] .antigravity-quota-reset-exact {
     display: none;
+  }
+}
+@container (max-width: 210px), (max-height: 175px) {
+  .antigravity-quota-card {
+    overflow: hidden;
+  }
+  .antigravity-quota-body {
+    height: 100%;
+    min-height: 0;
+    padding: 4px;
+    gap: 0;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .antigravity-quota-groups {
+    display: none;
+  }
+  .antigravity-quota-compact {
+    display: flex;
+    gap: 0;
+    height: 100%;
+    width: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .antigravity-quota-compact-legend {
+    display: none;
+  }
+  .antigravity-quota-concentric-wrap {
+    width: min(calc(100% - 8px), calc(100cqb - 12px), 168px);
+    height: auto;
+    max-height: calc(100% - 4px);
+  }
+  .antigravity-quota-center-readout {
+    display: flex;
+  }
+}
+@container (max-width: 300px), (max-height: 260px) {
+  .antigravity-quota-compact {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
   }
 }
 

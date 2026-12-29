@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react';
-import { Minimize2, Send, Square, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Mic, Minimize2, Send, Square, X } from 'lucide-react';
 import { MAX_MESSAGE_CHARS } from '@agentopsdeck/shared';
 import { useI18n } from '../lib/i18n';
 import { isPlainEnter } from '../lib/ime';
+import { getSpeechRecognitionConstructor, getVoiceUnavailableReason, type SpeechRecognitionLike } from '../lib/session-utils';
 import { DesktopComposerDock } from './DesktopComposerDock';
 import { Button } from './ui/button';
 
@@ -87,6 +88,75 @@ export function FederatedNativeComposer({
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [localError, setLocalError] = useState('');
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const voiceBaseRef = useRef('');
+  const [voiceState, setVoiceState] = useState<'idle' | 'listening' | 'unsupported'>(() =>
+    getSpeechRecognitionConstructor() ? 'idle' : 'unsupported',
+  );
+  const [voiceError, setVoiceError] = useState('');
+
+  const discardVoiceInput = useCallback(() => {
+    const rec = recognitionRef.current;
+    recognitionRef.current = null;
+    try { rec?.abort(); } catch { /* ignore */ }
+    setVoiceState(getSpeechRecognitionConstructor() ? 'idle' : 'unsupported');
+  }, []);
+
+  useEffect(() => () => discardVoiceInput(), [discardVoiceInput]);
+
+  const toggleVoiceInput = () => {
+    if (voiceState === 'listening') {
+      const rec = recognitionRef.current;
+      recognitionRef.current = null;
+      try { rec?.stop(); } catch { /* ignore */ }
+      setVoiceState('idle');
+      return;
+    }
+    const Recognition = getSpeechRecognitionConstructor();
+    if (!Recognition) {
+      setVoiceState('unsupported');
+      setVoiceError(getVoiceUnavailableReason() ?? 'Voice input unavailable');
+      return;
+    }
+    setVoiceError('');
+    voiceBaseRef.current = draft;
+    try {
+      const rec = new Recognition();
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.onresult = (event) => {
+        let transcript = '';
+        for (let i = 0; i < event.results.length; i++) {
+          const item = event.results[i];
+          const text = item?.[0]?.transcript;
+          if (text) transcript += text;
+        }
+        const prefix = voiceBaseRef.current;
+        const spacer = prefix && !/\s$/.test(prefix) && transcript ? ' ' : '';
+        onDraftChange(`${prefix}${spacer}${transcript}`);
+      };
+      rec.onerror = (event) => {
+        recognitionRef.current = null;
+        setVoiceState('idle');
+        if (event.error && event.error !== 'aborted' && event.error !== 'no-speech') {
+          setVoiceError(String(event.error));
+        }
+      };
+      rec.onend = () => {
+        if (recognitionRef.current === rec) {
+          recognitionRef.current = null;
+          setVoiceState('idle');
+        }
+      };
+      recognitionRef.current = rec;
+      setVoiceState('listening');
+      rec.start();
+    } catch (err) {
+      recognitionRef.current = null;
+      setVoiceState('idle');
+      setVoiceError(err instanceof Error ? err.message : 'Voice input unavailable');
+    }
+  };
 
   const messageTooLong = draft.length > maxChars;
   const sendDisabled = messageTooLong || (!draft.trim() && attachments.length === 0);
@@ -134,6 +204,11 @@ export function FederatedNativeComposer({
             {displayError}
           </div>
         ) : null}
+        {voiceError ? (
+          <div className="mb-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700 dark:border-amber-800/60 dark:bg-amber-950/50 dark:text-amber-300">
+            {t(voiceError as Parameters<typeof t>[0])}
+          </div>
+        ) : null}
         {notice ? (
           <p role="status" className="mb-1.5 px-2.5 pt-1 text-xs text-slate-500 dark:text-slate-400">
             {notice}
@@ -174,6 +249,7 @@ export function FederatedNativeComposer({
         void addFiles(event.clipboardData.files);
       }}
       onChange={event => {
+        if (recognitionRef.current) discardVoiceInput();
         onDraftChange(event.target.value);
         if (localError) setLocalError('');
       }}
@@ -195,6 +271,20 @@ export function FederatedNativeComposer({
       charCountError={messageTooLong}
       toolbarActions={<>
         {extraToolbarActions}
+        <Button
+          variant="ghost"
+          size="icon"
+          className="composer-action"
+          data-listening={voiceState === 'listening'}
+          type="button"
+          disabled={busy}
+          onClick={toggleVoiceInput}
+          aria-pressed={voiceState === 'listening'}
+          aria-label={t(voiceState === 'listening' ? 'Stop voice input' : 'Start voice input')}
+          title={voiceState === 'unsupported' ? t((getVoiceUnavailableReason() ?? 'Voice input unavailable') as Parameters<typeof t>[0]) : t('Dictate editable text')}
+        >
+          <Mic size={18} />
+        </Button>
         {running && canInterrupt && onStop ? (
           <Button
             variant="ghost"

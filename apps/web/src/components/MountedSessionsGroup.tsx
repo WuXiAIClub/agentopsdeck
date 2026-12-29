@@ -794,14 +794,34 @@ function Sharing({
               <div className="text-sm font-black text-slate-900 dark:text-slate-100">{mountedCount} / {totalSharesOut}</div>
             </div>
           </div>
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            <Button size="sm" variant="secondary" type="button" disabled={busy} onClick={() => copyBundle('mtls')} className="flex-1 text-xs">
-              <Copy size={12} /> {t('Copy LAN card')}
-            </Button>
-            <Button size="sm" variant="secondary" type="button" disabled={busy} onClick={() => copyBundle('https-signed')} className="flex-1 text-xs">
-              <Copy size={12} /> {t('Copy HTTPS card')}
-            </Button>
-            <Button size="sm" variant="ghost" type="button" disabled={busy} onClick={() => { setNotice(''); reload(n => n + 1); }} aria-label={t('Refresh sharing status')}>
+          <div className="mt-3 flex items-center gap-1.5">
+            <div className="grid min-w-0 flex-1 grid-cols-2 gap-1.5">
+              <Button
+                size="sm"
+                variant="secondary"
+                type="button"
+                disabled={busy}
+                onClick={() => copyBundle('mtls')}
+                className="h-8 min-w-0 whitespace-nowrap px-2.5 text-xs"
+                title={t('Copy LAN card')}
+              >
+                <Copy size={12} className="shrink-0" aria-hidden="true" />
+                <span className="truncate">{t('Copy LAN card')}</span>
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                type="button"
+                disabled={busy || !bundleRelayOrigin}
+                onClick={() => copyBundle('https-signed')}
+                className="h-8 min-w-0 whitespace-nowrap px-2.5 text-xs"
+                title={bundleRelayOrigin ? t('Copy HTTPS card') : t('HTTPS relayOrigin is not configured; copied LAN card instead.')}
+              >
+                <Copy size={12} className="shrink-0" aria-hidden="true" />
+                <span className="truncate">{t('Copy HTTPS card')}</span>
+              </Button>
+            </div>
+            <Button size="sm" variant="ghost" type="button" className="h-8 w-8 shrink-0 p-0" disabled={busy} onClick={() => { setNotice(''); reload(n => n + 1); }} aria-label={t('Refresh sharing status')}>
               <RefreshCcw size={13} />
             </Button>
           </div>
@@ -983,11 +1003,13 @@ function Sharing({
           {t('Hot pairing takes effect immediately without restart: 1) Copy your pairing card and send it to the partner Hub; 2) Enter the exact same Pairing ID on both Hubs, paste the partner card below, and click Add recipient pairing and/or Add paired source.')}
         </p>
         <div className="flex flex-wrap gap-1.5">
-          <Button size="sm" variant="secondary" type="button" disabled={busy} onClick={() => copyBundle('mtls')}>
-            {t('Copy LAN card')}
+          <Button size="sm" variant="secondary" type="button" className="h-8 whitespace-nowrap px-2.5 text-xs" disabled={busy} onClick={() => copyBundle('mtls')}>
+            <Copy size={12} className="shrink-0" aria-hidden="true" />
+            <span>{t('Copy LAN card')}</span>
           </Button>
-          <Button size="sm" variant="secondary" type="button" disabled={busy} onClick={() => copyBundle('https-signed')}>
-            {t('Copy HTTPS card')}
+          <Button size="sm" variant="secondary" type="button" className="h-8 whitespace-nowrap px-2.5 text-xs" disabled={busy || !bundleRelayOrigin} onClick={() => copyBundle('https-signed')}>
+            <Copy size={12} className="shrink-0" aria-hidden="true" />
+            <span>{t('Copy HTTPS card')}</span>
           </Button>
         </div>
         {settings.imports.length > 0 && <div className="space-y-1.5 border-t pt-2">

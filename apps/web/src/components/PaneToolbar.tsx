@@ -8,6 +8,7 @@ const ToolbarTarget = createContext<HTMLSpanElement | null>(null);
 const StatusTarget = createContext<HTMLSpanElement | null>(null);
 const TitleTarget = createContext<HTMLSpanElement | null>(null);
 export const usePaneToolbarTarget = () => useContext(ToolbarTarget);
+export const usePaneStatusTarget = () => useContext(StatusTarget);
 export const usePaneTitleTarget = () => useContext(TitleTarget);
 export function PaneToolbarScope({ children }: { children: (slot: ReactNode, statusSlot: ReactNode, titleSlot: ReactNode) => ReactNode }) {
   const [target, setTarget] = useState<HTMLSpanElement | null>(null);

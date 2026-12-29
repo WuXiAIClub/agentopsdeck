@@ -1770,3 +1770,49 @@ test('systemError terminal protected by active background terminals preserves ba
     'Codex failed, but AgentOpsDeck could not load the final response: Codex background terminals are still running',
   );
 });
+
+test('owned-journal reloadJournaledErroredTerminal retains loadedThreadIds if post-resume check conflicts', async t => {
+  const f = failedReloadFixture(t);
+  const resumes = f.users.codexExecutions.nativeResumes;
+  let resumedAfterUnarchive = false;
+  f.runtime.options.nativeJournal = {
+    readHistory: async (sessionKey: string) => ({
+      execution: f.users.codexExecutions.get(sessionKey),
+      deleted: f.users.codexExecutions.isDeletedTerminal(sessionKey),
+      outcomeUnknown: resumes.pending(sessionKey),
+    }),
+    prepareResume: async (input: NativeResumeInput) => resumes.prepare(input, () => true),
+    beginResume: async (receipt: NativeResumeReceipt) => resumes.begin(receipt, () => true),
+    finishResume: async (receipt: NativeResumeReceipt, outcome: 'acknowledged' | 'not_dispatched') => {
+      const ok = resumes.finish(receipt, outcome);
+      if (ok && outcome === 'acknowledged') {
+        f.runtime.touchProjection(f.key);
+      }
+      return ok;
+    },
+  };
+  f.runtime.request = async (method: string, _params: any, _timeout?: number, _goal?: unknown, beforeDispatch?: () => void) => {
+    if (method === 'thread/goal/get') return { threadId: 'synthetic', goal: null };
+    if (method === 'thread/backgroundTerminals/list') return { data: [], nextCursor: null };
+    if (method === 'thread/unsubscribe') { beforeDispatch?.(); return { status: 'unsubscribed' }; }
+    if (method === 'thread/archive') { beforeDispatch?.(); return {}; }
+    if (method === 'thread/unarchive') { beforeDispatch?.(); return {}; }
+    if (method === 'thread/resume') {
+      beforeDispatch?.();
+      if (!resumedAfterUnarchive) {
+        resumedAfterUnarchive = true;
+        return f.snapshot('systemError');
+      }
+      return f.snapshot('idle');
+    }
+    throw new Error(`unexpected method ${method}`);
+  };
+  try {
+    await assert.rejects(f.runtime.reloadJournaledErroredTerminal(f.key, f.snapshot('systemError')));
+    assert.equal(resumes.pending(f.key), false);
+    assert.equal(f.runtime.loadedThreadIds.has('synthetic'), true);
+    assert.equal(f.runtime.executionUnavailable, false);
+  } finally {
+    f.runtime.options.nativeJournal = undefined;
+  }
+});

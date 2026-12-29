@@ -607,6 +607,30 @@ export function registerConnectorRoutes(app: Hono, deps: {
     }
   });
 
+  app.post(`${base}/self-update/restart`, async (c) => {
+    const principal = requireScope(c.req.raw, deps.tokens, 'connector:update');
+    if (!principal) return c.json({ error: 'missing connector:update scope' }, 403);
+    c.header('Cache-Control', 'no-store');
+    let rawBody: unknown = {};
+    try {
+      rawBody = await readJsonBody(c.req.raw, 8192);
+    } catch (error) {
+      if (error instanceof HTTPException && error.status === 413) return error.getResponse();
+      rawBody = {};
+    }
+    const parsed = parseAodSelfUpdateApplyRequest(rawBody);
+    if (!parsed) return c.json({ error: 'invalid_self_update_request' }, 400);
+    try {
+      const started = selfUpdateService.startRestart(parsed);
+      return c.json(started, 202);
+    } catch (error) {
+      if (error instanceof AodSelfUpdateError) {
+        return c.json({ error: error.code, message: error.message, update: selfUpdateService.snapshot() }, error.status);
+      }
+      return c.json({ error: 'self_update_restart_failed', update: selfUpdateService.snapshot() }, 503);
+    }
+  });
+
   app.post(`${base}/gateway/model-set/reconcile`, async (c) => {
     const authorization = c.req.raw.headers.get('authorization') ?? '';
     const evidence = new Request('http://connector.example.invalid/', { headers: { authorization } });
@@ -781,6 +805,26 @@ export function registerConnectorRoutes(app: Hono, deps: {
     } catch {
       return c.json({ error: 'session_quota_budget_update_failed' }, 500);
     }
+  });
+
+  app.post(`${base}/antigravity/quota-wait/cancel`, async (c) => {
+    const principal = requireScope(c.req.raw, deps.tokens, 'messages:send');
+    if (!principal) return c.json({ error: 'missing messages:send scope' }, 403);
+    c.header('Cache-Control', 'no-store');
+    let parsed: unknown;
+    try {
+      parsed = await readJsonBody(c.req.raw, 4096);
+    } catch (error) {
+      if (error instanceof HTTPException && [400, 413].includes(error.status)) return error.getResponse();
+      return c.json({ error: 'invalid_session_key' }, 400);
+    }
+    const record = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : undefined;
+    const sessionKey = normalizeAntigravityBudgetSessionKey(record?.sessionKey);
+    if (!sessionKey) return c.json({ error: 'invalid_session_key' }, 400);
+    const cancelled = deps.antigravity?.cancelQuotaWait(sessionKey) ?? false;
+    return c.json({ ok: true, cancelled });
   });
 
   const updateRoutes = registerConnectorUpdates(app, base, { config: deps.config, service: updateService,

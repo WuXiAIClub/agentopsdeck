@@ -1,11 +1,17 @@
 import { isRecord } from '../commands/turn-queue.js';
 import { backgroundTerminals } from './background-terminals.js';
 import { isSelfRootSubAgentActivity, nativeGoalEvidence, nativeGoalProtection, nativeHistoryFingerprint } from './native-history.js';
+import { CodexRpcError } from './rpc-error.js';
 
 type Request = (method: string, params: unknown, timeoutMs?: number) => Promise<unknown>;
 const identity = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 512
   && v.trim() === v && !/[\u0000-\u001f\u007f]/.test(v);
 const terminal = (v: unknown) => ['completed', 'failed', 'interrupted'].includes(String(v));
+const isArchivedRolloutPath = (value: unknown): boolean => typeof value === 'string'
+  && /(?:^|[\\/])archived_sessions[\\/][^\\/]+$/.test(value);
+const isArchivedThreadNotFound = (error: unknown, threadId: string): boolean => error instanceof CodexRpcError
+  && error.diagnosticCode === 2
+  && error.message.trim().toLowerCase() === `thread not found: ${threadId.toLowerCase()}`;
 function fail(): never { throw new Error('Native child drain is unconfirmed'); }
 const fingerprint = (thread: any): string => JSON.stringify([
   nativeHistoryFingerprint(thread), thread.parentThreadId ?? null, thread.forkedFromId ?? null,
@@ -99,14 +105,33 @@ async function childProof(parentId: string, items: readonly unknown[], request: 
       }
     }
     if (!ownTurns) fail();
-    const goal = nativeGoalEvidence(await read('thread/goal/get', { threadId: id }), id);
+    const archivedNotLoaded = !isLoaded && t.status.type === 'notLoaded' && isArchivedRolloutPath(t.path);
+    let goal: { status: string; version: string };
+    try {
+      goal = nativeGoalEvidence(await read('thread/goal/get', { threadId: id }), id);
+    } catch (error) {
+      // codex-cli 0.147+ serves thread/read for archived notLoaded children
+      // but returns JSON-RPC -32600 "thread not found" on live goal/terminal RPCs.
+      if (!archivedNotLoaded || !isArchivedThreadNotFound(error, id)) throw error;
+      remaining();
+      goal = { status: 'absent', version: 'archived-not-found' };
+    }
     if (nativeGoalProtection(goal.status)) fail();
     // Native cannot enumerate processes on a notLoaded thread. Only the
     // preparation pass may omit this query; that pass grants NO clearance.
-    if ((isLoaded || !options.cold)
-      && (await backgroundTerminals(request, id, () => { remaining(); }, deadline)).length) fail();
+    if (isLoaded || !options.cold) {
+      let activeTerminals: Awaited<ReturnType<typeof backgroundTerminals>>;
+      try {
+        activeTerminals = await backgroundTerminals(request, id, () => { remaining(); }, deadline);
+      } catch (error) {
+        if (!archivedNotLoaded || !isArchivedThreadNotFound(error, id)) throw error;
+        remaining();
+        activeTerminals = [];
+      }
+      if (activeTerminals.length) fail();
+    }
     remaining();
-    return { id, path: t.path, loaded: isLoaded, fingerprint: fingerprint(t), goal: goal.version,
+    return { id, path: t.path, loaded: isLoaded, archivedNotLoaded, fingerprint: fingerprint(t), goal: goal.version,
       children: nativeChildIds(children), turnIds };
   };
   const parents = new Map<string, ReadonlySet<string> | undefined>();
@@ -118,7 +143,7 @@ async function childProof(parentId: string, items: readonly unknown[], request: 
     parents.set(next.id, next.parentTurns);
     seen.set(next.id, { parent: next.parent, depth: next.depth, fingerprint: proof.fingerprint,
       goal: proof.goal, loaded: before.has(next.id) });
-    if (!proof.loaded) cold.push(proof);
+    if (!proof.loaded && !proof.archivedNotLoaded) cold.push(proof);
     for (const id of proof.children) pending.push({ id, parent: next.id, depth: next.depth + 1, parentTurns: proof.turnIds });
   }
   // Recheck each child, including same-ID late results and goal changes.

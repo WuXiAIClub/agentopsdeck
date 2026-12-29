@@ -55,6 +55,7 @@ import { useWorkspacePreferences } from './WorkspacePreferences';
 import { SessionOrganizationActions } from './SessionOrganization';
 import { PaneToolbarScope } from './PaneToolbar';
 import { CaptionOverflow } from './CaptionOverflow';
+import { CaptionIconButton } from './CaptionIconButton';
 import { ResourceAction, ResourceTitle, ResourceToolbar } from './ResourceToolbar';
 import { editText } from './ui/edit-text';
 import { confirmAction } from './ui/confirm';
@@ -140,7 +141,7 @@ function HubContextMenu({
   sessions: readonly SessionSummary[];
   flat: boolean;
   onToggleFlat: () => void;
-  onCreateSession?: (() => void) | undefined;
+  onCreateSession?: ((targetGroupId?: string) => void) | undefined;
   onCreateGroup: () => void;
   onRenameGroup: (groupId: string) => void;
   onToggleGroupCollapsed: (groupKind: 'custom' | 'ungrouped', groupId?: string) => void;
@@ -428,7 +429,7 @@ function HubContextMenu({
             type="button"
             role="menuitem"
             className="session-list-context-item is-primary"
-            onClick={() => { onCreateSession(); onClose(); }}
+            onClick={() => { onCreateSession(menu.groupKind === 'custom' ? menu.groupId : undefined); onClose(); }}
           >
             <span className="session-list-context-item-main"><Plus size={14} aria-hidden="true" /><span>{t('New session')}</span></span>
           </button>
@@ -621,7 +622,7 @@ export default function WorkspaceSessionHub({
   active?: boolean | undefined;
   renderPane: (session: SessionSummary, options?: { active?: boolean }) => ReactNode;
   onOpenStandalone?: ((session: SessionSummary) => void) | undefined;
-  onCreateSession?: (() => void) | undefined;
+  onCreateSession?: ((targetGroupId?: string) => void) | undefined;
   onRequestCreateSession?: ((onCreated: (sessionKey: string) => void) => void) | undefined;
   onActiveSessionChange?: ((sessionKey: string | undefined) => void) | undefined;
   sessionActions?: SessionHubActions | undefined;
@@ -889,13 +890,13 @@ export default function WorkspaceSessionHub({
   );
 
   const groupedSections = useMemo(
-    () => federatedBinding ? [] : buildHubSessionGroups(visibleSessions, preferences, {
+    () => buildHubSessionGroups(visibleSessions, preferences, {
       flat,
       filter,
       searching: search.trim().length > 0,
       labels: { pinned: t('Pinned sessions'), ungrouped: t('Ungrouped') },
     }),
-    [federatedBinding, visibleSessions, preferences, flat, filter, search, t],
+    [visibleSessions, preferences, flat, filter, search, t],
   );
 
   const activeSession = useMemo(() => {
@@ -906,25 +907,38 @@ export default function WorkspaceSessionHub({
     return visibleSessions[0] ?? allActiveSessions[0];
   }, [selectedKey, sessions, visibleSessions, allActiveSessions]);
 
+  const hubRootRef = useRef<HTMLElement | null>(null);
   const selectSession = useCallback((key: string) => {
     setSelectedMountedId(undefined);
     setSelectedKey(key);
     writeStoredString(selectedKeyStorage, key);
+    const pane = hubRootRef.current?.closest<HTMLElement>('.session-workspace-pane');
+    if (pane) {
+      delete pane.dataset.composerReading;
+      delete pane.dataset.composerCollapsed;
+    }
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
+      && document.activeElement.classList.contains('workspace-session-hub-item')) {
+      document.activeElement.blur();
+    }
   }, [selectedKeyStorage]);
 
   const handleCreateSession = useMemo(() => {
     if (onRequestCreateSession) {
-      return () => {
+      return (targetGroupId?: string) => {
         onRequestCreateSession((createdKey) => {
           setSearch('');
           setFilter('all');
           setConnectorFilter('');
+          if (targetGroupId && prefsReady) {
+            void changePreferences(current => moveWorkspaceSession(current, createdKey, targetGroupId));
+          }
           selectSession(createdKey);
         });
       };
     }
     return onCreateSession;
-  }, [onRequestCreateSession, onCreateSession, selectSession]);
+  }, [onRequestCreateSession, onCreateSession, selectSession, prefsReady, changePreferences]);
 
   useEffect(() => {
     if (!selectedKey && activeSession) {
@@ -1136,6 +1150,7 @@ export default function WorkspaceSessionHub({
 
   return (
     <section
+      ref={hubRootRef}
       className="workspace-session-hub"
       data-session-hub-card
       data-sidebar-collapsed={sidebarCollapsed || undefined}
@@ -1164,19 +1179,17 @@ export default function WorkspaceSessionHub({
           <Pencil size={13} />
         </ResourceAction>
         {handleCreateSession && (
-          <ResourceAction label={t('New session')} onClick={handleCreateSession}>
+          <ResourceAction label={t('New session')} onClick={() => handleCreateSession()}>
             <Plus size={15} />
           </ResourceAction>
         )}
-        {!federatedBinding && (
-          <ResourceAction
-            label={t('New group')}
-            disabled={!prefsReady || prefsSaving || preferences.groups.length >= 100}
-            onClick={() => nameGroup()}
-          >
-            <FolderPlus size={14} />
-          </ResourceAction>
-        )}
+        <ResourceAction
+          label={t('New group')}
+          disabled={!prefsReady || prefsSaving || preferences.groups.length >= 100}
+          onClick={() => nameGroup()}
+        >
+          <FolderPlus size={14} />
+        </ResourceAction>
         {activeSession && onOpenStandalone && (
           <ResourceAction
             label={t('Pop out to standalone card')}
@@ -1441,22 +1454,38 @@ export default function WorkspaceSessionHub({
                         handleDropOnGroup(event, section.groupId);
                       }}
                     >
-                      <button
-                        type="button"
-                        className="workspace-session-hub-group-head"
-                        data-hub-group-id={section.groupId ?? section.id}
-                        data-hub-group-kind={section.kind}
-                        aria-expanded={!section.collapsed}
-                        onClick={() => {
-                          if (canToggle) toggleGroupCollapsed(section.kind === 'custom' ? 'custom' : 'ungrouped', section.groupId);
-                        }}
-                      >
-                        <span className="workspace-session-hub-group-chevron" aria-hidden="true">
-                          {section.collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
-                        </span>
-                        <span className="workspace-session-hub-group-name">{section.name}</span>
-                        <span className="workspace-session-hub-count">{section.sessions.length}</span>
-                      </button>
+                      <div className="flex min-w-0 items-center gap-0.5">
+                        <button
+                          type="button"
+                          className="workspace-session-hub-group-head min-w-0 flex-1"
+                          data-hub-group-id={section.groupId ?? section.id}
+                          data-hub-group-kind={section.kind}
+                          aria-expanded={!section.collapsed}
+                          onClick={() => {
+                            if (canToggle) toggleGroupCollapsed(section.kind === 'custom' ? 'custom' : 'ungrouped', section.groupId);
+                          }}
+                        >
+                          <span className="workspace-session-hub-group-chevron" aria-hidden="true">
+                            {section.collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+                          </span>
+                          <span className="workspace-session-hub-group-name">{section.name}</span>
+                          <span className="workspace-session-hub-count">{section.sessions.length}</span>
+                        </button>
+                        {section.kind === 'custom' && section.groupId && handleCreateSession && (
+                          <button
+                            type="button"
+                            className="mr-1 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-slate-700/70 dark:hover:text-slate-100"
+                            aria-label={t('New session in group')}
+                            title={t('New session in group')}
+                            onClick={event => {
+                              event.stopPropagation();
+                              handleCreateSession(section.groupId);
+                            }}
+                          >
+                            <Plus size={12} aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
                       {!section.collapsed && (
                         <div className="workspace-session-hub-group-items">
                           {section.sessions.length === 0 ? (
@@ -1533,32 +1562,39 @@ export default function WorkspaceSessionHub({
         <SessionHubAutoScrollContext.Provider value={hubAutoScrollContext}>
         <div className="workspace-session-hub-stage" data-session-key={activeMounted ? undefined : activeSession?.sessionKey}>
           {activeMounted ? (
-            <>
-              <div className="workspace-session-hub-stage-bar">
-                <div className="workspace-session-hub-stage-title">
-                  <Share2 size={13} aria-hidden="true" />
-                  <h2 className="truncate text-sm font-bold leading-snug">
-                    {activeMounted.title ?? activeMounted.label ?? t('Shared chat {id}', { id: activeMounted.mountId.slice(0, 8) })}
-                  </h2>
-                  {activeMounted.publisherLabel && (
-                    <span className="workspace-session-hub-stage-runtime">
-                      {t('From {source}', { source: activeMounted.publisherLabel })}
-                    </span>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-200/80 bg-white/80 px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                  onClick={() => openMountedOnDesktop(activeMounted.mountId, activeMounted.title ?? activeMounted.label)}
-                >
-                  <ExternalLink size={12} aria-hidden="true" />
-                  <span>{t('Open on my desktop')}</span>
-                </button>
-              </div>
-              <div className="workspace-session-hub-stage-body">
-                <Transcript key={activeMounted.mountId} id={activeMounted.mountId} desktop />
-              </div>
-            </>
+            <PaneToolbarScope key={activeMounted.mountId}>
+              {(slot, statusSlot) => (
+                <>
+                  <div className="workspace-session-hub-stage-bar">
+                    <div className="workspace-session-hub-stage-title">
+                      <Share2 size={13} aria-hidden="true" />
+                      <h2 className="truncate text-sm font-bold leading-snug">
+                        {activeMounted.title ?? activeMounted.label ?? t('Shared chat {id}', { id: activeMounted.mountId.slice(0, 8) })}
+                      </h2>
+                      {activeMounted.publisherLabel && (
+                        <span className="workspace-session-hub-stage-runtime">
+                          {t('From {source}', { source: activeMounted.publisherLabel })}
+                        </span>
+                      )}
+                    </div>
+                    <CaptionOverflow captionSelector=".workspace-session-hub-stage-bar" titleSelector=".workspace-session-hub-stage-title">
+                      {statusSlot}
+                      {slot}
+                      <CaptionIconButton
+                        priority={10}
+                        label={t('Open on my desktop')}
+                        onClick={() => openMountedOnDesktop(activeMounted.mountId, activeMounted.title ?? activeMounted.label)}
+                      >
+                        <ExternalLink size={13} aria-hidden="true" />
+                      </CaptionIconButton>
+                    </CaptionOverflow>
+                  </div>
+                  <div className="workspace-session-hub-stage-body">
+                    <Transcript key={activeMounted.mountId} id={activeMounted.mountId} desktop />
+                  </div>
+                </>
+              )}
+            </PaneToolbarScope>
           ) : activeSession ? (
             <PaneToolbarScope key={activeSession.sessionKey}>
               {(slot, statusSlot, titleSlot) => (

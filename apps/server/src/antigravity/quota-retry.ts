@@ -91,10 +91,16 @@ export class AntigravityQuotaRetryManager {
         return;
       }
       this.entries.delete(sessionKey);
-      this.options.onChange?.(sessionKey);
-      void Promise.resolve(onResume(sessionKey, entry.resumePrompt)).catch(() => {
-        /* Resume dispatch failures surface through normal turn/session state. */
-      });
+      try {
+        this.options.onChange?.(sessionKey);
+      } catch {
+        /* Observer failures must not abort scheduled continuation or crash the connector. */
+      }
+      void Promise.resolve()
+        .then(() => onResume(sessionKey, entry.resumePrompt))
+        .catch(() => {
+          /* Resume dispatch failures surface through normal turn/session state. */
+        });
     }, delayMs);
     entry.timer.unref?.();
   }

@@ -4303,6 +4303,7 @@ export class CodexAppServer {
           if (resumed.status === 'systemError' && !resumed.canAcceptDirectInput) {
             throw new NativeHistoryReadError('system-error', 'Codex thread unavailable');
           }
+          if (connectionId === this.connectionId && !this.closed) this.loadedThreadIds.add(threadId);
           local();
         } catch (error) {
           if (preparing) this.invalidateExecution();
@@ -4317,6 +4318,7 @@ export class CodexAppServer {
       this.authorizingEffects.add(physical);
       void physical.then(() => { this.authorizingEffects.delete(physical); });
       await effect;
+      gate = 'post-resume-check';
       observed = await this.readHistoryFact(sessionKey);
       check(true);
       gate = 'confirm';

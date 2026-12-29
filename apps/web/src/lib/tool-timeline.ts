@@ -42,7 +42,7 @@ export function toolVariantFromLabel(label: string): ToolOutputVariant | undefin
     .map((name) => splitToolNameAndTarget(name).name.trim().toLowerCase().replace(/^functions\./, '').replace(/^.*__/, ''));
   if (names.some((name) => ['git'].includes(name))) return 'git';
   if (names.some((name) => ['commandexecution', 'exec', 'exec_command', 'run_command', 'execute', 'terminal', 'bash', 'shell'].includes(name))) return 'exec';
-  if (names.some((name) => ['process', 'wait', 'write_stdin'].includes(name))) return 'process';
+  if (names.some((name) => ['process', 'wait', 'write_stdin', 'schedule', 'timer', 'sleep', 'recheck'].includes(name))) return 'process';
   if (names.some((name) => ['read', 'write', 'edit', 'delete', 'move', 'search', 'apply_patch', 'filechange', 'read_file', 'write_file', 'edit_file', 'delete_file', 'move_file', 'search_files', 'view_file', 'grep', 'patch'].includes(name))) return 'file';
   if (names.some((name) => ['image', 'image_generate', 'imagegeneration', 'imageview', 'music_generate', 'video_generate', 'view_image'].includes(name))) return 'media';
   if (names.some((name) => ['fetch', 'web_fetch', 'web_search', 'websearch'].includes(name))) return 'http';

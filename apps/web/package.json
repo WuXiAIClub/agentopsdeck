@@ -1,6 +1,6 @@
 {
   "name": "@agentopsdeck/web",
-  "version": "1.0.9",
+  "version": "1.0.10",
   "license": "Apache-2.0",
   "private": true,
   "type": "module",
@@ -28,7 +28,7 @@
     "@xterm/xterm": "6.0.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "lucide-react": "^1.91.0",
+    "lucide-react": "^1.96.0",
     "marked": "17.0.6",
     "qrcode.react": "4.2.0",
     "react": "^19.0.0",

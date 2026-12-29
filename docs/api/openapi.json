@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "AgentOpsDeck API route inventory",
-    "version": "1.0.9",
+    "version": "1.0.10",
     "description": "Generated from static HTTP registrations. Not a normative SDK contract or authorization specification. No private runtime data, server origin or credentials are included.",
     "contact": {
       "name": "AgentOpsDeck",
@@ -99,7 +99,7 @@
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 349
+            "line": 393
           }
         ],
         "x-aod-raw-path": "/api/antigravity/quota-guard",
@@ -125,7 +125,7 @@
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 350
+            "line": 394
           }
         ],
         "x-aod-raw-path": "/api/antigravity/quota-guard",
@@ -153,7 +153,7 @@
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 349
+            "line": 393
           }
         ],
         "x-aod-raw-path": "/api/antigravity/session-quota-budget",
@@ -179,7 +179,7 @@
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 351
+            "line": 395
           }
         ],
         "x-aod-raw-path": "/api/antigravity/session-quota-budget",
@@ -207,7 +207,7 @@
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 349
+            "line": 393
           }
         ],
         "x-aod-raw-path": "/api/antigravity/usage",
@@ -541,7 +541,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 349
+            "line": 393
           },
           {
             "file": "apps/server/src/routes/system.ts",
@@ -602,11 +602,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1437
+            "line": 1481
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1453
+            "line": 1497
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/agents/:agentId/sessions",
@@ -630,7 +630,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1429
+            "line": 1473
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/agents/antigravity/sessions",
@@ -654,7 +654,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1429
+            "line": 1473
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/agents/claude-code/sessions",
@@ -678,7 +678,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1429
+            "line": 1473
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/agents/ghcp/sessions",
@@ -748,11 +748,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 768
+            "line": 803
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 710
+            "line": 734
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/antigravity/quota-guard",
@@ -774,14 +774,42 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 791
+            "line": 826
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 724
+            "line": 748
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/antigravity/quota-guard",
+        "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
+      }
+    },
+    "/api/connector/v1/antigravity/quota-wait/cancel": {
+      "post": {
+        "operationId": "route_ebc5fbd1ee2fb27a",
+        "summary": "POST /api/connector/v1/antigravity/quota-wait/cancel",
+        "tags": [
+          "Connector"
+        ],
+        "description": "Source route inventory, not a complete request/response or authorization contract. Read x-aod-sources and the bilingual API guide before calling. Role-specific and internal registrations can share this path.",
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "Implementation-defined status, payload and streaming behavior; inspect the linked source and route tests."
+          }
+        },
+        "x-aod-sources": [
+          {
+            "file": "apps/server/src/connector/async-connector-surface.ts",
+            "line": 918
+          },
+          {
+            "file": "apps/server/src/routes/connector.ts",
+            "line": 810
+          }
+        ],
+        "x-aod-raw-path": "/api/connector/v1/antigravity/quota-wait/cancel",
         "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
       }
     },
@@ -802,11 +830,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 830
+            "line": 865
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 747
+            "line": 771
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/antigravity/session-quota-budget",
@@ -828,11 +856,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 849
+            "line": 884
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 757
+            "line": 781
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/antigravity/session-quota-budget",
@@ -856,11 +884,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 744
+            "line": 779
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 696
+            "line": 720
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/antigravity/usage",
@@ -1186,11 +1214,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 676
+            "line": 711
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 610
+            "line": 634
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/gateway/model-set/reconcile",
@@ -1416,11 +1444,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 721
+            "line": 756
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 658
+            "line": 682
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/models/:runtime",
@@ -1480,6 +1508,34 @@
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/self-update/check",
+        "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
+      }
+    },
+    "/api/connector/v1/self-update/restart": {
+      "post": {
+        "operationId": "route_81bd69cda092c812",
+        "summary": "POST /api/connector/v1/self-update/restart",
+        "tags": [
+          "Connector"
+        ],
+        "description": "Source route inventory, not a complete request/response or authorization contract. Read x-aod-sources and the bilingual API guide before calling. Role-specific and internal registrations can share this path.",
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "Implementation-defined status, payload and streaming behavior; inspect the linked source and route tests."
+          }
+        },
+        "x-aod-sources": [
+          {
+            "file": "apps/server/src/connector/async-connector-surface.ts",
+            "line": 676
+          },
+          {
+            "file": "apps/server/src/routes/connector.ts",
+            "line": 610
+          }
+        ],
+        "x-aod-raw-path": "/api/connector/v1/self-update/restart",
         "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
       }
     },
@@ -1696,7 +1752,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 885
+            "line": 929
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey",
@@ -1729,7 +1785,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 850
+            "line": 894
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey/archive",
@@ -1762,7 +1818,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1201
+            "line": 1245
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey/compact",
@@ -1795,7 +1851,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1032
+            "line": 1076
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey/files",
@@ -1828,7 +1884,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1077
+            "line": 1121
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey/files/rebuild",
@@ -1869,7 +1925,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1078
+            "line": 1122
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey/files/rebuild/:jobId",
@@ -1908,7 +1964,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1079
+            "line": 1123
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey/files/rebuild/:jobId",
@@ -2048,7 +2104,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1081
+            "line": 1125
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey/messages",
@@ -2079,11 +2135,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1224
+            "line": 1268
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1245
+            "line": 1289
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey/messages",
@@ -2124,7 +2180,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1139
+            "line": 1183
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey/messages/:messageId",
@@ -2206,7 +2262,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 863
+            "line": 907
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey/pin",
@@ -2272,7 +2328,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1011
+            "line": 1055
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey/skills",
@@ -2305,7 +2361,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 931
+            "line": 975
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey/state",
@@ -2338,7 +2394,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 944
+            "line": 988
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey/token-usage",
@@ -2371,7 +2427,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 944
+            "line": 988
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey/token-usage/export",
@@ -2395,7 +2451,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 813
+            "line": 857
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/directory",
@@ -2419,7 +2475,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 825
+            "line": 869
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/state",
@@ -3906,7 +3962,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 354
+            "line": 398
           },
           {
             "file": "apps/server/src/routes/system.ts",
@@ -3934,7 +3990,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 349
+            "line": 393
           },
           {
             "file": "apps/server/src/routes/system.ts",
@@ -3966,7 +4022,7 @@
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 349
+            "line": 393
           }
         ],
         "x-aod-raw-path": "/api/git/accounts",
@@ -3994,7 +4050,7 @@
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 349
+            "line": 393
           }
         ],
         "x-aod-raw-path": "/api/git/repo-status",
@@ -4022,7 +4078,7 @@
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 349
+            "line": 393
           },
           {
             "file": "apps/server/src/application.ts",
@@ -4626,6 +4682,39 @@
         "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
       }
     },
+    "/api/hub/v1/connections/{connectionId}/antigravity/quota-wait/cancel": {
+      "post": {
+        "operationId": "route_4860d16c24a0b524",
+        "summary": "POST /api/hub/v1/connections/:connectionId/antigravity/quota-wait/cancel",
+        "tags": [
+          "Hub"
+        ],
+        "description": "Source route inventory, not a complete request/response or authorization contract. Read x-aod-sources and the bilingual API guide before calling. Role-specific and internal registrations can share this path.",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Implementation-defined status, payload and streaming behavior; inspect the linked source and route tests."
+          }
+        },
+        "x-aod-sources": [
+          {
+            "file": "apps/server/src/routes/hub-connection-files.ts",
+            "line": 207
+          }
+        ],
+        "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/antigravity/quota-wait/cancel",
+        "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
+      }
+    },
     "/api/hub/v1/connections/{connectionId}/antigravity/session-quota-budget": {
       "get": {
         "operationId": "route_4b3c877514871376",
@@ -4864,7 +4953,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-connection-control.ts",
-            "line": 150
+            "line": 163
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/control/receipts/:key",
@@ -5049,7 +5138,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-connection-files.ts",
-            "line": 231
+            "line": 244
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/files/agents/:agentId",
@@ -5090,7 +5179,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-connection-files.ts",
-            "line": 231
+            "line": 244
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/files/agents/:agentId/download",
@@ -5131,7 +5220,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-connection-files.ts",
-            "line": 231
+            "line": 244
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/files/agents/:agentId/preview",
@@ -5172,7 +5261,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-connection-files.ts",
-            "line": 223
+            "line": 236
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/files/agents/:agentId/text",
@@ -5213,7 +5302,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-connection-files.ts",
-            "line": 216
+            "line": 229
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/files/git/:repositoryRef/preview",
@@ -5254,7 +5343,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-connection-files.ts",
-            "line": 216
+            "line": 229
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/files/git/:repositoryRef/tree",
@@ -5287,7 +5376,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-connection-files.ts",
-            "line": 207
+            "line": 220
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/files/git/roots",
@@ -5320,7 +5409,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-connection-files.ts",
-            "line": 207
+            "line": 220
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/files/roots",
@@ -5571,7 +5660,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-connection-files.ts",
-            "line": 208
+            "line": 221
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/issues/:sourceId/items",
@@ -5604,7 +5693,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-connection-files.ts",
-            "line": 207
+            "line": 220
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/issues/sources",
@@ -6018,6 +6107,43 @@
         "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
       }
     },
+    "/api/hub/v1/connections/{connectionId}/self-update/restart": {
+      "post": {
+        "operationId": "route_2cdd7de35ef7804c",
+        "summary": "POST /api/hub/v1/connections/:connectionId/self-update/restart",
+        "tags": [
+          "Hub"
+        ],
+        "description": "Source route inventory, not a complete request/response or authorization contract. Read x-aod-sources and the bilingual API guide before calling. Role-specific and internal registrations can share this path.",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Implementation-defined status, payload and streaming behavior; inspect the linked source and route tests."
+          }
+        },
+        "x-aod-sources": [
+          {
+            "file": "apps/server/src/routes/hub-connection-control.ts",
+            "line": 135
+          },
+          {
+            "file": "apps/server/src/routes/hub.ts",
+            "line": 885
+          }
+        ],
+        "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/self-update/restart",
+        "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
+      }
+    },
     "/api/hub/v1/connections/{connectionId}/self-update/schedule": {
       "post": {
         "operationId": "route_cd9529a2ee320a1e",
@@ -6044,11 +6170,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-connection-control.ts",
-            "line": 148
+            "line": 161
           },
           {
             "file": "apps/server/src/routes/hub.ts",
-            "line": 890
+            "line": 895
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/self-update/schedule",
@@ -6079,11 +6205,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-connection-control.ts",
-            "line": 149
+            "line": 162
           },
           {
             "file": "apps/server/src/routes/hub.ts",
-            "line": 891
+            "line": 896
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/self-update/schedule",
@@ -7104,7 +7230,7 @@
           },
           {
             "file": "apps/server/src/routes/hub.ts",
-            "line": 897
+            "line": 902
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/test",
@@ -7462,7 +7588,7 @@
           },
           {
             "file": "apps/server/src/routes/hub.ts",
-            "line": 939
+            "line": 944
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/session-reference",
@@ -9006,7 +9132,7 @@
           },
           {
             "file": "apps/server/src/routes/hub.ts",
-            "line": 950
+            "line": 955
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/sessions/state",
@@ -14869,7 +14995,7 @@
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 355
+            "line": 399
           }
         ],
         "x-aod-raw-path": "/api/system/update/apply",
@@ -14897,10 +15023,38 @@
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 352
+            "line": 396
           }
         ],
         "x-aod-raw-path": "/api/system/update/check",
+        "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
+      }
+    },
+    "/api/system/update/restart": {
+      "post": {
+        "operationId": "route_fe149c24e0f73342",
+        "summary": "POST /api/system/update/restart",
+        "tags": [
+          "Application"
+        ],
+        "description": "Source route inventory, not a complete request/response or authorization contract. Read x-aod-sources and the bilingual API guide before calling. Role-specific and internal registrations can share this path.",
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "Implementation-defined status, payload and streaming behavior; inspect the linked source and route tests."
+          }
+        },
+        "x-aod-sources": [
+          {
+            "file": "apps/server/src/application-system-reads-http.ts",
+            "line": 347
+          },
+          {
+            "file": "apps/server/src/application-system-reads-http.ts",
+            "line": 400
+          }
+        ],
+        "x-aod-raw-path": "/api/system/update/restart",
         "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
       }
     },
@@ -14921,11 +15075,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 347
+            "line": 391
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 356
+            "line": 401
           }
         ],
         "x-aod-raw-path": "/api/system/update/schedule",
@@ -14947,11 +15101,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 348
+            "line": 392
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 357
+            "line": 402
           }
         ],
         "x-aod-raw-path": "/api/system/update/schedule",
@@ -14979,7 +15133,7 @@
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 349
+            "line": 393
           }
         ],
         "x-aod-raw-path": "/api/system/update/status",
@@ -15080,7 +15234,7 @@
       }
     }
   },
-  "x-aod-static-registrations": 575,
+  "x-aod-static-registrations": 584,
   "x-aod-unresolved-registrations": [
     {
       "method": "patch",

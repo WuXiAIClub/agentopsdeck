@@ -20,7 +20,7 @@ const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v ===
 const fields = (v: Record<string, unknown>, expected: string[]) => Object.keys(v).length === expected.length && expected.every(k => Object.hasOwn(v, k));
 const id = (v: unknown): v is string => typeof v === 'string' && !!v && Buffer.byteLength(v) <= 512 && !/[\x00-\x1f\x7f]/.test(v);
 const key = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9._:-]{1,200}$/.test(v);
-const isReceiptOp = (v: unknown): v is ConnectionControlReceiptOperation => v === 'reconcile' || v === 'updateCheck' || v === 'selfUpdateCheck' || v === 'selfUpdateApply';
+const isReceiptOp = (v: unknown): v is ConnectionControlReceiptOperation => v === 'reconcile' || v === 'updateCheck' || v === 'selfUpdateCheck' || v === 'selfUpdateApply' || v === 'selfUpdateRestart';
 const scope = (r: Pick<ConnectionControlReference, 'ownerUserId' | 'connectionId'>) => JSON.stringify(['connection-control', JSON.stringify([r.ownerUserId, r.connectionId])]);
 export function validHubConnectionControlCommand(v: unknown): v is HubConnectionControlCommand {
   return object(v) && id(v.id) && validConnectionEpoch(v.expectedEpoch) && key(v.key)
@@ -103,6 +103,7 @@ const auditActions: Partial<Record<ConnectionControlOperation['operation'], HubA
   updateCheck: 'connector.update.checked',
   selfUpdateCheck: 'connector.update.checked',
   selfUpdateApply: 'connector.update.requested',
+  selfUpdateRestart: 'connector.update.requested',
 };
 /** Private original transport capability, never a member RPC. HubStore wraps
  * audit and receipt settlement in its original savepoint. Revocation does not

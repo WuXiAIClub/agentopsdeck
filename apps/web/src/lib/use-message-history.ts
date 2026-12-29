@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { ChatMessage } from '@agentopsdeck/shared';
 import { countWindowMessages, MESSAGE_WINDOW_CHAT_LIMIT, visibleMessages } from '../components/messages';
 import { createHistoryAnchorIndex } from './history-anchor-index';
@@ -99,9 +99,10 @@ export function useMessageHistory({ messages, hiddenCount, loading, loadMore, co
     manualLoad.current = work;
     return work;
   };
-  const loadOlderNow = () => loadOlder(true);
   const loadOlderRef = useRef(loadOlder);
   loadOlderRef.current = loadOlder;
+  const loadOlderStable = useCallback((explicit = false) => loadOlderRef.current(explicit), []);
+  const loadOlderNow = useCallback(() => loadOlderRef.current(true), []);
   useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -226,6 +227,8 @@ export function useMessageHistory({ messages, hiddenCount, loading, loadMore, co
     if (!anchor.current) return;
     const saved = anchor.current;
     anchor.current = undefined;
+    // Never yank a user who is already following the bottom back to a dispatch-time old anchor.
+    if (isFollowing()) return;
     const node = anchorIndex.current?.get(saved.id);
     if (node) container.scrollTop += node.getBoundingClientRect().top - saved.top;
   }, [visible, messages, expanded]);
@@ -278,10 +281,8 @@ export function useMessageHistory({ messages, hiddenCount, loading, loadMore, co
       if (automatic.current !== run) return;
       automatic.current = undefined;
       pending.current = false;
-      if (outcome !== undefined) {
-        anchor.current = undefined;
-        bottomPin.current = undefined;
-      }
+      anchor.current = undefined;
+      bottomPin.current = undefined;
       const delay = autoAttempt.retryDelay(attempt, outcome);
       if (delay !== undefined && !run.controller.signal.aborted) {
         clearTimeout(retryTimer.current);
@@ -291,5 +292,5 @@ export function useMessageHistory({ messages, hiddenCount, loading, loadMore, co
       }
     });
   }, [messages, hiddenCount, loading, loadMore, retryRevision]);
-  return { visible, loadOlder, loadOlderNow };
+  return { visible, loadOlder: loadOlderStable, loadOlderNow };
 }

@@ -77,7 +77,16 @@ test('federated source previews, approval bar, and file change record route thro
   assert.match(hostSrc, /err instanceof ApiResponseError[\s\S]{0,400}\$\{base\}\$\{detail\}/);
 
   const hubSrc = readFileSync('src/components/WorkspaceSessionHub.tsx', 'utf8');
-  assert.match(hubSrc, /federatedBinding \? \[\] : buildHubSessionGroups/);
+  assert.doesNotMatch(hubSrc, /federatedBinding \? \[\] : buildHubSessionGroups/);
+  const viewSrc = readFileSync('src/components/SessionWorkspaceView.tsx', 'utf8');
+  assert.match(viewSrc, /<LocalWorkspacePreferencesProvider[\s\S]{0,400}<WorkspaceSessionHub[\s\S]{0,400}onCardConfigChange=/);
+  assert.match(hostSrc, /SessionInputMap/);
+  assert.match(hostSrc, /SessionContextTokenPill/);
+  assert.match(hostSrc, /RemoteRunStatus/);
+  assert.match(hostSrc, /newer-messages-pill/);
+  const composerSrc = readFileSync('src/components/FederatedNativeComposer.tsx', 'utf8');
+  assert.match(composerSrc, /getSpeechRecognitionConstructor/);
+  assert.match(composerSrc, /<Mic size=\{18\}/);
 });
 
 test('remote federated and mounted views render live trailing toolGroup timelines', () => {
@@ -87,4 +96,68 @@ test('remote federated and mounted views render live trailing toolGroup timeline
 
   const mountedSrc = readFileSync('src/components/MountedTranscript.tsx', 'utf8');
   assert.match(mountedSrc, /item\.kind === 'toolGroup'[\s\S]{0,160}<DesktopToolTimeline/);
+});
+
+test('FederatedSessionsHost supports paginated older history loading and preserves prepended pages across live polls', () => {
+  const hostSrc = readFileSync('src/components/FederatedSessionsHost.tsx', 'utf8');
+  assert.match(hostSrc, /useMessageHistory\(/);
+  assert.match(hostSrc, /refreshHistory\(/);
+  assert.match(hostSrc, /prependHistory\(/);
+  assert.match(hostSrc, /history-load-more-btn/);
+  assert.match(hostSrc, /data-message-search-id=\{item\.message\.id\}/);
+  assert.match(hostSrc, /api\.sessionMessages\(\s*session\.sessionKey,\s*FEDERATED_HISTORY_PAGE_SIZE,\s*signal,\s*before,/);
+});
+
+test('FederatedSessionsHost renders RemoteSessionControls for model/rename/tokens/files/skills/search parity', () => {
+  const hostSrc = readFileSync('src/components/FederatedSessionsHost.tsx', 'utf8');
+  assert.match(hostSrc, /<RemoteSessionControls/);
+  assert.match(hostSrc, /api\.hubConnections\(/);
+  assert.match(hostSrc, /onRefreshSessions=/);
+  const controlsSrc = readFileSync('src/components/RemoteSessionControls.tsx', 'utf8');
+  assert.match(controlsSrc, /api\.runtimeModels\(/);
+  assert.match(controlsSrc, /api\.updateSettings\(/);
+  assert.match(controlsSrc, /api\.sessionTokenUsage\(/);
+  assert.match(controlsSrc, /api\.sessionFiles\(/);
+  assert.match(controlsSrc, /api\.sessionSkills\(/);
+  assert.match(controlsSrc, /RUNTIME_NAMES/);
+  assert.match(controlsSrc, /extractFileEntries/);
+  assert.match(controlsSrc, /summarizeTokenUsage/);
+  assert.doesNotMatch(controlsSrc, /catch \(err\) \{\s*if \(!controller\.signal\.aborted\) \{\s*if \(err instanceof ApiResponseError && err\.status === 403\) \{\s*setWriteForbidden\(true\)/);
+
+  const mountedSrc = readFileSync('src/components/MountedSessionControls.tsx', 'utf8');
+  assert.match(mountedSrc, /extractFileEntries|FileEntriesListView/);
+  assert.match(mountedSrc, /summarizeTokenUsage|TokenUsageSummaryView/);
+  assert.match(mountedSrc, /AnchoredPanel/);
+  assert.match(mountedSrc, /PaneStatusControls/);
+  assert.match(mountedSrc, /SDK_RUNTIMES/);
+  assert.match(controlsSrc, /AnchoredPanel/);
+  assert.match(controlsSrc, /PaneStatusControls/);
+  assert.match(controlsSrc, /sessionRuntimeUi/);
+  assert.match(controlsSrc, /supportsThinking = !ui\.sdk && !ui\.configuredModel/);
+  const hubSrc = readFileSync('src/components/WorkspaceSessionHub.tsx', 'utf8');
+  assert.match(hubSrc, /activeMounted \? \(\s*<PaneToolbarScope/);
+
+  const inboxSrc = readFileSync('src/components/FloatingShareInbox.tsx', 'utf8');
+  assert.match(inboxSrc, /if \(visible\.length === 0\) return null/);
+});
+
+test('source preview approval bar and inline preview preserve scroll anchor and coalesce updates', () => {
+  const barSrc = readFileSync('src/components/SourcePreviewApprovalBar.tsx', 'utf8');
+  assert.match(barSrc, /agentopsdeck:preserve-scroll-anchor/);
+  assert.match(barSrc, /requestAnimationFrame/);
+  assert.match(barSrc, /APPROVAL_CONCURRENCY/);
+  assert.match(barSrc, /frozenPending/);
+
+  const previewSrc = readFileSync('src/components/SourceReferencePreviewContent.tsx', 'utf8');
+  assert.match(previewSrc, /agentopsdeck:preserve-scroll-anchor/);
+  assert.match(previewSrc, /preserveScrollAnchor/);
+});
+
+test('scheduled message popover renders in top-layer AnchoredPanel above composer', () => {
+  const scheduledSrc = readFileSync('src/components/ScheduledMessageControls.tsx', 'utf8');
+  assert.match(scheduledSrc, /import \{ AnchoredPanel \} from '\.\/AnchoredPanel'/);
+  assert.match(scheduledSrc, /placement="above"/);
+  assert.doesNotMatch(scheduledSrc, /absolute bottom-full right-0/);
+  const anchoredSrc = readFileSync('src/components/AnchoredPanel.tsx', 'utf8');
+  assert.match(anchoredSrc, /placement\?: 'below' \| 'above'/);
 });

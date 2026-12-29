@@ -49,6 +49,7 @@ import { LongTextReference } from './LongTextReference';
 import { MessageDelivery, QueueMessageBody } from './MessageDelivery';
 import { RenderRecoveryBoundary } from './RenderRecoveryBoundary';
 import { compactToolEntryCount, groupedToolElapsedMs, isToolExecuting, splitToolNameAndTarget, toolVariantFromLabel, type ToolOutputVariant } from '../lib/tool-timeline';
+import { useSessionToolChainVerbosity } from '../lib/tool-chain-verbosity';
 import { buildToolHoverPreviewData, parseToolDetail, type ToolHoverPreviewData } from '../lib/tool-detail-format';
 import { ToolDetailBody, translateToolStatusLabel } from './ToolDetailBody';
 import { createMessageItemProjector } from '../lib/incremental-message-items';
@@ -275,14 +276,18 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
     return subscribePaneCompact(workspacePane, setCompactViewport);
   }, []);
   const { entries, liveNow } = useToolTimelineEntries(messages);
+  const [toolVerbosity] = useSessionToolChainVerbosity(messages[0]?.sessionKey);
   useEffect(() => {
     if (entries.length <= 4 && expandedAll) setExpandedAll(false);
   }, [entries.length, expandedAll]);
   const openEntry = openKey === null ? undefined : entries.find((entry) => entry.stableKey === openKey);
   const openDetail = openEntry ? details[openEntry.id] : undefined;
-  const compactEntryCount = compactToolEntryCount(entries.length);
+  const compactEntryCount = toolVerbosity === 'compact'
+    ? Math.max(0, entries.length - 2)
+    : compactToolEntryCount(entries.length);
   const openEntryText = openEntry ? (openDetail?.text ?? openEntry.preview) : '';
-  const shouldCollapseMiddle = compactViewport && !expandedAll && entries.length > 4;
+  const shouldCollapseMiddle = !expandedAll && entries.length > 4
+    && (toolVerbosity === 'compact' || compactViewport);
   const openEntryIndex = openEntry ? entries.findIndex((entry) => entry.stableKey === openEntry.stableKey) : -1;
   const visibleIndices = useMemo(() => {
     if (!shouldCollapseMiddle) return entries.map((_, idx) => idx);
@@ -554,7 +559,33 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
     </div>;
   }
 
-  if (!entries.length) return null;
+  if (!entries.length || toolVerbosity === 'hidden') return null;
+
+  if (toolVerbosity === 'summary' && !expandedAll) {
+    const failedCount = entries.filter(e => e.hint === 'failed').length;
+    const executingCount = entries.filter(e => e.hint === 'executing').length;
+    return (
+      <div
+        ref={timelineRef}
+        className={cn('desktop-tool-timeline desktop-tool-track', attached && 'desktop-attached-tools')}
+        data-history-tool-layout={liveNow === undefined ? 'stable' : 'active'}
+        role="list"
+        aria-label={tr("Tool execution sequence")}
+      >
+        <button
+          type="button"
+          className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-slate-50/90 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700/80 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:bg-slate-700/70"
+          onClick={() => setExpandedAll(true)}
+          aria-expanded={false}
+        >
+          <span>{tr('{count} tool steps', { count: entries.length })}</span>
+          {executingCount > 0 ? <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-blue-500" aria-hidden="true" /> : null}
+          {failedCount > 0 ? <span className="rounded bg-rose-100 px-1 text-[10px] font-semibold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">{failedCount}!</span> : null}
+          <span className="text-[10px] opacity-70">{tr('Show tool chain')}</span>
+        </button>
+      </div>
+    );
+  }
 
   const renderToolNode = (entry: (typeof entries)[number], index: number, showTrailingLink: boolean) => {
     const isCompactOlderEntry = index < compactEntryCount;

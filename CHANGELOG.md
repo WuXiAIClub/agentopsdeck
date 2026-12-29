@@ -6,6 +6,49 @@ All notable changes to AgentOpsDeck are documented in this file following the we
 
 ## [Unreleased]
 
+## [1.0.10] - 2026-12-29
+
+### Upgrade Notes
+
+- Backward-compatible release from `1.0.0`–`1.0.9`. Replace the release archive (all `shared`, `server`, and `web` artifacts together so client and server `AGENTOPSDECK_BUILD.revision` match) and restart Hub / Connector services; keep the previous release directory for instant rollback.
+- No new required environment variables. Safe UI restart reuses `AOD_SELF_UPDATE_SYSTEMD_UNIT` and existing drain/auto-resume guards; auto-update `git`/`pnpm` commands now automatically inherit configured proxy and CA environment variables (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`, `GIT_SSL_CAINFO`, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `NODE_EXTRA_CA_CERTS`).
+
+### Highlights
+
+- **Safe Hub & Connector Restart from Control Plane + Auto-Update Proxy Support**: Added `AodSelfUpdateService.startRestart()` with graceful drain, optional auto-resume ledger, and stale-`targetCommit` cleanup, exposed via `POST /api/system/update/restart`, `POST /api/connector/v1/self-update/restart`, and Hub → Connector proxy control (`selfUpdateRestart`), with **Restart Hub** / **Restart Connector** buttons and draining/force-restart controls in `AodSelfUpdatePanel` and `NodeDetailWorkbench`. Fixed proxy-environment `git` pull failures by forwarding proxy and CA env vars through `filteredCommandEnv()` while continuing to strip secrets (#379).
+- **Cross-Hub Multi-Session Parity, Input Map & Native Stage Toolbar**: Aligned federated multi-session card controls with the single-Hub native `PaneToolbarScope` / `PaneStatusControls` / top-layer `AnchoredPanel` bar and fixed SDK `thinking` rejection (#366, #368, #374); restored bottom `.session-activity-dock` (`RemoteRunStatus` + `SessionContextTokenPill`), expanded session polling signatures, added `<Mic />` voice dictation, wired `SessionInputMap` with jump/highlight, enabled local-scoped grouping/tags/colors via `LocalWorkspacePreferencesProvider`, persisted `cardConfig` changes, and added `localStorage` session/group caching for resilient disconnect fallback (#377, #378).
+- **Antigravity Quota Card Compact Rings & Per-Session Tool Chain Verbosity**: Lowered minimum resize bounds in classic workspace (`96×108`) and Desktop OS mode (`112×112`), added legend-free rings-only mode with centered `5h` / `W` percentage readout, eliminated tiny-card scrollbars (#377, #378), and introduced per-session tool chain display verbosity (`Standard` / `Compact` / `Summary` / `Hidden`) synced via `ToolChainVerbosityControl` (#378).
+- **Scheduled Send Top-Layer Polish, Group New Session & Codex/Antigravity Reliability**: Redesigned the scheduled message popover and queue tray using native top-layer `AnchoredPanel` (`placement="above"`) so it is never obscured by session panes (#376); enabled creating new sessions directly inside custom groups (#378); fixed multi-session card switching focus/composer-hide bugs (#378), preview approval races and streaming flash (#377), incoming-message scroll jumps (#377), Antigravity quota auto-retry crash with single-shot cancel (#365), and Codex archived-child drain `-32600` errors (#367).
+
+### Added
+
+- **update,web**: safe Hub/Connector restart endpoints (`POST /api/system/update/restart`, `POST /api/connector/v1/self-update/restart`, Hub proxy `selfUpdateRestart`) and management UI buttons with confirmation and force-restart-during-drain controls (#379)
+- **web**: per-session `ToolChainVerbosityControl` (`standard` | `compact` | `summary` | `hidden`) persisted per `[scope, sessionKey]` for both local and remote sessions (#378)
+- **web**: inline `+` button and context-menu target group support to create new sessions directly inside custom groups in `WorkspaceSessionHub` (#378)
+- **web**: `localStorage`-backed cross-Hub session/group snapshot caching (`aod.fed-sessions:v1:`) with disconnect fallback and `connections` recovery retries (#378)
+- **web**: `SessionInputMap`, `.session-activity-dock` (`RemoteRunStatus` + `SessionContextTokenPill`), `.newer-messages-pill`, and `<Mic />` voice dictation in cross-Hub multi-session cards (#377)
+- **web**: redesigned scheduled send popover (`AnchoredPanel` top layer, `placement="above"`) and `ScheduledMessagesBar` queue tray with message preview, quota reset cards, delay presets, and dark-mode datetime picker (#376)
+- **antigravity**: single-shot cancel button for active quota-recovery auto-continue waits (#365)
+
+### Fixed
+
+- **update**: forward `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`/`NO_PROXY` (upper & lower case), `GIT_SSL_CAINFO`, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `NODE_EXTRA_CA_CERTS`, and `npm_config_*proxy` in `filteredCommandEnv()` for auto-update `git`/`pnpm` commands (#379)
+- **web**: Antigravity quota card center `5h`/`W` percentages, smaller minimum pane/window sizes, rings-only compact mode, and zero scrollbars when shrunk (#377, #378)
+- **web**: fix multi-session card switching leaving `data-composer-reading`/`data-composer-collapsed` stuck or focus trapped on sidebar buttons; enable `hoverFocus.move` on `sessionHub` panes (#378)
+- **web**: keep Cross-Hub pairing card `Copy LAN card` / `Copy HTTPS card` buttons single-line with `whitespace-nowrap`, align refresh button, and disable HTTPS copy when `relayOrigin` is missing (#378)
+- **web**: fix `SourcePreviewApprovalBar` lazy-mount subscription race and narrow-pane discovery, eliminate streaming preview card flash by defaulting `!preview` to compact chips, stabilize scroll-anchor restoration, stop `inputMapJumpId` re-scrolling on new messages, and prevent `useMessageHistory` from applying stale anchors while following bottom (#366, #377)
+- **web**: align cross-Hub multi-session toolbar with native `PaneToolbarScope` / `PaneStatusControls` / `AnchoredPanel`, fix SDK `thinking` rejection, hide `FloatingShareInbox` when empty, and map `scheduled`/`waiting`/`pending`/`deferred` tool states to `Running` (#368, #374, #375, #377)
+- **codex**: tolerate exact archived-child `CodexRpcError(-32600)` during drain proof and retain `loadedThreadIds` after acknowledged resume (#367)
+- **antigravity,web**: prevent quota auto-retry crash on recovery, fix remote history loading, and eliminate typing layout jitter (#365)
+
+### Dependencies
+
+- Bump `@hono/node-server` from `2.1.11` to `2.2.0` (#371)
+- Bump `lucide-react` from `1.91.0` to `1.96.0` (#370)
+- Bump `dev-dependencies` group (`@types/node`, `prettier`, etc.) (#369)
+
+**Full Changelog**: [v1.0.9...v1.0.10](https://github.com/WuXiAIClub/agentopsdeck/compare/v1.0.9...v1.0.10)
+
 ## [1.0.9] - 2026-12-28
 
 ### Upgrade Notes

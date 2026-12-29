@@ -59,6 +59,7 @@ const LazyUnlockScreen = lazy(() => import('./components/auth').then(module => (
 const UnlockScreen = (props: React.ComponentProps<typeof LazyUnlockScreen>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyUnlockScreen {...props} /></Suspense>;
 import { DesktopComposerDock } from './components/DesktopComposerDock';
 import { ScheduledMessageButton, ScheduledMessagesBar, useSessionScheduledMessages } from './components/ScheduledMessageControls';
+import { ToolChainVerbosityControl } from './components/ToolChainVerbosityControl';
 import { QuickShareSessionDialog, isFederationShareEnabled } from './components/QuickShareSessionDialog';
 import { confirmAction } from './components/ui/confirm';
 import { editText } from './components/ui/edit-text';
@@ -230,6 +231,7 @@ import { SessionColorMark } from './components/SessionColorMark';
 import { SessionQuotaBudgetControl } from './components/SessionQuotaBudgetControl';
 import { RenderRecoveryBoundary } from './components/RenderRecoveryBoundary';
 import { useChatAutoScroll } from './lib/use-chat-auto-scroll';
+import { applyComposerAutoResize, type ComposerResizeState } from './lib/composer-autosize';
 import { mayRestoreComposerFocus } from './lib/composer-focus';
 import { useComposerMedia } from './lib/use-composer-media';
 import { useComposerUploads } from './lib/use-composer-uploads';
@@ -3236,7 +3238,7 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
     return () => {
       if (inputMapJumpTimerRef.current !== undefined) window.clearTimeout(inputMapJumpTimerRef.current);
     };
-  }, [inputMapJumpId, desktopRenderItems.length]);
+  }, [inputMapJumpId]);
 
   useEffect(() => {
     scrollToBottom();
@@ -3282,62 +3284,22 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
     };
   }, [session.sessionKey, recoveryScope(), recoveryEpoch()]);
 
-  const composerBoundsRef = useRef<{ minH: number; maxH: number } | undefined>(undefined);
+  const composerResizeStateRef = useRef<ComposerResizeState>({ prevTextLength: 0 });
   useLayoutEffect(() => {
     const textarea = inputRef.current;
     if (!textarea) return;
     const container = scrollContainerRef.current;
-    const prevTextareaHeight = textarea.getBoundingClientRect().height;
-    if (!composerBoundsRef.current) {
-      const computed = window.getComputedStyle(textarea);
-      const parsedMin = Number.parseFloat(computed.minHeight);
-      const parsedMax = Number.parseFloat(computed.maxHeight);
-      const isOsWindow = Boolean(textarea.closest('.os-desktop-window'));
-      const isSplitPane = Boolean(textarea.closest('.session-workspace-pane'));
-      const fallbackMin = isOsWindow ? 64 : isSplitPane ? 60 : 76;
-      const fallbackMax = isOsWindow ? 140 : isSplitPane ? 96 : 160;
-      const minH = Number.isFinite(parsedMin) && parsedMin > 0 ? Math.round(parsedMin) : fallbackMin;
-      const maxH = Math.max(minH, Number.isFinite(parsedMax) && parsedMax > 0 ? Math.round(parsedMax) : fallbackMax);
-      composerBoundsRef.current = { minH, maxH };
-    }
-    const { minH, maxH } = composerBoundsRef.current;
-    const minHeightPx = `${minH}px`;
-    const syncScrollAfterComposerResize = () => {
-      if (!container || container.clientHeight <= 0) return;
-      const nextTextareaHeight = textarea.getBoundingClientRect().height;
-      const delta = nextTextareaHeight - prevTextareaHeight;
-      if (Math.abs(delta) < 0.5) return;
-      if (autoScrollEnabled && stickToBottomRef.current && !hasTextSelectionInside(container)) {
-        const targetTop = Math.max(0, container.scrollHeight - container.clientHeight);
-        if (Math.abs(targetTop - container.scrollTop) > 1) {
-          container.scrollTop = targetTop;
-        }
-      }
-    };
-    if (!text && pendingMedia.length === 0) {
-      if (textarea.style.height !== minHeightPx) textarea.style.height = minHeightPx;
-      if (textarea.style.overflowY !== 'hidden') textarea.style.overflowY = 'hidden';
-      syncScrollAfterComposerResize();
-      return;
-    }
-    if (!text.includes('\n') && textarea.style.height === minHeightPx && textarea.scrollHeight <= minH + 1) {
-      if (textarea.style.overflowY !== 'hidden') textarea.style.overflowY = 'hidden';
-      return;
-    }
-    const prevHeight = textarea.style.height;
-    textarea.style.overflowY = 'hidden';
-    textarea.style.height = minHeightPx;
-    const measured = Math.ceil(textarea.scrollHeight);
-    const targetHeight = Math.min(Math.max(measured, minH), maxH);
-    const nextHeightPx = `${targetHeight}px`;
-    if (prevHeight !== nextHeightPx) {
-      textarea.style.height = nextHeightPx;
-    } else {
-      textarea.style.height = prevHeight;
-    }
-    const nextOverflow = measured > maxH + 1 ? 'auto' : 'hidden';
-    if (textarea.style.overflowY !== nextOverflow) textarea.style.overflowY = nextOverflow;
-    syncScrollAfterComposerResize();
+    applyComposerAutoResize({
+      textarea,
+      container,
+      state: composerResizeStateRef.current,
+      text,
+      hasMedia: pendingMedia.length > 0,
+      sessionKey: session.sessionKey,
+      lockSelector: '.desktop-composer-dock',
+      followBottom: Boolean(autoScrollEnabled && stickToBottomRef.current),
+      selectionActive: hasTextSelectionInside(container),
+    });
   }, [text, pendingMedia.length, session.sessionKey]);
 
   async function deleteSession() {
@@ -3626,6 +3588,7 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
             <SessionModelOverrideControl session={session} onUpdated={onRenamed} active={open} />
           </div>
           {session.source === 'antigravity' ? <div className="mt-3"><AntigravitySessionQuotaBudgetSection session={session} /></div> : null}
+          <ToolChainVerbosityControl sessionKey={session.sessionKey} />
         </>}
       </CaptionPanel>
       {['codex', 'claude-code', 'ghcp', 'antigravity'].includes(session.agentId ?? '') ? <SessionTokenUsage caption sessionKey={session.sessionKey} /> : null}
@@ -3663,6 +3626,22 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
       messages={renderedMessages}
       onRetryNow={() => { void submitMessage({ text: 'Continue from where you stopped.', key: `quota-retry:${Date.now()}` }); }}
       onAutoResume={() => { void submitMessage({ text: 'Continue from where you stopped.', key: `quota-auto:${Date.now()}` }); }}
+      onCancel={async () => {
+        const connectionId = (session as SessionSummary & { envConnectionId?: string }).envConnectionId
+          ?? (session.sessionKey.includes(':') && !session.sessionKey.startsWith('antigravity:')
+            ? session.sessionKey.slice(0, session.sessionKey.indexOf(':'))
+            : undefined);
+        try {
+          if (connectionId) {
+            await api.cancelConnectionAntigravityQuotaWait(connectionId, session.sessionKey);
+          } else {
+            await api.cancelAntigravityQuotaWait(session.sessionKey);
+          }
+        } catch {
+          /* Older Connector/Hub without cancel endpoint still honors local single-shot cancel. */
+        }
+        await onSent().catch(() => undefined);
+      }}
     />
     {maxMessageChars !== undefined && COMPOSER_MAX_MESSAGE_CHARS < MAX_MESSAGE_CHARS ? <p className="shrink-0 px-4 py-1 text-xs text-slate-500" role="status">{tr('This Connector currently allows {limit} characters. Upgrade it to support longer messages.', { limit: formatNumber(COMPOSER_MAX_MESSAGE_CHARS) })}</p> : null}
     <DesktopComposerDock
@@ -4550,35 +4529,24 @@ function SessionDetail({ syncError, olderHistoryError, maxMessageChars, session,
     scrollContainerRef.current?.querySelector(`[data-message-search-id="${cssEscape(activeSearchMessageId)}"]`)?.scrollIntoView({ block: 'center', behavior: 'instant' });
   }, [activeSearchMessageId]);
 
+  const mobileComposerResizeStateRef = useRef<ComposerResizeState>({ prevTextLength: 0 });
   useLayoutEffect(() => {
     const textarea = inputRef.current;
     if (!textarea) return;
     const container = scrollContainerRef.current;
-    const prevTextareaHeight = textarea.getBoundingClientRect().height;
-    const syncMobileScrollAfterResize = () => {
-      if (!container || container.clientHeight <= 0) return;
-      const nextTextareaHeight = textarea.getBoundingClientRect().height;
-      const delta = nextTextareaHeight - prevTextareaHeight;
-      if (Math.abs(delta) < 0.5) return;
-      if (autoScrollEnabled && stickToBottomRef.current && !hasTextSelectionInside(container)) {
-        const targetTop = Math.max(0, container.scrollHeight - container.clientHeight);
-        if (Math.abs(targetTop - container.scrollTop) > 1) {
-          container.scrollTop = targetTop;
-        }
-      }
-    };
-    if (!text) {
-      if (textarea.style.height !== '34px') textarea.style.height = '34px';
-      syncMobileScrollAfterResize();
-      return;
-    }
-    const prevHeight = textarea.style.height;
-    textarea.style.height = 'auto';
-    const nextHeight = `${Math.max(34, Math.min(textarea.scrollHeight, 112))}px`;
-    textarea.style.height = prevHeight;
-    if (prevHeight !== nextHeight) textarea.style.height = nextHeight;
-    syncMobileScrollAfterResize();
-  }, [text, pendingMedia.length]);
+    applyComposerAutoResize({
+      textarea,
+      container,
+      state: mobileComposerResizeStateRef.current,
+      text,
+      hasMedia: pendingMedia.length > 0,
+      sessionKey: session.sessionKey,
+      fixedBounds: { minH: 34, maxH: 112 },
+      lockSelector: 'form',
+      followBottom: Boolean(autoScrollEnabled && stickToBottomRef.current),
+      selectionActive: hasTextSelectionInside(container),
+    });
+  }, [text, pendingMedia.length, session.sessionKey]);
 
   const viewportMetricsRef = useRef<{ layoutHeight: number; keyboardOffset: number }>({ layoutHeight: 0, keyboardOffset: 0 });
   const syncMobileViewport = () => {
