@@ -116,8 +116,17 @@ test('FederatedSessionsHost renders RemoteSessionControls for model/rename/token
   assert.doesNotMatch(controlsSrc, /catch \(err\) \{\s*if \(!controller\.signal\.aborted\) \{\s*if \(err instanceof ApiResponseError && err\.status === 403\) \{\s*setWriteForbidden\(true\)/);
 
   const mountedSrc = readFileSync('src/components/MountedSessionControls.tsx', 'utf8');
-  assert.match(mountedSrc, /extractFileEntries/);
-  assert.match(mountedSrc, /summarizeTokenUsage/);
+  assert.match(mountedSrc, /extractFileEntries|FileEntriesListView/);
+  assert.match(mountedSrc, /summarizeTokenUsage|TokenUsageSummaryView/);
+  assert.match(mountedSrc, /AnchoredPanel/);
+  assert.match(mountedSrc, /PaneStatusControls/);
+  assert.match(mountedSrc, /SDK_RUNTIMES/);
+  assert.match(controlsSrc, /AnchoredPanel/);
+  assert.match(controlsSrc, /PaneStatusControls/);
+  assert.match(controlsSrc, /sessionRuntimeUi/);
+  assert.match(controlsSrc, /supportsThinking = !ui\.sdk && !ui\.configuredModel/);
+  const hubSrc = readFileSync('src/components/WorkspaceSessionHub.tsx', 'utf8');
+  assert.match(hubSrc, /activeMounted \? \(\s*<PaneToolbarScope/);
 
   const inboxSrc = readFileSync('src/components/FloatingShareInbox.tsx', 'utf8');
   assert.doesNotMatch(inboxSrc, /if \(visible\.length === 0\) return null/);

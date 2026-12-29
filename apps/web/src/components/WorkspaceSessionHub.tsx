@@ -55,6 +55,7 @@ import { useWorkspacePreferences } from './WorkspacePreferences';
 import { SessionOrganizationActions } from './SessionOrganization';
 import { PaneToolbarScope } from './PaneToolbar';
 import { CaptionOverflow } from './CaptionOverflow';
+import { CaptionIconButton } from './CaptionIconButton';
 import { ResourceAction, ResourceTitle, ResourceToolbar } from './ResourceToolbar';
 import { editText } from './ui/edit-text';
 import { confirmAction } from './ui/confirm';
@@ -1533,32 +1534,39 @@ export default function WorkspaceSessionHub({
         <SessionHubAutoScrollContext.Provider value={hubAutoScrollContext}>
         <div className="workspace-session-hub-stage" data-session-key={activeMounted ? undefined : activeSession?.sessionKey}>
           {activeMounted ? (
-            <>
-              <div className="workspace-session-hub-stage-bar">
-                <div className="workspace-session-hub-stage-title">
-                  <Share2 size={13} aria-hidden="true" />
-                  <h2 className="truncate text-sm font-bold leading-snug">
-                    {activeMounted.title ?? activeMounted.label ?? t('Shared chat {id}', { id: activeMounted.mountId.slice(0, 8) })}
-                  </h2>
-                  {activeMounted.publisherLabel && (
-                    <span className="workspace-session-hub-stage-runtime">
-                      {t('From {source}', { source: activeMounted.publisherLabel })}
-                    </span>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-200/80 bg-white/80 px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                  onClick={() => openMountedOnDesktop(activeMounted.mountId, activeMounted.title ?? activeMounted.label)}
-                >
-                  <ExternalLink size={12} aria-hidden="true" />
-                  <span>{t('Open on my desktop')}</span>
-                </button>
-              </div>
-              <div className="workspace-session-hub-stage-body">
-                <Transcript key={activeMounted.mountId} id={activeMounted.mountId} desktop />
-              </div>
-            </>
+            <PaneToolbarScope key={activeMounted.mountId}>
+              {(slot, statusSlot) => (
+                <>
+                  <div className="workspace-session-hub-stage-bar">
+                    <div className="workspace-session-hub-stage-title">
+                      <Share2 size={13} aria-hidden="true" />
+                      <h2 className="truncate text-sm font-bold leading-snug">
+                        {activeMounted.title ?? activeMounted.label ?? t('Shared chat {id}', { id: activeMounted.mountId.slice(0, 8) })}
+                      </h2>
+                      {activeMounted.publisherLabel && (
+                        <span className="workspace-session-hub-stage-runtime">
+                          {t('From {source}', { source: activeMounted.publisherLabel })}
+                        </span>
+                      )}
+                    </div>
+                    <CaptionOverflow captionSelector=".workspace-session-hub-stage-bar" titleSelector=".workspace-session-hub-stage-title">
+                      {statusSlot}
+                      {slot}
+                      <CaptionIconButton
+                        priority={10}
+                        label={t('Open on my desktop')}
+                        onClick={() => openMountedOnDesktop(activeMounted.mountId, activeMounted.title ?? activeMounted.label)}
+                      >
+                        <ExternalLink size={13} aria-hidden="true" />
+                      </CaptionIconButton>
+                    </CaptionOverflow>
+                  </div>
+                  <div className="workspace-session-hub-stage-body">
+                    <Transcript key={activeMounted.mountId} id={activeMounted.mountId} desktop />
+                  </div>
+                </>
+              )}
+            </PaneToolbarScope>
           ) : activeSession ? (
             <PaneToolbarScope key={activeSession.sessionKey}>
               {(slot, statusSlot, titleSlot) => (
