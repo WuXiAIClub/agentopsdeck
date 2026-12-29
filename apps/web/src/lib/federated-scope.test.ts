@@ -129,8 +129,7 @@ test('FederatedSessionsHost renders RemoteSessionControls for model/rename/token
   assert.match(hubSrc, /activeMounted \? \(\s*<PaneToolbarScope/);
 
   const inboxSrc = readFileSync('src/components/FloatingShareInbox.tsx', 'utf8');
-  assert.doesNotMatch(inboxSrc, /if \(visible\.length === 0\) return null/);
-  assert.match(inboxSrc, /No pending shares/);
+  assert.match(inboxSrc, /if \(visible\.length === 0\) return null/);
 });
 
 test('source preview approval bar and inline preview preserve scroll anchor and coalesce updates', () => {

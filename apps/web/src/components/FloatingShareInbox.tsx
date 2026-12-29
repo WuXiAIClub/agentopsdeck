@@ -118,9 +118,16 @@ export function FloatingShareInbox() {
     };
   }, [scope]);
 
-  if (!isFederationShareEnabled() || !scope) return null;
   const visible = invitations.filter(item => !dismissed.has(`${item.binding}:${item.id}`));
-  const hasPending = visible.length > 0;
+
+  useEffect(() => {
+    if (visible.length === 0 && open) {
+      setOpen(false);
+    }
+  }, [visible.length, open]);
+
+  if (!isFederationShareEnabled() || !scope) return null;
+  if (visible.length === 0) return null;
 
   async function accept(item: InboxInvitation) {
     const key = `${item.binding}:${item.id}`;
@@ -156,14 +163,12 @@ export function FloatingShareInbox() {
           if (next) triggerPollRef.current?.(true);
         }}
         aria-expanded={open}
-        aria-label={hasPending ? `${t('Shared sessions')} (${visible.length})` : t('Shared sessions')}
+        aria-label={`${t('Shared sessions')} (${visible.length})`}
         title={t('Pending shares')}
-        className={hasPending
-          ? 'inline-flex items-center gap-1.5 rounded-full border border-blue-300 bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white shadow-lg shadow-blue-600/25 hover:bg-blue-700'
-          : 'inline-flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/85 px-2.5 py-1 text-[11px] font-medium text-slate-600 shadow-sm backdrop-blur hover:bg-white hover:text-slate-900 dark:border-slate-700/80 dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-900 dark:hover:text-slate-100'}
+        className="inline-flex items-center gap-1.5 rounded-full border border-blue-300 bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white shadow-lg shadow-blue-600/25 hover:bg-blue-700"
       >
-        <Share2 size={hasPending ? 13 : 12} aria-hidden="true" />
-        <span>{hasPending ? `${t('Shared sessions')} (${visible.length})` : t('Shared')}</span>
+        <Share2 size={13} aria-hidden="true" />
+        <span>{`${t('Shared sessions')} (${visible.length})`}</span>
       </button>
       {open && (
         <div className="w-72 rounded-xl border border-slate-200 bg-white p-2.5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
@@ -195,50 +200,46 @@ export function FloatingShareInbox() {
               {acceptError}
             </p>
           )}
-          {!hasPending ? (
-            <p className="py-3 text-center text-[11px] text-slate-500 dark:text-slate-400">{t('No pending shares')}</p>
-          ) : (
-            <div className="max-h-60 space-y-1.5 overflow-y-auto">
-              {visible.map(item => {
-                const key = `${item.binding}:${item.id}`;
-                const label = item.title ?? item.alias ?? item.id.slice(0, 8);
-                return (
-                  <div
-                    key={key}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 px-2 py-1.5 text-xs dark:border-slate-700/70 dark:bg-slate-800/60"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate font-medium text-slate-800 dark:text-slate-100">{label}</div>
-                      {item.binding && (
-                        <div className="truncate text-[10px] text-slate-500 dark:text-slate-400">{item.binding}</div>
-                      )}
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="primary"
-                        disabled={busyId === key}
-                        className="h-6 px-2 text-[11px]"
-                        onClick={() => void accept(item)}
-                      >
-                        <Check size={11} aria-hidden="true" />
-                        {t('Accept')}
-                      </Button>
-                      <button
-                        type="button"
-                        aria-label={t('Dismiss')}
-                        onClick={() => setDismissed(prev => new Set(prev).add(key))}
-                        className="rounded p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-slate-200"
-                      >
-                        <X size={11} aria-hidden="true" />
-                      </button>
-                    </div>
+          <div className="max-h-60 space-y-1.5 overflow-y-auto">
+            {visible.map(item => {
+              const key = `${item.binding}:${item.id}`;
+              const label = item.title ?? item.alias ?? item.id.slice(0, 8);
+              return (
+                <div
+                  key={key}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 px-2 py-1.5 text-xs dark:border-slate-700/70 dark:bg-slate-800/60"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-medium text-slate-800 dark:text-slate-100">{label}</div>
+                    {item.binding && (
+                      <div className="truncate text-[10px] text-slate-500 dark:text-slate-400">{item.binding}</div>
+                    )}
                   </div>
-                );
-              })}
-            </div>
-          )}
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="primary"
+                      disabled={busyId === key}
+                      className="h-6 px-2 text-[11px]"
+                      onClick={() => void accept(item)}
+                    >
+                      <Check size={11} aria-hidden="true" />
+                      {t('Accept')}
+                    </Button>
+                    <button
+                      type="button"
+                      aria-label={t('Dismiss')}
+                      onClick={() => setDismissed(prev => new Set(prev).add(key))}
+                      className="rounded p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-slate-200"
+                    >
+                      <X size={11} aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>
