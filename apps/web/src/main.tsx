@@ -59,6 +59,7 @@ const LazyUnlockScreen = lazy(() => import('./components/auth').then(module => (
 const UnlockScreen = (props: React.ComponentProps<typeof LazyUnlockScreen>) => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyUnlockScreen {...props} /></Suspense>;
 import { DesktopComposerDock } from './components/DesktopComposerDock';
 import { ScheduledMessageButton, ScheduledMessagesBar, useSessionScheduledMessages } from './components/ScheduledMessageControls';
+import { ToolChainVerbosityControl } from './components/ToolChainVerbosityControl';
 import { QuickShareSessionDialog, isFederationShareEnabled } from './components/QuickShareSessionDialog';
 import { confirmAction } from './components/ui/confirm';
 import { editText } from './components/ui/edit-text';
@@ -3587,6 +3588,7 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
             <SessionModelOverrideControl session={session} onUpdated={onRenamed} active={open} />
           </div>
           {session.source === 'antigravity' ? <div className="mt-3"><AntigravitySessionQuotaBudgetSection session={session} /></div> : null}
+          <ToolChainVerbosityControl sessionKey={session.sessionKey} />
         </>}
       </CaptionPanel>
       {['codex', 'claude-code', 'ghcp', 'antigravity'].includes(session.agentId ?? '') ? <SessionTokenUsage caption sessionKey={session.sessionKey} /> : null}

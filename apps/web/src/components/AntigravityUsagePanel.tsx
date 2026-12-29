@@ -316,12 +316,15 @@ export default function AntigravityUsagePanel({
     return group.windows.map(bucket => ({
       id: `${group.name}:${bucket.id}`,
       groupLabel,
+      window: bucket.window,
       windowLabel: bucket.window === '5h' ? t('5-hour quota') : bucket.window === 'weekly' ? t('Weekly quota') : bucket.window,
       remainingFraction: bucket.remainingFraction,
       low: isLowQuotaFraction(bucket.remainingFraction),
       empty: isEmptyQuotaFraction(bucket.remainingFraction),
     }));
   }).slice(0, 4);
+  const center5h = compactBuckets.find(b => b.window === '5h');
+  const centerWeekly = compactBuckets.find(b => b.window === 'weekly');
   return <section className="antigravity-quota-card" aria-label={cardTitle} aria-busy={busy} data-connector-id={selectedConnection || undefined}>
     <ResourceTitle>{cardTitle}</ResourceTitle>
     <ResourceToolbar>
@@ -536,30 +539,48 @@ export default function AntigravityUsagePanel({
         </>}
         {compactBuckets.length > 0 && (
           <div className="antigravity-quota-compact" data-antigravity-compact-rings>
-            <svg viewBox="0 0 100 100" className="antigravity-quota-concentric-svg" role="img" aria-label={cardTitle}>
-              {compactBuckets.map((bucket, idx) => {
-                const r = QUOTA_RING_RADII[idx] ?? 15;
-                const color = QUOTA_RING_COLORS[idx % QUOTA_RING_COLORS.length];
-                const label = `${bucket.groupLabel} · ${bucket.windowLabel}: ${percent.format(bucket.remainingFraction)}`;
-                return (
-                  <g key={bucket.id}>
-                    <title>{label}</title>
-                    <circle cx="50" cy="50" r={r} className="antigravity-quota-concentric-track" stroke={color} />
-                    <circle
-                      cx="50"
-                      cy="50"
-                      r={r}
-                      pathLength="100"
-                      className="antigravity-quota-concentric-arc"
-                      stroke={color}
-                      strokeDasharray={`${Math.max(0, Math.min(100, bucket.remainingFraction * 100))} 100`}
-                      data-empty={bucket.empty || undefined}
-                      data-low={bucket.low || undefined}
-                    />
-                  </g>
-                );
-              })}
-            </svg>
+            <div className="antigravity-quota-concentric-wrap">
+              <svg viewBox="0 0 100 100" className="antigravity-quota-concentric-svg" role="img" aria-label={cardTitle}>
+                {compactBuckets.map((bucket, idx) => {
+                  const r = QUOTA_RING_RADII[idx] ?? 15;
+                  const color = QUOTA_RING_COLORS[idx % QUOTA_RING_COLORS.length];
+                  const label = `${bucket.groupLabel} · ${bucket.windowLabel}: ${percent.format(bucket.remainingFraction)}`;
+                  return (
+                    <g key={bucket.id}>
+                      <title>{label}</title>
+                      <circle cx="50" cy="50" r={r} className="antigravity-quota-concentric-track" stroke={color} />
+                      <circle
+                        cx="50"
+                        cy="50"
+                        r={r}
+                        pathLength="100"
+                        className="antigravity-quota-concentric-arc"
+                        stroke={color}
+                        strokeDasharray={`${Math.max(0, Math.min(100, bucket.remainingFraction * 100))} 100`}
+                        data-empty={bucket.empty || undefined}
+                        data-low={bucket.low || undefined}
+                      />
+                    </g>
+                  );
+                })}
+              </svg>
+              {(center5h || centerWeekly) && (
+                <div className="antigravity-quota-center-readout" aria-hidden="true">
+                  {center5h && (
+                    <span className="antigravity-quota-center-row" data-low={center5h.low || undefined} data-empty={center5h.empty || undefined}>
+                      <em>{t('5h')}</em>
+                      <strong>{`${Math.round(center5h.remainingFraction * 100)}%`}</strong>
+                    </span>
+                  )}
+                  {centerWeekly && (
+                    <span className="antigravity-quota-center-row" data-low={centerWeekly.low || undefined} data-empty={centerWeekly.empty || undefined}>
+                      <em>{t('W')}</em>
+                      <strong>{`${Math.round(centerWeekly.remainingFraction * 100)}%`}</strong>
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
             <ul className="antigravity-quota-compact-legend" role="list">
               {compactBuckets.map((bucket, idx) => {
                 const color = QUOTA_RING_COLORS[idx % QUOTA_RING_COLORS.length];

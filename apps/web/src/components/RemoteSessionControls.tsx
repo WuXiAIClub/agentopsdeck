@@ -14,6 +14,7 @@ import { ApiResponseError, recoveryScope, type HubConnection, type api as ApiTyp
 import { useI18n } from '../lib/i18n';
 import { sessionRuntimeUi } from '../lib/session-runtime-ui';
 import { AnchoredPanel } from './AnchoredPanel';
+import { ToolChainVerbosityControl } from './ToolChainVerbosityControl';
 import { AutoScrollControl } from './AutoScrollControl';
 import { CaptionIconButton } from './CaptionIconButton';
 import { PaneStatusControls, PaneTitle, usePaneStatusTarget } from './PaneToolbar';
@@ -553,6 +554,7 @@ export function RemoteSessionControls({
             )}
           </div>
         )}
+        <ToolChainVerbosityControl sessionKey={session.sessionKey} />
       </AnchoredPanel>
 
       <CaptionIconButton priority={40} ref={tokensAnchor} label={t('Token usage')} title={totalTokens !== undefined ? totalTokens.toLocaleString() : undefined} aria-expanded={tokensOpen} onClick={() => setTokensOpen(v => !v)}>
