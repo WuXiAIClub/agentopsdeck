@@ -6,6 +6,49 @@
 
 ## [Unreleased]
 
+## [1.0.10] - 2026-12-29
+
+### 升级说明
+
+- 向下兼容 `1.0.0`–`1.0.9`。升级时请一并替换 `shared`、`server` 与 `web` 构建产物（保证前后端 `AGENTOPSDECK_BUILD.revision` 完全一致）并重启 Hub / Connector 服务；保留上一版本目录以便随时回滚。
+- 无需新增环境变量。管理页安全重启复用 `AOD_SELF_UPDATE_SYSTEMD_UNIT` 与现有排空/自动恢复机制；自动更新执行 `git`/`pnpm` 时现会自动透传已配置的代理与 CA 环境变量（`HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`、`NO_PROXY`、`GIT_SSL_CAINFO`、`SSL_CERT_FILE`、`SSL_CERT_DIR`、`NODE_EXTRA_CA_CERTS`）。
+
+### 核心亮点
+
+- **控制平面安全重启 Hub / Connector 与自动更新代理透传**：新增 `AodSelfUpdateService.startRestart()`（支持优雅排空、可选自动恢复清单及清理陈旧 `targetCommit`），开放 `POST /api/system/update/restart`、`POST /api/connector/v1/self-update/restart` 与 Hub→Connector 代理控制（`selfUpdateRestart`），并在 `AodSelfUpdatePanel` 与 `NodeDetailWorkbench` 提供**重启 Hub / 重启 Connector** 按钮与排空期强制重启控件；同时在 `filteredCommandEnv()` 中透传代理与 CA 环境变量并继续剥离无关密钥，修复有代理环境下的 `git` 拉取失败（#379）。
+- **跨 Hub 多会话卡片全面对齐、Input Map 与原生工具栏**：对齐跨 Hub 多会话卡片至单 Hub 原生 `PaneToolbarScope` / `PaneStatusControls` / 顶层 `AnchoredPanel` 并修复 SDK `thinking` 拒绝（#366、#368、#374）；补齐底部 `.session-activity-dock`（`RemoteRunStatus` + `SessionContextTokenPill`）、扩展会话轮询签名、新增 `<Mic />` 语音听写、接入 `SessionInputMap`（跳转与高亮）、通过 `LocalWorkspacePreferencesProvider` 支持按对端隔离的本地分组/标签/颜色、持久化 `cardConfig`，并新增 `localStorage` 会话/分组缓存实现断连兜底（#377、#378）。
+- **Antigravity 额度卡极简纯圆环与单会话工具链精简度**：下调经典工作区（`96×108`）与桌面 OS 模式（`112×112`）最小尺寸，纯圆环模式下隐藏图例并在圆心显示 `5h` / `周` 百分比、消除极小尺寸滚动条（#377、#378）；新增按 `[scope, sessionKey]` 持久化的单会话工具链显示级别（`标准` / `精简` / `摘要` / `隐藏`）（#378）。
+- **定时发送顶层弹层优化、分组内新建会话与 Codex/Antigravity 稳定性**：将定时发送弹层升级为原生顶层 `AnchoredPanel`（`placement="above"`）彻底避开会话框遮挡并重做队列条与快捷延时 UI（#376）；支持在自定义分组上直接新建会话（#378）；修复多会话卡片切换后无法输入/交互（#378）、预览批准按钮缺失与流式闪烁（#377）、新消息滚动回跳（#377）、Antigravity 额度恢复自动重试崩溃并新增单次取消（#365）以及 Codex 归档子线程排空 `-32600` 报错（#367）。
+
+### 新增功能
+
+- **update,web**：新增 Hub/Connector 安全重启接口（`POST /api/system/update/restart`、`POST /api/connector/v1/self-update/restart`、Hub 代理 `selfUpdateRestart`）及管理页按钮、二次确认与排空期强制重启控件（#379）
+- **web**：新增按 `[scope, sessionKey]` 持久化的 `ToolChainVerbosityControl`（`standard` | `compact` | `summary` | `hidden`），同时覆盖本地与跨 Hub 会话（#378）
+- **web**：`WorkspaceSessionHub` 分组标题与右键菜单支持直接在该自定义分组下新建会话（#378）
+- **web**：跨 Hub 多会话卡片增加 `localStorage` 会话/分组快照缓存（`aod.fed-sessions:v1:`），断连时保留最后可用快照并自动重试 `hubConnections()`（#378）
+- **web**：跨 Hub 多会话卡片接入 `SessionInputMap`、`.session-activity-dock`（`RemoteRunStatus` + `SessionContextTokenPill`）、`.newer-messages-pill` 与 `<Mic />` 语音听写（#377）
+- **web**：重做定时发送弹层（顶层 `AnchoredPanel`、`placement="above"`）与 `ScheduledMessagesBar` 队列条（含消息预览、额度重置卡片、快捷延时与深色模式时间选择，#376）
+- **antigravity**：额度恢复自动继续等待条新增单次取消按钮（#365）
+
+### 问题修复
+
+- **update**：`filteredCommandEnv()` 透传 `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`/`NO_PROXY`（含小写）、`GIT_SSL_CAINFO`、`SSL_CERT_FILE`、`SSL_CERT_DIR`、`NODE_EXTRA_CA_CERTS` 及 `npm_config_*proxy`，修复代理环境下自动更新 `git`/`pnpm` 拉取失败（#379）
+- **web**：Antigravity 额度卡圆心显示 `5h`/`周` 百分比、支持缩小为极小纯圆环且不出现滚动条（#377、#378）
+- **web**：修复多会话卡片切换会话后 `data-composer-reading`/`data-composer-collapsed` 残留及焦点卡在侧栏按钮导致无法输入的问题；为 `sessionHub` 面板启用 `hoverFocus.move`（#378）
+- **web**：Cross-Hub 配对卡片 `Copy LAN card` / `Copy HTTPS card` 按钮改为单行 `whitespace-nowrap` 双列布局并对齐刷新按钮，缺失 `relayOrigin` 时禁用 HTTPS 复制（#378）
+- **web**：修复 `SourcePreviewApprovalBar` lazy mount 订阅竞态与窄栏探测，流式未就绪引用改为紧凑 chip 避免卡片一闪而过，稳定滚动锚点恢复、阻止 `inputMapJumpId` 在新消息到来时再次滚动、避免跟底时应用旧锚点（#366、#377）
+- **web**：对齐跨 Hub 多会话工具栏至原生 `PaneToolbarScope` / `PaneStatusControls` / `AnchoredPanel` 并修复 SDK `thinking` 拒绝，无待接收共享时隐藏右上角共享按钮，将 `scheduled`/`waiting`/`pending`/`deferred` 工具状态显示为 `Running`（#368、#374、#375、#377）
+- **codex**：排空证明中容忍归档子线程精确的 `CodexRpcError(-32600)` 错误并在 `resume` 确认后保留 `loadedThreadIds`（#367）
+- **antigravity,web**：修复额度恢复自动重试崩溃、远端历史消息加载及输入抖动（#365）
+
+### 依赖更新
+
+- 升级 `@hono/node-server` `2.1.11 → 2.2.0`（#371）
+- 升级 `lucide-react` `1.91.0 → 1.96.0`（#370）
+- 升级 `dev-dependencies` 依赖组（`@types/node`、`prettier` 等，#369）
+
+**完整变更记录**：[v1.0.9...v1.0.10](https://github.com/WuXiAIClub/agentopsdeck/compare/v1.0.9...v1.0.10)
+
 ## [1.0.9] - 2026-12-28
 
 ### 升级说明
