@@ -5500,6 +5500,7 @@ export default function WorkspaceOsDesktop({
                           e.clientY - r.startY,
                           surfaceWidth,
                           surfaceHeight,
+                          win.kind === 'antigravity-quota' ? { minW: 112, minH: 112 } : undefined,
                         );
                         r.lastGeo = nextGeo;
                         r.moved = true;

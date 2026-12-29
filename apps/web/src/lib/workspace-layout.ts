@@ -7,7 +7,8 @@ export const MIN_PANE_HEIGHT = 288;
 export const MIN_FLOAT_WIDTH = 272;
 export const MIN_FLOAT_HEIGHT = 384;
 export function paneMinimum(pane?: Pick<Pane, 'kind'>, floating = false) {
-  return pane?.kind === 'file-browser' ? { width: 240, height: 240 }
+  return pane?.kind === 'antigravity-quota' ? { width: 96, height: 108 }
+    : pane?.kind === 'file-browser' ? { width: 240, height: 240 }
     : pane && (pane.kind === undefined || pane.kind === 'session' || pane.kind === 'notebook' || pane.kind === 'taskboard')
       ? { width: 1, height: floating ? MIN_FLOAT_HEIGHT : MIN_PANE_HEIGHT }
     : { width: floating ? MIN_FLOAT_WIDTH : MIN_PANE_WIDTH, height: floating ? MIN_FLOAT_HEIGHT : MIN_PANE_HEIGHT };

@@ -61,11 +61,14 @@ function InlineSourceReferencePreview({ reference, media, children, deferApprova
     const el = root.current;
     const container = el?.closest<HTMLElement>('.message-selection-surface');
     if (!el || !container) return;
+    // Never fight bottom-follow while the user is already at the latest messages.
+    if (container.scrollHeight - container.clientHeight - container.scrollTop <= 140) return;
     container.dispatchEvent(new CustomEvent('agentopsdeck:preserve-scroll-anchor', { detail: { durationMs } }));
     const anchor = el.closest<HTMLElement>('[data-message-search-id], [data-mounted-msg-id], .desktop-message-with-tools') ?? el;
     const topBefore = anchor.getBoundingClientRect().top;
     return () => {
       if (!anchor.isConnected) return;
+      if (container.scrollHeight - container.clientHeight - container.scrollTop <= 140) return;
       const delta = anchor.getBoundingClientRect().top - topBefore;
       if (Math.abs(delta) > 0.5) container.scrollTop += delta;
     };
@@ -75,8 +78,10 @@ function InlineSourceReferencePreview({ reference, media, children, deferApprova
   useLayoutEffect(() => {
     const hasPreview = Boolean(preview);
     if (hasPreview && !hadPreviewRef.current) {
-      root.current?.closest<HTMLElement>('.message-selection-surface')
-        ?.dispatchEvent(new CustomEvent('agentopsdeck:preserve-scroll-anchor', { detail: { durationMs: 400 } }));
+      const container = root.current?.closest<HTMLElement>('.message-selection-surface');
+      if (container && container.scrollHeight - container.clientHeight - container.scrollTop > 140) {
+        container.dispatchEvent(new CustomEvent('agentopsdeck:preserve-scroll-anchor', { detail: { durationMs: 400 } }));
+      }
     }
     hadPreviewRef.current = hasPreview;
     const restore = pendingRestoreRef.current;
@@ -129,17 +134,18 @@ function InlineSourceReferencePreview({ reference, media, children, deferApprova
       <span className="source-inline-number" aria-hidden="true">{number}</span>{line || ' '}
     </span>;
   })}</code></span> : null;
-  // Unavailable local references render as compact inline chips so prose stays
-  // readable instead of breaking into repeated error bars; details/actions expand on click.
-  // In chat messages (deferApproval=true), approval prompts are consolidated into one bar
-  // below the message instead of repeating on every inline reference.
-  if (error) {
-    const showInlineApproval = canApprove && !deferApproval;
-    const expandedCard = details || showInlineApproval || Boolean(approvalError);
-    const statusLabel = tr(canApprove ? 'Preview permission required' : 'Preview unavailable');
+  // Unavailable or still-loading local references render as compact inline chips so
+  // streaming prose never flashes tall preview cards that abruptly collapse on 403/404.
+  // Only expand into the full .source-inline-card once preview content is confirmed.
+  if (error || !preview) {
+    const showInlineApproval = Boolean(error && canApprove && !deferApproval);
+    const expandedCard = Boolean(error && (details || showInlineApproval || approvalError));
+    const statusLabel = error
+      ? tr(canApprove ? 'Preview permission required' : 'Preview unavailable')
+      : tr(visible && key ? 'Loading source…' : 'Source preview');
     return <span
       ref={root}
-      className={`source-reference-unavailable${expandedCard ? ' is-expanded' : ''}${canApprove ? ' is-approvable' : ''}`}
+      className={`source-reference-unavailable${expandedCard ? ' is-expanded' : ''}${error && canApprove ? ' is-approvable' : ''}`}
       role="region"
       aria-label={tr('File reference {path}:{line}', reference)}
     >
@@ -171,9 +177,13 @@ function InlineSourceReferencePreview({ reference, media, children, deferApprova
       {showInlineApproval ? <span className="source-reference-grant-note">{tr('Read-only access to this file for up to one hour.')}</span> : null}
       {details ? <span className="source-reference-details">
         <span className="source-reference-file">{reference.path}:{reference.line}</span>
-        <span className="source-reference-message">{translate(error)} {!canApprove ? tr('For generated reports, ask for a download attachment instead of a local file link.') : tr('Read-only access to this file for up to one hour.')}</span>
+        {error ? (
+          <span className="source-reference-message">{translate(error)} {!canApprove ? tr('For generated reports, ask for a download attachment instead of a local file link.') : tr('Read-only access to this file for up to one hour.')}</span>
+        ) : (
+          <span className="source-reference-message">{statusLabel}</span>
+        )}
         <span className="source-reference-actions">
-          {canApprove && deferApproval ? (
+          {error && canApprove && deferApproval ? (
             <button
               type="button"
               className="source-reference-approve-inline"

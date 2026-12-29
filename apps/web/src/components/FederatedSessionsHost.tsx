@@ -104,6 +104,79 @@ import { FederatedNativeComposer, type FederatedAttachment } from './FederatedNa
 import { RemoteSessionControls } from './RemoteSessionControls';
 import { SessionHubAutoScrollContext } from './AutoScrollControl';
 import { ScheduledMessageButton, ScheduledMessagesBar, useSessionScheduledMessages } from './ScheduledMessageControls';
+import { SessionContextTokenPill } from './SessionContextTokenPill';
+import { SessionInputMap } from './SessionInputMap';
+import { activeToolProgressSummary, compactProgressLabel, isSessionBusy, runSyncNotice, sessionRunOutcome } from '../lib/live-session';
+
+function RemoteRunStatus({
+  session,
+  messages,
+}: {
+  session: SessionSummary;
+  messages: readonly ChatMessage[];
+}) {
+  const { t } = useI18n();
+  const [now, setNow] = useState(() => Date.now());
+  const busy = isSessionBusy(session);
+  const runtime = session.runtime;
+  const needsLiveClock = busy
+    || runtime?.phase === 'starting' || runtime?.phase === 'running' || runtime?.phase === 'waiting'
+    || runtime?.phase === 'finalizing' || runtime?.phase === 'unknown'
+    || runtime?.threadActivity === 'unknown' || runtime?.threadActivity === 'waiting'
+    || runtime?.sync === 'error' || runtime?.connection === 'disconnected';
+  useEffect(() => {
+    if (!needsLiveClock) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => {
+      if (!document.hidden) setNow(Date.now());
+    }, 1_000);
+    return () => window.clearInterval(timer);
+  }, [needsLiveClock]);
+  const notice = runSyncNotice(session, now, false);
+  const outcome = sessionRunOutcome(session);
+  const compactLabel = compactProgressLabel(session);
+  const rawLabel = compactLabel
+    || notice.executionLabel || notice.backgroundWorkLabel
+    || (runtime?.connection === 'connected' && runtime.threadActivity !== 'unknown' && notice.threadLabel)
+    || notice.errorLabel || notice.syncLabel || notice.connectionLabel
+    || notice.threadLabel
+    || (outcome === 'completed' ? 'Done · ready for your next message'
+      : outcome === 'failed' ? 'Run failed · review the response above'
+        : outcome === 'interrupted' ? 'Run interrupted'
+          : notice.progressLabel || (runtime?.phase === 'finalizing' ? 'Run finished · syncing final response…'
+            : runtime?.phase === 'unknown' || runtime?.threadActivity === 'unknown' ? 'Checking run state…'
+              : runtime?.phase === 'waiting' || runtime?.threadActivity === 'waiting' ? 'Waiting for approval or input'
+                : runtime?.phase === 'starting' ? 'Starting…' : busy ? 'Agent is working…' : runtime?.reason));
+  const activeTool = useMemo(
+    () => (rawLabel === 'Agent is working…' ? activeToolProgressSummary(session, messages) : undefined),
+    [rawLabel, session, messages],
+  );
+  const label = activeTool?.detail || rawLabel;
+  void t;
+  if (!label) return null;
+  const tone = outcome === 'failed' || notice.errorLabel
+    ? 'text-rose-600 dark:text-rose-400'
+    : busy || needsLiveClock
+      ? 'text-indigo-600 dark:text-indigo-300'
+      : 'text-slate-500 dark:text-slate-400';
+  return (
+    <span className={`inline-flex min-w-0 items-center gap-1.5 truncate text-[11px] font-medium ${tone}`} role="status">
+      <span
+        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+          outcome === 'failed' || notice.errorLabel
+            ? 'bg-rose-500'
+            : busy || needsLiveClock
+              ? 'animate-pulse bg-indigo-500'
+              : outcome === 'completed'
+                ? 'bg-emerald-500'
+                : 'bg-slate-400'
+        }`}
+        aria-hidden="true"
+      />
+      <span className="truncate">{translate(label)}</span>
+    </span>
+  );
+}
 
 export type FederatedSessionsData = {
   sessions: SessionSummary[];
@@ -150,6 +223,8 @@ function RemoteSessionPane({
   const [notice, setNotice] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeMatchIndex, setActiveMatchIndex] = useState(0);
+  const [inputMapJumpId, setInputMapJumpId] = useState<string>();
+  const inputMapJumpTimerRef = useRef<number | undefined>(undefined);
   const [showJumpLatest, setShowJumpLatest] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const stickBottomRef = useRef(true);
@@ -406,6 +481,30 @@ function RemoteSessionPane({
     scrollToBottom('auto', true);
   }, [scrollToBottom]);
 
+  const jumpToInputMessage = useCallback((messageId: string) => {
+    stickBottomRef.current = false;
+    setInputMapJumpId(messageId);
+  }, []);
+
+  useEffect(() => {
+    if (!inputMapJumpId) return;
+    const escaped = typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+      ? CSS.escape(inputMapJumpId)
+      : inputMapJumpId.replace(/["\\]/g, '\\$&');
+    const el = scrollRef.current?.querySelector<HTMLElement>(`[data-message-search-id="${escaped}"]`);
+    if (el) {
+      const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
+    }
+    if (inputMapJumpTimerRef.current !== undefined) window.clearTimeout(inputMapJumpTimerRef.current);
+    inputMapJumpTimerRef.current = window.setTimeout(() => {
+      setInputMapJumpId(current => (current === inputMapJumpId ? undefined : current));
+    }, 1800);
+    return () => {
+      if (inputMapJumpTimerRef.current !== undefined) window.clearTimeout(inputMapJumpTimerRef.current);
+    };
+  }, [inputMapJumpId]);
+
   const handleMediaLoad = useCallback(() => {
     if (autoScrollEnabled && stickBottomRef.current) {
       scrollToBottom('auto', false);
@@ -594,6 +693,7 @@ function RemoteSessionPane({
               <div
                 key={item.message.id}
                 data-message-search-id={item.message.id}
+                data-input-map-target={item.message.id === inputMapJumpId || undefined}
                 className={isActiveMatch
                   ? 'rounded-2xl bg-amber-100/75 ring-2 ring-amber-400'
                   : isMatch
@@ -606,11 +706,16 @@ function RemoteSessionPane({
           })}
         </div>
       </div>
+      <SessionInputMap
+        messages={visibleRemoteMessages}
+        scrollContainerRef={scrollRef}
+        onJumpToMessage={jumpToInputMessage}
+      />
       {showJumpLatest && (
         <button
           type="button"
           onClick={jumpToLatest}
-          className="absolute bottom-3 right-3 z-10 inline-flex items-center gap-1 rounded-full border border-slate-200/90 bg-white/95 px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-md backdrop-blur hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-200 dark:hover:bg-slate-800"
+          className="newer-messages-pill"
         >
           <ArrowDown size={13} aria-hidden="true" />
           <span>{t('Jump to latest messages')}</span>
@@ -624,7 +729,9 @@ function RemoteSessionPane({
     handleMediaLoad,
     handleRemoteScroll,
     history.historyLoading,
+    inputMapJumpId,
     items,
+    jumpToInputMessage,
     jumpToLatest,
     loadOlderMessagesNow,
     matchIds,
@@ -633,6 +740,7 @@ function RemoteSessionPane({
     olderHistoryTotal,
     showJumpLatest,
     t,
+    visibleRemoteMessages,
   ]);
 
   return (
@@ -656,6 +764,16 @@ function RemoteSessionPane({
           onRefreshSessions={onRefreshSessions}
         />
         {remoteMessagePane}
+        <div data-chat-activity className="session-activity-dock">
+          <div className="session-activity-status-slot">
+            <RemoteRunStatus session={session} messages={displayedMessages} />
+          </div>
+          <SessionContextTokenPill
+            session={session}
+            messages={displayedMessages}
+            loading={!history.hasServerSnapshot && !displayedMessages.length}
+          />
+        </div>
         <FederatedNativeComposer
           draft={draft}
           onDraftChange={setDraft}
@@ -769,7 +887,34 @@ export function FederatedSessionsHost({
         for (const group of state.groups ?? []) {
           for (const s of group.sessions ?? []) flat.push(s);
         }
-        const sessionsSig = JSON.stringify(flat.map(s => [s.sessionKey, s.title, s.status, s.hasActiveRun, s.model, s.lastActiveAt]));
+        const sessionsSig = JSON.stringify(flat.map(s => [
+          s.sessionKey,
+          s.title,
+          s.status,
+          s.hasActiveRun,
+          s.model,
+          s.lastActiveAt,
+          s.totalTokens,
+          s.estimatedTokens,
+          s.inputTokens,
+          s.outputTokens,
+          s.contextTokens,
+          s.contextUsedTokens,
+          s.contextSampleBasis,
+          s.runStartedAt,
+          s.runCompletedAt,
+          s.pinned,
+          s.thinkingLevel,
+          s.structuredStatus?.displayStatus,
+          s.runtime?.phase,
+          s.runtime?.reason,
+          s.runtime?.sync,
+          s.runtime?.threadActivity,
+          s.runtime?.connection,
+          s.runtime?.turnId,
+          s.runtime?.operation,
+          s.runtime?.executionProtection?.state,
+        ]));
         if (sessionsSig !== lastSessionsSig) {
           lastSessionsSig = sessionsSig;
           setSessions(flat);

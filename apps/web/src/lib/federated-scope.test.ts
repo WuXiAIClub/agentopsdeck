@@ -77,7 +77,16 @@ test('federated source previews, approval bar, and file change record route thro
   assert.match(hostSrc, /err instanceof ApiResponseError[\s\S]{0,400}\$\{base\}\$\{detail\}/);
 
   const hubSrc = readFileSync('src/components/WorkspaceSessionHub.tsx', 'utf8');
-  assert.match(hubSrc, /federatedBinding \? \[\] : buildHubSessionGroups/);
+  assert.doesNotMatch(hubSrc, /federatedBinding \? \[\] : buildHubSessionGroups/);
+  const viewSrc = readFileSync('src/components/SessionWorkspaceView.tsx', 'utf8');
+  assert.match(viewSrc, /<LocalWorkspacePreferencesProvider[\s\S]{0,400}<WorkspaceSessionHub[\s\S]{0,400}onCardConfigChange=/);
+  assert.match(hostSrc, /SessionInputMap/);
+  assert.match(hostSrc, /SessionContextTokenPill/);
+  assert.match(hostSrc, /RemoteRunStatus/);
+  assert.match(hostSrc, /newer-messages-pill/);
+  const composerSrc = readFileSync('src/components/FederatedNativeComposer.tsx', 'utf8');
+  assert.match(composerSrc, /getSpeechRecognitionConstructor/);
+  assert.match(composerSrc, /<Mic size=\{18\}/);
 });
 
 test('remote federated and mounted views render live trailing toolGroup timelines', () => {

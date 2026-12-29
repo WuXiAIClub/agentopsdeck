@@ -236,7 +236,7 @@ export function useChatAutoScroll({ containerRef, followingRef, enabled, selecti
     const observer = new ResizeObserver(() => {
       const state = current.current;
       const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      if (now < scrollAnchorSuppressUntilRef.current) {
+      if (!followingRef.current && now < scrollAnchorSuppressUntilRef.current) {
         previousPositionRef.current = position(container);
         if (container.clientHeight > 0) {
           state.onMessagesBelowChange(bottomGap(container) > BOTTOM_ZONE_PX);

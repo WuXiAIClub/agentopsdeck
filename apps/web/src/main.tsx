@@ -3237,7 +3237,7 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
     return () => {
       if (inputMapJumpTimerRef.current !== undefined) window.clearTimeout(inputMapJumpTimerRef.current);
     };
-  }, [inputMapJumpId, desktopRenderItems.length]);
+  }, [inputMapJumpId]);
 
   useEffect(() => {
     scrollToBottom();
