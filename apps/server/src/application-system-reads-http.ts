@@ -121,7 +121,7 @@ export function registerApplicationSystemReadsHttp(app: Hono, deps: SystemReadDe
             body: JSON.stringify(parsed),
             signal: c.req.raw.signal,
           });
-        } else if ((c.req.method === 'POST' || c.req.method === 'PUT') && (c.req.path === '/api/system/update/apply' || c.req.path === '/api/system/update/check' || c.req.path === '/api/system/update/schedule')) {
+        } else if ((c.req.method === 'POST' || c.req.method === 'PUT') && (c.req.path === '/api/system/update/apply' || c.req.path === '/api/system/update/restart' || c.req.path === '/api/system/update/check' || c.req.path === '/api/system/update/schedule')) {
           const rawContentType = c.req.header('content-type') ?? '';
           let parsed: unknown = {};
           if (rawContentType.includes('application/json')) {
@@ -344,6 +344,50 @@ export function registerApplicationSystemReadsHttp(app: Hono, deps: SystemReadDe
       return context.json({ error: 'self_update_schedule_failed' }, 500);
     }
   };
+  original.post('/api/system/update/restart', async context => {
+    const check = originals.get(context.req.raw);
+    if (!deps.commands || !available() || !check) {
+      return context.json({ error: 'self_update_unavailable' }, 503);
+    }
+    let rawBody: unknown = {};
+    try {
+      rawBody = await context.req.json();
+    } catch {
+      rawBody = {};
+    }
+    const parsed = parseAodSelfUpdateApplyRequest(rawBody);
+    if (!parsed) {
+      return context.json({ error: 'invalid_self_update_request' }, 400);
+    }
+    try {
+      const result = await deps.commands.run(context.req.raw, {
+        action: 'settings',
+        runtime: 'openclaw',
+        resource: 'aod-self-restart',
+        commandKey: randomUUID(),
+        payloadDigest: createHash('sha256').update(JSON.stringify(parsed)).digest('hex'),
+      }, async scope => {
+        await scope.authorize('prepare');
+        await check();
+        scope.local();
+        await scope.authorize('effect');
+        await check();
+        scope.local();
+        return selfUpdate.startRestart(parsed);
+      });
+      return context.json(result, 202);
+    } catch (error) {
+      if (error instanceof AodSelfUpdateError) {
+        return context.json({ error: error.code, message: error.message, update: selfUpdate.snapshot() }, error.status);
+      }
+      if (error instanceof ApplicationCommandScopeError || error instanceof ReadRequestError) {
+        const status = error instanceof ReadRequestError ? error.status
+          : error.code === 'unauthorized' ? 403 : error.code === 'cancelled' ? 408 : error.code === 'invalid' ? 400 : 503;
+        return context.json({ error: 'self_update_unauthorized' }, status);
+      }
+      return context.json({ error: 'self_update_failed' }, 500);
+    }
+  });
   original.put('/api/system/update/schedule', handleUpdateSchedule);
   original.post('/api/system/update/schedule', handleUpdateSchedule);
   for (const route of ['/api/health', '/api/config/debug', '/api/gateway/status', '/api/antigravity/usage', '/api/antigravity/quota-guard', '/api/antigravity/session-quota-budget', '/api/git/accounts', '/api/git/repo-status', '/api/system/update/status']) app.get(route, dispatch);
@@ -353,6 +397,7 @@ export function registerApplicationSystemReadsHttp(app: Hono, deps: SystemReadDe
   if (deps.commands) {
     app.post('/api/gateway/restart', dispatch);
     app.post('/api/system/update/apply', dispatch);
+    app.post('/api/system/update/restart', dispatch);
     app.put('/api/system/update/schedule', dispatch);
     app.post('/api/system/update/schedule', dispatch);
   }

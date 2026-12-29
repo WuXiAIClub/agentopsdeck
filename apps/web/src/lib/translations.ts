@@ -4195,6 +4195,12 @@ export const chinese = {
   "5h": "5h",
   "W": "周",
   "Hidden": "隐藏",
+  "Safe restart": "安全重启",
+  "Restart Hub": "重启 Hub",
+  "Restart Hub service?": "确定安全重启 Hub 服务？",
+  "The server will wait for active (non-detached) agent runs to finish before restarting, and save any remaining sessions for automatic resume.": "服务端将等待非独立守护进程的运行中任务完成后再重启，并将剩余会话记录至自动恢复清单。",
+  "Restart Connector “{name}”?": "确定安全重启 Connector「{name}」？",
+  "Remote Connector restart failed": "远端 Connector 重启失败",
 } as const;
 
 export type TranslationKey = keyof typeof chinese;

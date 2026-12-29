@@ -184,11 +184,26 @@ const SAFE_ENV_KEYS = new Set([
   'NODE_OPTIONS',
   'COREPACK_HOME',
   'PNPM_HOME',
+  'HTTP_PROXY',
+  'HTTPS_PROXY',
+  'ALL_PROXY',
+  'NO_PROXY',
+  'http_proxy',
+  'https_proxy',
+  'all_proxy',
+  'no_proxy',
+  'GIT_SSL_CAINFO',
+  'SSL_CERT_FILE',
+  'SSL_CERT_DIR',
+  'NODE_EXTRA_CA_CERTS',
+  'npm_config_proxy',
+  'npm_config_https_proxy',
+  'npm_config_noproxy',
 ]);
 
 const SAFE_RESTART_UNIT_RE = /^[A-Za-z0-9_.@-]{1,128}$/;
 
-function filteredCommandEnv(envOverrides?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+export function filteredCommandEnv(envOverrides?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
     GIT_TERMINAL_PROMPT: '0',
     CI: 'true',
@@ -1176,6 +1191,81 @@ export class AodSelfUpdateService {
 
     this.activeCheck = run;
     return run;
+  }
+
+  startRestart(options: Pick<AodSelfUpdateApplyRequest, 'forceRestart' | 'drainTimeoutMs' | 'autoResumeOnTimeout'> = {}): { accepted: true; jobId: string; update: AodSelfUpdateSnapshot } {
+    if (this.closed) throw new AodSelfUpdateError(503, 'server_draining', 'Server is shutting down');
+    const unit = this.config.systemdUnit;
+    if (!unit || !SAFE_RESTART_UNIT_RE.test(unit)) {
+      throw new AodSelfUpdateError(409, 'self_update_restart_unavailable', 'No safe restart service unit is configured');
+    }
+    if (this.activeJob || this.activeCheck) {
+      if (this.state.phase === 'draining' && options.forceRestart === true) {
+        this.requestForceRestart();
+        return { accepted: true, jobId: this.state.jobId ?? randomUUID(), update: this.snapshot() };
+      }
+      throw new AodSelfUpdateError(409, 'update_already_running', 'An update or check is already in progress');
+    }
+    const jobId = randomUUID();
+    const startedAt = this.now();
+    this.state = {
+      ...this.state,
+      phase: 'draining',
+      jobId,
+      startedAt,
+      logs: [],
+    };
+    delete this.state.finishedAt;
+    delete this.state.error;
+    delete this.state.targetCommit;
+    delete this.state.stagedReleaseDir;
+    delete this.state.drainingActiveRuns;
+    delete this.state.drainStartedAt;
+    delete this.state.drainTimeoutMs;
+    this.appendLog(`Starting safe restart of ${unit} (job ${jobId.slice(0, 8)}).`);
+    this.persistState();
+
+    const job = this.executeRestart(unit, options).finally(() => {
+      if (this.activeJob === job) this.activeJob = undefined;
+    });
+    this.activeJob = job;
+    return { accepted: true, jobId, update: this.snapshot() };
+  }
+
+  private async executeRestart(unit: string, options: Pick<AodSelfUpdateApplyRequest, 'forceRestart' | 'drainTimeoutMs' | 'autoResumeOnTimeout'>): Promise<void> {
+    try {
+      const remainingActive = await this.waitForGracefulDrain(options);
+      if (this.closed) return;
+      if (remainingActive.length > 0 && options.autoResumeOnTimeout !== false) {
+        const interruptedAt = this.now();
+        const ledgerEntries: RestartResumeLedgerEntry[] = remainingActive.map(session => ({
+          sessionKey: session.sessionKey,
+          ...(session.runtime ? { runtime: session.runtime } : {}),
+          ...(session.title ? { title: session.title } : {}),
+          interruptedAt,
+          ...(this.state.jobId ? { jobId: this.state.jobId } : {}),
+        }));
+        await this.writeResumeLedger(ledgerEntries, this.state.jobId);
+        this.appendLog(`Saved ${ledgerEntries.length} active session(s) to post-restart auto-resume ledger.`);
+      }
+      delete this.state.drainingActiveRuns;
+      delete this.state.drainStartedAt;
+      delete this.state.drainTimeoutMs;
+      delete this.state.targetCommit;
+      this.state.phase = 'restarting';
+      this.appendLog(`Scheduling safe restart of ${unit}…`);
+      this.persistState();
+      await this.pendingPersist;
+      this.scheduleRestart(unit);
+    } catch (error) {
+      if (this.closed) return;
+      const message = extractCommandFailureMessage(error);
+      this.state.phase = 'failed';
+      this.state.finishedAt = this.now();
+      this.state.error = message;
+      this.appendLog(`Restart failed: ${message}`);
+      this.persistState();
+    }
   }
 
   startUpdate(options: AodSelfUpdateApplyRequest = {}): { accepted: true; jobId: string; update: AodSelfUpdateSnapshot } {

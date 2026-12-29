@@ -1297,6 +1297,19 @@ export const api = {
     ...(signal ? { signal } : {}),
     timeoutMs: 25_000,
   }),
+  restartSystem: (
+    options: Pick<import('@agentopsdeck/shared').AodSelfUpdateApplyRequest, 'forceRestart' | 'drainTimeoutMs' | 'autoResumeOnTimeout'> = {},
+    signal?: AbortSignal,
+  ) => json<{
+    accepted: true;
+    jobId: string;
+    update: import('@agentopsdeck/shared').AodSelfUpdateSnapshot;
+  }>('/api/system/update/restart', {
+    method: 'POST',
+    body: JSON.stringify(options),
+    ...(signal ? { signal } : {}),
+    timeoutMs: 25_000,
+  }),
   updateSystemUpdateSchedule: (
     policy: import('@agentopsdeck/shared').AodAutoUpdateSchedulePolicy,
     signal?: AbortSignal,
@@ -1623,6 +1636,21 @@ export const api = {
   ) =>
     json<{ accepted: boolean; update: import('@agentopsdeck/shared').AodSelfUpdateSnapshot }>(
       `/api/hub/v1/connections/${encodeURIComponent(id)}/self-update/apply`,
+      {
+        method: 'POST',
+        headers: { 'x-agentopsdeck-recovery-scope': scope },
+        body: JSON.stringify({ ...payload, idempotencyKey: key }),
+        timeoutMs: 30_000,
+      },
+    ),
+  hubSelfUpdateRestart: (
+    id: string,
+    key: string,
+    scope: string,
+    payload: Pick<import('@agentopsdeck/shared').AodSelfUpdateApplyRequest, 'forceRestart' | 'drainTimeoutMs' | 'autoResumeOnTimeout'> = {},
+  ) =>
+    json<{ accepted: boolean; update: import('@agentopsdeck/shared').AodSelfUpdateSnapshot }>(
+      `/api/hub/v1/connections/${encodeURIComponent(id)}/self-update/restart`,
       {
         method: 'POST',
         headers: { 'x-agentopsdeck-recovery-scope': scope },

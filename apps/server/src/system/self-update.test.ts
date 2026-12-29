@@ -19,6 +19,7 @@ import {
   AodSelfUpdateError,
   AodSelfUpdateService,
   ensureBuildNodeOptions,
+  filteredCommandEnv,
   parseLsRemoteTags,
   type SelfUpdateCommandResult,
 } from './self-update.js';
@@ -988,6 +989,109 @@ test('AodSelfUpdateService scheduled idle auto-update persists policy, waits for
     assert.equal(reloaded.snapshot().autoUpdateSchedule?.policy.enabled, true);
     assert.equal(reloaded.snapshot().autoUpdateSchedule?.policy.idleMinMinutes, 10);
     reloaded.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('filteredCommandEnv forwards proxy and CA env vars while stripping secrets', () => {
+  const keys = [
+    'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY',
+    'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy',
+    'GIT_SSL_CAINFO', 'SSL_CERT_FILE', 'NODE_EXTRA_CA_CERTS',
+    'AOD_ACCESS_KEY', 'AOD_HUB_VAULT_SECRET', 'OPENAI_API_KEY',
+  ] as const;
+  const saved = new Map<string, string | undefined>();
+  for (const key of keys) saved.set(key, process.env[key]);
+  try {
+    process.env.HTTP_PROXY = 'http://proxy.example.invalid:8080';
+    process.env.HTTPS_PROXY = 'http://proxy.example.invalid:8443';
+    process.env.ALL_PROXY = 'socks5://proxy.example.invalid:1080';
+    process.env.NO_PROXY = 'localhost,127.0.0.1';
+    process.env.http_proxy = 'http://lower.example.invalid:8080';
+    process.env.https_proxy = 'http://lower.example.invalid:8443';
+    process.env.all_proxy = 'socks5://lower.example.invalid:1080';
+    process.env.no_proxy = '.local';
+    process.env.GIT_SSL_CAINFO = '/etc/ssl/example.pem';
+    process.env.SSL_CERT_FILE = '/etc/ssl/certs/ca-certificates.crt';
+    process.env.NODE_EXTRA_CA_CERTS = '/etc/ssl/extra.pem';
+    process.env.AOD_ACCESS_KEY = 'secret-access-key';
+    process.env.AOD_HUB_VAULT_SECRET = 'secret-vault';
+    process.env.OPENAI_API_KEY = 'sk-secret';
+
+    const env = filteredCommandEnv();
+    assert.equal(env.GIT_TERMINAL_PROMPT, '0');
+    assert.equal(env.CI, 'true');
+    assert.equal(env.HTTP_PROXY, 'http://proxy.example.invalid:8080');
+    assert.equal(env.HTTPS_PROXY, 'http://proxy.example.invalid:8443');
+    assert.equal(env.ALL_PROXY, 'socks5://proxy.example.invalid:1080');
+    assert.equal(env.NO_PROXY, 'localhost,127.0.0.1');
+    assert.equal(env.http_proxy, 'http://lower.example.invalid:8080');
+    assert.equal(env.https_proxy, 'http://lower.example.invalid:8443');
+    assert.equal(env.all_proxy, 'socks5://lower.example.invalid:1080');
+    assert.equal(env.no_proxy, '.local');
+    assert.equal(env.GIT_SSL_CAINFO, '/etc/ssl/example.pem');
+    assert.equal(env.SSL_CERT_FILE, '/etc/ssl/certs/ca-certificates.crt');
+    assert.equal(env.NODE_EXTRA_CA_CERTS, '/etc/ssl/extra.pem');
+    assert.equal(env.AOD_ACCESS_KEY, undefined);
+    assert.equal(env.AOD_HUB_VAULT_SECRET, undefined);
+    assert.equal(env.OPENAI_API_KEY, undefined);
+  } finally {
+    for (const [key, value] of saved) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test('startRestart rejects without unit and clears targetCommit when scheduling restart', async () => {
+  const dir = createTempDir();
+  try {
+    const noUnit = new AodSelfUpdateService({
+      config: {
+        enabled: true,
+        repoDir: dir,
+        remote: 'origin',
+        branch: 'dev',
+        releasesDir: undefined,
+        currentSymlink: undefined,
+        systemdUnit: undefined,
+        stateFile: join(dir, 'no-unit-state.json'),
+        ignoreScripts: false,
+        autoCheckIntervalMs: 0,
+      },
+    });
+    assert.throws(
+      () => noUnit.startRestart(),
+      (err: unknown) => err instanceof AodSelfUpdateError && err.status === 409 && err.code === 'self_update_restart_unavailable',
+    );
+
+    const restartedUnits: string[] = [];
+    const stateFile = join(dir, 'restart-state.json');
+    writeFileSync(stateFile, JSON.stringify({ phase: 'succeeded', targetCommit: 'deadbeef1234', logs: [] }));
+    const svc = new AodSelfUpdateService({
+      config: {
+        enabled: true,
+        repoDir: dir,
+        remote: 'origin',
+        branch: 'dev',
+        releasesDir: undefined,
+        currentSymlink: undefined,
+        systemdUnit: 'agentopsdeck.service',
+        stateFile,
+        ignoreScripts: false,
+        autoCheckIntervalMs: 0,
+      },
+      getActiveSessions: async () => [],
+      scheduleRestart: unit => { restartedUnits.push(unit); },
+    });
+    const res = svc.startRestart();
+    assert.equal(res.accepted, true);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    assert.deepEqual(restartedUnits, ['agentopsdeck.service']);
+    const persisted = JSON.parse(readFileSync(stateFile, 'utf8')) as { phase?: string; targetCommit?: string };
+    assert.equal(persisted.phase, 'restarting');
+    assert.equal(persisted.targetCommit, undefined);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
