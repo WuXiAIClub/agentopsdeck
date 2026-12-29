@@ -47271,8 +47271,8 @@
     },
     {
       "path": "apps/web/src/components/AnchoredPanel.tsx",
-      "size": 1819,
-      "sha256": "2bf88213144c0983a6a013ccac93186f1bfa8b9698e3ef513137d1eadae42748",
+      "size": 2277,
+      "sha256": "0edb2e5ddf68c8da9f1ad38f20500bf62e4e73249196a72acf5cd68c08d797a6",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -48557,8 +48557,8 @@
     },
     {
       "path": "apps/web/src/components/ScheduledMessageControls.tsx",
-      "size": 17961,
-      "sha256": "f83e037c6abf9cf13e400820ada2cd3e58170b6e0dea1048c8821a62f82b37e7",
+      "size": 26933,
+      "sha256": "a6b5c1eafe1e335017fc0c1be42132c411d1ed8221c7835deb80de06a7340db6",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -52560,8 +52560,8 @@
     },
     {
       "path": "apps/web/src/lib/federated-scope.test.ts",
-      "size": 8841,
-      "sha256": "cc8863e20d94a849c13f2968f9a1ca2fd1e8e2c6272c57d7084ecfccd214cc1f",
+      "size": 9379,
+      "sha256": "f83e37d1f405759c3e9da2fd71f6304f5138ff681c9fb39d8799768edfc464ce",
       "module": "web",
       "kind": "test",
       "depth": "semantic",
@@ -57552,8 +57552,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 358267,
-      "sha256": "6f58f027a8380ab3732b88cc75ef18a95b8e345a4923e69d11f4f89c13b94e21",
+      "size": 358459,
+      "sha256": "3c851cb2d41fb92e86873b134c52fe2e13362e3bc86e62f1b937a83f54a6cd58",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
