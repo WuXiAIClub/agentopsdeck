@@ -104,6 +104,7 @@ export type AodSelfUpdateSnapshot = {
   lastCheckedAt?: number;
   targetCommit?: string;
   stagedReleaseDir?: string;
+  draining?: boolean;
   drainingActiveRuns?: number;
   drainStartedAt?: number;
   drainTimeoutMs?: number;
@@ -128,6 +129,10 @@ export type AodSelfUpdateApplyRequest = {
 
 export type AodSelfUpdateCheckRequest = {
   channel?: AodReleaseChannel;
+};
+
+export type AodSelfUpdateDrainRequest = {
+  drainTimeoutMs?: number;
 };
 
 export const AOD_SELF_UPDATE_ACTIVE_PHASES: readonly AodSelfUpdatePhase[] = [
@@ -275,6 +280,23 @@ export function parseAodSelfUpdateCheckRequest(raw: unknown): AodSelfUpdateCheck
   if (obj.channel !== undefined) {
     if (!isAodReleaseChannel(obj.channel)) return undefined;
     out.channel = obj.channel;
+  }
+  return out;
+}
+
+export function parseAodSelfUpdateDrainRequest(raw: unknown): AodSelfUpdateDrainRequest | undefined {
+  if (raw === undefined || raw === null) return {};
+  if (typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  for (const key of Object.keys(obj)) {
+    if (key !== 'drainTimeoutMs') return undefined;
+  }
+  const out: AodSelfUpdateDrainRequest = {};
+  if (obj.drainTimeoutMs !== undefined) {
+    if (typeof obj.drainTimeoutMs !== 'number' || !Number.isFinite(obj.drainTimeoutMs) || obj.drainTimeoutMs < 0 || obj.drainTimeoutMs > 3_600_000) {
+      return undefined;
+    }
+    out.drainTimeoutMs = Math.round(obj.drainTimeoutMs);
   }
   return out;
 }

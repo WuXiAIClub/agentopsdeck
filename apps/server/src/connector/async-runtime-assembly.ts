@@ -196,6 +196,12 @@ export async function createAsyncRuntimeAssembly(options: AsyncRuntimeAssemblyOp
     };
     return {
       codex, sdk, hermes, openclaw, media, agents, http, start, close, pauseQueueWorkers,
+      setDrainHold: (active: boolean) => {
+        codex.setDrainHold(active);
+        sdk.setDrainHold(active);
+        hermes.setDrainHold(active);
+        openclaw.setDrainHold(active);
+      },
       gatewayObserver: openclaw.gatewayObserver,
       get state() { return state; },
       get ready() { return state === 'ready' && !pause && (!codex.enabled || codex.status().available)

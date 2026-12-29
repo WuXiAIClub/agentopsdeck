@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { dirname, join } from 'node:path';
-import { AGENTOPSDECK_BUILD, AOD_MODEL_SET_ID, CONNECTOR_PROTOCOL, MAX_MESSAGE_CHARS, parseAntigravitySessionQuotaBudgetPolicy, parseAntigravityWeeklyQuotaGuardPolicy, parseAodAutoUpdateSchedulePolicy, parseAodSelfUpdateApplyRequest, parseAodSelfUpdateCheckRequest, type AgentSummary, type ConnectorCapabilities } from '@agentopsdeck/shared';
+import { AGENTOPSDECK_BUILD, AOD_MODEL_SET_ID, CONNECTOR_PROTOCOL, MAX_MESSAGE_CHARS, parseAntigravitySessionQuotaBudgetPolicy, parseAntigravityWeeklyQuotaGuardPolicy, parseAodAutoUpdateSchedulePolicy, parseAodSelfUpdateApplyRequest, parseAodSelfUpdateCheckRequest, parseAodSelfUpdateDrainRequest, type AgentSummary, type ConnectorCapabilities, type SessionSummary } from '@agentopsdeck/shared';
 import { normalizeAntigravityBudgetSessionKey } from '../antigravity/session-quota-budget.js';
 import { ReadRequestError } from '../lifecycle/read-request-owner.js';
 import { isOpenClawCliAvailable } from '../openclaw/cli.js';
@@ -101,6 +101,25 @@ export type AsyncConnectorSurfaceOptions = {
  * synchronous SQL fallback, second token writer or unknown-effect replay.
  * Remaining legacy consumers still have to join before default-root cutover.
  * Constructing this surface does not activate any native executor. */
+/** Determines whether a session has an actively running in-flight turn that
+ * must finish before a graceful restart. Excludes stale `unknown` outcomes
+ * (which never finish on their own) and parked Antigravity quota waits. */
+export function isSessionActiveForDrain(session: SessionSummary): boolean {
+  const phase = session.runtime?.phase;
+  if (phase === 'unknown' || phase === 'completed' || phase === 'failed' || phase === 'interrupted') {
+    return false;
+  }
+  if (phase === 'waiting' && session.quotaWait) {
+    return false;
+  }
+  if (phase === 'starting' || phase === 'running' || phase === 'finalizing' || phase === 'waiting') {
+    return true;
+  }
+  if (session.status === 'unknown') return false;
+  if (session.status === 'waiting' && session.quotaWait) return false;
+  return session.hasActiveRun === true || session.status === 'running' || session.status === 'waiting';
+}
+
 export async function createAsyncConnectorSurface(options: AsyncConnectorSurfaceOptions) {
   const { owner, config } = options, diagnostics = options.diagnostics ?? performanceDiagnostics;
   // This dependency belongs to the acquired surface, not to a mutable caller
@@ -288,7 +307,7 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
     const app = new Hono();
     const listActiveSessionsForDrain = () => deck.getSessionsState().groups
       .flatMap(group => group.sessions)
-      .filter(session => session.hasActiveRun || session.status === 'running')
+      .filter(isSessionActiveForDrain)
       .map(session => ({
         sessionKey: session.sessionKey,
         ...(session.source ? { runtime: session.source } : {}),
@@ -355,6 +374,8 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
     selfUpdate = new AodSelfUpdateService({
       config: config.selfUpdate,
       getActiveSessions: listActiveSessionsForDrain,
+      onDrainStart: () => assembly?.setDrainHold(true),
+      onDrainEnd: () => assembly?.setDrainHold(false),
       getDetachedRuntimes: () => {
         const codexConfigured = Boolean(config.codex.daemonSocket || config.codex.daemonUrl);
         const antigravityConfigured = Boolean(config.antigravity?.daemonSocket || config.antigravity?.daemonUrl);
@@ -419,6 +440,7 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
       }
     });
     http = registerAsyncRuntimeHttp(app, nodeId, { ...assembly.http, sessionReads: { reads }, control, available: ready,
+      draining: () => selfUpdate?.isDraining() === true,
       beforeRoutes: () => {
         maintenance = createAsyncConnectorMaintenance(app, { owner, nodeId, config, runtimes: assembly!, deck,
           available: ready, pauseRefresh: refreshes.pause, diagnostics });
@@ -556,11 +578,72 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
       try {
         return await surfaceRoutes.run(async () => {
           const handle = await authority!.begin(c.req.raw, 'sessions:read');
+          const activeSessions = selfUpdate!.isDraining() ? await selfUpdate!.refreshDrainStatus() : undefined;
           await handle.check();
-          return c.json({ update: selfUpdate!.snapshot() });
+          return c.json({
+            update: selfUpdate!.snapshot(),
+            ...(activeSessions ? { activeSessions } : {}),
+          });
         });
       } catch (error) {
         const res = authFailure(error, 'sessions:read');
+        return c.json({ error: res.error }, res.status);
+      }
+    });
+    app.post(`${base}/self-update/drain`, async c => {
+      c.header('Cache-Control', 'no-store');
+      try {
+        return await surfaceRoutes.run(async () => {
+          const writer = await control!.writeScope(c.req.raw, 'connector:update');
+          let rawBody: unknown = {};
+          try {
+            rawBody = await readJsonBody(c.req.raw, 8192);
+          } catch (error) {
+            if (error instanceof HTTPException && error.status === 413) throw error;
+            rawBody = {};
+          }
+          assertLive();
+          await writer.check();
+          assertLive();
+          const parsed = parseAodSelfUpdateDrainRequest(rawBody);
+          if (!parsed) {
+            return c.json({ error: 'invalid_self_update_request' }, 400);
+          }
+          try {
+            const drained = await selfUpdate!.beginDrain(parsed);
+            return c.json(drained);
+          } catch (error) {
+            if (error instanceof AodSelfUpdateError) {
+              return c.json({ error: error.code, message: error.message, update: selfUpdate!.snapshot() }, error.status);
+            }
+            return c.json({ error: 'self_update_drain_failed', update: selfUpdate!.snapshot() }, 503);
+          }
+        });
+      } catch (error) {
+        if (error instanceof HTTPException && [400, 413].includes(error.status)) return error.getResponse();
+        const res = authFailure(error, 'connector:update');
+        return c.json({ error: res.error }, res.status);
+      }
+    });
+    app.post(`${base}/self-update/drain/cancel`, async c => {
+      c.header('Cache-Control', 'no-store');
+      try {
+        return await surfaceRoutes.run(async () => {
+          const writer = await control!.writeScope(c.req.raw, 'connector:update');
+          assertLive();
+          await writer.check();
+          assertLive();
+          try {
+            return c.json(selfUpdate!.cancelDrain());
+          } catch (error) {
+            if (error instanceof AodSelfUpdateError) {
+              return c.json({ error: error.code, message: error.message, update: selfUpdate!.snapshot() }, error.status);
+            }
+            return c.json({ error: 'self_update_drain_cancel_failed', update: selfUpdate!.snapshot() }, 503);
+          }
+        });
+      } catch (error) {
+        const res = authFailure(error, 'connector:update');
         return c.json({ error: res.error }, res.status);
       }
     });

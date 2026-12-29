@@ -227,6 +227,9 @@ export class AsyncOpenClawApplication {
     }
   }
   wake() { if (this.ready) this.queue.wake(); }
+  setDrainHold(active: boolean) {
+    this.queue.setDrainHold(active);
+  }
   /** Pauses NEW execution/file effects; original stop and receipt reads remain
    * available. This is not proof that the native run has ended. */
   pauseQueueWorker(): AdmissionPause {

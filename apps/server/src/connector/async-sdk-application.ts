@@ -64,6 +64,7 @@ type Runtime = ConnectorAgentLifecycle & {
   refreshSession(key: string, options: { fresh: true }): Promise<void>;
   isSessionHistoryReady(key: string): boolean;
   inspectMaintenance(): ReturnType<ReturnType<typeof createAsyncClaudeConnectorRuntime>['inspectMaintenance']>;
+  setDrainHold?(active: boolean): void;
 };
 export type AsyncSdkApplicationOptions = {
   owner: Pick<AsyncConnectorOwner, 'command' | 'runtimeOwnerFile'>;
@@ -273,6 +274,11 @@ export class AsyncSdkApplication {
     }));
   };
   get agents(): readonly ConnectorAgentLifecycle[] { return [this.claude, this.copilot, this.antigravity].filter((value): value is Runtime => !!value); }
+  setDrainHold(active: boolean): void {
+    this.claude?.setDrainHold?.(active);
+    this.copilot?.setDrainHold?.(active);
+    this.antigravity?.setDrainHold?.(active);
+  }
   cancelAntigravityQuotaWait(key: string): boolean {
     if (this.closed || !this.antigravity) return false;
     try {

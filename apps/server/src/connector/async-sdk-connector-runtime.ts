@@ -15,6 +15,7 @@ type Owned<R extends SdkAgentId> = ConnectorAgentLifecycle & {
   refreshDirectory(): Promise<void>;
   refreshProjection(): Promise<void>;
   inspectMaintenance(): Promise<Facts>;
+  setDrainHold?(active: boolean): void;
 };
 type Pause = { lease: AdmissionPause; original?: AdmissionPause; complete: boolean; originalDrain?: Promise<void> };
 const unavailable = () => Error('SDK asynchronous runtime unavailable; original ownership retained');
@@ -30,6 +31,7 @@ export class AsyncSdkConnectorRuntime<R extends SdkAgentId, O extends Owned<R>> 
   private acquisition: Promise<void> | undefined;
   private startup: Promise<void> | undefined;
   private pause: Pause | undefined;
+  private drainHold = false;
   private ownedClose: Promise<void> | undefined;
   private closing: Promise<void> | undefined;
 
@@ -50,6 +52,7 @@ export class AsyncSdkConnectorRuntime<R extends SdkAgentId, O extends Owned<R>> 
       const original = await this.createOwner();
       this.owned = original;
       if (this.closed) { await this.closeOwned(); return; }
+      if (this.drainHold) original.setDrainHold?.(true);
       if (this.pause) this.bindPause(this.pause);
       else this.start();
       this.observe(6, false);
@@ -179,6 +182,10 @@ export class AsyncSdkConnectorRuntime<R extends SdkAgentId, O extends Owned<R>> 
     // Freeze an already-created runtime synchronously, not after a microtask.
     this.bindPause(pause);
     return pause.lease;
+  }
+  setDrainHold(active: boolean): void {
+    this.drainHold = active;
+    this.owned?.setDrainHold?.(active);
   }
   async inspectMaintenance(): Promise<Awaited<ReturnType<O['inspectMaintenance']>> & { assertCurrent(): void }> {
     if (this.closed || this.faulted) throw unavailable();

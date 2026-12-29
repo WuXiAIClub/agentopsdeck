@@ -95,11 +95,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 163
+            "line": 164
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 393
+            "line": 476
           }
         ],
         "x-aod-raw-path": "/api/antigravity/quota-guard",
@@ -121,11 +121,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 172
+            "line": 173
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 394
+            "line": 477
           }
         ],
         "x-aod-raw-path": "/api/antigravity/quota-guard",
@@ -149,11 +149,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 189
+            "line": 190
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 393
+            "line": 476
           }
         ],
         "x-aod-raw-path": "/api/antigravity/session-quota-budget",
@@ -175,11 +175,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 197
+            "line": 198
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 395
+            "line": 478
           }
         ],
         "x-aod-raw-path": "/api/antigravity/session-quota-budget",
@@ -203,11 +203,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 156
+            "line": 157
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 393
+            "line": 476
           }
         ],
         "x-aod-raw-path": "/api/antigravity/usage",
@@ -541,7 +541,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 393
+            "line": 476
           },
           {
             "file": "apps/server/src/routes/system.ts",
@@ -748,7 +748,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 803
+            "line": 886
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -774,7 +774,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 826
+            "line": 909
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -802,7 +802,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 918
+            "line": 1001
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -830,7 +830,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 865
+            "line": 948
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -856,7 +856,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 884
+            "line": 967
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -884,7 +884,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 779
+            "line": 862
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -912,7 +912,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 492
+            "line": 514
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -1186,7 +1186,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 540
+            "line": 562
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -1214,7 +1214,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 711
+            "line": 794
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -1242,7 +1242,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 472
+            "line": 494
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -1298,7 +1298,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 437
+            "line": 459
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -1444,7 +1444,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 756
+            "line": 839
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -1472,7 +1472,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 641
+            "line": 724
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -1500,7 +1500,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 567
+            "line": 650
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -1508,6 +1508,54 @@
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/self-update/check",
+        "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
+      }
+    },
+    "/api/connector/v1/self-update/drain": {
+      "post": {
+        "operationId": "route_f459404e249aae51",
+        "summary": "POST /api/connector/v1/self-update/drain",
+        "tags": [
+          "Connector"
+        ],
+        "description": "Source route inventory, not a complete request/response or authorization contract. Read x-aod-sources and the bilingual API guide before calling. Role-specific and internal registrations can share this path.",
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "Implementation-defined status, payload and streaming behavior; inspect the linked source and route tests."
+          }
+        },
+        "x-aod-sources": [
+          {
+            "file": "apps/server/src/connector/async-connector-surface.ts",
+            "line": 593
+          }
+        ],
+        "x-aod-raw-path": "/api/connector/v1/self-update/drain",
+        "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
+      }
+    },
+    "/api/connector/v1/self-update/drain/cancel": {
+      "post": {
+        "operationId": "route_4d07bc17d1b2b7d8",
+        "summary": "POST /api/connector/v1/self-update/drain/cancel",
+        "tags": [
+          "Connector"
+        ],
+        "description": "Source route inventory, not a complete request/response or authorization contract. Read x-aod-sources and the bilingual API guide before calling. Role-specific and internal registrations can share this path.",
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "Implementation-defined status, payload and streaming behavior; inspect the linked source and route tests."
+          }
+        },
+        "x-aod-sources": [
+          {
+            "file": "apps/server/src/connector/async-connector-surface.ts",
+            "line": 628
+          }
+        ],
+        "x-aod-raw-path": "/api/connector/v1/self-update/drain/cancel",
         "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
       }
     },
@@ -1528,7 +1576,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 676
+            "line": 759
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -1556,7 +1604,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 639
+            "line": 722
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -1582,7 +1630,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 640
+            "line": 723
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -1610,7 +1658,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 554
+            "line": 576
           },
           {
             "file": "apps/server/src/routes/connector.ts",
@@ -3962,7 +4010,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 398
+            "line": 481
           },
           {
             "file": "apps/server/src/routes/system.ts",
@@ -3990,7 +4038,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 393
+            "line": 476
           },
           {
             "file": "apps/server/src/routes/system.ts",
@@ -4018,11 +4066,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 220
+            "line": 221
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 393
+            "line": 476
           }
         ],
         "x-aod-raw-path": "/api/git/accounts",
@@ -4046,11 +4094,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 223
+            "line": 224
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 393
+            "line": 476
           }
         ],
         "x-aod-raw-path": "/api/git/repo-status",
@@ -4078,7 +4126,7 @@
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 393
+            "line": 476
           },
           {
             "file": "apps/server/src/application.ts",
@@ -14616,7 +14664,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-message-http.ts",
-            "line": 192
+            "line": 199
           }
         ],
         "x-aod-raw-path": "/api/sessions/:sessionKey/commands/:commandKey",
@@ -14657,7 +14705,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-message-http.ts",
-            "line": 192
+            "line": 199
           }
         ],
         "x-aod-raw-path": "/api/sessions/:sessionKey/commands/:commandKey/queue",
@@ -14690,7 +14738,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-message-http.ts",
-            "line": 240
+            "line": 247
           },
           {
             "file": "apps/server/src/routes/sessions.ts",
@@ -14735,7 +14783,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-message-http.ts",
-            "line": 220
+            "line": 227
           }
         ],
         "x-aod-raw-path": "/api/sessions/:sessionKey/compact-commands/:commandKey",
@@ -14768,7 +14816,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-message-http.ts",
-            "line": 123
+            "line": 126
           },
           {
             "file": "apps/server/src/routes/sessions.ts",
@@ -14991,11 +15039,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 262
+            "line": 267
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 399
+            "line": 482
           }
         ],
         "x-aod-raw-path": "/api/system/update/apply",
@@ -15019,14 +15067,70 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 241
+            "line": 246
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 396
+            "line": 479
           }
         ],
         "x-aod-raw-path": "/api/system/update/check",
+        "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
+      }
+    },
+    "/api/system/update/drain": {
+      "post": {
+        "operationId": "route_ca71ee7b7e56c60f",
+        "summary": "POST /api/system/update/drain",
+        "tags": [
+          "Application"
+        ],
+        "description": "Source route inventory, not a complete request/response or authorization contract. Read x-aod-sources and the bilingual API guide before calling. Role-specific and internal registrations can share this path.",
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "Implementation-defined status, payload and streaming behavior; inspect the linked source and route tests."
+          }
+        },
+        "x-aod-sources": [
+          {
+            "file": "apps/server/src/application-system-reads-http.ts",
+            "line": 352
+          },
+          {
+            "file": "apps/server/src/application-system-reads-http.ts",
+            "line": 483
+          }
+        ],
+        "x-aod-raw-path": "/api/system/update/drain",
+        "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
+      }
+    },
+    "/api/system/update/drain/cancel": {
+      "post": {
+        "operationId": "route_2564d1241235f65b",
+        "summary": "POST /api/system/update/drain/cancel",
+        "tags": [
+          "Application"
+        ],
+        "description": "Source route inventory, not a complete request/response or authorization contract. Read x-aod-sources and the bilingual API guide before calling. Role-specific and internal registrations can share this path.",
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "Implementation-defined status, payload and streaming behavior; inspect the linked source and route tests."
+          }
+        },
+        "x-aod-sources": [
+          {
+            "file": "apps/server/src/application-system-reads-http.ts",
+            "line": 396
+          },
+          {
+            "file": "apps/server/src/application-system-reads-http.ts",
+            "line": 484
+          }
+        ],
+        "x-aod-raw-path": "/api/system/update/drain/cancel",
         "x-aod-authorization": "Unspecified in inventory; route-specific authentication and grants are required where enforced by the implementation."
       }
     },
@@ -15047,11 +15151,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 347
+            "line": 430
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 400
+            "line": 485
           }
         ],
         "x-aod-raw-path": "/api/system/update/restart",
@@ -15075,11 +15179,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 391
+            "line": 474
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 401
+            "line": 486
           }
         ],
         "x-aod-raw-path": "/api/system/update/schedule",
@@ -15101,11 +15205,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 392
+            "line": 475
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 402
+            "line": 487
           }
         ],
         "x-aod-raw-path": "/api/system/update/schedule",
@@ -15129,11 +15233,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 238
+            "line": 239
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 393
+            "line": 476
           }
         ],
         "x-aod-raw-path": "/api/system/update/status",
@@ -15234,7 +15338,7 @@
       }
     }
   },
-  "x-aod-static-registrations": 584,
+  "x-aod-static-registrations": 590,
   "x-aod-unresolved-registrations": [
     {
       "method": "patch",

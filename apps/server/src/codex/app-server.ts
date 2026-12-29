@@ -328,6 +328,7 @@ export class CodexAppServer {
   private readonly modelProviderEnvironment: Readonly<Record<string, string | undefined>>;
   private completedAssistantItems = new Set<string>();
   private activeTurnIds = new Map<string, string>();
+  private drainHold = false;
   private projectionVersions = new Map<string, number>();
   private readonly queueHistoryLeases = new Map<string, Promise<void>>();
   private goalObservationVersions = new Map<string, number>();
@@ -625,6 +626,15 @@ export class CodexAppServer {
     }, () => this.invalidateExecution());
   }
   pauseQueueWorker() { return this.turnWorker.pause(); }
+  /** Non-destructive hold for graceful restart draining: stops dispatching new
+   * queued turns while letting in-flight turns finish and settle normally. */
+  setDrainHold(active: boolean) {
+    if (this.drainHold === active) return;
+    this.drainHold = active;
+    if (!active && !this.closed && !this.executionUnavailable) {
+      this.turnWorker.wake();
+    }
+  }
 
   async requestSessionRecovery(sessionKey: string, expectedRunId: string) {
     const connection = this.connectionId;
@@ -6319,7 +6329,7 @@ export class CodexAppServer {
   }
 
   private drainQueuedTurn(sessionKey: string): Promise<void> {
-    if (this.closed) return Promise.resolve();
+    if (this.closed || this.drainHold) return Promise.resolve();
     const existing = this.queuedDrainInflight.get(sessionKey);
     if (existing) return existing;
     const task = (this.options.queuedConsumer ? this.options.queuedConsumer.run(sessionKey).then(() => {})
@@ -6329,7 +6339,7 @@ export class CodexAppServer {
   }
 
   private async dispatchQueuedTurn(sessionKey: string) {
-    if (this.executionUnavailable) return;
+    if (this.executionUnavailable || this.drainHold) return;
     if (this.blockUnauthorizedHead(sessionKey)) return;
     if (!this.legacyExecutions.canStart(sessionKey, true)) return;
     const current = this.options.store.getSession(sessionKey);

@@ -20,6 +20,7 @@ export function registerApplicationNativeCreationHttp(app: Hono, deps: {
   credentials: Pick<AsyncLocalCredentials, 'token'>;
   observeActor: SessionReadActor;
   available(): boolean;
+  draining?: () => boolean;
   transactions: boolean;
   codex?: SessionCreationHttp | undefined;
   hermes?: SessionCreationHttp | undefined;
@@ -80,6 +81,7 @@ export function registerApplicationNativeCreationHttp(app: Hono, deps: {
     registerSessionCreationHttp(app, '/api', { ...configured, timeoutMs, diagnostics, authorization: transport, requestCreation: scoped,
       around: (c, work) => {
         if (!available() || !configured.physical) return Promise.resolve(c.json({ error: 'server_draining' }, 503));
+        if (c.req.method === 'POST' && deps.draining?.() === true) return Promise.resolve(c.json({ error: 'server_draining', draining: true }, 503));
         if (c.req.header('x-agentopsdeck-execution-grant') !== undefined || c.req.header(EXPECTED_NODE_HEADER) !== undefined)
           return Promise.resolve(c.json({ error: 'Invalid local command authority' }, 403));
         return authority.run(original(c.req.raw).request, async check => {

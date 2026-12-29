@@ -135,6 +135,9 @@ export class AsyncHermesApplication implements ConnectorAgentLifecycle {
     if (this.closed || !this.runtime) throw new ConnectorOwnerUnavailable();
     return this.runtime.pauseQueueWorker();
   }
+  setDrainHold(active: boolean): void {
+    this.runtime?.setDrainHold(active);
+  }
   close(): Promise<void> {
     if (this.closing) return this.closing;
     this.closed = true; this.admitted = false;

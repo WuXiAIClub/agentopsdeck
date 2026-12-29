@@ -75,6 +75,7 @@ export function createAsyncCodexRuntime(options: {
   let opening: Promise<void> | undefined, openingDrain = Promise.resolve();
   let closing: Promise<void> | undefined;
   let paused: AdmissionPause | undefined;
+  let drainHold = false;
   const operations = new Set<Promise<void>>();
   const readable = () => state === 'ready' && runtime.messageAdmissionReady;
   const available = () => !paused && readable();
@@ -305,6 +306,10 @@ export function createAsyncCodexRuntime(options: {
   } satisfies ConnectorAgentLifecycle;
   return {
     ...lifecycle,
+    setDrainHold: (active: boolean) => {
+      drainHold = active;
+      runtime.setDrainHold(active);
+    },
     enabled: native.enabled, owns: (key: string) => runtime.owns(key),
     status: () => Object.freeze({ state, available: available() }), open, close,
     // Expose only owned entry points, not runtime.send/create legacy methods.
@@ -322,7 +327,7 @@ export function createAsyncCodexRuntime(options: {
       await open(); operating(); runtime.startQueueWorker();
       if (native.enabled) automation.start();
     },
-    runQueued: (sessionKey: string) => retain(() => { local(); return queue.run(sessionKey); }),
+    runQueued: (sessionKey: string) => retain(() => { local(); if (drainHold) return Promise.resolve('not_started' as const); return queue.run(sessionKey); }),
     refreshSessions: (settings: { maxAgeMs?: number } = {}) => {
       const original = { ...settings };
       return retain(() => runtime.refreshSessions(original));
