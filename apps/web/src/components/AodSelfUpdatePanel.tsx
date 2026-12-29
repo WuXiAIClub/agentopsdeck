@@ -195,6 +195,31 @@ export default function AodSelfUpdatePanel({
     }
   };
 
+  const handleRestart = async () => {
+    if (!snapshot?.hasRestartUnit || isActive || starting || checking) return;
+    const confirmed = await confirmAction({
+      title: t('Restart Hub service?'),
+      description: t('The server will wait for active (non-detached) agent runs to finish before restarting, and save any remaining sessions for automatic resume.'),
+      confirmLabel: t('Safe restart'),
+    });
+    if (!confirmed || !mounted.current) return;
+    setStarting(true);
+    setShowLogs(true);
+    setReconnected(false);
+    setError(undefined);
+    try {
+      const res = await api.restartSystem();
+      if (!mounted.current) return;
+      setSnapshot(res.update);
+    } catch (err) {
+      if (!mounted.current) return;
+      setError(err instanceof Error ? err.message : String(err));
+      void loadStatus();
+    } finally {
+      if (mounted.current) setStarting(false);
+    }
+  };
+
   const handleForceRestart = async () => {
     if (!snapshot || snapshot.phase !== 'draining' || starting) return;
     const confirmed = await confirmAction({
@@ -514,6 +539,17 @@ export default function AodSelfUpdatePanel({
               {isActive || starting ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <ArrowUpCircle size={13} aria-hidden="true" />}
               <span>{t(isActive ? phaseLabelKey(snapshot.phase) : 'Update AOD')}</span>
             </button>
+            {snapshot.hasRestartUnit && (
+              <button
+                type="button"
+                className="aod-self-update-btn"
+                disabled={isActive || starting || checking}
+                onClick={() => void handleRestart()}
+              >
+                <RefreshCw size={13} aria-hidden="true" />
+                <span>{t('Restart Hub')}</span>
+              </button>
+            )}
             {snapshot.logs.length > 0 && (
               <button
                 type="button"

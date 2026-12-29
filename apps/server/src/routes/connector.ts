@@ -607,6 +607,30 @@ export function registerConnectorRoutes(app: Hono, deps: {
     }
   });
 
+  app.post(`${base}/self-update/restart`, async (c) => {
+    const principal = requireScope(c.req.raw, deps.tokens, 'connector:update');
+    if (!principal) return c.json({ error: 'missing connector:update scope' }, 403);
+    c.header('Cache-Control', 'no-store');
+    let rawBody: unknown = {};
+    try {
+      rawBody = await readJsonBody(c.req.raw, 8192);
+    } catch (error) {
+      if (error instanceof HTTPException && error.status === 413) return error.getResponse();
+      rawBody = {};
+    }
+    const parsed = parseAodSelfUpdateApplyRequest(rawBody);
+    if (!parsed) return c.json({ error: 'invalid_self_update_request' }, 400);
+    try {
+      const started = selfUpdateService.startRestart(parsed);
+      return c.json(started, 202);
+    } catch (error) {
+      if (error instanceof AodSelfUpdateError) {
+        return c.json({ error: error.code, message: error.message, update: selfUpdateService.snapshot() }, error.status);
+      }
+      return c.json({ error: 'self_update_restart_failed', update: selfUpdateService.snapshot() }, 503);
+    }
+  });
+
   app.post(`${base}/gateway/model-set/reconcile`, async (c) => {
     const authorization = c.req.raw.headers.get('authorization') ?? '';
     const evidence = new Request('http://connector.example.invalid/', { headers: { authorization } });

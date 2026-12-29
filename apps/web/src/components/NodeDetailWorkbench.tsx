@@ -385,6 +385,32 @@ export function NodeDetailWorkbench({
     }
   }, [conn, recovery.epoch, recovery.scope, selfUpdateBusy, tr]);
 
+  const handleRemoteSelfUpdateRestart = useCallback(async (forceRestart = false) => {
+    if (selfUpdateBusy || !recovery.scope || recovery.epoch !== recoveryEpoch()) return;
+    const ok = await confirmAction({
+      title: forceRestart
+        ? tr('Force restart immediately?')
+        : tr('Restart Connector “{name}”?', { name: envLabel(conn) }),
+      description: forceRestart
+        ? tr('Active sessions will be saved to the auto-resume ledger and resumed automatically after AgentOpsDeck restarts.')
+        : tr('The server will wait for active (non-detached) agent runs to finish before restarting, and save any remaining sessions for automatic resume.'),
+      confirmLabel: tr(forceRestart ? 'Force restart now' : 'Safe restart'),
+    });
+    if (!ok || recovery.epoch !== recoveryEpoch()) return;
+    setSelfUpdateBusy('apply');
+    setSelfUpdateError(undefined);
+    setShowSelfUpdateLogs(true);
+    try {
+      const res = await api.hubSelfUpdateRestart(conn.id, newCommandKey(), recovery.scope, forceRestart ? { forceRestart: true } : {});
+      setSelfUpdate(res.update);
+      onMetaLoadedRef.current?.(conn.id, { selfUpdate: res.update });
+    } catch (err) {
+      setSelfUpdateError(err instanceof Error ? err.message : tr('Remote Connector restart failed'));
+    } finally {
+      setSelfUpdateBusy(undefined);
+    }
+  }, [conn, recovery.epoch, recovery.scope, selfUpdateBusy, tr]);
+
   const handleRemoteSelfUpdateSchedule = useCallback(async (policy: AodAutoUpdateSchedulePolicy) => {
     if (!recovery.scope || recovery.epoch !== recoveryEpoch()) return;
     const res = await api.hubSelfUpdateSchedule(conn.id, newCommandKey(), recovery.scope, policy);
@@ -605,8 +631,41 @@ export function NodeDetailWorkbench({
           >
             {selfUpdateBusy === 'apply' || selfUpdateActive ? <Loader2 size={11} className="animate-spin" /> : tr('Update Connector')}
           </Button>
+          {selfUpdate?.hasRestartUnit && (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              className="h-7 rounded-xl px-2.5 text-[0.7rem]"
+              disabled={!!selfUpdateBusy || selfUpdateActive}
+              onClick={() => void handleRemoteSelfUpdateRestart(false)}
+            >
+              {tr('Restart Connector')}
+            </Button>
+          )}
         </div>
       </div>
+
+      {selfUpdate?.phase === 'draining' && (
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200/80 bg-amber-50/90 px-2.5 py-2 text-[0.72rem] text-amber-800 dark:border-amber-500/35 dark:bg-amber-950/45 dark:text-amber-200" role="status">
+          <span className="inline-flex items-center gap-1.5">
+            <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+            {tr('Waiting for {count} active agent run(s) to finish before restarting…', {
+              count: selfUpdate.drainingActiveRuns ?? 1,
+            })}
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            className="h-6 rounded-lg px-2 text-[0.68rem]"
+            disabled={!!selfUpdateBusy}
+            onClick={() => void handleRemoteSelfUpdateRestart(true)}
+          >
+            {tr('Force restart now')}
+          </Button>
+        </div>
+      )}
 
       {selfUpdate ? (
         <>
