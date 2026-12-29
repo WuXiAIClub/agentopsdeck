@@ -47789,8 +47789,8 @@
     },
     {
       "path": "apps/web/src/components/FloatingShareInbox.tsx",
-      "size": 10578,
-      "sha256": "117785acb88da71753f1534ed591cc58863988e13922ea713ce53270f3e672c3",
+      "size": 10010,
+      "sha256": "338dd1edbc4d12f3e4feb4bafc00d7ad55a716453c99bd4e35303284eea87c16",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -52560,8 +52560,8 @@
     },
     {
       "path": "apps/web/src/lib/federated-scope.test.ts",
-      "size": 8895,
-      "sha256": "bb283a90e7f73afbb86319e82e8a1fad4df8fcd238bf68bb379a8cb251c93fb1",
+      "size": 8841,
+      "sha256": "cc8863e20d94a849c13f2968f9a1ca2fd1e8e2c6272c57d7084ecfccd214cc1f",
       "module": "web",
       "kind": "test",
       "depth": "semantic",
