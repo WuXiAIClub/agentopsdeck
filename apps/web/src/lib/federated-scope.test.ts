@@ -143,3 +143,12 @@ test('source preview approval bar and inline preview preserve scroll anchor and 
   assert.match(previewSrc, /agentopsdeck:preserve-scroll-anchor/);
   assert.match(previewSrc, /preserveScrollAnchor/);
 });
+
+test('scheduled message popover renders in top-layer AnchoredPanel above composer', () => {
+  const scheduledSrc = readFileSync('src/components/ScheduledMessageControls.tsx', 'utf8');
+  assert.match(scheduledSrc, /import \{ AnchoredPanel \} from '\.\/AnchoredPanel'/);
+  assert.match(scheduledSrc, /placement="above"/);
+  assert.doesNotMatch(scheduledSrc, /absolute bottom-full right-0/);
+  const anchoredSrc = readFileSync('src/components/AnchoredPanel.tsx', 'utf8');
+  assert.match(anchoredSrc, /placement\?: 'below' \| 'above'/);
+});

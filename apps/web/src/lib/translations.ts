@@ -4182,6 +4182,11 @@ export const chinese = {
   "After weekly reset (+1m)": "每周额度重置后（+1 分钟）",
   "Custom send time": "自定义发送时间",
   "Scheduled": "定时发送",
+  "Delay presets": "快捷延时",
+  "Message preview": "消息预览",
+  "Will send at {time}": "将于 {time} 发送",
+  "Scheduling…": "提交中…",
+  "Tomorrow 09:00": "明天 09:00",
 } as const;
 
 export type TranslationKey = keyof typeof chinese;
