@@ -97,6 +97,11 @@ function sortGroupSessions(
   });
 }
 
+export function hubGroupOverrideKey(groupKind: 'custom' | 'ungrouped', groupId?: string): string | undefined {
+  if (groupKind === 'ungrouped') return '__ungrouped__';
+  return groupId ? `group:${groupId}` : undefined;
+}
+
 export function buildHubSessionGroups(
   sessions: readonly SessionSummary[],
   preferences: WorkspacePreferences,
@@ -104,6 +109,7 @@ export function buildHubSessionGroups(
     flat?: boolean | undefined;
     filter?: HubFilterTab | undefined;
     searching?: boolean | undefined;
+    collapsedOverrides?: Readonly<Record<string, boolean>> | undefined;
     labels: { pinned: string; ungrouped: string };
   },
 ): HubSessionGroupSection[] {
@@ -128,12 +134,15 @@ export function buildHubSessionGroups(
     if (groupRows.length === 0 && (options.searching || options.filter === 'running' || options.filter === 'pinned')) {
       continue;
     }
+    const id = `group:${group.id}`;
     sections.push({
-      id: `group:${group.id}`,
+      id,
       kind: 'custom',
       groupId: group.id,
       name: group.name,
-      collapsed: Boolean(group.collapsed),
+      collapsed: options.collapsedOverrides && id in options.collapsedOverrides
+        ? Boolean(options.collapsedOverrides[id])
+        : Boolean(group.collapsed),
       sessions: sortGroupSessions(groupRows, preferences),
     });
   }
@@ -142,11 +151,14 @@ export function buildHubSessionGroups(
     return !gid || !validGroupIds.has(gid);
   });
   if (ungroupedRows.length > 0 || (!options.searching && options.filter !== 'running' && options.filter !== 'pinned')) {
+    const id = '__ungrouped__';
     sections.push({
-      id: '__ungrouped__',
+      id,
       kind: 'ungrouped',
       name: options.labels.ungrouped,
-      collapsed: Boolean(preferences.ungroupedCollapsed),
+      collapsed: options.collapsedOverrides && id in options.collapsedOverrides
+        ? Boolean(options.collapsedOverrides[id])
+        : Boolean(preferences.ungroupedCollapsed),
       sessions: sortGroupSessions(ungroupedRows, preferences),
     });
   }
