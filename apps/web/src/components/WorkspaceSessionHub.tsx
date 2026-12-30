@@ -48,10 +48,11 @@ import { moveWorkspaceGroup, moveWorkspaceSession, removeWorkspaceGroup } from '
 import {
   buildHubSessionGroups,
   filterAndSortHubSessions,
+  hubGroupOverrideKey,
   resolveHubContextTarget,
   type HubFilterTab,
 } from '../lib/session-hub-list';
-import { useWorkspacePreferences } from './WorkspacePreferences';
+import { useWorkspacePreferences, WorkspacePreferenceNotice } from './WorkspacePreferences';
 import { SessionOrganizationActions } from './SessionOrganization';
 import { PaneToolbarScope } from './PaneToolbar';
 import { CaptionOverflow } from './CaptionOverflow';
@@ -122,6 +123,7 @@ function HubContextMenu({
   menu,
   sessions,
   flat,
+  collapsedOverrides,
   onToggleFlat,
   onCreateSession,
   onCreateGroup,
@@ -140,6 +142,7 @@ function HubContextMenu({
   menu: HubContextMenuState;
   sessions: readonly SessionSummary[];
   flat: boolean;
+  collapsedOverrides: Readonly<Record<string, boolean>>;
   onToggleFlat: () => void;
   onCreateSession?: ((targetGroupId?: string) => void) | undefined;
   onCreateGroup: () => void;
@@ -393,11 +396,19 @@ function HubContextMenu({
       ? preferences.groups.findIndex(group => group.id === menu.groupId)
       : -1;
     const customGroup = customIndex >= 0 ? preferences.groups[customIndex] : undefined;
-    const isCollapsed = menu.groupKind === 'custom'
+    const overrideKey = menu.groupKind === 'custom'
+      ? hubGroupOverrideKey('custom', customGroup?.id)
+      : menu.groupKind === 'ungrouped'
+        ? hubGroupOverrideKey('ungrouped')
+        : undefined;
+    const persistedCollapsed = menu.groupKind === 'custom'
       ? Boolean(customGroup?.collapsed)
       : menu.groupKind === 'ungrouped'
         ? Boolean(preferences.ungroupedCollapsed)
         : false;
+    const isCollapsed = overrideKey && overrideKey in collapsedOverrides
+      ? Boolean(collapsedOverrides[overrideKey])
+      : persistedCollapsed;
     const groupTitle = menu.groupKind === 'custom'
       ? (customGroup?.name ?? t('Group'))
       : menu.groupKind === 'pinned'
@@ -447,7 +458,6 @@ function HubContextMenu({
           <button
             type="button"
             role="menuitem"
-            disabled={!prefsReady || prefsSaving}
             className="session-list-context-item"
             onClick={() => {
               onToggleGroupCollapsed(menu.groupKind === 'custom' ? 'custom' : 'ungrouped', customGroup?.id);
@@ -759,6 +769,15 @@ export default function WorkspaceSessionHub({
   );
   const [contextMenu, setContextMenu] = useState<HubContextMenuState>();
   const [dragOverGroup, setDragOverGroup] = useState<string>();
+  const [collapsedOverrides, setCollapsedOverrides] = useState<Record<string, boolean>>({});
+  const collapsedOverridesRef = useRef(collapsedOverrides);
+  collapsedOverridesRef.current = collapsedOverrides;
+  const collapseSaveSeqRef = useRef<Record<string, number>>({});
+  useEffect(() => {
+    setCollapsedOverrides({});
+    collapsedOverridesRef.current = {};
+    collapseSaveSeqRef.current = {};
+  }, [storageScope]);
   const [shareSession, setShareSession] = useState<SessionSummary>();
   const canShowLocalMounted = !federatedBinding && isFederationShareEnabled();
   const [mountedSessions, setMountedSessions] = useState<MountedSession[]>([]);
@@ -894,9 +913,10 @@ export default function WorkspaceSessionHub({
       flat,
       filter,
       searching: search.trim().length > 0,
+      collapsedOverrides,
       labels: { pinned: t('Pinned sessions'), ungrouped: t('Ungrouped') },
     }),
-    [visibleSessions, preferences, flat, filter, search, t],
+    [visibleSessions, preferences, flat, filter, search, collapsedOverrides, t],
   );
 
   const activeSession = useMemo(() => {
@@ -999,16 +1019,40 @@ export default function WorkspaceSessionHub({
   }, [preferences.groups, changePreferences, t]);
 
   const toggleGroupCollapsed = useCallback((groupKind: 'custom' | 'ungrouped', groupId?: string) => {
+    const overrideKey = hubGroupOverrideKey(groupKind, groupId);
+    if (!overrideKey) return;
+    const persistedCollapsed = groupKind === 'ungrouped'
+      ? Boolean(preferences.ungroupedCollapsed)
+      : Boolean(preferences.groups.find(item => item.id === groupId)?.collapsed);
+    const currentCollapsed = overrideKey in collapsedOverridesRef.current
+      ? Boolean(collapsedOverridesRef.current[overrideKey])
+      : persistedCollapsed;
+    const nextCollapsed = !currentCollapsed;
+    const nextOverrides = { ...collapsedOverridesRef.current, [overrideKey]: nextCollapsed };
+    collapsedOverridesRef.current = nextOverrides;
+    setCollapsedOverrides(nextOverrides);
+    const seq = (collapseSaveSeqRef.current[overrideKey] ?? 0) + 1;
+    collapseSaveSeqRef.current[overrideKey] = seq;
+    if (!prefsReady || prefsSaving) return;
     void changePreferences(current => {
       if (groupKind === 'ungrouped') {
-        current.ungroupedCollapsed = !current.ungroupedCollapsed;
+        current.ungroupedCollapsed = nextCollapsed;
       } else if (groupId) {
         const group = current.groups.find(item => item.id === groupId);
-        if (group) group.collapsed = !group.collapsed;
+        if (group) group.collapsed = nextCollapsed;
       }
       return current;
+    }).then(saved => {
+      if (!saved || collapseSaveSeqRef.current[overrideKey] !== seq) return;
+      setCollapsedOverrides(prev => {
+        if (!(overrideKey in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[overrideKey];
+        collapsedOverridesRef.current = copy;
+        return copy;
+      });
     });
-  }, [changePreferences]);
+  }, [preferences.ungroupedCollapsed, preferences.groups, prefsReady, prefsSaving, changePreferences]);
 
   const moveGroupByDelta = useCallback((groupId: string, delta: -1 | 1) => {
     void changePreferences(current => {
@@ -1428,6 +1472,7 @@ export default function WorkspaceSessionHub({
               </div>
             )}
 
+            <WorkspacePreferenceNotice />
             <div className="workspace-session-hub-items" role="listbox" aria-label={t('Sessions')}>
               {visibleSessions.length === 0 && groupedSections.length === 0 && filteredMounted.length === 0 ? (
                 <p className="workspace-session-hub-empty-list">{t('No matching sessions')}</p>
@@ -1634,6 +1679,7 @@ export default function WorkspaceSessionHub({
           menu={contextMenu}
           sessions={sessions}
           flat={flat}
+          collapsedOverrides={collapsedOverrides}
           onToggleFlat={toggleFlat}
           onCreateSession={handleCreateSession}
           onCreateGroup={() => nameGroup()}

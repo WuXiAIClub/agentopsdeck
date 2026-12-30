@@ -63,7 +63,7 @@ export function WorkspacePreferencesProvider({ children, paused }: { children: R
       }
       return false;
     } finally {
-      if (active.current === controller && !controller.signal.aborted && recoveryScope() === scope) {
+      if (active.current === controller && recoveryScope() === scope) {
         pending.current = false; setSaving(false);
       }
     }
@@ -81,6 +81,7 @@ export function LocalWorkspacePreferencesProvider({ storageKey, children }: { st
         revision: typeof parsed.revision === 'number' ? parsed.revision : 0,
         groups: Array.isArray(parsed.groups) ? parsed.groups : [],
         sessions: parsed.sessions && typeof parsed.sessions === 'object' ? parsed.sessions : {},
+        ...(typeof parsed.ungroupedCollapsed === 'boolean' ? { ungroupedCollapsed: parsed.ungroupedCollapsed } : {}),
       };
     } catch {
       return empty();

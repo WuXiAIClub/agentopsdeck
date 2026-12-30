@@ -4,6 +4,7 @@ import type { SessionSummary, WorkspacePreferences } from '@agentopsdeck/shared'
 import {
   buildHubSessionGroups,
   filterAndSortHubSessions,
+  hubGroupOverrideKey,
   resolveHubContextTarget,
 } from './session-hub-list.js';
 
@@ -116,6 +117,27 @@ test('buildHubSessionGroups groups sessions into Pinned, custom groups, and Ungr
       labels: { pinned: 'Pinned sessions', ungrouped: 'Ungrouped' },
     }),
     [],
+  );
+
+  // Local collapse overrides immediately expand/collapse both custom and ungrouped groups
+  assert.equal(hubGroupOverrideKey('custom', 'g-empty'), 'group:g-empty');
+  assert.equal(hubGroupOverrideKey('custom'), undefined);
+  assert.equal(hubGroupOverrideKey('ungrouped'), '__ungrouped__');
+  const overridden = buildHubSessionGroups(list, prefs, {
+    flat: false,
+    filter: 'all',
+    searching: false,
+    collapsedOverrides: { 'group:g-empty': false, 'group:g-work': true, __ungrouped__: true },
+    labels: { pinned: 'Pinned sessions', ungrouped: 'Ungrouped' },
+  });
+  assert.deepEqual(
+    overridden.map(g => ({ id: g.id, collapsed: g.collapsed })),
+    [
+      { id: '__pinned__', collapsed: false },
+      { id: 'group:g-work', collapsed: true },
+      { id: 'group:g-empty', collapsed: false },
+      { id: '__ungrouped__', collapsed: true },
+    ],
   );
 });
 
