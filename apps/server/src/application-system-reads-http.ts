@@ -12,6 +12,7 @@ import {
   parseAodAutoUpdateSchedulePolicy,
   parseAodSelfUpdateApplyRequest,
   parseAodSelfUpdateCheckRequest,
+  parseAodSelfUpdateDrainRequest,
   type AodDetachedRuntimesStatus,
 } from '@agentopsdeck/shared';
 import { AntigravityWeeklyQuotaGuard } from './antigravity/quota-guard.js';
@@ -235,8 +236,12 @@ export function registerApplicationSystemReadsHttp(app: Hono, deps: SystemReadDe
       return context.json({ error: 'git_repo_status_unavailable' }, 503);
     }
   });
-  original.get('/api/system/update/status', context => {
-    return context.json({ update: selfUpdate.snapshot() });
+  original.get('/api/system/update/status', async context => {
+    const activeSessions = selfUpdate.isDraining() ? await selfUpdate.refreshDrainStatus() : undefined;
+    return context.json({
+      update: selfUpdate.snapshot(),
+      ...(activeSessions ? { activeSessions } : {}),
+    });
   });
   original.post('/api/system/update/check', async context => {
     let rawBody: unknown = {};
@@ -344,6 +349,84 @@ export function registerApplicationSystemReadsHttp(app: Hono, deps: SystemReadDe
       return context.json({ error: 'self_update_schedule_failed' }, 500);
     }
   };
+  original.post('/api/system/update/drain', async context => {
+    const check = originals.get(context.req.raw);
+    if (!deps.commands || !available() || !check) {
+      return context.json({ error: 'self_update_unavailable' }, 503);
+    }
+    let rawBody: unknown = {};
+    try {
+      rawBody = await context.req.json();
+    } catch {
+      rawBody = {};
+    }
+    const parsed = parseAodSelfUpdateDrainRequest(rawBody);
+    if (!parsed) {
+      return context.json({ error: 'invalid_self_update_request' }, 400);
+    }
+    try {
+      const result = await deps.commands.run(context.req.raw, {
+        action: 'settings',
+        runtime: 'openclaw',
+        resource: 'aod-self-drain',
+        commandKey: randomUUID(),
+        payloadDigest: createHash('sha256').update(JSON.stringify(parsed)).digest('hex'),
+      }, async scope => {
+        await scope.authorize('prepare');
+        await check();
+        scope.local();
+        await scope.authorize('effect');
+        await check();
+        scope.local();
+        return selfUpdate.beginDrain(parsed);
+      });
+      return context.json(result);
+    } catch (error) {
+      if (error instanceof AodSelfUpdateError) {
+        return context.json({ error: error.code, message: error.message, update: selfUpdate.snapshot() }, error.status);
+      }
+      if (error instanceof ApplicationCommandScopeError || error instanceof ReadRequestError) {
+        const status = error instanceof ReadRequestError ? error.status
+          : error.code === 'unauthorized' ? 403 : error.code === 'cancelled' ? 408 : error.code === 'invalid' ? 400 : 503;
+        return context.json({ error: 'self_update_unauthorized' }, status);
+      }
+      return context.json({ error: 'self_update_drain_failed' }, 500);
+    }
+  });
+  original.post('/api/system/update/drain/cancel', async context => {
+    const check = originals.get(context.req.raw);
+    if (!deps.commands || !available() || !check) {
+      return context.json({ error: 'self_update_unavailable' }, 503);
+    }
+    try {
+      const result = await deps.commands.run(context.req.raw, {
+        action: 'settings',
+        runtime: 'openclaw',
+        resource: 'aod-self-drain-cancel',
+        commandKey: randomUUID(),
+        payloadDigest: createHash('sha256').update('cancel').digest('hex'),
+      }, async scope => {
+        await scope.authorize('prepare');
+        await check();
+        scope.local();
+        await scope.authorize('effect');
+        await check();
+        scope.local();
+        return selfUpdate.cancelDrain();
+      });
+      return context.json(result);
+    } catch (error) {
+      if (error instanceof AodSelfUpdateError) {
+        return context.json({ error: error.code, message: error.message, update: selfUpdate.snapshot() }, error.status);
+      }
+      if (error instanceof ApplicationCommandScopeError || error instanceof ReadRequestError) {
+        const status = error instanceof ReadRequestError ? error.status
+          : error.code === 'unauthorized' ? 403 : error.code === 'cancelled' ? 408 : error.code === 'invalid' ? 400 : 503;
+        return context.json({ error: 'self_update_unauthorized' }, status);
+      }
+      return context.json({ error: 'self_update_drain_cancel_failed' }, 500);
+    }
+  });
   original.post('/api/system/update/restart', async context => {
     const check = originals.get(context.req.raw);
     if (!deps.commands || !available() || !check) {
@@ -397,6 +480,8 @@ export function registerApplicationSystemReadsHttp(app: Hono, deps: SystemReadDe
   if (deps.commands) {
     app.post('/api/gateway/restart', dispatch);
     app.post('/api/system/update/apply', dispatch);
+    app.post('/api/system/update/drain', dispatch);
+    app.post('/api/system/update/drain/cancel', dispatch);
     app.post('/api/system/update/restart', dispatch);
     app.put('/api/system/update/schedule', dispatch);
     app.post('/api/system/update/schedule', dispatch);

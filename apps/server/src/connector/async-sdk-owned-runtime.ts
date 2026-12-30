@@ -21,6 +21,7 @@ import type { ApplicationTransactionEvidence } from '../auth/application-transac
 type Owner = Pick<AsyncConnectorOwner, 'command' | 'runtimeOwnerFile'>;
 type Config = { homeDirectory: string; model?: string };
 type Driver = Pick<AsyncSdkExecutionDriver<SdkOwnedTurn>, 'inspect' | 'wake' | 'pauseQueueWorker' | 'close'> & {
+  setDrainHold?: (active: boolean) => void;
   isOccupied?: (key: string) => boolean;
   canRecover?: (key: string, expectedRunId: string) => boolean;
   releaseRecovered?: (key: string, expectedRunId: string) => Promise<void>;
@@ -117,6 +118,7 @@ export class AsyncSdkOwnedRuntime<R extends SdkAgentId, C extends Config, D exte
     try { this.assertOwnership(); return true; } catch { return false; }
   }
   get ready(): boolean { return this.initialized && this.startupState === 'ready' && this.canExecute(); }
+  setDrainHold(active: boolean): void { this.driver.setDrainHold?.(active); }
   get status(): AgentReadiness {
     if (this.closed) return 'closed';
     if (this.faulted || this.startupState === 'failed') return 'failed';

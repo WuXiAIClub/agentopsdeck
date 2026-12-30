@@ -1096,3 +1096,130 @@ test('startRestart rejects without unit and clears targetCommit when scheduling 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('external beginDrain/cancelDrain toggles drain hooks across runtimes and reconciles cleanly on restart', async () => {
+  const dir = createTempDir();
+  try {
+    const stateFile = join(dir, 'external-drain-state.json');
+    const hookEvents: string[] = [];
+    let activeSessions = [
+      { sessionKey: 'codex:1', runtime: 'codex', title: 'Codex task' },
+      { sessionKey: 'ghcp:1', runtime: 'ghcp', title: 'GHCP task' },
+      { sessionKey: 'antigravity:1', runtime: 'antigravity', title: 'AG task' },
+    ];
+    const svc = new AodSelfUpdateService({
+      config: {
+        enabled: true,
+        repoDir: dir,
+        remote: 'origin',
+        branch: 'dev',
+        releasesDir: undefined,
+        currentSymlink: undefined,
+        systemdUnit: undefined,
+        stateFile,
+        ignoreScripts: false,
+        autoCheckIntervalMs: 0,
+      },
+      getActiveSessions: () => activeSessions,
+      onDrainStart: () => { hookEvents.push('start'); },
+      onDrainEnd: () => { hookEvents.push('end'); },
+    });
+
+    assert.equal(svc.isDraining(), false);
+    const first = await svc.beginDrain({ drainTimeoutMs: 60_000 });
+    assert.equal(first.draining, true);
+    assert.equal(first.drainingActiveRuns, 3);
+    assert.equal(first.activeSessions.length, 3);
+    assert.equal(svc.isDraining(), true);
+    assert.equal(svc.snapshot().draining, true);
+    assert.equal(svc.snapshot().phase, 'draining');
+    assert.deepEqual(hookEvents, ['start']);
+
+    // Idempotent beginDrain refreshes active count without re-firing hook.
+    activeSessions = [{ sessionKey: 'antigravity:1', runtime: 'antigravity', title: 'AG task' }];
+    const second = await svc.beginDrain();
+    assert.equal(second.drainingActiveRuns, 1);
+    assert.deepEqual(hookEvents, ['start']);
+
+    // Refresh updates count to 0 once runs finish.
+    activeSessions = [];
+    const remaining = await svc.refreshDrainStatus();
+    assert.equal(remaining.length, 0);
+    assert.equal(svc.snapshot().drainingActiveRuns, 0);
+
+    // Wait for async persistence, then simulate restart after external drain.
+    await svc.waitForIdle();
+    const restarted = new AodSelfUpdateService({
+      config: {
+        enabled: true,
+        repoDir: dir,
+        remote: 'origin',
+        branch: 'dev',
+        releasesDir: undefined,
+        currentSymlink: undefined,
+        systemdUnit: undefined,
+        stateFile,
+        ignoreScripts: false,
+        autoCheckIntervalMs: 0,
+      },
+    });
+    assert.equal(restarted.snapshot().phase, 'idle');
+    assert.equal(restarted.snapshot().error, undefined);
+    assert.equal(restarted.isDraining(), false);
+
+    // Cancel drain clears hold and fires onDrainEnd.
+    const cancelled = svc.cancelDrain();
+    assert.equal(cancelled.draining, false);
+    assert.equal(svc.isDraining(), false);
+    assert.equal(svc.snapshot().phase, 'idle');
+    assert.deepEqual(hookEvents, ['start', 'end']);
+    restarted.close();
+    svc.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('startRestart engages drain hooks immediately and cancelDrain aborts before scheduling restart', async () => {
+  const dir = createTempDir();
+  try {
+    const stateFile = join(dir, 'cancel-restart-state.json');
+    const hookEvents: string[] = [];
+    let restartCalled = false;
+    const svc = new AodSelfUpdateService({
+      config: {
+        enabled: true,
+        repoDir: dir,
+        remote: 'origin',
+        branch: 'dev',
+        releasesDir: undefined,
+        currentSymlink: undefined,
+        systemdUnit: 'agentopsdeck.service',
+        stateFile,
+        ignoreScripts: false,
+        autoCheckIntervalMs: 0,
+      },
+      drainPollIntervalMs: 15,
+      getActiveSessions: () => [{ sessionKey: 'antigravity:busy', runtime: 'antigravity' }],
+      onDrainStart: () => { hookEvents.push('start'); },
+      onDrainEnd: () => { hookEvents.push('end'); },
+      scheduleRestart: () => { restartCalled = true; },
+    });
+
+    const started = svc.startRestart({ drainTimeoutMs: 30_000 });
+    assert.equal(started.accepted, true);
+    assert.equal(svc.isDraining(), true);
+    assert.deepEqual(hookEvents, ['start']);
+
+    const cancelled = svc.cancelDrain();
+    assert.equal(cancelled.draining, false);
+    await svc.waitForIdle();
+    assert.equal(restartCalled, false);
+    assert.equal(svc.isDraining(), false);
+    assert.equal(svc.snapshot().phase, 'idle');
+    assert.deepEqual(hookEvents, ['start', 'end']);
+    svc.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

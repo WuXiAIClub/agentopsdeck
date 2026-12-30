@@ -113,6 +113,8 @@ export type SelfUpdateDependencies = {
   autoUpdateTickIntervalMs?: number;
   getActiveSessions?: () => Promise<SelfUpdateActiveSession[]> | SelfUpdateActiveSession[];
   getDetachedRuntimes?: () => AodDetachedRuntimesStatus | undefined;
+  onDrainStart?: () => void;
+  onDrainEnd?: () => void;
   resumeSession?: (entry: RestartResumeLedgerEntry, prompt: string) => Promise<boolean>;
   getDaemonStatus?: () => AodRuntimeDaemonStatus[];
   drainPollIntervalMs?: number;
@@ -143,6 +145,7 @@ type PersistedSelfUpdateState = {
   workingTreeDirty?: boolean;
   targetCommit?: string;
   stagedReleaseDir?: string;
+  externalDrain?: boolean;
   drainingActiveRuns?: number;
   drainStartedAt?: number;
   drainTimeoutMs?: number;
@@ -457,6 +460,8 @@ export class AodSelfUpdateService {
   private readonly verifyRepoDir: (repoDir: string) => boolean;
   private readonly getActiveSessions: (() => Promise<SelfUpdateActiveSession[]> | SelfUpdateActiveSession[]) | undefined;
   private readonly getDetachedRuntimes: (() => AodDetachedRuntimesStatus | undefined) | undefined;
+  private readonly onDrainStart: (() => void) | undefined;
+  private readonly onDrainEnd: (() => void) | undefined;
   private readonly resumeSession: ((entry: RestartResumeLedgerEntry, prompt: string) => Promise<boolean>) | undefined;
   private readonly getDaemonStatus: (() => AodRuntimeDaemonStatus[]) | undefined;
   private readonly drainPollIntervalMs: number;
@@ -478,6 +483,9 @@ export class AodSelfUpdateService {
   private resumeAttempts = 0;
   private activeResumePass: Promise<string[]> | undefined;
   private forceRestartRequested = false;
+  private cancelDrainRequested = false;
+  private draining = false;
+  private externalDrain = false;
   private drainWakeup: (() => void) | undefined;
   private pendingPersist: Promise<void> = Promise.resolve();
   private readonly closeAbort = new AbortController();
@@ -496,6 +504,8 @@ export class AodSelfUpdateService {
     this.verifyRepoDir = deps.verifyRepoDir ?? (dir => existsSync(join(dir, '.git')));
     this.getActiveSessions = deps.getActiveSessions;
     this.getDetachedRuntimes = deps.getDetachedRuntimes;
+    this.onDrainStart = deps.onDrainStart;
+    this.onDrainEnd = deps.onDrainEnd;
     this.resumeSession = deps.resumeSession;
     this.getDaemonStatus = deps.getDaemonStatus;
     this.drainPollIntervalMs = Math.max(10, deps.drainPollIntervalMs ?? DEFAULT_DRAIN_POLL_INTERVAL_MS);
@@ -833,6 +843,7 @@ export class AodSelfUpdateService {
         ...(typeof raw.workingTreeDirty === 'boolean' ? { workingTreeDirty: raw.workingTreeDirty } : {}),
         ...(typeof raw.targetCommit === 'string' ? { targetCommit: raw.targetCommit } : {}),
         ...(typeof raw.stagedReleaseDir === 'string' ? { stagedReleaseDir: raw.stagedReleaseDir } : {}),
+        ...(typeof raw.externalDrain === 'boolean' ? { externalDrain: raw.externalDrain } : {}),
         ...(typeof raw.drainingActiveRuns === 'number' ? { drainingActiveRuns: raw.drainingActiveRuns } : {}),
         ...(typeof raw.drainStartedAt === 'number' ? { drainStartedAt: raw.drainStartedAt } : {}),
         ...(typeof raw.drainTimeoutMs === 'number' ? { drainTimeoutMs: raw.drainTimeoutMs } : {}),
@@ -914,6 +925,16 @@ export class AodSelfUpdateService {
         this.state.error = `Service restarted on revision ${current || 'unknown'} instead of expected ${target.slice(0, 7)}.`;
         this.appendLog(this.state.error);
       }
+      this.persistStateSync();
+    } else if (this.state.phase === 'draining' && this.state.externalDrain) {
+      this.state.phase = 'idle';
+      this.state.finishedAt = this.now();
+      delete this.state.externalDrain;
+      delete this.state.drainingActiveRuns;
+      delete this.state.drainStartedAt;
+      delete this.state.drainTimeoutMs;
+      delete this.state.error;
+      this.appendLog(`Service restarted cleanly after external drain on revision ${this.currentRevision || 'unknown'}.`);
       this.persistStateSync();
     } else if (isAodSelfUpdateActivePhase(this.state.phase)) {
       this.state.phase = 'failed';
@@ -1000,6 +1021,7 @@ export class AodSelfUpdateService {
       ...(this.state.lastCheckedAt !== undefined ? { lastCheckedAt: this.state.lastCheckedAt } : {}),
       ...(this.state.targetCommit !== undefined ? { targetCommit: this.state.targetCommit } : {}),
       ...(this.state.stagedReleaseDir !== undefined ? { stagedReleaseDir: this.state.stagedReleaseDir } : {}),
+      ...(this.isDraining() ? { draining: true } : {}),
       ...(this.state.drainingActiveRuns !== undefined ? { drainingActiveRuns: this.state.drainingActiveRuns } : {}),
       ...(this.state.drainStartedAt !== undefined ? { drainStartedAt: this.state.drainStartedAt } : {}),
       ...(this.state.drainTimeoutMs !== undefined ? { drainTimeoutMs: this.state.drainTimeoutMs } : {}),
@@ -1193,6 +1215,92 @@ export class AodSelfUpdateService {
     return run;
   }
 
+  isDraining(): boolean {
+    return this.draining || this.closed || this.state.phase === 'restarting';
+  }
+
+  private setDraining(active: boolean): void {
+    if (this.draining === active) return;
+    this.draining = active;
+    try {
+      if (active) this.onDrainStart?.();
+      else this.onDrainEnd?.();
+    } catch {
+      /* Drain hook failures must not break self-update state transitions */
+    }
+  }
+
+  async beginDrain(options: { drainTimeoutMs?: number } = {}): Promise<{
+    draining: true;
+    drainingActiveRuns: number;
+    activeSessions: SelfUpdateActiveSession[];
+    update: AodSelfUpdateSnapshot;
+  }> {
+    if (this.closed) throw new AodSelfUpdateError(503, 'server_draining', 'Server is shutting down');
+    if (this.activeJob || this.activeCheck) {
+      if (this.state.phase === 'draining') {
+        const activeSessions = await this.refreshDrainStatus();
+        return { draining: true, drainingActiveRuns: activeSessions.length, activeSessions, update: this.snapshot() };
+      }
+      throw new AodSelfUpdateError(409, 'update_already_running', 'An update or check is already in progress');
+    }
+    const { drainable } = await this.queryDrainableSessionsSafe();
+    if (this.closed) throw new AodSelfUpdateError(503, 'server_draining', 'Server is shutting down');
+    const now = this.now();
+    const alreadyExternal = this.externalDrain && this.state.phase === 'draining';
+    this.cancelDrainRequested = false;
+    this.forceRestartRequested = false;
+    this.externalDrain = true;
+    this.state.phase = 'draining';
+    this.state.externalDrain = true;
+    this.state.drainingActiveRuns = drainable.length;
+    if (!alreadyExternal || this.state.drainStartedAt === undefined) {
+      this.state.drainStartedAt = now;
+    }
+    if (options.drainTimeoutMs !== undefined) {
+      this.state.drainTimeoutMs = options.drainTimeoutMs;
+    }
+    delete this.state.finishedAt;
+    delete this.state.error;
+    this.setDraining(true);
+    if (!alreadyExternal) {
+      this.appendLog(`External drain started (${drainable.length} active run(s)); new turns paused.`);
+    }
+    this.persistState();
+    return { draining: true, drainingActiveRuns: drainable.length, activeSessions: drainable, update: this.snapshot() };
+  }
+
+  async refreshDrainStatus(): Promise<SelfUpdateActiveSession[]> {
+    const { drainable } = await this.queryDrainableSessionsSafe();
+    if (!this.closed && this.state.phase === 'draining') {
+      this.state.drainingActiveRuns = drainable.length;
+    }
+    return drainable;
+  }
+
+  cancelDrain(): { draining: false; update: AodSelfUpdateSnapshot } {
+    if (this.closed) throw new AodSelfUpdateError(503, 'server_draining', 'Server is shutting down');
+    if (this.state.phase === 'restarting') {
+      throw new AodSelfUpdateError(409, 'restart_already_scheduled', 'Restart has already been scheduled and cannot be cancelled');
+    }
+    if (!this.externalDrain && this.state.phase !== 'draining' && !this.draining) {
+      return { draining: false, update: this.snapshot() };
+    }
+    this.cancelDrainRequested = true;
+    this.externalDrain = false;
+    delete this.state.externalDrain;
+    delete this.state.drainingActiveRuns;
+    delete this.state.drainStartedAt;
+    delete this.state.drainTimeoutMs;
+    this.state.phase = 'idle';
+    this.state.finishedAt = this.now();
+    this.setDraining(false);
+    this.drainWakeup?.();
+    this.appendLog('Graceful drain cancelled; resuming normal turn admission.');
+    this.persistState();
+    return { draining: false, update: this.snapshot() };
+  }
+
   startRestart(options: Pick<AodSelfUpdateApplyRequest, 'forceRestart' | 'drainTimeoutMs' | 'autoResumeOnTimeout'> = {}): { accepted: true; jobId: string; update: AodSelfUpdateSnapshot } {
     if (this.closed) throw new AodSelfUpdateError(503, 'server_draining', 'Server is shutting down');
     const unit = this.config.systemdUnit;
@@ -1208,6 +1316,9 @@ export class AodSelfUpdateService {
     }
     const jobId = randomUUID();
     const startedAt = this.now();
+    this.cancelDrainRequested = false;
+    this.forceRestartRequested = false;
+    this.externalDrain = false;
     this.state = {
       ...this.state,
       phase: 'draining',
@@ -1215,6 +1326,7 @@ export class AodSelfUpdateService {
       startedAt,
       logs: [],
     };
+    delete this.state.externalDrain;
     delete this.state.finishedAt;
     delete this.state.error;
     delete this.state.targetCommit;
@@ -1222,6 +1334,7 @@ export class AodSelfUpdateService {
     delete this.state.drainingActiveRuns;
     delete this.state.drainStartedAt;
     delete this.state.drainTimeoutMs;
+    this.setDraining(true);
     this.appendLog(`Starting safe restart of ${unit} (job ${jobId.slice(0, 8)}).`);
     this.persistState();
 
@@ -1235,7 +1348,10 @@ export class AodSelfUpdateService {
   private async executeRestart(unit: string, options: Pick<AodSelfUpdateApplyRequest, 'forceRestart' | 'drainTimeoutMs' | 'autoResumeOnTimeout'>): Promise<void> {
     try {
       const remainingActive = await this.waitForGracefulDrain(options);
-      if (this.closed) return;
+      if (this.closed || this.cancelDrainRequested) {
+        if (!this.closed) this.setDraining(false);
+        return;
+      }
       if (remainingActive.length > 0 && options.autoResumeOnTimeout !== false) {
         const interruptedAt = this.now();
         const ledgerEntries: RestartResumeLedgerEntry[] = remainingActive.map(session => ({
@@ -1259,6 +1375,7 @@ export class AodSelfUpdateService {
       this.scheduleRestart(unit);
     } catch (error) {
       if (this.closed) return;
+      this.setDraining(false);
       const message = extractCommandFailureMessage(error);
       this.state.phase = 'failed';
       this.state.finishedAt = this.now();
@@ -1435,8 +1552,13 @@ export class AodSelfUpdateService {
 
       if (this.closed) return;
       if (this.config.systemdUnit && options.restart !== false && !options.dryRun) {
+        this.cancelDrainRequested = false;
+        this.setDraining(true);
         const remainingActive = await this.waitForGracefulDrain(options);
-        if (this.closed) return;
+        if (this.closed || this.cancelDrainRequested) {
+          if (!this.closed) this.setDraining(false);
+          return;
+        }
         if (remainingActive.length > 0 && options.autoResumeOnTimeout !== false) {
           const interruptedAt = this.now();
           const ledgerEntries: RestartResumeLedgerEntry[] = remainingActive.map(session => ({
@@ -1472,6 +1594,7 @@ export class AodSelfUpdateService {
       this.persistState();
     } catch (error) {
       if (this.closed) return;
+      this.setDraining(false);
       const message = extractCommandFailureMessage(error);
       this.state.phase = 'failed';
       this.state.finishedAt = this.now();
@@ -1560,6 +1683,7 @@ export class AodSelfUpdateService {
   private async waitForGracefulDrain(options: AodSelfUpdateApplyRequest): Promise<SelfUpdateActiveSession[]> {
     if (!this.getActiveSessions) return [];
     const initial = await this.queryDrainableSessionsSafe();
+    if (this.closed || this.cancelDrainRequested) return initial.drainable;
     if (initial.detachedCount > 0) {
       this.appendLog(`Skipping drain for ${initial.detachedCount} active session(s) running on detached daemon(s); they will continue uninterrupted across restart.`);
     }
@@ -1583,7 +1707,7 @@ export class AodSelfUpdateService {
     this.persistState();
 
     let currentActive = initialActive;
-    while (!this.closed && !this.forceRestartRequested) {
+    while (!this.closed && !this.forceRestartRequested && !this.cancelDrainRequested) {
       const elapsed = this.now() - startedAt;
       if (elapsed >= drainTimeoutMs) {
         this.appendLog(`Graceful drain timed out after ${Math.round(elapsed / 1000)}s with ${currentActive.length} active run(s) remaining.`);
@@ -1591,7 +1715,7 @@ export class AodSelfUpdateService {
       }
       const remainingMs = Math.max(10, Math.min(this.drainPollIntervalMs, drainTimeoutMs - elapsed));
       await this.waitForDrainStep(remainingMs);
-      if (this.closed) return currentActive;
+      if (this.closed || this.cancelDrainRequested) return currentActive;
       currentActive = (await this.queryDrainableSessionsSafe()).drainable;
       if (currentActive.length === 0) {
         this.state.drainingActiveRuns = 0;
@@ -1614,6 +1738,7 @@ export class AodSelfUpdateService {
 
   close(): void {
     this.closed = true;
+    this.setDraining(false);
     this.closeAbort.abort();
     this.drainWakeup?.();
     if (this.autoCheckInitialTimer) {

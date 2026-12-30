@@ -48,6 +48,9 @@ export function registerApplicationMessagesHttp(app: Hono, deps: {
   credentials: Pick<AsyncLocalCredentials, 'token'>;
   observeActor: SessionReadActor;
   available(): boolean;
+  /** Non-destructive restart drain gate. Rejects new turns/compactions while
+   * keeping /stop and /status reachable so active runs can settle cleanly. */
+  draining?: () => boolean;
   ports: {
     codex?: PhysicalReads<AsyncCodexMessages>;
     openclaw?: PhysicalReads<AsyncOpenClawMessages>;
@@ -157,6 +160,10 @@ export function registerApplicationMessagesHttp(app: Hono, deps: {
         const localControl = text === '/stop' && deps.stopIngress ? 'stop'
           : control && text === '/status' && runtime !== 'codex' && deps.statusIngress ? 'status'
           : control && text === '/compact' && runtime === 'openclaw' && deps.compactIngress ? 'compact' : undefined;
+        if (deps.draining?.() === true && localControl !== 'stop' && localControl !== 'status' && text !== '/stop' && !(text === '/status' && runtime !== 'codex')) {
+          failed = false;
+          return c.json({ error: 'server_draining', draining: true }, 503);
+        }
         if (control && !localControl) {
           // The next owner may be a separate Hono application using raw.fetch
           // or readJsonBody, not c.req.json(). A JSON cache alone leaves that

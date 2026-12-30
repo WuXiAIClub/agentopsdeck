@@ -52,6 +52,7 @@ export class AsyncSdkExecutionDriver<T extends SdkOwnedTurn> {
   private readonly scans = new Set<Promise<void>>();
   private scanEpoch = 0;
   private paused = false;
+  private drainHold = false;
   private closed = false;
   private faulted = false;
   private cleanupUnconfirmed = false;
@@ -187,9 +188,9 @@ export class AsyncSdkExecutionDriver<T extends SdkOwnedTurn> {
             this.intents.delete(key);
           }
         }
-        if (!this.intents.has(key) && !this.compaction?.has(key) && this.available()) {
+        if (!this.intents.has(key) && !this.compaction?.has(key) && !this.drainHold && this.available()) {
           const allowed = this.options.canDispatch ? await this.options.canDispatch(key) === true : true;
-          if (allowed) await this.dispatch.dispatch(key);
+          if (!this.drainHold && allowed) await this.dispatch.dispatch(key);
         }
         this.notify(key);
       }
@@ -222,7 +223,7 @@ export class AsyncSdkExecutionDriver<T extends SdkOwnedTurn> {
     application?: import('../auth/application-transaction-gate.js').ApplicationTransactionEvidence, authority?: ApplicationCommandScope) {
     // An already in-flight message claim has priority. Once reserved below,
     // subsequent message pumps see the same physical barrier before claiming.
-    if (!this.available() || !this.compaction || this.pumps.has(key)) return Promise.resolve('not_started' as const);
+    if (this.drainHold || !this.available() || !this.compaction || this.pumps.has(key)) return Promise.resolve('not_started' as const);
     return this.compaction.compact(key, commandKey, authorization, signal, application, authority);
   }
   interruptCompact(key: string, expectedRunId: string, authorization: string) {
@@ -245,9 +246,20 @@ export class AsyncSdkExecutionDriver<T extends SdkOwnedTurn> {
     };
     this.pauseLease = lease; return lease;
   }
+  /** Non-destructive hold for graceful restart draining: stops new queued dispatches
+   * and compactions without aborting in-flight turns or fighting maintenance pause leases. */
+  setDrainHold(active: boolean): void {
+    if (this.drainHold === active) return;
+    this.drainHold = active;
+    if (active) {
+      this.scanEpoch++;
+    } else if (!this.closed && !this.paused && !this.faulted && !this.cleanupUnconfirmed) {
+      this.scanSessions();
+    }
+  }
   /** Re-scans queued sessions after a non-maintenance dispatch hold lifts (e.g. weekly quota reserve). */
   resumeQueued(): void {
-    if (this.closed || this.paused || this.faulted || this.cleanupUnconfirmed) return;
+    if (this.closed || this.paused || this.drainHold || this.faulted || this.cleanupUnconfirmed) return;
     this.scanSessions();
   }
   /** Cleanly requests cancellation of currently running turns when a quota reserve guard trips. */
@@ -266,16 +278,16 @@ export class AsyncSdkExecutionDriver<T extends SdkOwnedTurn> {
     const epoch = ++this.scanEpoch;
     const scan = Promise.resolve().then(async () => {
       let after = '';
-      while (!this.closed && !this.paused && epoch === this.scanEpoch) {
+      while (!this.closed && !this.paused && !this.drainHold && epoch === this.scanEpoch) {
         const keys = await this.options.owner.command('sdkSessionPage', { runtime: this.options.runtime, after, limit: 64 });
-        if (this.closed || this.paused || epoch !== this.scanEpoch) break;
+        if (this.closed || this.paused || this.drainHold || epoch !== this.scanEpoch) break;
         if (!keys.length) break;
         // Real owner validates page shape; also fail closed for substituted
         // internal ports rather than loop forever on a repeated cursor.
         if (keys.length > 64 || keys.some((key, i) => !key.startsWith(`${this.options.runtime}:`)
           || key <= (i ? keys[i - 1]! : after))) throw Error('connector_storage_unavailable');
         for (const key of keys) {
-          if (this.closed || this.paused || epoch !== this.scanEpoch) break;
+          if (this.closed || this.paused || this.drainHold || epoch !== this.scanEpoch) break;
           await this.wake(key);
         }
         after = keys[keys.length - 1]!;

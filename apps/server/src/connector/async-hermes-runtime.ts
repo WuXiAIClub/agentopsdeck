@@ -152,7 +152,13 @@ export class AsyncHermesRuntime {
   // still accept tools and terminal facts for the original running execution.
   get ready() { return this.initialized && !this.stopped && !this.faulted
     && this.native?.ready === true && !!this.native.epoch; }
-  private get canDispatch() { return this.ready && !this.paused && this.options.executionAvailable() === true; }
+  private get canDispatch() { return this.ready && !this.paused && !this.drainHold && this.options.executionAvailable() === true; }
+  private drainHold = false;
+  setDrainHold(active: boolean) {
+    if (this.drainHold === active) return;
+    this.drainHold = active;
+    if (!active && this.canDispatch) this.background(this.wake());
+  }
   get status() { return this.stopped ? 'closed' : this.faulted ? 'startup_failed' : this.ready ? 'ready' : 'unavailable'; }
   owns(key: string) { return key.startsWith('hermes:'); }
   private track<T>(work: Promise<T>): Promise<T> {

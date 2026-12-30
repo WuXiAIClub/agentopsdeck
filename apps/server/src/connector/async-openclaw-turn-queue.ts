@@ -44,6 +44,7 @@ export class AsyncOpenClawTurnQueue {
   private eventCount = 0;
   private closed = false;
   private healthy = true;
+  private drainHold = false;
   private pauseLease: AdmissionPause | undefined;
   private closing?: Promise<void>;
 
@@ -111,9 +112,14 @@ export class AsyncOpenClawTurnQueue {
     this.closed = true;
     return this.closing ??= Promise.all([this.worker.close(), this.dispatch.close(), this.drain()]).then(() => {});
   }
+  setDrainHold(active: boolean) {
+    if (this.drainHold === active) return;
+    this.drainHold = active;
+    if (!active && this.healthy && !this.closed && !this.pauseLease) this.wake();
+  }
   private canDispatch(key: string) {
     const session = this.options.nativeSession(key);
-    return this.healthy && !this.closed && !this.pauseLease && !!session && !session.hasActiveRun
+    return this.healthy && !this.closed && !this.pauseLease && !this.drainHold && !!session && !session.hasActiveRun
       && ['idle', 'failed'].includes(session.status);
   }
   private async read(key: string): Promise<OpenClawExecution | null> {

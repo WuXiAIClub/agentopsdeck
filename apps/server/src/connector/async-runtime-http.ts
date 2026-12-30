@@ -71,11 +71,52 @@ export type AsyncRuntimeHttp = {
 /** The ORIGINAL owned-route order, shared by both roots. No synchronous SQL
  * dependencies. Protocol/node middleware precedes every runtime handler. The
  * owning root must close its runtime services after freezing HTTP admission. */
+const DRAIN_CONTROL_BODY_LIMIT = 8_192;
+async function isDrainAllowedMessageControl(request: Request, pathname: string): Promise<boolean> {
+  const contentLength = request.headers.get('content-length');
+  if (contentLength !== null) {
+    const parsed = Number(contentLength);
+    if (!Number.isFinite(parsed) || parsed > DRAIN_CONTROL_BODY_LIMIT) return false;
+  }
+  const reader = request.clone().body?.getReader();
+  if (!reader) return false;
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > DRAIN_CONTROL_BODY_LIMIT) {
+        await reader.cancel().catch(() => {});
+        return false;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return false;
+  }
+  try {
+    const raw = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown> | null;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+    const text = typeof raw.message === 'string' ? raw.message.trim() : '';
+    const isCodex = /^\/api\/connector\/v1\/sessions\/codex(?::|%3[Aa])/.test(pathname);
+    return text === '/stop' || (!isCodex && text === '/status');
+  } catch {
+    return false;
+  }
+}
+
 export function registerAsyncRuntimeHttp(app: Hono, nodeId: string, ports: AsyncRuntimeHttp & {
   sessionReads?: SessionReadsHttp; control?: ConnectorControlHttp;
   publicReads?: ConnectorPublicReads;
   /** Root readiness is independent of protocol/installation identity. */
   available?: () => boolean;
+  /** Non-destructive graceful restart drain gate. When true, rejects new turns,
+   * compactions, and session creations while keeping reads, /stop, /status,
+   * /recovery, interactions, and self-update controls reachable. */
+  draining?: () => boolean;
   /** Install control routes after protocol identity, before ordinary readiness.
    * Recovery controls must remain reachable while execution is paused. */
   beforeRoutes?: () => void;
@@ -86,6 +127,20 @@ export function registerAsyncRuntimeHttp(app: Hono, nodeId: string, ports: Async
   let closed = false;
   app.use(`${base}/*`, async (c, next) => {
     if (closed || ports.available && !ports.available()) return c.json({ error: 'Connector unavailable' }, 503);
+    if (ports.draining?.() === true && c.req.method === 'POST') {
+      const pathname = c.req.path;
+      const isCreate = /^\/api\/connector\/v1\/agents\/[^/]+\/sessions$/.test(pathname);
+      const isCompact = /^\/api\/connector\/v1\/sessions\/[^/]+\/compact$/.test(pathname);
+      const isMessage = /^\/api\/connector\/v1\/sessions\/[^/]+\/messages$/.test(pathname);
+      if (isCreate || isCompact) {
+        c.header('Cache-Control', 'no-store');
+        return c.json({ error: 'server_draining', draining: true }, 503);
+      }
+      if (isMessage && !await isDrainAllowedMessageControl(c.req.raw, pathname)) {
+        c.header('Cache-Control', 'no-store');
+        return c.json({ error: 'server_draining', draining: true }, 503);
+      }
+    }
     await next();
   });
   if (ports.sessionReads) registerSessionReadsHttp(app, `${base}/sessions`, ports.sessionReads);

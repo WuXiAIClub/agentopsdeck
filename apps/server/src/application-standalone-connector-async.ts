@@ -138,7 +138,9 @@ export async function createAsyncStandaloneConnectorLayer(config: ServerConfig, 
     app.route('/', originalAuth.app);
     if (applicationTransactions) messages = registerApplicationMessagesHttp(app, {
       commands, ingress: messageIngress, stopIngress, statusIngress, compactIngress, credentials: originalSurface.credentials,
-      observeActor: originalAuth.observeActor, available: ready, diagnostics,
+      observeActor: originalAuth.observeActor, available: ready,
+      draining: () => originalSurface.selfUpdate?.isDraining() === true,
+      diagnostics,
       ports: {
         codex: originalSurface.runtimes.http.codexMessages?.messages,
         openclaw: originalSurface.runtimes.http.openClawMessages?.messages,
@@ -154,10 +156,12 @@ export async function createAsyncStandaloneConnectorLayer(config: ServerConfig, 
     });
     if (applicationTransactions) sdkLocal = registerApplicationSdkLocalHttp(app, {
       commands, credentials: originalSurface.credentials, observeActor: originalAuth.observeActor, available: ready,
+      draining: () => originalSurface.selfUpdate?.isDraining() === true,
       sdk: originalSurface.runtimes.http.sdkLocal, transactions: true, diagnostics,
     });
     if (applicationTransactions) nativeCreation = registerApplicationNativeCreationHttp(app, {
       commands, credentials: originalSurface.credentials, observeActor: originalAuth.observeActor, available: ready,
+      draining: () => originalSurface.selfUpdate?.isDraining() === true,
       codex: originalSurface.runtimes.http.codexCreation, hermes: originalSurface.runtimes.http.hermesCreation,
       transactions: true, diagnostics,
     });
