@@ -779,6 +779,7 @@ export default function WorkspaceSessionHub({
     collapseSaveSeqRef.current = {};
   }, [storageScope]);
   const [shareSession, setShareSession] = useState<SessionSummary>();
+  const [shareCardOpen, setShareCardOpen] = useState(false);
   const canShowLocalMounted = !federatedBinding && isFederationShareEnabled();
   const [mountedSessions, setMountedSessions] = useState<MountedSession[]>([]);
   const [mountedCollapsed, setMountedCollapsed] = useState(false);
@@ -1123,6 +1124,19 @@ export default function WorkspaceSessionHub({
     [allActiveSessions],
   );
 
+  const cardShareTargets = useMemo(() => {
+    if (virtualMode) {
+      const members: SessionSummary[] = [];
+      for (const memberKey of virtualMembers) {
+        if (memberKey.startsWith('mount:')) continue;
+        const found = sessions.find(item => item.sessionKey === memberKey);
+        if (found) members.push(found);
+      }
+      return members.slice(0, 32);
+    }
+    return (visibleSessions.length > 0 ? visibleSessions : allActiveSessions).slice(0, 32);
+  }, [virtualMode, virtualMembers, sessions, visibleSessions, allActiveSessions]);
+
   const defaultCardTitle = activeMounted
     ? `${t('Multi-session switcher')} · ${activeMounted.title ?? activeMounted.label ?? activeMounted.mountId.slice(0, 8)}`
     : activeSession
@@ -1234,6 +1248,14 @@ export default function WorkspaceSessionHub({
         >
           <FolderPlus size={14} />
         </ResourceAction>
+        {canShowLocalMounted && cardShareTargets.length > 0 && (
+          <ResourceAction
+            label={t('Share to Hub')}
+            onClick={() => setShareCardOpen(true)}
+          >
+            <Share2 size={14} />
+          </ResourceAction>
+        )}
         {activeSession && onOpenStandalone && (
           <ResourceAction
             label={t('Pop out to standalone card')}
@@ -1701,6 +1723,14 @@ export default function WorkspaceSessionHub({
           key={`${recoveryScope()}:${shareSession.sessionKey}`}
           session={shareSession}
           onClose={() => setShareSession(undefined)}
+        />
+      )}
+      {shareCardOpen && cardShareTargets.length > 0 && (
+        <QuickShareSessionDialog
+          key={`${recoveryScope()}:card:${cardId}:${cardShareTargets.length}`}
+          sessions={cardShareTargets}
+          subtitle={cardTitle}
+          onClose={() => setShareCardOpen(false)}
         />
       )}
     </section>
