@@ -815,6 +815,57 @@ test('tunnel hardening: per-peer nonce isolation, pre-auth body skip, hub-proxy 
   assert.equal(ipcRes.status, 200);
   assert.equal(ipcRes.headers.get('content-encoding'), 'br');
   assert.equal(ipcRes.headers.get('content-length'), null);
+
+  // 7. Conditional history headers survive worker IPC + signed HTTP on both 200 and 304
+  await asyncPub.close();
+  const seenProxyInputs: Array<{ ifNoneMatch?: string | undefined; historyDelta?: string | undefined }> = [];
+  const condPub = await startAsyncFederation(
+    { file: pubCfg, database: join(dir, 'pub-cond.sqlite'), exportEnabled: true, importEnabled: false },
+    nodeId,
+    { standalone: true, deck, nodeId, connectionId: nodeId, ready: () => true },
+    {
+      withMemberHttp: false,
+      hubProxy: async input => {
+        seenProxyInputs.push({ ifNoneMatch: input.ifNoneMatch, historyDelta: input.historyDelta });
+        const meta = '{"updatedAt":123,"sourceCursor":null}';
+        if (input.ifNoneMatch === 'W/"history-abc"') {
+          return { status: 304, contentType: 'application/json', body: new Uint8Array(0), headers: { etag: 'W/"history-abc"', 'x-agentopsdeck-history-meta': meta } };
+        }
+        return {
+          status: 200,
+          contentType: 'application/json',
+          body: Buffer.from('{"messages":[]}'),
+          headers: { etag: 'W/"history-abc"', 'x-agentopsdeck-history-meta': meta, 'x-agentopsdeck-history-delta': '1' },
+        };
+      },
+    },
+  );
+  t.after(() => condPub.close());
+  const condApp = new Hono();
+  condApp.route(PEER_RELAY_PREFIX, condPub.createPeerRouter());
+  const firstCondPayload = Buffer.from(JSON.stringify({ method: 'GET', path: '/api/hub/v1/sessions/s1/messages?limit=200', historyDelta: '1' }));
+  const firstCondRes = await condApp.request(`https://peer.local${PEER_RELAY_PREFIX}/hub-proxy`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...signPeerRequest(peerB, 'POST', '/hub-proxy', firstCondPayload) },
+    body: firstCondPayload,
+  });
+  assert.equal(firstCondRes.status, 200);
+  assert.equal(firstCondRes.headers.get('etag'), 'W/"history-abc"');
+  assert.equal(firstCondRes.headers.get('x-agentopsdeck-history-meta'), '{"updatedAt":123,"sourceCursor":null}');
+  assert.equal(firstCondRes.headers.get('x-agentopsdeck-history-delta'), '1');
+  const secondCondPayload = Buffer.from(JSON.stringify({ method: 'GET', path: '/api/hub/v1/sessions/s1/messages?limit=200', ifNoneMatch: 'W/"history-abc"', historyDelta: '1' }));
+  const secondCondRes = await condApp.request(`https://peer.local${PEER_RELAY_PREFIX}/hub-proxy`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...signPeerRequest(peerB, 'POST', '/hub-proxy', secondCondPayload) },
+    body: secondCondPayload,
+  });
+  assert.equal(secondCondRes.status, 304);
+  assert.equal(secondCondRes.headers.get('etag'), 'W/"history-abc"');
+  assert.equal(secondCondRes.headers.get('x-agentopsdeck-history-meta'), '{"updatedAt":123,"sourceCursor":null}');
+  assert.deepEqual(seenProxyInputs, [
+    { ifNoneMatch: undefined, historyDelta: '1' },
+    { ifNoneMatch: 'W/"history-abc"', historyDelta: '1' },
+  ]);
 });
 
 test('PR1 hardening: handleSignedPeerHttp 64MiB + passthrough headers + compression framing, scoped hub-proxy, and future nonce replay', async t => {

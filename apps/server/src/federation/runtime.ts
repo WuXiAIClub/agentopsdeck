@@ -38,6 +38,8 @@ export type HubProxyHandler = (input: {
   method: string;
   path: string;
   contentType?: string;
+  ifNoneMatch?: string;
+  historyDelta?: '1';
   body?: Uint8Array;
   signal: AbortSignal;
 }) => Promise<{ status: number; contentType: string; body: Uint8Array; headers?: Record<string, string> }>;
@@ -1383,7 +1385,15 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
                     : '{"error":"Full Hub proxy is not enabled for this recipient"}')),
                 };
               }
-              const res = await source.hubProxy!({ ...input, path: allowedPath });
+              const res = await source.hubProxy!({
+                method: input.method,
+                path: allowedPath,
+                ...(input.contentType ? { contentType: input.contentType } : {}),
+                ...(input.ifNoneMatch ? { ifNoneMatch: input.ifNoneMatch } : {}),
+                ...(input.historyDelta === '1' ? { historyDelta: '1' as const } : {}),
+                ...(input.body ? { body: input.body } : {}),
+                signal: input.signal,
+              });
               recordProxyAudit(res.status);
               return res;
             },

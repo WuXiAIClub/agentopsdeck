@@ -41,25 +41,15 @@ export function parseAntigravityUsage(stdout: string, sampledAt: number): Antigr
 }
 
 export const ANTIGRAVITY_USAGE_CACHE_TTL_MS = 30_000;
+export const ANTIGRAVITY_USAGE_STALE_MAX_AGE_MS = 10 * 60_000;
 const FAILURE_BACKOFF_MS = 5_000;
 
 export function createAntigravityUsageReader(config: AntigravityConfig, now: () => number = () => performance.now()) {
   let inflight: Promise<AntigravityUsage> | undefined;
-  let cached: { expiresAt: number; value: AntigravityUsage } | undefined;
+  let cached: { expiresAt: number; staleUntil: number; value: AntigravityUsage } | undefined;
   let retryAfter = 0;
-  return async (options?: { forceRefresh?: boolean }): Promise<AntigravityUsage> => {
-    const forceRefresh = options?.forceRefresh === true;
-    if (inflight) {
-      const currentInflight = inflight;
-      if (!forceRefresh) return currentInflight;
-      try { await currentInflight; } catch { /* Start a fresh forced read after prior inflight settles. */ }
-    }
-    const current = now();
-    if (!forceRefresh && cached && current < cached.expiresAt) return cached.value;
-    if (!forceRefresh && current < retryAfter) {
-      if (cached) return cached.value;
-      throw unavailable();
-    }
+  const startRefresh = (): Promise<AntigravityUsage> => {
+    if (inflight) return inflight;
     inflight = Promise.resolve().then(async () => {
       try {
         verifyAntigravityEnvironment(config);
@@ -68,7 +58,12 @@ export function createAntigravityUsageReader(config: AntigravityConfig, now: () 
           maxBuffer: 128 * 1024, killSignal: 'SIGKILL', windowsHide: process.platform === 'win32',
         });
         const value = parseAntigravityUsage(stdout, Date.now());
-        cached = { value, expiresAt: now() + ANTIGRAVITY_USAGE_CACHE_TTL_MS };
+        const refreshedAt = now();
+        cached = {
+          value,
+          expiresAt: refreshedAt + ANTIGRAVITY_USAGE_CACHE_TTL_MS,
+          staleUntil: refreshedAt + ANTIGRAVITY_USAGE_STALE_MAX_AGE_MS,
+        };
         retryAfter = 0;
         return value;
       } catch {
@@ -78,5 +73,32 @@ export function createAntigravityUsageReader(config: AntigravityConfig, now: () 
       } finally { inflight = undefined; }
     });
     return inflight;
+  };
+  return async (options?: { forceRefresh?: boolean }): Promise<AntigravityUsage> => {
+    const forceRefresh = options?.forceRefresh === true;
+    if (forceRefresh) {
+      if (inflight) {
+        try { await inflight; } catch { /* Start a fresh forced read after prior inflight settles. */ }
+      }
+      return startRefresh();
+    }
+    const current = now();
+    if (cached) {
+      if (current < cached.expiresAt) return cached.value;
+      // Stale-while-revalidate: serve the last good snapshot immediately and
+      // refresh the slow `agy -p /usage` CLI subprocess in the background.
+      if (current < cached.staleUntil) {
+        if (current >= retryAfter && !inflight) {
+          void startRefresh().catch(() => {});
+        }
+        return cached.value;
+      }
+    }
+    if (inflight) return inflight;
+    if (current < retryAfter) {
+      if (cached) return cached.value;
+      throw unavailable();
+    }
+    return startRefresh();
   };
 }

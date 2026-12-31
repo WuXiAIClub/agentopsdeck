@@ -56,9 +56,18 @@ test('quota reader serves last known cached usage on transient refresh failure a
   const first = await reader();
   assert.equal(first.groups[0]?.name, 'Gemini Models');
   clock += 35_000;
+  // Stale-while-revalidate returns cached usage immediately while triggering background refresh.
   const fallback = await reader();
   assert.deepEqual(fallback, first);
+  for (let i = 0; i < 40; i++) {
+    const raw = await readFile(join(homeDirectory, 'calls'), 'utf8').catch(() => '');
+    if (raw.trim().split('\n').filter(Boolean).length >= 2) break;
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  assert.equal((await readFile(join(homeDirectory, 'calls'), 'utf8')).trim().split('\n').length, 2);
+  // While within failure backoff, repeated reads keep serving cached usage without respawning.
   clock += 1_000;
   assert.deepEqual(await reader(), first);
+  await new Promise(resolve => setTimeout(resolve, 50));
   assert.equal((await readFile(join(homeDirectory, 'calls'), 'utf8')).trim().split('\n').length, 2);
 });

@@ -288,10 +288,15 @@ const maxBytes = 8 * 1024 * 1024;
 const maxProxyResponseBytes = 64 * 1024 * 1024;
 const PROXY_PASSTHROUGH_HEADERS = [
   'content-disposition',
+  'x-agentopsdeck-history-meta',
+  'x-agentopsdeck-history-delta',
   'x-agentopsdeck-artifact-approval',
   'x-agentopsdeck-source-approval',
   'x-agentopsdeck-source-error',
 ] as const;
+const proxyHeaderMaxLen = (name: string) => name === 'x-agentopsdeck-history-meta' ? 4096 : 1024;
+const readHeaderString = (value: string | string[] | null | undefined) =>
+  typeof value === 'string' && value.length > 0 ? value : undefined;
 function method(path: string) {
   if (path === '/invitations/pending') return 'GET';
   if (path === '/hub-proxy') return 'POST';
@@ -463,7 +468,7 @@ export function peerServer(identity: PeerIdentity, routes: readonly PeerRoute[] 
         if (path === '/hub-proxy') {
           for (const name of PROXY_PASSTHROUGH_HEADERS) {
             const val = response.headers.get(name);
-            if (val && val.length <= 1024 && !/[\r\n\0]/.test(val)) res.setHeader(name, val);
+            if (val && val.length <= proxyHeaderMaxLen(name) && !/[\r\n\0]/.test(val)) res.setHeader(name, val);
           }
         }
         if (response.status === 304) {
@@ -587,7 +592,7 @@ export async function handleSignedPeerHttp(
     if (path === '/hub-proxy') {
       for (const name of PROXY_PASSTHROUGH_HEADERS) {
         const val = response.headers.get(name);
-        if (val && val.length <= 1024 && !/[\r\n\0]/.test(val)) headers.set(name, val);
+        if (val && val.length <= proxyHeaderMaxLen(name) && !/[\r\n\0]/.test(val)) headers.set(name, val);
       }
     }
     if (response.status === 304) return new Response(null, { status: 304, headers });
@@ -760,11 +765,18 @@ export function httpsSignedDispatch(
           return reject(new Error('Unexpected redirect'));
         }
         const contentType = incoming.headers['content-type'];
-        const responseEtag = typeof incoming.headers.etag === 'string' && incoming.headers.etag ? incoming.headers.etag : undefined;
+        const responseEtag = readHeaderString(incoming.headers.etag);
         if (status === 304) {
           incoming.resume();
-          const headers = responseEtag ? { etag: responseEtag } : undefined;
-          resolve(new Response(null, { status: 304, ...(headers ? { headers } : {}) }));
+          const headers: Record<string, string> = {};
+          if (responseEtag) headers.etag = responseEtag;
+          if (path === '/hub-proxy') {
+            for (const name of PROXY_PASSTHROUGH_HEADERS) {
+              const val = readHeaderString(incoming.headers[name]);
+              if (val && val.length <= proxyHeaderMaxLen(name) && !/[\r\n\0]/.test(val)) headers[name] = val;
+            }
+          }
+          resolve(new Response(null, { status: 304, ...(Object.keys(headers).length ? { headers } : {}) }));
           return;
         }
         if (isStream && status === 200 && typeof contentType === 'string' && contentType.toLowerCase().startsWith('text/event-stream')) {
@@ -791,8 +803,8 @@ export function httpsSignedDispatch(
               if (responseEtag) headers.etag = responseEtag;
               if (path === '/hub-proxy') {
                 for (const name of PROXY_PASSTHROUGH_HEADERS) {
-                  const val = incoming.headers[name];
-                  if (typeof val === 'string' && val && val.length <= 1024 && !/[\r\n\0]/.test(val)) headers[name] = val;
+                  const val = readHeaderString(incoming.headers[name]);
+                  if (val && val.length <= proxyHeaderMaxLen(name) && !/[\r\n\0]/.test(val)) headers[name] = val;
                 }
                 const upstreamLen = incoming.headers['content-length'];
                 if (!contentEncoding && typeof upstreamLen === 'string' && /^\d+$/.test(upstreamLen)
@@ -881,11 +893,18 @@ export function peerDispatch(origin: string, identity: PeerIdentity, route: Peer
           return reject(new Error('Unexpected redirect'));
         }
         const contentType = incoming.headers['content-type'];
-        const responseEtag = typeof incoming.headers.etag === 'string' && incoming.headers.etag ? incoming.headers.etag : undefined;
+        const responseEtag = readHeaderString(incoming.headers.etag);
         if (status === 304) {
           incoming.resume();
-          const headers = responseEtag ? { etag: responseEtag } : undefined;
-          resolve(new Response(null, { status: 304, ...(headers ? { headers } : {}) }));
+          const headers: Record<string, string> = {};
+          if (responseEtag) headers.etag = responseEtag;
+          if (path === '/hub-proxy') {
+            for (const name of PROXY_PASSTHROUGH_HEADERS) {
+              const val = readHeaderString(incoming.headers[name]);
+              if (val && val.length <= proxyHeaderMaxLen(name) && !/[\r\n\0]/.test(val)) headers[name] = val;
+            }
+          }
+          resolve(new Response(null, { status: 304, ...(Object.keys(headers).length ? { headers } : {}) }));
           return;
         }
         if (isStream && status === 200 && typeof contentType === 'string' && contentType.toLowerCase().startsWith('text/event-stream')) {
@@ -912,8 +931,8 @@ export function peerDispatch(origin: string, identity: PeerIdentity, route: Peer
               if (responseEtag) headers.etag = responseEtag;
               if (path === '/hub-proxy') {
                 for (const name of PROXY_PASSTHROUGH_HEADERS) {
-                  const val = incoming.headers[name];
-                  if (typeof val === 'string' && val && val.length <= 1024 && !/[\r\n\0]/.test(val)) headers[name] = val;
+                  const val = readHeaderString(incoming.headers[name]);
+                  if (val && val.length <= proxyHeaderMaxLen(name) && !/[\r\n\0]/.test(val)) headers[name] = val;
                 }
                 const upstreamLen = incoming.headers['content-length'];
                 if (!contentEncoding && typeof upstreamLen === 'string' && /^\d+$/.test(upstreamLen)
