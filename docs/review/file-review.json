@@ -3599,8 +3599,8 @@
     },
     {
       "path": "apps/server/src/application-combined-async.ts",
-      "size": 17992,
-      "sha256": "b6ffdcada3b8f7b44cc7741b9348084829237c27cc2f4fb94014869f19a15633",
+      "size": 18021,
+      "sha256": "27a333b28b6f07947ac187aad27c7d5b1f0944127540ad18d2b51f5bef4c5bce",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -4016,8 +4016,8 @@
     },
     {
       "path": "apps/server/src/application-hub-async.ts",
-      "size": 24304,
-      "sha256": "eedb91dba246223941e2ac8870ecf52eb8dd82b831270611a5cb4da7fbffe5b4",
+      "size": 25012,
+      "sha256": "131979bfac97e0c35019b9c5fc12e75f04c9cfc4a9f49c1c2be8c22482e9fa0f",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",

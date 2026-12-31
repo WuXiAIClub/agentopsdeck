@@ -50,6 +50,7 @@ type LocalHubOptions = {
   federationImport?: FederationImport | undefined;
   deferActivation?: boolean;
   signedStream?: (request: Request) => boolean;
+  proxyReady?: () => boolean;
   applicationTransactions?: ApplicationTransactionAuthEndpoint;
   /** Original local read lanes, including physical work after HTTP timeout.
    * Must not await the entire Connector surface close (parent/child cycle). */
@@ -233,6 +234,12 @@ async function assembleAsyncHub(config: ServerConfig, link?: LocalHubLink, optio
           let inflightHubProxyBytes = 0;
           const hubProxy = config.accessKey
             ? async (input: { method: string; path: string; contentType?: string; body?: Uint8Array; signal: AbortSignal }) => {
+                // Never invoke app.fetch before the combined parent finishes
+                // registering all routes (Hono freezes SmartRouter on first fetch).
+                const proxyIsReady = () => active && !frozen && (!options.proxyReady || options.proxyReady());
+                if (!proxyIsReady()) {
+                  return { status: 503, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"server_not_ready"}')) };
+                }
                 const safePath = normalizeAllowedHubProxyPath(input.path);
                 if (!safePath) {
                   return { status: 403, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Path not allowed"}')) };
@@ -251,6 +258,9 @@ async function assembleAsyncHub(config: ServerConfig, link?: LocalHubLink, optio
                   if (actor) {
                     const recScope = await administrative.authIdentity.recoveryScope(scopeReq, actor);
                     if (recScope) headers['x-agentopsdeck-recovery-scope'] = recScope;
+                  }
+                  if (!proxyIsReady()) {
+                    return { status: 503, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"server_not_ready"}')) };
                   }
                   const hasBody = input.body && input.body.byteLength > 0 && input.method !== 'GET' && input.method !== 'HEAD';
                   const internalReq = new Request('http://local.hub' + safePath, {

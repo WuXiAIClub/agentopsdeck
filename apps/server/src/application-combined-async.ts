@@ -148,6 +148,7 @@ export async function createAsyncCombinedLayer(config: ServerConfig, options: Co
             connectionId: config.hub.defaultConnectionId },
           ...(applicationTransactions ? { applicationTransactions } : {}),
           signedStream: request => originalSurface.media?.library.isSignedStreamRequest(request) === true,
+          proxyReady: ready,
           legacyConsumersDrain: async () => { await Promise.all([messages?.close(), queue?.close(), sdkLocal?.close(), nativeCreation?.close(), codexSettings?.close(), sessionTitles?.close(), deletions?.close(), interactions?.close(), files?.close(), usage?.close(), metadata?.close(), systemReads?.close(), fileBrowser?.close(), media?.close(), originalSurface.closeLegacyReads()]); },
           preferences: {
             install(snapshot) {
