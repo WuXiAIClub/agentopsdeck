@@ -10,7 +10,7 @@ import { createAsyncConnectorClientResolver } from './async-connector-client.js'
 import { PerformanceDiagnostics } from '../diagnostics/performance.js';
 import { validHubMemberInput, validHubMemberOutput, hubMemberFailureSteps } from './member-owner-domain.js';
 import type { HubConnectorAccessCommand } from './member-connector-access-domain.js';
-import { authorizeContentReplicaRequest } from './connector-client.js';
+import { authorizeContentReplicaRequest, authorizeSourceApprovalMediaRequest } from './connector-client.js';
 import { pinOriginalRequestScope } from './original-request-scope.js';
 
 const silence = new PerformanceDiagnostics(() => {});
@@ -247,6 +247,25 @@ test('local file modes require dedicated file credential without general or bind
     assert.equal(calls,3);
   }finally{await Promise.all([missing.close(),dedicated.close()]);}
 }));
+
+test('source approval media transport authorizes ?probe=1 on GET only and rejects unexpected query/method combinations', () => {
+  const base = `/sessions/antigravity%3Aabc/messages/msg%3A1/media/${'a'.repeat(64)}`;
+  assert.doesNotThrow(() => authorizeSourceApprovalMediaRequest(base, 'GET'));
+  assert.doesNotThrow(() => authorizeSourceApprovalMediaRequest(`${base}?probe=1`, 'GET'));
+  assert.doesNotThrow(() => authorizeSourceApprovalMediaRequest(`${base}/approval`, 'POST'));
+  assert.doesNotThrow(() => authorizeSourceApprovalMediaRequest(`${base}/approval`, 'DELETE'));
+  for (const [path, method] of [
+    [`${base}?probe=1`, 'POST'],
+    [`${base}?probe=1`, 'DELETE'],
+    [`${base}/approval?probe=1`, 'GET'],
+    [`${base}/approval?probe=1`, 'POST'],
+    [`${base}?probe=1&extra=1`, 'GET'],
+    [`${base}?token=secret`, 'GET'],
+    [base, 'POST'],
+  ] as const) {
+    assert.throws(() => authorizeSourceApprovalMediaRequest(path, method), { status: 403 });
+  }
+});
 
 test('local binding transport uses dedicated credential and never falls back to general token', () => fixture(async ({ worker,key }) => {
   let calls = 0;

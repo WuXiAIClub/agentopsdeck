@@ -26058,8 +26058,8 @@
     },
     {
       "path": "apps/server/src/hub/async-connector-client.test.ts",
-      "size": 22190,
-      "sha256": "5d6a04c646caf7a0b53a8825a8662dc21468c83577a52545b995682ac13eda2d",
+      "size": 23203,
+      "sha256": "936f9396f52604afd1e4ecebf46dcba8a84c64b61f92fd1abf386ff99d808986",
       "module": "hub",
       "kind": "test",
       "depth": "semantic",
@@ -28242,8 +28242,8 @@
     },
     {
       "path": "apps/server/src/hub/connector-client.ts",
-      "size": 44811,
-      "sha256": "a16c1a37636c6ae85a4f1d7719da1b1bfbc6be8a74274b2e84f68603a55741bf",
+      "size": 44823,
+      "sha256": "e3dcb7921f82c02e33e3158ab8d1898e5527c8ab6e21aef0252e6e70dc165ac7",
       "module": "hub",
       "kind": "runtime",
       "depth": "semantic",
