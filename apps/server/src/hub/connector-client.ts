@@ -615,7 +615,7 @@ function authorizeWorkspaceFileRequest(base: string, path: string, method: strin
 }
 
 export function authorizeSourceApprovalMediaRequest(path: string, method: string) {
-  const match = /^\/sessions\/([^/?#]+)\/messages\/([^/?#]+)\/media\/([a-f0-9]{64})(?:\/(approval))?$/.exec(path);
+  const match = /^\/sessions\/([^/?#]+)\/messages\/([^/?#]+)\/media\/([a-f0-9]{64})(?:(\/approval)|(\?probe=1))?$/.exec(path);
   let key = '', messageId = '';
   try { key = decodeURIComponent(match?.[1] ?? ''); messageId = decodeURIComponent(match?.[2] ?? ''); } catch { /* denied below */ }
   if (match && key && key.length <= 2048 && messageId && messageId.length <= 4096
