@@ -13717,8 +13717,8 @@
     },
     {
       "path": "apps/server/src/connector/async-connector-surface.test.ts",
-      "size": 63085,
-      "sha256": "8eb776a69ab04afda4d6770f05638152f155fcb2d4057cb0a41e773c5ab0787e",
+      "size": 64547,
+      "sha256": "ac8c07d7a0e005626e081f5ad97fa6942310c96975a0ccfdbea7d865ea88cf7f",
       "module": "connector",
       "kind": "test",
       "depth": "semantic",
@@ -13744,8 +13744,8 @@
     },
     {
       "path": "apps/server/src/connector/async-connector-surface.ts",
-      "sha256": "8ec27290043e9796cbd2b1ef675975f52b637533ba2ca1494a2ec07304239748",
-      "size": 61257,
+      "sha256": "7c088c9f4badc57cf22a68c6fd41f46b253f29cc02138fdaf7387924650c0f31",
+      "size": 61679,
       "module": "api-completion",
       "kind": "runtime",
       "depth": "semantic",
