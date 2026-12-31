@@ -48436,8 +48436,8 @@
     },
     {
       "path": "apps/web/src/components/QuickShareSessionDialog.tsx",
-      "size": 9820,
-      "sha256": "0d1de23c0de21594760cee26c08d71904ca7821a81ce3d4a6b730bd5bbcc68d1",
+      "size": 12832,
+      "sha256": "18911b0a207b208e00d972a090f2331dbe1e2a4629204c825ebec83854397d98",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -50156,8 +50156,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceSessionHub.tsx",
-      "size": 78291,
-      "sha256": "1d7e1cab1d332b268953fec7d926d2a50f148b273159846016c6a1a4cc68bebb",
+      "size": 79477,
+      "sha256": "c6834a3c81b527be647b18a0c0411aef56915234d36ea1329773b37dbeebcfc6",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
