@@ -168,17 +168,35 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
     try { assertLive(); } catch { return Promise.reject(new ConnectorOwnerUnavailable()); }
     if (refreshWork) return refreshWork;
     const discoveryMaxAgeMs = settings.maxAgeMs ?? (ready() ? 2_000 : 0);
-    // Start every original participant despite a peer's synchronous failure;
-    // keep the physical operation retained through timeout/close.
+    // Sequence discovery before projection refresh so a session.updated burst
+    // from refreshSessions does not race the projection read barrier, and retry
+    // transient ExecutionProjectionChanged with bounded backoff (matching startup).
     const work = Promise.resolve().then(async () => {
       assertLive();
-      const results = await Promise.allSettled([
-        () => binding!.refreshSessions({ maxAgeMs: discoveryMaxAgeMs }), () => assembly!.refreshProjection({ maxAgeMs: 0 }),
-      ].map(run => Promise.resolve().then(run)));
+      const failures: unknown[] = [];
+      try {
+        await binding!.refreshSessions({ maxAgeMs: discoveryMaxAgeMs });
+      } catch (error) {
+        failures.push(error);
+      }
       assertLive();
-      const failures = results.filter((result): result is PromiseRejectedResult => result.status === 'rejected');
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await assembly!.refreshProjection({ maxAgeMs: 0 });
+          break;
+        } catch (error) {
+          if (error instanceof ExecutionProjectionChanged && attempt < 5) {
+            await new Promise(resolve => setTimeout(resolve, Math.min(250, 25 * 2 ** attempt)));
+            assertLive();
+            continue;
+          }
+          failures.push(error);
+          break;
+        }
+      }
+      assertLive();
       if (failures.length) {
-        if (failures.every(result => result.reason instanceof ExecutionProjectionChanged)) throw new ExecutionProjectionChanged();
+        if (failures.every(reason => reason instanceof ExecutionProjectionChanged)) throw new ExecutionProjectionChanged();
         throw new ConnectorOwnerUnavailable();
       }
     });

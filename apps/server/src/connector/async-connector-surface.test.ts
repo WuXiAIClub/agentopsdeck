@@ -990,6 +990,45 @@ test('startup retries initial fullRefresh when refreshProjection reports Executi
   assert.ok(projectionAttempts >= 2);
 });
 
+test('sessions/state sequences discovery before projection refresh and retries transient ExecutionProjectionChanged', async t => {
+  const order: string[] = [];
+  let projectionAttempts = 0;
+  let stateRead = false;
+  const f = await fixture(t, options => {
+    const original = options.bind!;
+    options.bind = async context => {
+      const binding = await original(context);
+      const refreshSessions = binding.refreshSessions.bind(binding);
+      binding.refreshSessions = async settings => {
+        if (stateRead) {
+          order.push('sessions:start');
+          await new Promise(resolve => setTimeout(resolve, 10));
+          order.push('sessions:end');
+        }
+        return refreshSessions(settings);
+      };
+      binding.attach = async assembly => {
+        const refreshProjection = assembly.refreshProjection.bind(assembly);
+        assembly.refreshProjection = async settings => {
+          if (stateRead) {
+            order.push('projection');
+            projectionAttempts++;
+            if (projectionAttempts <= 2) throw new ExecutionProjectionChanged();
+          }
+          return refreshProjection(settings);
+        };
+      };
+      return binding;
+    };
+  });
+  await f.surface.start();
+  stateRead = true;
+  const res = await f.request('/sessions/state');
+  assert.equal(res.status, 200);
+  assert.equal(projectionAttempts, 3);
+  assert.deepEqual(order.slice(0, 3), ['sessions:start', 'sessions:end', 'projection']);
+});
+
 test('surface self-heals a non-unknown projection gap on snapshot and event reads while keeping unknown fences closed', async t => {
   const f = await fixture(t);
   await f.surface.start();
