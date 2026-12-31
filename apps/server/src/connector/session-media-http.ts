@@ -165,8 +165,10 @@ export function registerSessionMediaRoutes(app: Hono, deps: {
       const guard = async () => {
         if ((await access.read()).source?.sourceReference?.href !== source.sourceReference!.href) throw new HTTPException(403, { message: 'Source reference membership changed' });
       };
+      const probe = c.req.query('probe') === '1';
+      const failure: { reason: SourcePreviewFailure } = { reason: 'missing' };
+      let approvalAvailable = false;
       try {
-        const failure: { reason: SourcePreviewFailure } = { reason: 'missing' };
         let preview = await readSourcePreview(source.sourceReference, deps.sourcePreview ?? { allowedDirs: [] }, guard, value => { failure.reason = value; });
         const approvalState = await access.read();
         let approved = false;
@@ -188,15 +190,22 @@ export function registerSessionMediaRoutes(app: Hono, deps: {
             await activeGrantGuard();
             approved = !!preview;
           }
-          if (!preview && failure.reason === 'outside-roots' && await sourceApprovalTarget(source.sourceReference, approvalOptions, grantGuard))
+          if (!preview && failure.reason === 'outside-roots' && await sourceApprovalTarget(source.sourceReference, approvalOptions, grantGuard)) {
+            approvalAvailable = true;
             c.header('X-AgentOpsDeck-Source-Approval', 'available');
+          }
         }
         await guard();
-        if (!preview) { c.header('X-AgentOpsDeck-Source-Error', failure.reason); return c.json({ error: 'Source preview unavailable' }, 404); }
+        if (!preview) {
+          c.header('X-AgentOpsDeck-Source-Error', failure.reason);
+          if (probe) return c.json({ available: false, reason: failure.reason, canApprove: approvalAvailable }, 200);
+          return c.json({ error: 'Source preview unavailable' }, 404);
+        }
         c.header('X-Content-Type-Options', 'nosniff');
         return c.json({ ...preview, ...(approved ? { temporaryApproval: true } : {}) });
       } catch (error) {
         if (error instanceof HTTPException) throw error;
+        if (probe) return c.json({ available: false, reason: failure.reason, canApprove: false }, 200);
         return c.json({ error: 'Source preview unavailable' }, 404);
       }
     }

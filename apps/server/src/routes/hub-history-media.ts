@@ -182,8 +182,9 @@ export function registerHubHistoryMedia(app: Hono, deps: HubConnectionProxyRoute
     const messageId = c.req.param('messageId'), resourceId = c.req.param('resourceId');
     if (!messageId || messageId.length > 4096 || !/^[a-f0-9]{64}$/.test(resourceId)) throw new HTTPException(404);
     const access = await begin(c, decoded.connectionId, { sourceApproval: true });
+    const probe = c.req.query('probe') === '1';
     try { return await transport(async drain => retainMedia(await access.client.sessionMedia(decoded.remoteSessionKey, messageId, resourceId,
-      c.req.raw.signal, access.check, c.req.header('range'), c.req.header('if-range'), drain), c.req.raw.signal)); }
+      c.req.raw.signal, access.check, c.req.header('range'), c.req.header('if-range'), drain, probe), c.req.raw.signal)); }
     catch (error) { await access.check(); throw error; }
   }));
   // Owner-only: no shared/grant path delegates local source approval.

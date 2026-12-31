@@ -108,6 +108,12 @@ for (const mode of ['local', 'http'] as const) test(`${mode}: temporary preview 
     assert.equal(denied.status, 404);
     assert.equal(denied.headers.get('X-AgentOpsDeck-Source-Error'), 'outside-roots');
     assert.equal(denied.headers.get('X-AgentOpsDeck-Source-Approval'), 'available');
+    const probedOwner = await f.request(url + '?probe=1', owner.token);
+    assert.equal(probedOwner.status, 200);
+    assert.deepEqual(await probedOwner.json(), { available: false, reason: 'outside-roots', canApprove: true });
+    const probedViewer = await f.request(url + '?probe=1');
+    assert.equal(probedViewer.status, 200);
+    assert.deepEqual(await probedViewer.json(), { available: false, reason: 'outside-roots', canApprove: false });
     assert.equal((await f.request(url)).headers.get('X-AgentOpsDeck-Source-Approval'), null);
     assert.equal((await f.request(url + '/approval', f.token.token, {}, 'POST')).status, 403);
     assert.equal((await f.request(url + '/approval', owner.token, {}, 'POST')).status, 200);
