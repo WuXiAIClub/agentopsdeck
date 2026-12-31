@@ -448,18 +448,27 @@ export class AsyncConnectorOwner {
     let body: string;
     const resultBudget = connectorOwnerResultBytes(kind);
     const largeResult = connectorOwnerLargeResult(kind);
-    const available = () => !this.closing && !this.unavailable && !this.exitConfirmed
-      && this.accepted.size < CONNECTOR_PENDING_LIMIT
-      && (largeResult ? this.largeResultBytes === 0 : this.resultBytes + resultBudget <= RESULT_BUDGET);
+    let refusalCode = 0;
+    const available = () => {
+      if (this.closing) { refusalCode = 1; return false; }
+      if (this.unavailable) { refusalCode = 2; return false; }
+      if (this.exitConfirmed) { refusalCode = 3; return false; }
+      if (this.accepted.size >= CONNECTOR_PENDING_LIMIT) { refusalCode = 4; return false; }
+      if (largeResult ? this.largeResultBytes !== 0 : this.resultBytes + resultBudget > RESULT_BUDGET) { refusalCode = 5; return false; }
+      return true;
+    };
     try {
-      if (!available() || !connectorOwnerKinds.includes(kind)) throw new ConnectorOwnerUnavailable();
+      if (!available() || !connectorOwnerKinds.includes(kind)) { if (!refusalCode) refusalCode = 6; throw new ConnectorOwnerUnavailable(); }
       body = encodeConnectorOwnerInput(kind, input);
-      if (!validConnectorOwnerInput(kind, JSON.parse(body)) || !available()
-        || (connectorOwnerLargeInput(kind, Buffer.byteLength(body)) ? this.largeInputBytes !== 0
-          : this.inputBytes + Buffer.byteLength(body) > CONNECTOR_PENDING_INPUT_BYTES)) throw new ConnectorOwnerUnavailable();
+      if (!validConnectorOwnerInput(kind, JSON.parse(body))) { refusalCode = 6; throw new ConnectorOwnerUnavailable(); }
+      if (!available()) throw new ConnectorOwnerUnavailable();
+      if (connectorOwnerLargeInput(kind, Buffer.byteLength(body)) ? this.largeInputBytes !== 0
+        : this.inputBytes + Buffer.byteLength(body) > CONNECTOR_PENDING_INPUT_BYTES) { refusalCode = 7; throw new ConnectorOwnerUnavailable(); }
     } catch {
       const trace = guardedTrace(this.diagnostics, 'connector-sqlite-command');
       trace.add('step', connectorOwnerKinds.includes(kind) ? connectorOwnerSteps[kind] : 0);
+      trace.add('pending', this.accepted.size);
+      if (refusalCode) trace.add('admissionRefusalCode', refusalCode);
       trace.add('deferred', 1); trace.finish(true);
       return Promise.reject(new ConnectorOwnerUnavailable());
     }

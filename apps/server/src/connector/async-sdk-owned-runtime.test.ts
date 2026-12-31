@@ -356,3 +356,44 @@ test('trusted owner file is unavailable before ready, after failure and after cl
     snapshot: { session: null, execution: null, deletion: null, canStart: false, unresolved: false }, page: null }) });
   await assert.rejects(pending); assert.equal(owner.runtimeOwnerFile, undefined); await owner.close().catch(() => {});
 });
+
+test('concurrent sdkLifecycleRead bursts are capped below the owner result budget and drain on close', { timeout: 15_000 }, async () => {
+  const f = await fixture('ghcp');
+  let original;
+  let inFlight = 0;
+  let peakInFlight = 0;
+  let totalReads = 0;
+  const port: Pick<AsyncConnectorOwner, 'command' | 'runtimeOwnerFile'> = {
+    get runtimeOwnerFile() { return f.owner.runtimeOwnerFile; },
+    command: (async (kind, input) => {
+      if (kind !== 'sdkLifecycleRead') return f.owner.command(kind, input);
+      totalReads += 1;
+      inFlight += 1;
+      peakInFlight = Math.max(peakInFlight, inFlight);
+      try {
+        await new Promise(resolve => setTimeout(resolve, 15));
+        return await f.owner.command(kind, input);
+      } finally {
+        inFlight -= 1;
+      }
+    }) as AsyncConnectorOwner['command'],
+  };
+  try {
+    original = await f.build({ port });
+    assert.equal(await original.initialize(), true);
+    peakInFlight = 0;
+    totalReads = 0;
+    const keys = Array.from({ length: 24 }, (_, i) => `ghcp:burst-${i}-${randomUUID()}`);
+    await Promise.all(keys.map(k => original!.refreshSession(k)));
+    assert.equal(totalReads, 24);
+    assert.ok(peakInFlight <= 4, `expected peak sdkLifecycleRead concurrency <= 4, got ${peakInFlight}`);
+    // Trigger another burst and immediately close to confirm queued waiters drain promptly.
+    const closingBurst = keys.slice(0, 12).map(k => original!.refreshSession(k).catch(() => undefined));
+    await original.close();
+    original = undefined;
+    await Promise.all(closingBurst);
+  } finally {
+    await original?.close().catch(() => {});
+    await f.close();
+  }
+});
