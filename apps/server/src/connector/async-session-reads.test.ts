@@ -10,6 +10,7 @@ import { ConnectorTokenStore } from '../auth/connector-token.js';
 import { ConnectorUserStore } from './connector-user-store.js';
 import { createConnectorOwnerCommands } from './connector-owner-domain.js';
 import { AsyncSessionReads } from './async-session-reads.js';
+import { ExecutionProjectionChanged } from './execution-projection-inventory.js';
 import { registerSessionReadsHttp } from './session-reads-http.js';
 import { DeckStore } from '../projection/deck-store.js';
 import { hermesSessionView } from '../hermes/session-view.js';
@@ -225,4 +226,34 @@ test('catalog router selection obeys protocol/node gates and never touches poiso
     assert.equal(calls, 2);
     assert.equal((await app.request('/api/connector/v1/sessions/directory', { headers: { authorization: 'Bearer invalid' } })).status, 403);
   } finally { await routes.close(); await f.close(); }
+});
+
+test('state degrades gracefully on transient ExecutionProjectionChanged and serves last verified snapshot without false 503', async () => {
+  const f = fixture();
+  try {
+    // Warm verified snapshot first.
+    const warm = await f.request('state');
+    assert.equal(warm.status, 200);
+    const warmBody = await warm.json();
+    assert.equal(warmBody.sourceCursor, 'original-cursor');
+
+    // Case 1: refresh throws transient ExecutionProjectionChanged, snapshot succeeds -> 200.
+    f.hooks.refresh = async () => { throw new ExecutionProjectionChanged(); };
+    const freshAfterMove = await f.request('state');
+    assert.equal(freshAfterMove.status, 200);
+    assert.equal((await freshAfterMove.json()).sourceCursor, 'original-cursor');
+
+    // Case 2: both refresh and snapshot throw transient ExecutionProjectionChanged -> cached verified snapshot (200).
+    f.hooks.snapshot = async () => { throw new ExecutionProjectionChanged(); };
+    const cachedAfterMove = await f.request('state');
+    assert.equal(cachedAfterMove.status, 200);
+    assert.equal((await cachedAfterMove.json()).sourceCursor, 'original-cursor');
+
+    // Case 3: uncached flags on cold transient movement still fail closed (503).
+    assert.equal((await f.request('state?includeHidden=true')).status, 503);
+
+    // Case 4: ready=false still fails closed even with cached snapshot.
+    f.ready(false);
+    assert.equal((await f.request('state')).status, 503);
+  } finally { await f.close(); }
 });

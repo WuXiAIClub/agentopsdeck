@@ -85,7 +85,7 @@ for (const runtime of ['codex', 'openclaw'] as const) {
       assert.deepEqual(f.deck.getSession(f.keys.at(-1)!), last, 'no connection timestamp churn');
       assert.equal(f.calls.filter(k => k === 'executionSessionPage').length, 3);
       assert.equal(f.calls.length, 10, '66 facts: 2 heads, 3 key pages, and 5 fact batches');
-      assert.ok(f.calls.every(k => ['executionSessionPage', 'eventProjectionHead', 'executionFactBatch'].includes(k)));
+      assert.ok(f.calls.every(k => ['executionSessionPage', 'executionProjectionHead', 'executionFactBatch'].includes(k)));
     } finally { await f.close(); }
   });
 
@@ -95,7 +95,7 @@ for (const runtime of ['codex', 'openclaw'] as const) {
       await f.uncertain(); let heads = 0;
       f.hook(async (kind, _input, run) => {
         const value = await run();
-        if (kind !== 'eventProjectionHead') return value;
+        if (kind !== 'executionProjectionHead') return value;
         heads++; return { ...value, version: value.version.replace(/:\d+$/, `:${heads}`) };
       });
       await assert.rejects(f.projection.refreshProjection());
@@ -128,7 +128,7 @@ for (const runtime of ['codex', 'openclaw'] as const) {
       let heads = 0;
       f.hook(async (kind, _input, run) => {
         const value = await run();
-        if (kind !== 'eventProjectionHead') return value;
+        if (kind !== 'eventProjectionHead' && kind !== 'executionProjectionHead') return value;
         heads++;
         return heads >= 2 && heads <= 9 ? { ...value, version: value.version.replace(/:\d+$/, `:${100 + heads}`) } : value;
       });
@@ -147,7 +147,7 @@ for (const runtime of ['codex', 'openclaw'] as const) {
       let heads = 0;
       f.hook(async (kind, _input, run) => {
         const value = await run();
-        if (kind !== 'eventProjectionHead') return value;
+        if (kind !== 'eventProjectionHead' && kind !== 'executionProjectionHead') return value;
         heads++;
         return heads >= 2 && heads <= 9 ? { ...value, version: value.version.replace(/:\d+$/, `:${100 + heads}`) } : value;
       });
@@ -166,7 +166,7 @@ for (const runtime of ['codex', 'openclaw'] as const) {
       let heads = 0;
       f.hook(async (kind, _input, run) => {
         const value = await run();
-        if (kind !== 'eventProjectionHead') return value;
+        if (kind !== 'eventProjectionHead' && kind !== 'executionProjectionHead') return value;
         heads++;
         return { ...value, version: value.version.replace(/:\d+$/, `:${100 + heads}`) };
       });
@@ -279,7 +279,7 @@ test('inventory bounds missing keys before reading and distinguishes concurrent 
   const epoch = 'cv1_01234567-89ab-4def-8123-456789abcdef:', cursor = 'ce1_01234567-89ab-4def-8123-456789abcdef:0';
   let heads = 0, reads = 0, stable = false;
   const owner = { command: (async (kind: string, input: any) => {
-    if (kind === 'eventProjectionHead') return { cursor, version: epoch + (stable ? 1 : ++heads) };
+    if (kind === 'executionProjectionHead') return { version: epoch + (stable ? 1 : ++heads) };
     if (kind === 'executionSessionPage') return input.after ? [] : ['codex:a'];
     if (kind === 'executionFactBatch') { reads++; return [null]; }
     throw Error('unexpected effect');
@@ -298,8 +298,7 @@ test('inventory groups long keys within the command byte budget and rejects a tr
   const received: string[] = [];
   let truncate = false;
   const owner = { command: (async (kind: string, input: { after?: string; keys?: string[] }) => {
-    if (kind === 'eventProjectionHead') return { cursor: 'ce1_01234567-89ab-4def-8123-456789abcdef:0',
-      version: 'cv1_01234567-89ab-4def-8123-456789abcdef:0' };
+    if (kind === 'executionProjectionHead') return { version: 'cv1_01234567-89ab-4def-8123-456789abcdef:0' };
     if (kind === 'executionSessionPage') return input.after ? [] : keys;
     assert.equal(kind, 'executionFactBatch');
     assert.ok(Buffer.byteLength(JSON.stringify(input)) <= CONNECTOR_COMMAND_BYTES);
@@ -314,4 +313,27 @@ test('inventory groups long keys within the command byte budget and rejects a tr
   assert.deepEqual(received, keys);
   truncate = true;
   await assert.rejects(executionProjectionInventory(options));
+});
+
+test('executionProjectionInventory ignores concurrent display-event appends when executionProjectionHead is stable', async () => {
+  const version = 'cv1_01234567-89ab-4def-8123-456789abcdef:1';
+  const cursors = ['ce1_01234567-89ab-4def-8123-456789abcdef:1', 'ce1_01234567-89ab-4def-8123-456789abcdef:99'];
+  let eventReads = 0;
+  const owner = { command: (async (kind: string, input: { after?: string; keys?: string[] }) => {
+    if (kind === 'eventProjectionHead') return { cursor: cursors[Math.min(eventReads++, 1)]!, version: `cv1_01234567-89ab-4def-8123-456789abcdef:${eventReads}` };
+    if (kind === 'executionProjectionHead') return { version };
+    if (kind === 'executionSessionPage') return input.after ? [] : ['codex:a'];
+    if (kind === 'executionFactBatch') return [{ sessionKey: 'codex:a' }];
+    throw Error('unexpected');
+  }) as Command };
+  const result = await executionProjectionInventory({
+    owner,
+    runtime: 'codex',
+    validKey: (key: unknown): key is string => typeof key === 'string',
+    decode: (fact: unknown, key: string) => { assert.deepEqual(fact, { sessionKey: key }); return { sessionKey: key }; },
+    maxFacts: 4,
+    maxBytes: 1024,
+  });
+  assert.deepEqual([...result.facts.keys()], ['codex:a']);
+  assert.equal(eventReads, 0);
 });

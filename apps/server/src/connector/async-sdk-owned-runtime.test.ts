@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
 import type { Worker } from 'node:worker_threads';
+import { AsyncSdkOwnedRuntime } from './async-sdk-owned-runtime.js';
+import type { AntigravityQuotaWaitState } from '@agentopsdeck/shared';
 import { AsyncConnectorOwner } from './async-connector-owner.js';
 import { ConnectorUserStore } from './connector-user-store.js';
 import type { SdkAgentId } from './sdk-execution-journal.js';
@@ -394,6 +396,77 @@ test('concurrent sdkLifecycleRead bursts are capped below the owner result budge
     await Promise.all(closingBurst);
   } finally {
     await original?.close().catch(() => {});
+    await f.close();
+  }
+});
+
+test('weekly_reserve remaining-% drift does not emit spurious session.updated events while policy/state changes do', { timeout: 15_000 }, async () => {
+  const f = await fixture('ghcp');
+  let quotaWait: AntigravityQuotaWaitState | undefined = {
+    kind: 'weekly_reserve',
+    retryAt: 1798953825000,
+    retryAfterMs: 263257949,
+    detectedAt: 1798690567051,
+    reason: 'Weekly quota reserve active (25% reserved, 16.4% remaining) · resumes when <=24h left',
+    autoRetry: false,
+  };
+  let upserts = 0;
+  const projection = {
+    upsertSession: (s: Parameters<DeckStore['upsertSession']>[0]) => { upserts++; f.deck.upsertSession(s); },
+    replaceMessages: f.deck.replaceMessages.bind(f.deck),
+    removeSession: f.deck.removeSession.bind(f.deck),
+  };
+  const runtime = await AsyncSdkOwnedRuntime.create({
+    owner: f.owner,
+    runtime: 'ghcp',
+    config: f.config,
+    diagnostics: silence,
+    projection,
+    getQuotaWait: () => quotaWait,
+    check: passed,
+    deleteNative: passed,
+    driver: () => ({
+      inspect: () => ({
+        nativeWorkers: 0,
+        retainedIntents: 0,
+        admissionInFlight: 0,
+        admissionPaused: false,
+        cleanupUnconfirmed: false,
+        faulted: false,
+        closed: false,
+        persistence: { executions: 0, pending: 0, inputBytes: 0, accepting: true, failed: 0, faulted: false },
+      }),
+      wake: async () => {},
+      pauseQueueWorker: () => ({ drained: Promise.resolve(), resume: () => true }),
+      close: async () => {},
+    }),
+  });
+  try {
+    assert.equal(await runtime.initialize(), true);
+    assert.ok(upserts >= 1);
+    upserts = 0;
+
+    // Volatile remaining-% change only -> 0 spurious upserts.
+    quotaWait = { ...quotaWait, reason: 'Weekly quota reserve active (25% reserved, 15.5% remaining) · resumes when <=24h left' };
+    await runtime.refreshSession(f.key);
+    assert.equal(upserts, 0);
+
+    // Policy reservePercent change -> updates immediately.
+    quotaWait = { ...quotaWait, reason: 'Weekly quota reserve active (30% reserved, 15.5% remaining) · resumes when <=24h left' };
+    await runtime.refreshSession(f.key);
+    assert.equal(upserts, 1);
+
+    // autoRetry change -> updates immediately.
+    quotaWait = { ...quotaWait, autoRetry: true };
+    await runtime.refreshSession(f.key);
+    assert.equal(upserts, 2);
+
+    // Guard lifted -> updates immediately.
+    quotaWait = undefined;
+    await runtime.refreshSession(f.key);
+    assert.equal(upserts, 3);
+  } finally {
+    await runtime.close().catch(() => {});
     await f.close();
   }
 });

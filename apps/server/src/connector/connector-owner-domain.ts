@@ -278,6 +278,7 @@ export type ConnectorOwnerCommands = ConnectorTitleCommands & ConnectorNativeQue
   codexMessageSendReceiptRead: ConnectorCodexMessageCommands['codexMessageSendReceiptRead'];
   codexMessageRelease: ConnectorCodexMessageCommands['codexMessageRelease'];
   eventProjectionHead: { input: Empty; output: { cursor: string; version: string } };
+  executionProjectionHead: { input: Empty; output: { version: string } };
   nodeIdentity: { input: Empty; output: string };
   usersList: { input: Empty; output: ConnectorUser[] };
   userGet: { input: { id: string }; output: ConnectorUser | null };
@@ -382,6 +383,7 @@ export const connectorOwnerSteps: Readonly<Record<ConnectorOwnerKind, number>> =
   ...connectorHermesReadSteps,
   ...connectorOpenClawReadSteps,
   eventProjectionHead: 142,
+  executionProjectionHead: 374,
 });
 export const connectorOwnerKinds: readonly ConnectorOwnerKind[] = Object.freeze(Object.keys(connectorOwnerSteps) as ConnectorOwnerKind[]);
 
@@ -704,6 +706,12 @@ export function validConnectorOwnerOutput(kind: ConnectorOwnerKind, v: unknown):
         && typeof head.version === 'string' && /^cv1_[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}:(0|[1-9]\d{0,15})$/.test(head.version)
         && Number.isSafeInteger(Number(head.version.slice(head.version.lastIndexOf(':') + 1)));
     }
+    case 'executionProjectionHead': {
+      if (!record(v, ['version'])) return false;
+      const version = (v as { version: unknown }).version;
+      return typeof version === 'string' && /^cv1_[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}:(0|[1-9]\d{0,15})$/.test(version)
+        && Number.isSafeInteger(Number(version.slice(version.lastIndexOf(':') + 1)));
+    }
     case 'nodeIdentity': case 'eventCursor': return text(v);
     case 'usersList': return Array.isArray(v) && v.length <= 16_384 && v.every(user);
     case 'userCreate': return user(v);
@@ -998,19 +1006,29 @@ export function createConnectorOwnerCommands(owner: ConnectorUserStore, tokens?:
   // observations used by full refresh and concurrent HTTP polling. New commands default to
   // invalidating; there is no caller-supplied "readOnly" escape hatch.
   const epoch = randomUUID();
-  let revision = 0, changing = 0;
+  const displayEventOnlyWrites = new Set<ConnectorOwnerKind>(['eventProjectionAppend']);
+  let revision = 0, changing = 0, executionRevision = 0, executionChanging = 0;
   const execute = async <K extends ConnectorOwnerKind>(kind: K, input: ConnectorOwnerCommands[K]['input']): Promise<ConnectorOwnerCommands[K]['output']> => {
     if (!validConnectorOwnerInput(kind, input)) throw new ConnectorOwnerUnavailable();
     if (kind === 'eventProjectionHead') {
       if (changing) throw new ConnectorOwnerUnavailable();
       return { cursor: owner.events.latestEventId(), version: `cv1_${epoch}:${revision}` } as ConnectorOwnerCommands[K]['output'];
     }
+    if (kind === 'executionProjectionHead') {
+      if (executionChanging) throw new ConnectorOwnerUnavailable();
+      return { version: `cv1_${epoch}:${executionRevision}` } as ConnectorOwnerCommands[K]['output'];
+    }
     if (projectionReads.has(kind)
       || kind === 'automationBackgroundPlan' && owner.automationOwners().length === 0) return dispatch(kind, input);
-    if (revision >= Number.MAX_SAFE_INTEGER - 2) throw new ConnectorOwnerUnavailable();
+    if (revision >= Number.MAX_SAFE_INTEGER - 2 || executionRevision >= Number.MAX_SAFE_INTEGER - 2) throw new ConnectorOwnerUnavailable();
+    const affectsExecution = !displayEventOnlyWrites.has(kind);
     revision++; changing++;
+    if (affectsExecution) { executionRevision++; executionChanging++; }
     try { return await dispatch(kind, input); }
-    finally { revision++; changing--; }
+    finally {
+      revision++; changing--;
+      if (affectsExecution) { executionRevision++; executionChanging--; }
+    }
   };
   return Object.assign(execute, { dispose: () => { interactionTransactions.dispose(); titles.dispose(); workspaceFiles.dispose(); codexFiles.dispose(); codexDeletion.dispose(); codexSettings.dispose(); codexCreation.dispose(); automationBackground.dispose(); disposeCodexStopIntents(owner); disposeCodexMessageIntents(owner); codexHistory.dispose(); codexStartup.dispose(); codexQueuePlan.dispose(); codexTools.dispose(); codexInteraction.dispose(); disposeSdkCompactIntents(owner); disposeOpenClawCompactIntents(owner); disposeOpenClawStopIntents(owner); disposeOpenClawMessageIntents(owner); localCredentials.dispose(); } });
 }

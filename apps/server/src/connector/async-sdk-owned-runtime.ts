@@ -265,15 +265,18 @@ export class AsyncSdkOwnedRuntime<R extends SdkAgentId, C extends Config, D exte
       if (prevModel !== undefined && prevModel !== resolvedModel && !quotaWait) {
         void this.driver.wake(key);
       }
-      // Ignore volatile wall-clock countdown fields in quotaWait when fingerprinting so
-      // read-only directory/projection refreshes never emit spurious session.updated storms.
+      // Ignore volatile wall-clock countdown fields (and the live remaining-%
+      // readout inside weekly_reserve reasons) when fingerprinting so
+      // read-only refreshes or account quota ticks never emit N session.updated storms.
       const fingerprintSummary = summary.quotaWait
         ? {
             ...summary,
             quotaWait: {
               kind: summary.quotaWait.kind,
               retryAt: summary.quotaWait.retryAt,
-              reason: summary.quotaWait.reason,
+              reason: summary.quotaWait.kind === 'weekly_reserve' && typeof summary.quotaWait.reason === 'string'
+                ? summary.quotaWait.reason.replace(/,\s*\d+(?:\.\d+)?%\s*remaining\)/, ')')
+                : summary.quotaWait.reason,
               autoRetry: summary.quotaWait.autoRetry,
               rawDuration: summary.quotaWait.rawDuration,
             },

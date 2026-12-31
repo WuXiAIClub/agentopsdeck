@@ -185,7 +185,7 @@ for (const failure of ['read', 'project', 'copy', 'head', 'page'] as const)
     let broken = false, calls = 0;
     const f = fixture({ wrap: command => (async (kind, input) => {
       calls++;
-      if (broken && ((failure === 'read' && kind === 'openClawExecutionRead') || (failure === 'head' && kind === 'eventProjectionHead'))) throw Error('isolated failure');
+      if (broken && ((failure === 'read' && kind === 'openClawExecutionRead') || (failure === 'head' && kind === 'executionProjectionHead'))) throw Error('isolated failure');
       if (broken && failure === 'page' && kind === 'executionSessionPage') return [key, key];
       return command(kind, input);
     }) as Command });
@@ -210,7 +210,7 @@ test('startup snapshot retries concurrent journal mutation before publishing a c
   let heads = 0;
   const f = fixture({ wrap: command => (async (kind, input) => {
     const value = await command(kind, input);
-    if (kind === 'eventProjectionHead' && ++heads === 2) return { ...(value as object), version: 'cv1_00000000-0000-4000-8000-000000000000:2' };
+    if (kind === 'executionProjectionHead' && ++heads === 2) return { ...(value as object), version: 'cv1_00000000-0000-4000-8000-000000000000:2' };
     return value;
   }) as Command });
   try {
@@ -226,7 +226,7 @@ test('startup snapshot churn is bounded and never publishes partial execution fa
   let heads = 0;
   const f = fixture({ wrap: command => (async (kind, input) => {
     const value = await command(kind, input);
-    return kind === 'eventProjectionHead' ? { ...(value as object), version: `cv1_00000000-0000-4000-8000-000000000000:${++heads}` } : value;
+    return kind === 'executionProjectionHead' ? { ...(value as object), version: `cv1_00000000-0000-4000-8000-000000000000:${++heads}` } : value;
   }) as Command });
   try {
     f.begin(); await assert.rejects(f.projection.open());

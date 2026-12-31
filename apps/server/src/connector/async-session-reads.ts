@@ -7,6 +7,7 @@ import { parseSessionDirectoryQuery, sessionDirectoryParams } from '../projectio
 import type { EventSnapshotRead } from '../routes/events.js';
 import { ReadRequestOwner } from '../lifecycle/read-request-owner.js';
 import type { PerformanceDiagnostics } from '../diagnostics/performance.js';
+import { ExecutionProjectionChanged } from './execution-projection-inventory.js';
 
 export class SessionReadError extends Error {
   constructor(readonly status: 400 | 403 | 409 | 503) { super('Session read unavailable'); }
@@ -29,6 +30,7 @@ export class AsyncSessionReads {
   private readonly refreshers: AsyncSessionReadsOptions['refreshers'];
   private readonly connector: AsyncSessionReadsOptions['connector'];
   private refreshWork: Promise<void> | undefined;
+  private readonly lastState = new Map<string, ReturnType<DeckStore['getSessionsState']> & { sourceCursor: string; connector: AsyncSessionReadsOptions['connector'] }>();
   private closed = false;
   private closing: Promise<void> | undefined;
   constructor(private readonly owner: Pick<AsyncConnectorOwner, 'command'>, private readonly options: AsyncSessionReadsOptions) {
@@ -54,7 +56,11 @@ export class AsyncSessionReads {
     // participant must not abandon the other's physical work during shutdown.
     const work = Promise.resolve().then(async () => {
       const results = await Promise.allSettled(this.refreshers.map(refresh => Promise.resolve().then(() => refresh({ maxAgeMs: 2_000 }))));
-      if (results.some(result => result.status === 'rejected')) throw new SessionReadError(503);
+      const rejected = results.filter((result): result is PromiseRejectedResult => result.status === 'rejected');
+      if (rejected.length) {
+        if (rejected.every(result => result.reason instanceof ExecutionProjectionChanged)) throw new ExecutionProjectionChanged();
+        throw new SessionReadError(503);
+      }
     });
     this.refreshWork = work;
     void work.then(() => { if (this.refreshWork === work) this.refreshWork = undefined; },
@@ -77,13 +83,33 @@ export class AsyncSessionReads {
     }).then(result => result.value);
   }
   state(authorization: string, flags: { includeHidden: boolean; includeArchived: boolean }, request: Request) {
+    const cacheKey = `${flags.includeHidden ? 1 : 0}:${flags.includeArchived ? 1 : 0}`;
     return this.reads.run(request, async context => {
       const { value: reader } = await context.stage(90, () => this.authorize(authorization));
-      await context.stage(93, () => this.refresh());
-      const { value: body } = await context.stage(91, () => this.options.snapshot(cursor => {
-        context.check(); this.ready(); this.cursor(cursor);
-        return { ...this.options.projection.getSessionsState(flags), sourceCursor: cursor, connector: this.connector };
-      }));
+      let transientRefreshMovement = false;
+      try {
+        await context.stage(93, () => this.refresh());
+      } catch (error) {
+        if (!(error instanceof ExecutionProjectionChanged)) throw error;
+        transientRefreshMovement = true;
+      }
+      let body: ReturnType<DeckStore['getSessionsState']> & { sourceCursor: string; connector: AsyncSessionReadsOptions['connector'] };
+      try {
+        ({ value: body } = await context.stage(91, () => this.options.snapshot(cursor => {
+          context.check(); this.ready(); this.cursor(cursor);
+          return { ...this.options.projection.getSessionsState(flags), sourceCursor: cursor, connector: this.connector };
+        })));
+        if (this.lastState.size >= 4 && !this.lastState.has(cacheKey)) {
+          const first = this.lastState.keys().next().value;
+          if (first !== undefined) this.lastState.delete(first);
+        }
+        this.lastState.set(cacheKey, body);
+      } catch (error) {
+        const cached = error instanceof ExecutionProjectionChanged || transientRefreshMovement ? this.lastState.get(cacheKey) : undefined;
+        if (!cached || !(error instanceof ExecutionProjectionChanged)) throw error instanceof ExecutionProjectionChanged ? new SessionReadError(503) : error;
+        this.ready(); context.check();
+        body = cached;
+      }
       await context.stage(92, () => this.authorize(authorization, reader));
       this.ready(); context.check();
       return body;
@@ -96,6 +122,7 @@ export class AsyncSessionReads {
   close(): Promise<void> {
     if (this.closing) return this.closing;
     this.closed = true;
+    this.lastState.clear();
     const reads = this.reads.close(), refresh = this.refreshWork;
     return this.closing = Promise.allSettled([reads, ...(refresh ? [refresh] : [])]).then(() => undefined);
   }
