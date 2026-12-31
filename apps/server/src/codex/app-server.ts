@@ -67,7 +67,15 @@ import { readRecoveryPage } from '../commands/recovery-page.js';
 import type { AuthorizeTurn, ExecutionAction, ExecutionGrantAuthority } from '../connector/execution-grants.js';
 import { settleCodexConnectionRecoveryPage } from '../connector/connector-execution-domain.js';
 import type { CodexExecution, CodexExecutions } from './executions.js';
-import { nativeHistoryFingerprint, nativeGoalEvidence, nativeGoalProtection, hasNativeChildWork, type NativeHistoryCheckpoint } from './native-history.js';
+import {
+  codexBlockedRecoverySignature,
+  hasNativeChildWork,
+  nativeGoalEvidence,
+  nativeGoalProtection,
+  nativeHistoryFingerprint,
+  nextCodexBlockedRecoveryDelayMs,
+  type NativeHistoryCheckpoint,
+} from './native-history.js';
 import { readCodexGoal } from '@agentopsdeck/shared';
 import { CODEX_AUTONOMY_INSTRUCTIONS } from './autonomy-policy.js';
 import { subagentObservation } from './subagent-observation.js';
@@ -378,6 +386,7 @@ export class CodexAppServer {
   private threadRefreshResult = new Map<string, { at: number; available: boolean; readOnly?: boolean; liveTurnId?: string; terminalIdentity?: string | undefined; recoveryAt?: number;
     display?: CodexDisplayHistory;
     coldFailure?: { at: number; revision: number; connectionId: string; current: () => boolean } }>();
+  private blockedRecoveryBackoff = new Map<string, { connectionId: string; signature: string; attempts: number; nextAt: number }>();
   private maintenanceHistoryRecovery = new Set<string>();
   private rolloutlessHistoryRecovered = new Set<string>();
   private refreshedAt = 0;
@@ -497,6 +506,14 @@ export class CodexAppServer {
         if (!blocked && !this.closed) await this.drainQueuedTurn(sessionKey);
         return;
       }
+      if (!queuedContinuation && pending && this.connectionId) {
+        const backoffSig = codexBlockedRecoverySignature(pending);
+        const backoff = backoffSig ? this.blockedRecoveryBackoff.get(sessionKey) : undefined;
+        if (backoff && backoff.connectionId === this.connectionId && backoff.signature === backoffSig && Date.now() < backoff.nextAt) {
+          if (!blocked && !this.closed) await this.drainQueuedTurn(sessionKey);
+          return;
+        }
+      }
       if (running) {
         await this.ensureStarted();
         if (this.closed || this.executionUnavailable || pending.connectionId !== this.connectionId
@@ -562,6 +579,9 @@ export class CodexAppServer {
                 connectionId: coldConnection, current: coldActivity.current } });
             this.goalDiagnostics.trace(sessionKey, coldConnection, 'recovery')('terminal_recovery_failed', { version: pending!.revision });
           }
+          if (pending && codexBlockedRecoverySignature(pending)) {
+            this.recordBlockedRecoveryBackoff(sessionKey, pending);
+          }
           throw error;
         }
       }
@@ -590,6 +610,12 @@ export class CodexAppServer {
       }
       const recovered = this.threadRefreshResult.get(sessionKey);
       if (recovered?.available) recovered.recoveryAt = Date.now();
+      if (pending?.nativeHistory?.state === 'blocked' || fact?.nativeHistory?.state === 'blocked') {
+        const afterReconcile = await readExecution();
+        this.recordBlockedRecoveryBackoff(sessionKey, afterReconcile);
+      } else {
+        this.blockedRecoveryBackoff.delete(sessionKey);
+      }
       if (!blocked && !this.closed) await this.drainQueuedTurn(sessionKey);
     } });
   }
@@ -647,9 +673,29 @@ export class CodexAppServer {
       delete readable.recoveryAt;
       delete readable.coldFailure;
     }
+    this.blockedRecoveryBackoff.delete(sessionKey);
     const reload = this.erroredThreadReloads.get(sessionKey);
     if (!observed.outcomeUnknown && reload && !reload.reloading) this.erroredThreadReloads.delete(sessionKey);
     return this.turnWorker.wake();
+  }
+
+  private recordBlockedRecoveryBackoff(sessionKey: string, fact: CodexExecution | undefined) {
+    const signature = fact ? codexBlockedRecoverySignature(fact) : undefined;
+    if (!signature || !this.connectionId || !fact?.nativeHistory) {
+      this.blockedRecoveryBackoff.delete(sessionKey);
+      return;
+    }
+    const prev = this.blockedRecoveryBackoff.get(sessionKey);
+    const attempts = prev && prev.connectionId === this.connectionId && prev.signature === signature
+      ? prev.attempts + 1
+      : 1;
+    const delayMs = nextCodexBlockedRecoveryDelayMs(fact.nativeHistory.reason, attempts);
+    this.blockedRecoveryBackoff.set(sessionKey, {
+      connectionId: this.connectionId,
+      signature,
+      attempts,
+      nextAt: Date.now() + delayMs,
+    });
   }
 
   /** Owner-authorized cleanup for terminals still running after a finished turn.
@@ -712,6 +758,7 @@ export class CodexAppServer {
         delete readable.recoveryAt;
         delete readable.coldFailure;
       }
+      this.blockedRecoveryBackoff.delete(sessionKey);
       void this.turnWorker.wake();
       return true;
     } catch {
@@ -1119,6 +1166,7 @@ export class CodexAppServer {
       if (!this.closed && !this.executionUnavailable && connection === this.connectionId) {
         const readable = this.threadRefreshResult.get(sessionKey);
         if (readable) delete readable.recoveryAt;
+        this.blockedRecoveryBackoff.delete(sessionKey);
         this.turnWorker.wake();
       }
     } catch (error) {

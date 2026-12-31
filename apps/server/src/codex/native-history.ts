@@ -98,3 +98,37 @@ export function nativeGoalProtection(status: string): NativeHistoryCheckpoint['r
   }
   return 'goal-unknown';
 }
+
+const CODEX_GOAL_UNKNOWN_BACKOFF_BASE_MS = 30_000;
+const CODEX_GOAL_UNKNOWN_BACKOFF_MAX_MS = 15 * 60_000;
+const CODEX_UNAVAILABLE_BACKOFF_BASE_MS = 2_000;
+const CODEX_UNAVAILABLE_BACKOFF_MAX_MS = 5 * 60_000;
+
+/** Stable retry key for terminal blocked checkpoints whose outcome cannot be
+ * settled yet. Intentionally omits `revision` so repeated failed retries that
+ * bump the execution revision still escalate backoff instead of spinning. */
+export function codexBlockedRecoverySignature(fact: {
+  phase?: string;
+  sync?: string;
+  nativeHistory?: Pick<NativeHistoryCheckpoint, 'turnId' | 'state' | 'reason'>;
+}): string | undefined {
+  if (fact.sync !== 'current' || fact.nativeHistory?.state !== 'blocked') return;
+  if (!fact.phase || !['completed', 'failed', 'interrupted'].includes(fact.phase)) return;
+  const reason = fact.nativeHistory.reason;
+  if (reason !== 'goal-unknown' && reason !== 'native-unavailable') return;
+  return `${fact.nativeHistory.turnId}:${fact.phase}:${reason}`;
+}
+
+export function nextCodexBlockedRecoveryDelayMs(
+  reason: NativeHistoryCheckpoint['reason'],
+  attempts: number,
+): number {
+  const step = Math.max(0, Math.floor(attempts) - 1);
+  if (reason === 'goal-unknown') {
+    return Math.min(CODEX_GOAL_UNKNOWN_BACKOFF_MAX_MS, CODEX_GOAL_UNKNOWN_BACKOFF_BASE_MS * 2 ** Math.min(step, 5));
+  }
+  if (reason === 'native-unavailable') {
+    return Math.min(CODEX_UNAVAILABLE_BACKOFF_MAX_MS, CODEX_UNAVAILABLE_BACKOFF_BASE_MS * 2 ** Math.min(step, 8));
+  }
+  return CODEX_GOAL_UNKNOWN_BACKOFF_BASE_MS;
+}

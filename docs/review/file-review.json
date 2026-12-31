@@ -7988,8 +7988,8 @@
     },
     {
       "path": "apps/server/src/codex/app-server.ts",
-      "sha256": "2fb8c2c3c6be3047a8b990ee6f2644842f304a012db1bcb8e43417df42657fa8",
-      "size": 455973,
+      "sha256": "9aa104339c8a1bad06ff4c74388275e383f4ad4bc0404ac97366eb204069721b",
+      "size": 458053,
       "module": "codex",
       "kind": "runtime",
       "depth": "semantic",
@@ -9434,8 +9434,8 @@
     },
     {
       "path": "apps/server/src/codex/native-history.test.ts",
-      "size": 10339,
-      "sha256": "763764352ff34708e5e8515feaac22ea0fca34b4083cb0ea0b8ba5acb6093e4d",
+      "size": 11678,
+      "sha256": "f36ca3264282e545d787735d56775245e453c665c5ecbea6ba371be07fef45bc",
       "module": "execution",
       "kind": "test",
       "depth": "semantic",
@@ -9454,8 +9454,8 @@
     },
     {
       "path": "apps/server/src/codex/native-history.ts",
-      "size": 5567,
-      "sha256": "e3c009e9207ea4112a63b0c4b30418fbaad3bd9ffe588bbab8df8f727cc0a89a",
+      "size": 7110,
+      "sha256": "43b8cb269cc0eb663aef3836ab47da647e37804312d271b1c5db57759d5f0bb6",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { CodexExecutions } from './executions.js';
 import { ConnectorUserStore } from '../connector/connector-user-store.js';
-import { nativeGoalEvidence, nativeGoalProtection, nativeHistoryFingerprint, hasNativeChildWork, type NativeHistoryCheckpoint } from './native-history.js';
+import { codexBlockedRecoverySignature, nativeGoalEvidence, nativeGoalProtection, nativeHistoryFingerprint, nextCodexBlockedRecoveryDelayMs, hasNativeChildWork, type NativeHistoryCheckpoint } from './native-history.js';
 
 test('malformed completion evidence cannot release native execution protection', () => {
   const goal = { threadId: 's', status: 'complete', objective: 'Task', tokenBudget: null,
@@ -154,4 +154,37 @@ test('first checkpoint atomically fences legacy startup and writers, without aff
     assert.equal(users.codexExecutions.canStart('s'), false);
     assert.equal(users.codexExecutions.get('s')?.nativeHistory?.reason, 'goal-blocked');
   } finally { users.close(); rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('blocked terminal recovery backoff stays keyed without revision and escalates exponentially with caps', () => {
+  const sig1 = codexBlockedRecoverySignature({
+    phase: 'failed',
+    sync: 'current',
+    nativeHistory: { turnId: 't-1', state: 'blocked', reason: 'goal-unknown' },
+  });
+  assert.equal(sig1, 't-1:failed:goal-unknown');
+  assert.equal(codexBlockedRecoverySignature({
+    phase: 'failed',
+    sync: 'syncing',
+    nativeHistory: { turnId: 't-1', state: 'blocked', reason: 'goal-unknown' },
+  }), undefined);
+  assert.equal(codexBlockedRecoverySignature({
+    phase: 'failed',
+    sync: 'current',
+    nativeHistory: { turnId: 't-1', state: 'blocked', reason: 'background-work' },
+  }), undefined);
+  assert.equal(codexBlockedRecoverySignature({
+    phase: 'running',
+    sync: 'current',
+    nativeHistory: { turnId: 't-1', state: 'blocked', reason: 'goal-unknown' },
+  }), undefined);
+
+  assert.deepEqual(
+    [1, 2, 3, 4, 5, 6, 10].map(a => nextCodexBlockedRecoveryDelayMs('goal-unknown', a)),
+    [30_000, 60_000, 120_000, 240_000, 480_000, 900_000, 900_000],
+  );
+  assert.deepEqual(
+    [1, 2, 3, 4, 8, 9, 20].map(a => nextCodexBlockedRecoveryDelayMs('native-unavailable', a)),
+    [2_000, 4_000, 8_000, 16_000, 256_000, 300_000, 300_000],
+  );
 });
