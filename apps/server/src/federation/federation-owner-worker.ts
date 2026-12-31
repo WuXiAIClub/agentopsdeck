@@ -42,7 +42,7 @@ type WorkerToMainRpcPayload =
   | { method: 'sendRichCommand'; sessionKey: string; input: NativeRichCommandInput }
   | { method: 'fetchMedia'; sessionKey: string; messageId: string; resourceId: string }
   | { method: 'fetchToolDetail'; sessionKey: string; messageId: string }
-  | { method: 'hubProxy'; input: { method: string; path: string; contentType?: string; body?: Uint8Array } }
+  | { method: 'hubProxy'; input: { method: string; path: string; contentType?: string; ifNoneMatch?: string; historyDelta?: '1'; body?: Uint8Array } }
   | { method: 'createSession'; input: { runtime: NativeCreationRuntime; title?: string; model?: string; commandId: string } };
 
 type MainToWorkerMessage =
@@ -204,6 +204,8 @@ if (init.publication) {
         method: input.method,
         path: input.path,
         ...(input.contentType ? { contentType: input.contentType } : {}),
+        ...(input.ifNoneMatch ? { ifNoneMatch: input.ifNoneMatch } : {}),
+        ...(input.historyDelta === '1' ? { historyDelta: '1' as const } : {}),
         ...(input.body ? { body: input.body } : {}),
       },
     }, input.signal),

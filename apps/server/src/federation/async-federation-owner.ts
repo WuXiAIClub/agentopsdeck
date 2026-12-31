@@ -41,7 +41,7 @@ type WorkerMessage =
   | { kind: 'rpc'; id: number; method: 'sendRichCommand'; sessionKey: string; input: NativeRichCommandInput }
   | { kind: 'rpc'; id: number; method: 'fetchMedia'; sessionKey: string; messageId: string; resourceId: string }
   | { kind: 'rpc'; id: number; method: 'fetchToolDetail'; sessionKey: string; messageId: string }
-  | { kind: 'rpc'; id: number; method: 'hubProxy'; input: { method: string; path: string; contentType?: string; body?: Uint8Array } }
+  | { kind: 'rpc'; id: number; method: 'hubProxy'; input: { method: string; path: string; contentType?: string; ifNoneMatch?: string; historyDelta?: '1'; body?: Uint8Array } }
   | { kind: 'rpc'; id: number; method: 'createSession'; input: { runtime: NativeCreationRuntime; title?: string; model?: string; commandId: string } };
 
 export type AsyncFederationService = {
