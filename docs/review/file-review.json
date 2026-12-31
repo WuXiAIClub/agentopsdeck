@@ -3245,8 +3245,8 @@
     },
     {
       "path": "apps/server/src/antigravity/quota-retry.test.ts",
-      "size": 15991,
-      "sha256": "6b9e61204b3863ec4eda24a15e0fb47eb1a799cfc81e73ec99a656bd0acc9606",
+      "size": 17803,
+      "sha256": "cec70a1d9f1eb3ac61b1183c2e83ea2bc11b01be56224ffb3d9ffa4276e3ee86",
       "module": "server",
       "kind": "test",
       "depth": "semantic",
@@ -20996,8 +20996,8 @@
     },
     {
       "path": "apps/server/src/connector/sdk-session-view.ts",
-      "size": 4207,
-      "sha256": "5d22d004f83f01aff533abfbc766a08b1ece1e03d852eedc883be2515e27009a",
+      "size": 4572,
+      "sha256": "3874eac523c632694324c1179a78f4a517ac60aad595d367f5ef444314907ce6",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
