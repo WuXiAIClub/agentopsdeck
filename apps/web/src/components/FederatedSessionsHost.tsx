@@ -8,6 +8,7 @@ import type { HistoryReadSchedule } from '../lib/history-read-scheduler';
 import type { HistoryBackfillOutcome } from '../lib/history-backfill-attempts';
 import { useChatAutoScroll } from '../lib/use-chat-auto-scroll';
 import { useMessageHistory } from '../lib/use-message-history';
+import { FEDERATED_MSG_CACHE_LIMIT, mergeFederatedSessionsState, selectMessagesToCache } from '../lib/federated-sessions-merge';
 import { DesktopMessageWithTools, DesktopToolTimeline, ToolDetailFetcherContext, desktopMessageItems } from './messages';
 
 function hasTextSelectionInside(container: HTMLElement | null): boolean {
@@ -31,7 +32,6 @@ function messagesSignature(messages: readonly ChatMessage[]): string {
 }
 
 const FEDERATED_MSG_CACHE_PREFIX = 'aod.fed-msgs:v1:';
-const FEDERATED_MSG_CACHE_LIMIT = 20;
 const FEDERATED_HISTORY_PAGE_SIZE = 200;
 const FEDERATED_HISTORY_TOP_THRESHOLD_PX = 96;
 
@@ -65,12 +65,8 @@ function writeFederatedMessageCache(scope: string | undefined, binding: string, 
   const key = federatedMessageCacheKey(scope, binding, sessionKey);
   if (!key || typeof localStorage === 'undefined') return;
   try {
-    const trimmed = messages.slice(-FEDERATED_MSG_CACHE_LIMIT).map(msg => ({
-      ...msg,
-      ...(msg.media?.length ? { media: msg.media.filter(item => !item.url.startsWith('data:')) } : {}),
-    }));
-    const serialized = JSON.stringify(trimmed);
-    if (serialized.length <= 28_000) {
+    const serialized = selectMessagesToCache(messages, FEDERATED_MSG_CACHE_LIMIT);
+    if (serialized) {
       localStorage.setItem(key, serialized);
     }
   } catch {
@@ -937,10 +933,8 @@ export function FederatedSessionsHost({
             : Promise.resolve(null),
         ]);
         if (ac.signal.aborted) return;
-        const flat: SessionSummary[] = [];
-        for (const group of state.groups ?? []) {
-          for (const s of group.sessions ?? []) flat.push(s);
-        }
+        const merged = mergeFederatedSessionsState(snapshotRef.current.sessions, state);
+        const flat = merged.sessions;
         const sessionsSig = JSON.stringify(flat.map(s => [
           s.sessionKey,
           s.title,
@@ -973,9 +967,10 @@ export function FederatedSessionsHost({
           lastSessionsSig = sessionsSig;
           setSessions(flat);
         }
-        snapshotRef.current = { ...snapshotRef.current, sessions: flat, updatedAt: Date.now() };
-        setOffline(false);
-        setLastSyncedAt(snapshotRef.current.updatedAt);
+        const nextUpdatedAt = merged.degraded ? snapshotRef.current.updatedAt : Date.now();
+        snapshotRef.current = { ...snapshotRef.current, sessions: flat, updatedAt: nextUpdatedAt };
+        setOffline(merged.degraded);
+        if (!merged.degraded) setLastSyncedAt(nextUpdatedAt);
         if (snapshotRef.current.connections.length === 0) {
           void api.hubConnections().then(res => {
             if (!ac.signal.aborted && Array.isArray(res?.connections) && res.connections.length > 0) {
@@ -1023,7 +1018,9 @@ export function FederatedSessionsHost({
             snapshotRef.current = { ...snapshotRef.current, activeGroup: null, activeGroupTasks: [] };
           }
         }
-        writeFederatedSessionsCache(binding, snapshotRef.current);
+        if (!merged.degraded || snapshotRef.current.sessions.length > 0) {
+          writeFederatedSessionsCache(binding, snapshotRef.current);
+        }
       } catch {
         // Keep cached / last-good snapshot on transient disconnects.
         if (!ac.signal.aborted) setOffline(true);

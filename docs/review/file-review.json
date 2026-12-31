@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3953,
+    "totalFiles": 3955,
     "byKind": {
       "config": 64,
       "docs": 71,
       "asset": 8,
-      "test": 1885,
-      "runtime": 1911,
+      "test": 1886,
+      "runtime": 1912,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 135,
+      "web": 137,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3899,
+      "semantic": 3901,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3918,
+      "no-finding": 3920,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -47165,8 +47165,8 @@
     },
     {
       "path": "apps/web/src/api.ts",
-      "size": 140403,
-      "sha256": "564faf76dea8146cb02b1dc8b85600841b32bea82947c262c36217bcdc2bc24a",
+      "size": 140696,
+      "sha256": "2273c92f2763fd275cd96d4f3adb0a53249396b46cb34aa3358f0743e74c26b4",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -47714,8 +47714,8 @@
     },
     {
       "path": "apps/web/src/components/FederatedSessionsHost.tsx",
-      "size": 42826,
-      "sha256": "8fe5c5a9b116681b304e9217ebe83b458c162f903143db9475584580dd604065",
+      "size": 42891,
+      "sha256": "ed8bcf553fcc2682defc578fd8366f79a8869192df32e795b509485862cbb299",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -49076,8 +49076,8 @@
     },
     {
       "path": "apps/web/src/components/SessionWorkspaceView.tsx",
-      "size": 160494,
-      "sha256": "a4e49eb03ee4a69c1a0925bd4b992e82d82dfd00100921ecc4f6a5d9c50ffb4f",
+      "size": 160581,
+      "sha256": "2a8d7f137ecccd57d6a3365e1ce47e8457f6df14bdad33547e25e70a78137e0a",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -50156,8 +50156,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceSessionHub.tsx",
-      "size": 79477,
-      "sha256": "c6834a3c81b527be647b18a0c0411aef56915234d36ea1329773b37dbeebcfc6",
+      "size": 80797,
+      "sha256": "7980c661ebe08528178d87041cbed9c2b6e5d0fb11bf889c2cbe7fb546ee6024",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -52604,6 +52604,34 @@
       "path": "apps/web/src/lib/federated-scope.ts",
       "size": 1141,
       "sha256": "21c87d49e18d4c05a9bd7d129b41c5cbdd1bcb3dc97a8efd3467d3b4cca1e4af",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/federated-sessions-merge.test.ts",
+      "size": 3724,
+      "sha256": "c865ce830481f0d6fa7eb649806296bc4c1ce641fad21a18905c315bef2aeb2b",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/federated-sessions-merge.ts",
+      "size": 3469,
+      "sha256": "5e4bbca7bac3abc7189d4a8bace8e23843b4e714d29c235320e4a975a37db47c",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
