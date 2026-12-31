@@ -714,7 +714,10 @@ export async function sourcePreviewUrl(url: string, signal: AbortSignal) {
 
 async function readSourcePreviewResponse(url: string, signal: AbortSignal) {
   if (!isSourceMediaUrl(url)) throw new Error('Source preview is unavailable for this reference.');
-  return rawResponse(url, async response => {
+  // Opt into probe=1 on direct/proxy preview routes so unapproved/outside-roots
+  // checks return HTTP 200 JSON instead of noisy console 404 errors.
+  const requestUrl = url.includes('/federation/mounts/') ? url : `${url}?probe=1`;
+  return rawResponse(requestUrl, async response => {
     if (response.status === 401 || response.status === 403) throw new Error('You no longer have permission to preview this source.');
     if (response.status === 404) throw sourceFailure(response.headers.get('x-agentopsdeck-source-error'), response.headers.get('x-agentopsdeck-source-approval'));
     if (!response.ok) throw new Error('Source preview could not be loaded. Please try again.');
@@ -729,6 +732,13 @@ async function readSourcePreviewResponse(url: string, signal: AbortSignal) {
     const bytes = new Uint8Array(size); let offset = 0;
     for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
     const value: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    if (value && typeof value === 'object' && (value as { available?: unknown }).available === false) {
+      const probe = value as { reason?: unknown; canApprove?: unknown };
+      throw sourceFailure(
+        typeof probe.reason === 'string' ? probe.reason : response.headers.get('x-agentopsdeck-source-error'),
+        probe.canApprove === true ? 'available' : response.headers.get('x-agentopsdeck-source-approval'),
+      );
+    }
     if (!isSourcePreview(value)) throw new Error('Invalid source preview.');
     return value;
   }, { signal, timeoutMs: 15_000 });

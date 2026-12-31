@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { api, json, ApiResponseError, AuthRequiredError, downloadMediaUrl, setRecoveryScope, sourcePreviewUrl, triggerNativeDownload, invalidateStreamSnapshotReads } from '../api.js';
 import { browserDiagnostics } from './browser-diagnostics.js';
+import { SourcePreviewError } from './source-preview.js';
 
 const sourceUrl = `/api/hub/v1/sessions/private-session/messages/private-message/media/${'a'.repeat(64)}`;
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(r => { resolve = r; }); return { promise, resolve }; }
@@ -286,6 +287,34 @@ test('downloadMediaUrl automatically resumes with HTTP Range after mid-stream co
   assert.equal(nativeCalls.length, 1);
   assert.match(nativeCalls[0]!.url, /\/api\/artifacts\/abc123$/);
   assert.equal(nativeCalls[0]!.name, 'demo.apk');
+});
+
+test('sourcePreviewUrl opts into probe=1 outside federation mounts and translates 200 unavailable JSON', async t => {
+  fixture(t);
+  const requestedUrls: string[] = [];
+  globalThis.fetch = async input => {
+    requestedUrls.push(String(input));
+    return Response.json({ available: false, reason: 'outside-roots', canApprove: true });
+  };
+  await assert.rejects(
+    sourcePreviewUrl(sourceUrl, new AbortController().signal),
+    error => error instanceof SourcePreviewError && error.canApprove === true && /Connector preview permission/.test(error.message),
+  );
+  assert.equal(requestedUrls[0], `${sourceUrl}?probe=1`);
+
+  const mountUrl = `/api/hub/v1/federation/mounts/123e4567-e89b-12d3-a456-426614174000/media/msg%3A1/${'a'.repeat(64)}`;
+  globalThis.fetch = async input => {
+    requestedUrls.push(String(input));
+    return new Response(null, {
+      status: 404,
+      headers: { 'x-agentopsdeck-source-error': 'missing' },
+    });
+  };
+  await assert.rejects(
+    sourcePreviewUrl(mountUrl, new AbortController().signal),
+    error => error instanceof SourcePreviewError && error.canApprove === false && /no longer exists/.test(error.message),
+  );
+  assert.equal(requestedUrls[1], mountUrl);
 });
 
 

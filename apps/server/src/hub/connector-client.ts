@@ -296,7 +296,7 @@ export class ConnectorClient {
     if (!response.ok) {
       await response.body?.cancel();
       const reason = response.headers.get('x-agentopsdeck-source-error');
-      const isSessionMediaPath = /^\/sessions\/[^/]+\/messages\/[^/]+\/media\/[a-f0-9]{64}$/.test(path);
+      const isSessionMediaPath = /^\/sessions\/[^/]+\/messages\/[^/]+\/media\/[a-f0-9]{64}$/.test(path.split('?', 1)[0] ?? '');
       if (response.status === 404 && isSessionMediaPath
         && reason && ['outside-roots', 'missing', 'unsafe-file', 'too-large', 'changed', 'unsupported-text', 'line-missing'].includes(reason)) {
         throw new ConnectorClientError(404, 'Source preview unavailable', { reason, canApprove: reason === 'outside-roots' && response.headers.get('x-agentopsdeck-source-approval') === 'available' });
@@ -363,8 +363,9 @@ export class ConnectorClient {
     return this.mediaAt(`/files/agents/${encodeURIComponent(agentId)}/download?${new URLSearchParams({ path })}`, signal, authorize, undefined, undefined, drain);
   }
 
-  async sessionMedia(sessionKey: string, messageId: string, resourceId: string, signal?: AbortSignal, authorize?: ConnectorAuthorization, range?: string, ifRange?: string, drain?: OriginalTransportDrain) {
-    return this.mediaAt(`/sessions/${encodeURIComponent(sessionKey)}/messages/${encodeURIComponent(messageId)}/media/${encodeURIComponent(resourceId)}`, signal, authorize, range, ifRange, drain);
+  async sessionMedia(sessionKey: string, messageId: string, resourceId: string, signal?: AbortSignal, authorize?: ConnectorAuthorization, range?: string, ifRange?: string, drain?: OriginalTransportDrain, probe?: boolean) {
+    const basePath = `/sessions/${encodeURIComponent(sessionKey)}/messages/${encodeURIComponent(messageId)}/media/${encodeURIComponent(resourceId)}`;
+    return this.mediaAt(probe ? `${basePath}?probe=1` : basePath, signal, authorize, range, ifRange, drain);
   }
 
   private async mediaAt(path: string, signal?: AbortSignal, authorize?: ConnectorAuthorization, range?: string, ifRange?: string, drain = new OriginalTransportDrain()) {
