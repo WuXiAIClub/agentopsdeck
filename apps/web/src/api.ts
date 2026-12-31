@@ -155,9 +155,20 @@ export type HubConnectionTestResult = {
   updatedAt: number;
 };
 
+export type HubSessionSourceState = {
+  connectionId: string;
+  authority?: string;
+  state: 'ready' | 'disabled' | 'denied' | 'changed' | 'unavailable';
+  hiddenCount?: number;
+  archivedCount?: number;
+  pinnedCount?: number;
+  cursor?: string;
+};
+
 /** Extended SessionsState that includes Hub connection list when returned by /api/hub/v1/sessions/state */
 export type HubSessionsState = SessionListSnapshot & {
   connections?: HubConnection[];
+  sourceStates?: HubSessionSourceState[];
   hiddenCount?: number;
   archivedCount?: number;
   pinnedCount?: number;

@@ -23,10 +23,12 @@ import {
   Pin,
   PinOff,
   Plus,
+  RefreshCcw,
   Search,
   Send,
   Share2,
   Trash2,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { openMountedSessions, recoveryEpoch, recoveryScope } from '../api';
@@ -620,6 +622,9 @@ export default function WorkspaceSessionHub({
   onRequestCreateSession,
   onActiveSessionChange,
   sessionActions,
+  offline = false,
+  lastSyncedAt,
+  onRefresh,
 }: {
   scope: string;
   cardId: string;
@@ -636,6 +641,9 @@ export default function WorkspaceSessionHub({
   onRequestCreateSession?: ((onCreated: (sessionKey: string) => void) => void) | undefined;
   onActiveSessionChange?: ((sessionKey: string | undefined) => void) | undefined;
   sessionActions?: SessionHubActions | undefined;
+  offline?: boolean | undefined;
+  lastSyncedAt?: number | undefined;
+  onRefresh?: (() => void) | undefined;
 }) {
   const { t } = useI18n();
   const { value: preferences, ready: prefsReady, saving: prefsSaving, change: changePreferences } = useWorkspacePreferences();
@@ -1494,6 +1502,27 @@ export default function WorkspaceSessionHub({
               </div>
             )}
 
+            {offline && (
+              <div
+                role="status"
+                title={lastSyncedAt ? new Date(lastSyncedAt).toLocaleTimeString() : undefined}
+                className="mx-2 mb-1.5 flex items-center gap-1.5 rounded-lg border border-amber-200/80 bg-amber-50/90 px-2 py-1 text-[11px] font-medium text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/50 dark:text-amber-200"
+              >
+                <WifiOff size={12} className="shrink-0" aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate">{t('Offline · showing cached snapshot')}</span>
+                {onRefresh && (
+                  <button
+                    type="button"
+                    onClick={onRefresh}
+                    aria-label={t('Refresh')}
+                    title={t('Refresh')}
+                    className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded hover:bg-amber-200/60 dark:hover:bg-amber-900/60"
+                  >
+                    <RefreshCcw size={11} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            )}
             <WorkspacePreferenceNotice />
             <div className="workspace-session-hub-items" role="listbox" aria-label={t('Sessions')}>
               {visibleSessions.length === 0 && groupedSections.length === 0 && filteredMounted.length === 0 ? (
