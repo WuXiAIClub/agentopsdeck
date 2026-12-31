@@ -127,6 +127,66 @@ test('sdkSessionView exposes Antigravity messageCount, compactionCount, cumulati
   assert.equal(summary.contextTokens, 1_048_576);
 });
 
+test('sdkSessionView keeps idle/completed sessions idle under account-level weekly_reserve quota guard', () => {
+  const weeklyGuard = {
+    kind: 'weekly_reserve' as const,
+    retryAt: 1_700_086_400_000,
+    retryAfterMs: 86_400_000,
+    detectedAt: 1_700_005_000_000,
+    reason: 'Weekly quota reserve active (25% reserved, 22.4% remaining)',
+    rawDuration: '1d',
+    autoRetry: false,
+  };
+  const idleSummary = sdkSessionView(
+    'antigravity',
+    {
+      key: 'antigravity:session-idle',
+      nativeSessionId: 'native-2',
+      title: 'Idle Session',
+      createdAt: 1_700_000_000_000,
+      nativeState: 'ready',
+    },
+    undefined,
+    true,
+    { quotaWait: weeklyGuard },
+  );
+  assert.equal(idleSummary.status, 'idle');
+  assert.equal(idleSummary.runtime, undefined);
+  assert.deepEqual(idleSummary.quotaWait, weeklyGuard);
+
+  const completedSummary = sdkSessionView(
+    'antigravity',
+    {
+      key: 'antigravity:session-done',
+      nativeSessionId: 'native-3',
+      title: 'Done Session',
+      createdAt: 1_700_000_000_000,
+      nativeState: 'ready',
+    },
+    {
+      id: 'turn-1',
+      key: 'antigravity:session-done',
+      epoch: 'epoch-1',
+      nativeSessionId: 'native-3',
+      members: ['msg-1'],
+      nativeMode: 'resume',
+      kind: 'message',
+      phase: 'completed',
+      outcome: 'completed',
+      stopRequested: false,
+      createdAt: 1_700_000_001_000,
+      updatedAt: 1_700_000_002_000,
+    },
+    true,
+    { quotaWait: weeklyGuard },
+  );
+  assert.equal(completedSummary.status, 'idle');
+  assert.equal(completedSummary.runtime?.phase, 'completed');
+  assert.equal(completedSummary.runtime?.threadActivity, 'idle');
+  assert.equal(completedSummary.runtime?.lastEventAt, 1_700_000_002_000);
+  assert.deepEqual(completedSummary.quotaWait, weeklyGuard);
+});
+
 test('sdkSessionView advances lastActiveAt and runtime.lastEventAt during active tool loops without altering settled runs', () => {
   const session = {
     key: 'antigravity:tool-loop',

@@ -17,6 +17,10 @@ export function sdkSessionView(runtime: SdkAgentId, session: SdkSession, executi
   if (session.nativeState === 'unknown' || session.nativeState === 'starting' && !execution) phase = 'unknown';
   const busy = phase === 'starting' || phase === 'running' || phase === 'finalizing';
   const quotaWait = !busy && phase !== 'unknown' ? extra?.quotaWait : undefined;
+  // Account-level weekly quota reserve guard is a policy notice, not an active
+  // per-session turn/wait. Keep summary.quotaWait so the opened session banner
+  // still renders, without flipping every idle session to waiting/active.
+  const isWaitingOnQuota = Boolean(quotaWait && quotaWait.kind !== 'weekly_reserve');
   const baseTimestamp = execution?.updatedAt ?? session.createdAt;
   const liveActivityAt = busy && extra?.lastActivityAt !== undefined
     && Number.isSafeInteger(extra.lastActivityAt) && extra.lastActivityAt >= 0
@@ -24,7 +28,7 @@ export function sdkSessionView(runtime: SdkAgentId, session: SdkSession, executi
     : baseTimestamp;
   const summary: SessionSummary = {
     sessionKey: session.key, agentId: runtime, source: runtime, title: session.title,
-    status: busy ? 'running' : quotaWait ? 'waiting' : phase === 'unknown' ? 'unknown' : phase === 'failed' ? 'failed'
+    status: busy ? 'running' : isWaitingOnQuota ? 'waiting' : phase === 'unknown' ? 'unknown' : phase === 'failed' ? 'failed'
       : !phase && !ready ? 'unknown' : 'idle',
     hasActiveRun: busy, lastActiveAt: liveActivityAt,
     controlCapabilities: { compact: ready && session.nativeState === 'ready',
@@ -32,16 +36,16 @@ export function sdkSessionView(runtime: SdkAgentId, session: SdkSession, executi
   };
   // A newly allocated session has no finished run. Omitting runtime is better
   // than manufacturing a green Done notification before its first message.
-  if (phase || quotaWait) {
-    const resolvedPhase: AgentRuntime['phase'] = quotaWait ? 'waiting' : phase!;
+  if (phase || isWaitingOnQuota) {
+    const resolvedPhase: AgentRuntime['phase'] = isWaitingOnQuota ? 'waiting' : phase!;
     summary.runtime = {
       ...(execution ? { turnId: execution.id, operation: execution.kind, stopRequested: execution.stopRequested } : {}),
       phase: resolvedPhase,
       connection: ready ? 'connected' : 'disconnected',
       sync: 'current',
-      lastEventAt: quotaWait ? Math.max(quotaWait.detectedAt, baseTimestamp) : liveActivityAt,
-      threadActivity: busy ? 'running' : quotaWait ? 'waiting' : resolvedPhase === 'unknown' ? 'unknown' : 'idle',
-      ...(quotaWait ? { reason: quotaWait.reason } : {}),
+      lastEventAt: isWaitingOnQuota ? Math.max(quotaWait!.detectedAt, baseTimestamp) : liveActivityAt,
+      threadActivity: busy ? 'running' : isWaitingOnQuota ? 'waiting' : resolvedPhase === 'unknown' ? 'unknown' : 'idle',
+      ...(isWaitingOnQuota ? { reason: quotaWait!.reason } : {}),
     };
   }
   if (quotaWait) {
