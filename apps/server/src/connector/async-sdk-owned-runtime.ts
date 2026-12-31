@@ -57,6 +57,8 @@ export class AsyncSdkOwnedRuntime<R extends SdkAgentId, C extends Config, D exte
   private pauseLease: AdmissionPause | undefined;
   private readonly historyReady = new Set<string>();
   private readonly reads = new Map<string, { generation: number; history: boolean; work: Promise<void> }>();
+  private activeLifecycleReads = 0;
+  private readonly lifecycleReadWaiters: Array<() => void> = [];
   private generation = 0;
   private readonly fingerprints = new Map<string, string>();
   private readonly lastModels = new Map<string, string | undefined>();
@@ -212,6 +214,21 @@ export class AsyncSdkOwnedRuntime<R extends SdkAgentId, C extends Config, D exte
   }
   refreshSession(key: string, _options: HistoryRefreshOptions = {}): Promise<void> { return this.read(key, true); }
   isSessionHistoryReady(key: string): boolean { return !this.closed && this.historyReady.has(key); }
+  private async readLifecycle(key: string, history: boolean) {
+    if (this.closed) throw failed();
+    if (this.activeLifecycleReads >= SDK_DIRECTORY_SCAN_CONCURRENCY) {
+      await new Promise<void>(resolve => { this.lifecycleReadWaiters.push(resolve); });
+      if (this.closed) throw failed();
+    }
+    this.activeLifecycleReads++;
+    try {
+      return await this.options.owner.command('sdkLifecycleRead', { runtime: this.id, key, history });
+    } finally {
+      this.activeLifecycleReads--;
+      const next = this.lifecycleReadWaiters.shift();
+      if (next) next();
+    }
+  }
   private read(key: string, history: boolean): Promise<void> {
     if (this.closed || !key.startsWith(`${this.id}:`) || this.reads.size >= 128 && !this.reads.has(key)) return Promise.reject(failed());
     this.historyReady.delete(key);
@@ -226,7 +243,7 @@ export class AsyncSdkOwnedRuntime<R extends SdkAgentId, C extends Config, D exte
     const work = Promise.resolve().then(async () => {
       while (!this.closed) {
       const generation = entry.generation, includeHistory = entry.history;
-      const value = await this.options.owner.command('sdkLifecycleRead', { runtime: this.id, key, history: includeHistory });
+      const value = await this.readLifecycle(key, includeHistory);
       if (this.closed) return;
       if (entry.generation !== generation) continue;
       this.assertOwnership();
@@ -287,7 +304,7 @@ export class AsyncSdkOwnedRuntime<R extends SdkAgentId, C extends Config, D exte
       return Promise.reject(failed());
     }
     const job = Promise.resolve().then(async () => {
-      const view = await this.options.owner.command('sdkLifecycleRead', { runtime: this.id, key, history: false });
+      const view = await this.readLifecycle(key, false);
       if (!this.ready || this.deleting.has(key) || blocked() || signal?.aborted) throw failed();
       this.assertOwnership();
       const hasNativeBinding = view.snapshot.session && this.options.hasNativeBinding
@@ -316,7 +333,7 @@ export class AsyncSdkOwnedRuntime<R extends SdkAgentId, C extends Config, D exte
     }
     this.autoRecovering.add(key);
     return Promise.resolve().then(async () => {
-      const view = await this.options.owner.command('sdkLifecycleRead', { runtime: this.id, key, history: false });
+      const view = await this.readLifecycle(key, false);
       const session = view.snapshot.session;
       const execution = view.snapshot.execution;
       if (!session || !execution || view.snapshot.deletion) return false;
@@ -426,6 +443,7 @@ export class AsyncSdkOwnedRuntime<R extends SdkAgentId, C extends Config, D exte
   close(): Promise<void> {
     if (this.closing) return this.closing;
     this.closed = true; this.historyReady.clear();
+    while (this.lifecycleReadWaiters.length) this.lifecycleReadWaiters.shift()!();
     const jobs: Promise<unknown>[] = [];
     try { jobs.push(this.driver.close()); } catch { this.fence(5); }
     for (const worker of [this.preflight, ...this.workers]) {
