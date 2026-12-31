@@ -317,4 +317,40 @@ test('sourcePreviewUrl opts into probe=1 outside federation mounts and translate
   assert.equal(requestedUrls[1], mountUrl);
 });
 
+test('conditionalJson caches orchestration tasks and scheduled messages with If-None-Match and clears on mutation', async t => {
+  fixture(t);
+  const seenIfNoneMatch: Array<string | null> = [];
+  let calls = 0;
+  globalThis.fetch = async (_input, init) => {
+    calls += 1;
+    const headers = new Headers(init?.headers);
+    seenIfNoneMatch.push(headers.get('if-none-match'));
+    if (calls === 1) return Response.json({ tasks: [{ id: 't1', status: 'pending' }] }, { status: 200, headers: { etag: '"tasks-v1"' } });
+    if (calls === 2) return new Response(null, { status: 304, headers: { etag: '"tasks-v1"' } });
+    if (calls === 3) return Response.json({ task: { id: 't2', status: 'pending' } }, { status: 201 });
+    return Response.json({ tasks: [{ id: 't1', status: 'pending' }, { id: 't2', status: 'pending' }] }, { status: 200, headers: { etag: '"tasks-v2"' } });
+  };
+  const first = await api.listOrchestrationTasks('group-1', { limit: 100 });
+  assert.equal(first.tasks.length, 1);
+  const second = await api.listOrchestrationTasks('group-1', { limit: 100 });
+  assert.deepEqual(second, first);
+  await api.updateOrchestrationTask('group-1', 't1', { status: 'completed' } as never);
+  const afterMutation = await api.listOrchestrationTasks('group-1', { limit: 100 });
+  assert.equal(afterMutation.tasks.length, 2);
+  assert.deepEqual(seenIfNoneMatch, [null, '"tasks-v1"', null, null]);
+
+  const seenSched: Array<string | null> = [];
+  let sCalls = 0;
+  globalThis.fetch = async (_input, init) => {
+    sCalls += 1;
+    seenSched.push(new Headers(init?.headers).get('if-none-match'));
+    if (sCalls === 1) return Response.json({ messages: [{ id: 'sm1', status: 'pending' }] }, { status: 200, headers: { etag: '"sched-v1"' } });
+    return new Response(null, { status: 304, headers: { etag: '"sched-v1"' } });
+  };
+  const s1 = await api.listScheduledMessages('local:s1');
+  const s2 = await api.listScheduledMessages('local:s1');
+  assert.deepEqual(s2, s1);
+  assert.deepEqual(seenSched, [null, '"sched-v1"']);
+});
+
 

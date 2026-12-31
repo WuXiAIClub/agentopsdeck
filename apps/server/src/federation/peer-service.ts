@@ -102,6 +102,8 @@ export type HubProxyRequest = {
   method: string;
   path: string;
   contentType?: string;
+  ifNoneMatch?: string;
+  historyDelta?: string;
   body?: Uint8Array;
   senderLabel?: string;
   signal: AbortSignal;
@@ -110,6 +112,9 @@ export type HubProxyRequest = {
 export const SAFE_PROXY_RESPONSE_HEADERS = [
   'content-disposition',
   'content-length',
+  'etag',
+  'x-agentopsdeck-history-meta',
+  'x-agentopsdeck-history-delta',
   'x-agentopsdeck-artifact-approval',
   'x-agentopsdeck-source-approval',
   'x-agentopsdeck-source-error',
@@ -157,10 +162,16 @@ export function createPublicationHandler(peers: readonly PeerRoute[] | PeerRoute
         const senderLabel = data.sender && typeof data.sender === 'object' && typeof data.sender.label === 'string'
           ? data.sender.label
           : undefined;
+        const ifNoneMatch = typeof data.ifNoneMatch === 'string' && data.ifNoneMatch.length > 0 && data.ifNoneMatch.length <= 256 && !/[\r\n\0]/.test(data.ifNoneMatch)
+          ? data.ifNoneMatch
+          : undefined;
+        const historyDelta = data.historyDelta === '1' ? '1' : undefined;
         const result = await extras.hubProxy!(peer, {
           method: data.method,
           path: data.path,
           ...(typeof data.contentType === 'string' && data.contentType ? { contentType: data.contentType } : {}),
+          ...(ifNoneMatch ? { ifNoneMatch } : {}),
+          ...(historyDelta ? { historyDelta } : {}),
           ...(body ? { body } : {}),
           ...(senderLabel ? { senderLabel } : {}),
           signal: req.signal,
@@ -169,12 +180,13 @@ export function createPublicationHandler(peers: readonly PeerRoute[] | PeerRoute
         if (result.headers) {
           for (const key of SAFE_PROXY_RESPONSE_HEADERS) {
             const val = result.headers[key];
-            if (typeof val !== 'string' || val.length === 0 || val.length > 1024 || /[\r\n\0]/.test(val)) continue;
-            if (key === 'content-length' && data.method !== 'HEAD' && Number(val) !== result.body.byteLength) continue;
+            const maxLen = key === 'x-agentopsdeck-history-meta' ? 4096 : 1024;
+            if (typeof val !== 'string' || val.length === 0 || val.length > maxLen || /[\r\n\0]/.test(val)) continue;
+            if (key === 'content-length' && (result.status === 304 || (data.method !== 'HEAD' && Number(val) !== result.body.byteLength))) continue;
             resHeaders[key] = val;
           }
         }
-        return new Response(result.status === 204 || data.method === 'HEAD' ? null : new Uint8Array(result.body), {
+        return new Response(result.status === 204 || result.status === 304 || data.method === 'HEAD' ? null : new Uint8Array(result.body), {
           status: result.status,
           headers: resHeaders,
         });

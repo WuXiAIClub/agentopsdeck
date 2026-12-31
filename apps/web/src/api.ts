@@ -184,6 +184,22 @@ export const MEDIA_UPLOAD_TIMEOUT_MS = 120_000;
 const readRequestCoalescer = createInFlightCoalescer<string>();
 const historyReads = createHistoryReadCoalescer();
 const conditionalHistoryCache = createConditionalHistoryCache();
+const CONDITIONAL_JSON_CACHE_MAX = 64;
+const conditionalJsonCache = new Map<string, { etag: string; value: unknown }>();
+function putConditionalJson(key: string, etag: string | null, value: unknown) {
+  if (!etag) return;
+  if (conditionalJsonCache.has(key)) conditionalJsonCache.delete(key);
+  conditionalJsonCache.set(key, { etag, value });
+  if (conditionalJsonCache.size > CONDITIONAL_JSON_CACHE_MAX) {
+    const oldest = conditionalJsonCache.keys().next().value;
+    if (oldest !== undefined) conditionalJsonCache.delete(oldest);
+  }
+}
+function invalidateConditionalJsonMatching(fragment: string) {
+  for (const key of conditionalJsonCache.keys()) {
+    if (key.includes(fragment)) conditionalJsonCache.delete(key);
+  }
+}
 const workspaceSyncTransport = createWorkspaceSyncTransport({
   enabled: () => workspaceSyncPreference().enabled && !workspaceSyncPreference().unavailable,
   unsupported: markWorkspaceSyncUnavailable, fetch: (input, init) => fetch(input, init),
@@ -231,7 +247,7 @@ function markLocalRuntimeForbiddenInStorage(kind: 'agents' | 'gateway') {
 }
 export function invalidateMetadataReads() { metadataGeneration += 1; }
 // Reads after a stream reset or settings confirmation must not join an older body.
-export function invalidateSnapshotReads() { snapshotGeneration += 1; sessionReadVersions.clear(); conditionalBaseVersions.clear(); workspaceSyncTransport.reset(false); historyCalibrationTransport.reset(false); conditionalHistoryCache.clear(); navigationHistory.clear(); }
+export function invalidateSnapshotReads() { snapshotGeneration += 1; sessionReadVersions.clear(); conditionalBaseVersions.clear(); workspaceSyncTransport.reset(false); historyCalibrationTransport.reset(false); conditionalHistoryCache.clear(); conditionalJsonCache.clear(); navigationHistory.clear(); }
 /** Admission changes only this transcript. Never cancel another session's
  * batch/calibration jobs or invalidate the shared owner event connection. Old
  * revision cache entries remain bounded and cannot be reused by new reads. */
@@ -281,7 +297,7 @@ export function setRecoveryScope(scope: string | undefined) {
   const changed = activeRecoveryScope !== next;
   if (changed) { workspaceSyncTransport.reset(); historyCalibrationTransport.reset(); calibrationUnavailable = false; }
   setWorkspaceSyncScope(next);
-  if (changed) { recoveryGeneration += 1; forbiddenAgentsScopeKey = undefined; forbiddenGatewayScopeKey = undefined; browserDiagnostics.clear(); sessionReadVersions.clear(); conditionalBaseVersions.clear(); sessionPreviewCache.clear(); conditionalHistoryCache.clear(); navigationHistory.clear(); }
+  if (changed) { recoveryGeneration += 1; forbiddenAgentsScopeKey = undefined; forbiddenGatewayScopeKey = undefined; browserDiagnostics.clear(); sessionReadVersions.clear(); conditionalBaseVersions.clear(); sessionPreviewCache.clear(); conditionalHistoryCache.clear(); conditionalJsonCache.clear(); navigationHistory.clear(); }
   if (activeRecoveryScope && activeRecoveryScope !== next) sourcePreviewCache.clear();
   activeRecoveryScope = next;
   if (changed) recoveryListeners.forEach(listener => listener());
@@ -326,7 +342,7 @@ export class ApiResponseError extends Error {
   }
 }
 
-async function readJson<T>(path: string, init?: RequestInit & { timeoutMs?: number; conditionalHistory?: boolean; calibration?: boolean; itemPriority?: number }, snapshot = false): Promise<T> {
+async function readJson<T>(path: string, init?: RequestInit & { timeoutMs?: number; conditionalHistory?: boolean; conditionalJson?: boolean; calibration?: boolean; itemPriority?: number }, snapshot = false): Promise<T> {
   // Capture federated binding synchronously before any coalescer/async boundary.
   const federatedBinding = getActiveFederatedBinding();
   const targetPath = rewriteFederatedApiPath(path, federatedBinding);
@@ -401,7 +417,7 @@ async function rawResponse<T>(
   }
 }
 
-export async function json<T>(path: string, init?: RequestInit & { timeoutMs?: number; conditionalHistory?: boolean; calibration?: boolean; itemPriority?: number }): Promise<T> {
+export async function json<T>(path: string, init?: RequestInit & { timeoutMs?: number; conditionalHistory?: boolean; conditionalJson?: boolean; calibration?: boolean; itemPriority?: number }): Promise<T> {
   const federatedBinding = getActiveFederatedBinding();
   const targetPath = rewriteFederatedApiPath(path, federatedBinding);
   const started = Date.now();
@@ -413,13 +429,17 @@ export async function json<T>(path: string, init?: RequestInit & { timeoutMs?: n
   const accountBound = scoped || passkeyManagement || targetPath.startsWith('/api/files/') || targetPath === '/api/media-library' || targetPath.startsWith('/api/media-library?');
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(new DOMException('Request timed out', 'TimeoutError')), init?.timeoutMs ?? DEFAULT_TIMEOUT_MS);
-  const { timeoutMs: _timeoutMs, signal: callerSignal, conditionalHistory, calibration, itemPriority, ...requestInit } = init ?? {};
+  const { timeoutMs: _timeoutMs, signal: callerSignal, conditionalHistory, conditionalJson, calibration, itemPriority, ...requestInit } = init ?? {};
   const normalizedPriority = itemPriority !== undefined && Number.isFinite(itemPriority) ? Math.max(-10, Math.min(20, Math.trunc(itemPriority))) : undefined;
   const snapshotEpoch = snapshotGeneration;
   const version = conditionalHistory ? historyVersion(targetPath) : undefined;
   const baseVersion = conditionalHistory ? conditionalBaseVersion(targetPath) : undefined;
   const historyKey = conditionalHistory && scope ? `${requestKey(targetPath, init)} base:${baseVersion!.revision}` : undefined;
   const previousHistory = historyKey ? conditionalHistoryCache.get(historyKey) : undefined;
+  const jsonCacheKey = conditionalJson && !conditionalHistory && ['GET', 'HEAD'].includes(String(requestInit.method ?? 'GET').toUpperCase())
+    ? requestKey(targetPath, init)
+    : undefined;
+  const previousJson = jsonCacheKey ? conditionalJsonCache.get(jsonCacheKey) : undefined;
   const abort = () => controller.abort(callerSignal?.reason);
   callerSignal?.addEventListener('abort', abort, { once: true });
   if (callerSignal?.aborted) abort();
@@ -435,7 +455,8 @@ export async function json<T>(path: string, init?: RequestInit & { timeoutMs?: n
       credentials: 'include',
       headers: { 'content-type': 'application/json', ...(scoped && scope ? { 'x-agentopsdeck-recovery-scope': scope } : {}),
         ...(historyKey ? { [HISTORY_DELTA_HEADER]: '1' } : {}),
-        ...(previousHistory ? { 'if-none-match': previousHistory.etag } : {}), ...(requestInit.headers ?? {}) },
+        ...(previousHistory ? { 'if-none-match': previousHistory.etag } : previousJson ? { 'if-none-match': previousJson.etag } : {}),
+        ...(requestInit.headers ?? {}) },
     };
     // Only owned latest chat windows participate. Shared grant routes, history
     // pagination and hover previews retain their existing authorization/lifecycle.
@@ -466,7 +487,9 @@ export async function json<T>(path: string, init?: RequestInit & { timeoutMs?: n
     // body, not just response headers (receipt streams can stall after headers).
     body = response.status === 304 && conditionalHistory
       ? restoreConditionalHistory(previousHistory, response.headers.get('etag'), response.headers.get('x-agentopsdeck-history-meta'))
-      : response.status === 204 ? undefined : await response.json().catch(() => {
+      : response.status === 304 && jsonCacheKey && previousJson
+        ? previousJson.value
+        : response.status === 204 ? undefined : await response.json().catch(() => {
         if (response!.ok) { invalidFormat = true; throw new ApiResponseError('Invalid JSON response. Check the original operation before retrying.', 502); }
         return {};
       });
@@ -515,6 +538,7 @@ export async function json<T>(path: string, init?: RequestInit & { timeoutMs?: n
     throw new HistoryPreparing(body.retryAfterMs);
   }
   if (historyKey && !response.ok && response.status !== 304) conditionalHistoryCache.remove(historyKey);
+  if (jsonCacheKey && !response.ok && response.status !== 304) conditionalJsonCache.delete(jsonCacheKey);
   if (response.status === 409 && (body.code === 'auth_scope_changed' || body.error === 'Authenticated account or Hub changed; reload before continuing')) {
     window.dispatchEvent(new CustomEvent('agentopsdeck:auth-required'));
     throw new AuthRequiredError(body.error);
@@ -524,12 +548,15 @@ export async function json<T>(path: string, init?: RequestInit & { timeoutMs?: n
     throw new AuthRequiredError(body.error ?? 'unauthorized');
   }
   if (version && !version.valid) throw new DOMException('Session history changed', 'AbortError');
-  if (!response.ok && !(response.status === 304 && conditionalHistory)) {
+  const valid304 = response.status === 304 && (Boolean(conditionalHistory) || (Boolean(jsonCacheKey) && Boolean(previousJson)));
+  if (!response.ok && !valid304) {
     if (historyKey) conditionalHistoryCache.remove(historyKey);
+    if (jsonCacheKey) conditionalJsonCache.delete(jsonCacheKey);
     if (body.command?.state === 'rejected') throw new CommandRejectedError(body.error ?? response.statusText);
     throw new ApiResponseError(body.error ?? response.statusText, response.status, retryAfterMilliseconds(response.headers.get('retry-after')), typeof body.code === 'string' ? body.code : undefined, typeof body.message === 'string' ? body.message : undefined);
   }
   if (historyKey && response.status !== 304 && snapshotEpoch === snapshotGeneration && baseVersion?.valid) conditionalHistoryCache.put(historyKey, response.headers.get('etag'), body);
+  if (jsonCacheKey && response.status === 200) putConditionalJson(jsonCacheKey, response.headers.get('etag'), body);
   return body as T;
 }
 
@@ -1170,23 +1197,29 @@ export const api = {
   listScheduledMessages: (sessionKey: string, signal?: AbortSignal) =>
     readJson<{ messages: import('@agentopsdeck/shared').ScheduledMessageRecord[] }>(
       `${ownerSessionPath(sessionKey)}/scheduled-messages`,
-      { ...(signal ? { signal } : {}), cache: 'no-store' },
+      { ...(signal ? { signal } : {}), cache: 'no-store', conditionalJson: true },
     ),
-  createScheduledMessage: (sessionKey: string, input: import('@agentopsdeck/shared').CreateScheduledMessageInput) =>
-    json<{ message: import('@agentopsdeck/shared').ScheduledMessageRecord }>(
+  createScheduledMessage: (sessionKey: string, input: import('@agentopsdeck/shared').CreateScheduledMessageInput) => {
+    invalidateConditionalJsonMatching(`${ownerSessionPath(sessionKey)}/scheduled-messages`);
+    return json<{ message: import('@agentopsdeck/shared').ScheduledMessageRecord }>(
       `${ownerSessionPath(sessionKey)}/scheduled-messages`,
       { method: 'POST', body: JSON.stringify(input) },
-    ),
-  cancelScheduledMessage: (sessionKey: string, id: string) =>
-    json<{ message: import('@agentopsdeck/shared').ScheduledMessageRecord }>(
+    );
+  },
+  cancelScheduledMessage: (sessionKey: string, id: string) => {
+    invalidateConditionalJsonMatching(`${ownerSessionPath(sessionKey)}/scheduled-messages`);
+    return json<{ message: import('@agentopsdeck/shared').ScheduledMessageRecord }>(
       `${ownerSessionPath(sessionKey)}/scheduled-messages/${encodeURIComponent(id)}`,
       { method: 'DELETE' },
-    ),
-  sendScheduledMessageNow: (sessionKey: string, id: string) =>
-    json<{ message: import('@agentopsdeck/shared').ScheduledMessageRecord }>(
+    );
+  },
+  sendScheduledMessageNow: (sessionKey: string, id: string) => {
+    invalidateConditionalJsonMatching(`${ownerSessionPath(sessionKey)}/scheduled-messages`);
+    return json<{ message: import('@agentopsdeck/shared').ScheduledMessageRecord }>(
       `${ownerSessionPath(sessionKey)}/scheduled-messages/${encodeURIComponent(id)}/send-now`,
       { method: 'POST', body: '{}', timeoutMs: LONG_TIMEOUT_MS },
-    ),
+    );
+  },
   compactSession: (sessionKey: string, sdk = false, idempotencyKey = newCommandKey(), scope?: string) =>
     json<CompactSessionResponse>(`${ownerSessionPath(sessionKey, !sdk)}/compact`, {
       method: 'POST',
@@ -1800,33 +1833,41 @@ export const api = {
     const qs = query.toString();
     return readJson<{ tasks: OrchestrationTask[] }>(
       `/api/hub/v1/workspace/orchestrations/${encodeURIComponent(groupId)}/tasks${qs ? `?${qs}` : ''}`,
-      signal ? { signal } : undefined,
+      { ...(signal ? { signal } : {}), cache: 'no-store', conditionalJson: true },
     );
   },
-  createOrchestrationTask: (groupId: string, payload: OrchestrationTaskInput & { autoDispatch?: boolean }) =>
-    json<{ task: OrchestrationTask; delivered?: boolean; error?: string; dispatched?: boolean; blockedReason?: string }>(
+  createOrchestrationTask: (groupId: string, payload: OrchestrationTaskInput & { autoDispatch?: boolean }) => {
+    invalidateConditionalJsonMatching(`/api/hub/v1/workspace/orchestrations/${encodeURIComponent(groupId)}/tasks`);
+    return json<{ task: OrchestrationTask; delivered?: boolean; error?: string; dispatched?: boolean; blockedReason?: string }>(
       `/api/hub/v1/workspace/orchestrations/${encodeURIComponent(groupId)}/tasks`,
       { method: 'POST', body: JSON.stringify(payload), timeoutMs: LONG_TIMEOUT_MS },
-    ),
-  updateOrchestrationTask: (groupId: string, taskId: string, patch: OrchestrationTaskUpdate) =>
-    json<{ task: OrchestrationTask }>(
+    );
+  },
+  updateOrchestrationTask: (groupId: string, taskId: string, patch: OrchestrationTaskUpdate) => {
+    invalidateConditionalJsonMatching(`/api/hub/v1/workspace/orchestrations/${encodeURIComponent(groupId)}/tasks`);
+    return json<{ task: OrchestrationTask }>(
       `/api/hub/v1/workspace/orchestrations/${encodeURIComponent(groupId)}/tasks/${encodeURIComponent(taskId)}`,
       { method: 'PATCH', body: JSON.stringify(patch) },
-    ),
-  dispatchOrchestrationTask: (groupId: string, taskId: string) =>
-    json<{ task: OrchestrationTask; delivered?: boolean; error?: string; dispatched?: boolean; blockedReason?: string }>(
+    );
+  },
+  dispatchOrchestrationTask: (groupId: string, taskId: string) => {
+    invalidateConditionalJsonMatching(`/api/hub/v1/workspace/orchestrations/${encodeURIComponent(groupId)}/tasks`);
+    return json<{ task: OrchestrationTask; delivered?: boolean; error?: string; dispatched?: boolean; blockedReason?: string }>(
       `/api/hub/v1/workspace/orchestrations/${encodeURIComponent(groupId)}/tasks/${encodeURIComponent(taskId)}/dispatch`,
       { method: 'POST', timeoutMs: LONG_TIMEOUT_MS },
-    ),
+    );
+  },
   reportOrchestrationTask: (
     groupId: string,
     taskId: string,
     payload: { status: 'completed' | 'failed'; summary: string; errorMessage?: string },
-  ) =>
-    json<{ task: OrchestrationTask; reportDelivered: boolean; bufferedForBatch: boolean }>(
+  ) => {
+    invalidateConditionalJsonMatching(`/api/hub/v1/workspace/orchestrations/${encodeURIComponent(groupId)}/tasks`);
+    return json<{ task: OrchestrationTask; reportDelivered: boolean; bufferedForBatch: boolean }>(
       `/api/hub/v1/workspace/orchestrations/${encodeURIComponent(groupId)}/tasks/${encodeURIComponent(taskId)}/report`,
       { method: 'POST', body: JSON.stringify(payload), timeoutMs: LONG_TIMEOUT_MS },
-    ),
+    );
+  },
   listOrchestrationEvents: (groupId: string, limit = 100, signal?: AbortSignal) =>
     readJson<{ events: OrchestrationEvent[] }>(
       `/api/hub/v1/workspace/orchestrations/${encodeURIComponent(groupId)}/events?limit=${encodeURIComponent(String(limit))}`,
