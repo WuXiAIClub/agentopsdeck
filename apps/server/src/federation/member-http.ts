@@ -670,6 +670,9 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     const targetPath = (rawTail.startsWith('/') ? rawTail : '/' + rawTail) + url.search;
     if (!targetPath.startsWith('/api/')) return c.body(null, 403);
     const contentType = c.req.header('content-type');
+    const rawIfNoneMatch = c.req.header('if-none-match');
+    const ifNoneMatch = rawIfNoneMatch && rawIfNoneMatch.length <= 256 && !/[\r\n\0]/.test(rawIfNoneMatch) ? rawIfNoneMatch : undefined;
+    const historyDelta = c.req.header('x-agentopsdeck-history-delta') === '1' ? '1' : undefined;
     let bodyBase64: string | undefined;
     if (method !== 'GET' && method !== 'HEAD') {
       const buf = new Uint8Array(await c.req.arrayBuffer());
@@ -680,9 +683,11 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
       path: targetPath,
       sender: { label: actor.subject },
       ...(contentType ? { contentType } : {}),
+      ...(ifNoneMatch ? { ifNoneMatch } : {}),
+      ...(historyDelta ? { historyDelta } : {}),
       ...(bodyBase64 ? { bodyBase64 } : {}),
     });
-    const resBytes = reply.status === 204 || method === 'HEAD' ? null : new Uint8Array(await reply.arrayBuffer());
+    const resBytes = reply.status === 204 || reply.status === 304 || method === 'HEAD' ? null : new Uint8Array(await reply.arrayBuffer());
     const outHeaders = safePeerResponseHeaders(reply.headers.get('content-type'), 'private, no-store');
     const disposition = reply.headers.get('content-disposition');
     if (disposition && disposition.length <= 512 && !/[\r\n\0]/.test(disposition)) {
@@ -698,9 +703,10 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
       const contentLength = reply.headers.get('content-length');
       if (contentLength && /^\d+$/.test(contentLength)) outHeaders['content-length'] = contentLength;
     }
-    for (const h of ['x-agentopsdeck-artifact-approval', 'x-agentopsdeck-source-approval', 'x-agentopsdeck-source-error']) {
+    for (const h of ['etag', 'x-agentopsdeck-history-meta', 'x-agentopsdeck-history-delta', 'x-agentopsdeck-artifact-approval', 'x-agentopsdeck-source-approval', 'x-agentopsdeck-source-error']) {
       const val = reply.headers.get(h);
-      if (val && val.length <= 128 && !/[\r\n\0]/.test(val)) outHeaders[h] = val;
+      const maxLen = h === 'x-agentopsdeck-history-meta' ? 4096 : 256;
+      if (val && val.length <= maxLen && !/[\r\n\0]/.test(val)) outHeaders[h] = val;
     }
     return new Response(resBytes, {
       status: reply.status,

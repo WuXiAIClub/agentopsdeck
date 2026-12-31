@@ -233,7 +233,7 @@ async function assembleAsyncHub(config: ServerConfig, link?: LocalHubLink, optio
           let activeHubProxyRequests = 0;
           let inflightHubProxyBytes = 0;
           const hubProxy = config.accessKey
-            ? async (input: { method: string; path: string; contentType?: string; body?: Uint8Array; signal: AbortSignal }) => {
+            ? async (input: { method: string; path: string; contentType?: string; ifNoneMatch?: string; historyDelta?: string; body?: Uint8Array; signal: AbortSignal }) => {
                 // Never invoke app.fetch before the combined parent finishes
                 // registering all routes (Hono freezes SmartRouter on first fetch).
                 const proxyIsReady = () => active && !frozen && (!options.proxyReady || options.proxyReady());
@@ -253,6 +253,12 @@ async function assembleAsyncHub(config: ServerConfig, link?: LocalHubLink, optio
                   const authHeader = `Bearer ${config.accessKey}`;
                   const headers: Record<string, string> = { authorization: authHeader };
                   if (input.contentType) headers['content-type'] = input.contentType;
+                  if (input.ifNoneMatch && input.ifNoneMatch.length <= 256 && !/[\r\n\0]/.test(input.ifNoneMatch)) {
+                    headers['if-none-match'] = input.ifNoneMatch;
+                  }
+                  if (input.historyDelta === '1') {
+                    headers['x-agentopsdeck-history-delta'] = '1';
+                  }
                   const scopeReq = new Request('http://local.hub/api/auth/status', { headers: { authorization: authHeader } });
                   const actor = await administrative.authIdentity.requestPrincipal(scopeReq);
                   if (actor) {
@@ -282,7 +288,8 @@ async function assembleAsyncHub(config: ServerConfig, link?: LocalHubLink, optio
                     return { status: 503, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Proxy memory budget exceeded"}')) };
                   }
                   let buf: Uint8Array;
-                  if (!res.body) {
+                  if (!res.body || res.status === 304 || res.status === 204) {
+                    if (res.body && (res.status === 304 || res.status === 204)) await res.body.cancel().catch(() => undefined);
                     buf = new Uint8Array(0);
                   } else {
                     const reader = res.body.getReader();
@@ -313,9 +320,10 @@ async function assembleAsyncHub(config: ServerConfig, link?: LocalHubLink, optio
                     }
                   }
                   const safeHeaders: Record<string, string> = {};
-                  for (const key of ['content-disposition', 'content-length', 'x-agentopsdeck-artifact-approval', 'x-agentopsdeck-source-approval', 'x-agentopsdeck-source-error']) {
+                  for (const key of ['content-disposition', 'content-length', 'etag', 'x-agentopsdeck-history-meta', 'x-agentopsdeck-history-delta', 'x-agentopsdeck-artifact-approval', 'x-agentopsdeck-source-approval', 'x-agentopsdeck-source-error']) {
                     const val = res.headers.get(key);
-                    if (val && val.length <= 1024 && !/[\r\n\0]/.test(val)) safeHeaders[key] = val;
+                    const maxLen = key === 'x-agentopsdeck-history-meta' ? 4096 : 1024;
+                    if (val && val.length <= maxLen && !/[\r\n\0]/.test(val)) safeHeaders[key] = val;
                   }
                   return { status: res.status, contentType: res.headers.get('content-type') || 'application/octet-stream', body: buf, ...(Object.keys(safeHeaders).length ? { headers: safeHeaders } : {}) };
                 } finally {

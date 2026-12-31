@@ -145,6 +145,62 @@ test('federation /proxy allows admin POST with body through bodyLimit and still 
   assert.equal(forwarded, 1);
 });
 
+test('federation /proxy forwards conditional ETag/If-None-Match and returns empty 304', async t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const mounts = new MountStore(db, 'B');
+  const actor = { issuer: 'B', subject: 'owner' };
+  const binding = { hubId: 'B', bindingId: 'pair-etag', nodeId: 'node_00000000-0000-4000-8000-000000000001' };
+  const scope = 'e'.repeat(64);
+  const requests = new AsyncHubMemberRequests({ command: async () => ({
+    principal: { userId: 'owner', admin: true }, recoveryScope: scope,
+  }) } as Pick<AsyncHubMemberOwner, 'command'>);
+  t.after(() => requests.close());
+  const received: Array<{ ifNoneMatch?: string; historyDelta?: string }> = [];
+  const app = memberHttp('B', requests, mounts, async () => assert.fail(), [{
+    recipient: { binding, actor },
+    dispatch: async (_target, route, _signal, payload) => {
+      assert.equal(route, '/hub-proxy');
+      const body = payload as { ifNoneMatch?: string; historyDelta?: string };
+      received.push({
+        ...(body.ifNoneMatch ? { ifNoneMatch: body.ifNoneMatch } : {}),
+        ...(body.historyDelta ? { historyDelta: body.historyDelta } : {}),
+      });
+      if (!body.ifNoneMatch) {
+        return new Response(JSON.stringify({ messages: [{ id: 'm1' }] }), {
+          status: 200,
+          headers: {
+            'content-type': 'application/json',
+            etag: '"hist-etag-1"',
+            'x-agentopsdeck-history-meta': '{"sourceCursor":"c1"}',
+          },
+        });
+      }
+      return new Response(null, {
+        status: 304,
+        headers: {
+          etag: '"hist-etag-1"',
+          'x-agentopsdeck-history-meta': '{"sourceCursor":"c1"}',
+        },
+      });
+    },
+  }]);
+  const url = '/proxy/pair-etag/api/hub/v1/sessions/local%3Aabc/messages?limit=200';
+  const first = await app.request(url, { headers: { 'x-agentopsdeck-history-delta': '1' } });
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get('etag'), '"hist-etag-1"');
+  assert.equal(first.headers.get('x-agentopsdeck-history-meta'), '{"sourceCursor":"c1"}');
+  const second = await app.request(url, { headers: { 'if-none-match': '"hist-etag-1"', 'x-agentopsdeck-history-delta': '1' } });
+  assert.equal(second.status, 304);
+  assert.equal(second.headers.get('etag'), '"hist-etag-1"');
+  assert.equal(second.headers.get('content-length'), null);
+  assert.equal(await second.text(), '');
+  assert.deepEqual(received, [
+    { historyDelta: '1' },
+    { ifNoneMatch: '"hist-etag-1"', historyDelta: '1' },
+  ]);
+});
+
 test('federation /proxy forwards safe download filename, length, and approval headers', async t => {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());

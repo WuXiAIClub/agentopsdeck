@@ -23,6 +23,7 @@ import {
 } from '../hub/workspace-orchestration.js';
 import { WorkspaceOrchestrationEngine } from '../hub/workspace-orchestration-engine.js';
 import { readJsonBody } from '../utils/http-body.js';
+import { conditionalJson } from '../utils/conditional-json.js';
 import {
   legacyWorkspaceToolDependencies,
   validateWorkspaceToolDependencies,
@@ -251,7 +252,7 @@ export function registerHubOrchestrationRoutes(
       ...(status ? { status } : {}),
       ...(limit ? { limit } : {}),
     });
-    return c.json({ tasks });
+    return conditionalJson(c, { tasks });
   });
 
   app.post(`${base}/:groupId/tasks`, async c => {

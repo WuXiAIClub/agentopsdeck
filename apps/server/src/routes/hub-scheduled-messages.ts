@@ -14,6 +14,7 @@ import { decodeHubSessionId } from '../hub/session-id.js';
 import { createIndependentDrain } from '../lifecycle/independent-drain.js';
 import { performanceDiagnostics, type PerformanceDiagnostics } from '../diagnostics/performance.js';
 import { readJsonBody } from '../utils/http-body.js';
+import { conditionalJson } from '../utils/conditional-json.js';
 import {
   legacyWorkspaceToolDependencies,
   validateWorkspaceToolDependencies,
@@ -117,7 +118,7 @@ export function registerHubScheduledMessages(
     const sessionKey = c.req.param('sessionId') ?? '';
     if (!decodeHubSessionId(sessionKey)) return c.json({ error: 'invalid_session_key' }, 400);
     await ctx.check();
-    return c.json({ messages: service.list(ctx.user, sessionKey) });
+    return conditionalJson(c, { messages: service.list(ctx.user, sessionKey) });
   });
 
   app.post(base, async c => {
