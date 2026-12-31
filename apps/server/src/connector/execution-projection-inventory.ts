@@ -19,9 +19,9 @@ export async function executionProjectionInventory<T>(options: {
   maxBytes: number;
 }): Promise<{ facts: Map<string, T>; bytes: number }> {
   const head = async () => {
-    const value: unknown = JSON.parse(encodeConnectorOwnerJson(await options.owner.command('eventProjectionHead', {})));
-    if (!validConnectorOwnerOutput('eventProjectionHead', value)) throw new ConnectorOwnerUnavailable();
-    return value as { cursor: string; version: string };
+    const value: unknown = JSON.parse(encodeConnectorOwnerJson(await options.owner.command('executionProjectionHead', {})));
+    if (!validConnectorOwnerOutput('executionProjectionHead', value)) throw new ConnectorOwnerUnavailable();
+    return value as { version: string };
   };
   for (let attempt = 0; attempt < 4; attempt++) {
     const before = await head(), facts = new Map<string, T>();
@@ -62,7 +62,7 @@ export async function executionProjectionInventory<T>(options: {
       await flush();
     }
     const confirmed = await head();
-    if (before.cursor !== confirmed.cursor || before.version !== confirmed.version) continue;
+    if (before.version !== confirmed.version) continue;
     if (missing) throw new ConnectorOwnerUnavailable();
     return { facts, bytes };
   }

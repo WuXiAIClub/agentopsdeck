@@ -658,6 +658,29 @@ test('deckEvents coalesces synchronous runtime bursts into bounded worker batche
   } finally { await projection.close(); await owner.close(); rmSync(directory, { recursive: true, force: true }); }
 });
 
+test('deckEvents proactively micro-batches small synchronous bursts into a single worker append even when idle', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'async-deck-microbatch-'));
+  const owner = new AsyncConnectorOwner({ file: join(directory, 'connector.sqlite') }, silence);
+  await owner.open();
+  const batches: number[] = [];
+  const projection = new AsyncConnectorEventProjection({
+    command: (kind, input) => {
+      if (kind === 'eventProjectionAppend') batches.push((input as { events: DeckEvent[] }).events.length);
+      return owner.command(kind, input);
+    },
+  }, silence);
+  const store = new DeckStore({ projectionEvents: projection.deckEvents });
+  try {
+    await projection.snapshot(cursor => cursor, refreshMemoryFixture);
+    for (let i = 0; i < 12; i++) {
+      store.upsertSession({ sessionKey: `antigravity:s-${i}`, title: `Session ${i}`, status: 'idle', source: 'antigravity', lastActiveAt: i + 1 });
+    }
+    const snap = await projection.snapshot(cursor => ({ cursor, count: store.getSessionsState().groups.flatMap(g => g.sessions).length }), refreshMemoryFixture);
+    assert.equal(snap.count, 12);
+    assert.deepEqual(batches, [12], 'expected 12 idle-queue session updates to commit in one SQLite batch');
+  } finally { await projection.close(); await owner.close(); rmSync(directory, { recursive: true, force: true }); }
+});
+
 test('Deck producer commits to the original worker journal and survives owner reopen', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'async-deck-events-'));
   const file = join(directory, 'connector.sqlite');

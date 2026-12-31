@@ -165,9 +165,9 @@ export class AsyncConnectorEventProjection {
       if (!validConnectorOwnerInput('eventProjectionAppend', input)) this.unavailable();
       const encodedBytes = Buffer.byteLength(encoded);
       const tail = this.coalescedTail;
-      // When the queue is near capacity, coalesce waiting Deck notifications
-      // into the unstarted tail command instead of overflowing MAX_PENDING.
-      if (tail?.active && this.count >= MAX_PENDING - 8
+      // Proactively micro-batch waiting Deck notifications into the unstarted
+      // tail command so bursts commit in one SQLite transaction instead of N.
+      if (tail?.active
         && tail.events.length + input.events.length <= CONNECTOR_EVENT_BATCH_LIMIT
         && tail.encodedBytes + encodedBytes <= MAX_COALESCED_BATCH_BYTES
         && this.bytes + encodedBytes <= MAX_INPUT_BYTES) {
@@ -179,6 +179,9 @@ export class AsyncConnectorEventProjection {
       }
       const bucket = { events: [...input.events], encodedBytes, reservedBytes: 0, active: true };
       const queued = this.queue(1, async () => {
+        // Yield one microtask so synchronous bursts in the same turn coalesce
+        // into this single append without adding wall-clock timer latency.
+        await new Promise<void>(resolve => queueMicrotask(resolve));
         bucket.active = false;
         if (this.coalescedTail === bucket) this.coalescedTail = undefined;
         try {

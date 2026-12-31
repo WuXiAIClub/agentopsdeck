@@ -35,9 +35,9 @@ const fakeOwner = (file: string, fake: FakeWorker, diagnostics = silence, warnin
   new AsyncConnectorOwner({ file }, diagnostics, () => fake as unknown as Worker, warningMs);
 
 test('fixed Connector commands do not expose SQL, dispatch or mutable diagnostic numbers', () => {
-  assert.equal(connectorOwnerKinds.length, 372);
+  assert.equal(connectorOwnerKinds.length, 373);
   assert.deepEqual(Object.values(connectorOwnerSteps).sort((a, b) => a - b),
-    [...Array.from({ length: 344 }, (_, i) => i + 1), 346, 347, ...Array.from({ length: 23 }, (_, i) => 351 + i), 723, 724, 725]);
+    [...Array.from({ length: 344 }, (_, i) => i + 1), 346, 347, ...Array.from({ length: 24 }, (_, i) => 351 + i), 723, 724, 725]);
   assert.equal(new Set(Object.values(connectorOwnerSteps)).size, connectorOwnerKinds.length);
   assert.deepEqual([connectorOwnerSteps.codexOwnedLoadBegin, connectorOwnerSteps.codexOwnedLoadAcknowledge,
     connectorOwnerSteps.codexOwnedLoadFinish], [366, 367, 368]);
@@ -121,13 +121,23 @@ test('original worker facts head is stable for audited observations, invalidates
   try {
     await owner.open();
     const before = await owner.command('eventProjectionHead', {});
+    const beforeExec = await owner.command('executionProjectionHead', {});
     await owner.command('eventReplay', { after: null });
     await owner.command('sdkSessionPage', { runtime: 'ghcp', after: '', limit: 1 });
     await owner.command('sdkLifecycleRead', { runtime: 'ghcp', key: 'ghcp:missing', history: false });
     assert.deepEqual(await owner.command('eventProjectionHead', {}), before);
+    assert.deepEqual(await owner.command('executionProjectionHead', {}), beforeExec);
+    // Display event appends advance the global event projection head but do NOT
+    // invalidate execution-fact inventory scans.
+    await owner.command('eventProjectionAppend', { events: [{ id: '', type: 'session.updated', ts: 1, payload: { sessionKey: 'antigravity:test' } }] });
+    const afterDisplay = await owner.command('eventProjectionHead', {});
+    assert.notEqual(afterDisplay.cursor, before.cursor);
+    assert.notEqual(afterDisplay.version, before.version);
+    assert.deepEqual(await owner.command('executionProjectionHead', {}), beforeExec);
     await owner.command('userCreate', { label: 'head fixture' });
     const after = await owner.command('eventProjectionHead', {});
-    assert.equal(after.cursor, before.cursor); assert.notEqual(after.version, before.version);
+    assert.equal(after.cursor, afterDisplay.cursor); assert.notEqual(after.version, afterDisplay.version);
+    assert.notEqual((await owner.command('executionProjectionHead', {})).version, beforeExec.version);
     await assert.rejects(owner.command('maintenanceSnapshot', {}), ConnectorOwnerUnavailable);
     const failed = await owner.command('eventProjectionHead', {});
     assert.equal(failed.cursor, after.cursor); assert.notEqual(failed.version, after.version);
