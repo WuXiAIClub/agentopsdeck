@@ -28191,8 +28191,8 @@
     },
     {
       "path": "apps/server/src/hub/connection-control-contract.ts",
-      "size": 6110,
-      "sha256": "de30f054dbe188b10e3f740ce166f3c241713b9686e0ffbe91f3eb372cf9207c",
+      "size": 8038,
+      "sha256": "2671e5aecf8571f8b2e6bb7a929d08e366581e074b1916413b4bb4c012e5a9db",
       "module": "hub",
       "kind": "runtime",
       "depth": "semantic",
@@ -41141,8 +41141,8 @@
     },
     {
       "path": "apps/server/src/routes/hub-connection-control.ts",
-      "size": 13077,
-      "sha256": "f501db2ea8d89fdc34656d73a7f5d3a4c9bf201c3cbfa1f9b3b042a4ff1fc594",
+      "size": 15388,
+      "sha256": "b8f1fc4fe4582b861738c31d93f31e3c6a4b44a5c5b56fe83f3b100db5118d07",
       "module": "api-auth",
       "kind": "runtime",
       "depth": "semantic",
@@ -63945,8 +63945,8 @@
     },
     {
       "path": "docs/api/openapi.json",
-      "size": 628424,
-      "sha256": "1923f21c494337b1d615f42bdf39697079a33d45e43436d2382f249c5f6e8746",
+      "size": 628908,
+      "sha256": "60a58432f7bfbd9e9279beb704f3a6efa1df17c14fe218d936ee9c1d43a23d62",
       "module": "release-boundary",
       "kind": "config",
       "depth": "structural",

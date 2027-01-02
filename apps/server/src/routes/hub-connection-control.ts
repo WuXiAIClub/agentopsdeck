@@ -12,9 +12,9 @@ import { guardedTrace } from '../diagnostics/guarded-trace.js';
 import { performanceDiagnostics } from '../diagnostics/performance.js';
 
 export function isHubConnectionControlRequest(method: string, path: string) {
-  return ['GET', 'HEAD'].includes(method) && /^\/api\/hub\/v1\/connections\/[^/]+\/(?:capabilities|gateway\/model-set|update\/status|self-update\/status|maintenance\/status|control\/receipts\/[^/]+)$/.test(path)
-    || (method === 'POST' || method === 'PUT') && /^\/api\/hub\/v1\/connections\/[^/]+\/self-update\/schedule$/.test(path)
-    || method === 'POST' && /^\/api\/hub\/v1\/connections\/[^/]+\/(?:gateway\/model-set\/reconcile|update\/check|self-update\/check|self-update\/apply|self-update\/restart)$/.test(path);
+  return ['GET', 'HEAD'].includes(method) && /^\/api\/hub\/v1\/connections\/[^/]+\/(?:capabilities|gateway\/model-set|update\/status|self-update\/status|runtime-updates\/status|maintenance\/status|control\/receipts\/[^/]+)$/.test(path)
+    || (method === 'POST' || method === 'PUT') && /^\/api\/hub\/v1\/connections\/[^/]+\/(?:self-update|runtime-updates)\/schedule$/.test(path)
+    || method === 'POST' && /^\/api\/hub\/v1\/connections\/[^/]+\/(?:gateway\/model-set\/reconcile|update\/check|self-update\/check|self-update\/apply|self-update\/restart|runtime-updates\/check|runtime-updates\/apply)$/.test(path);
 }
 
 /** Fixed controls only. Original effects and private settlement outlive current
@@ -97,7 +97,7 @@ export function registerHubConnectionControl(app: Hono, deps: ConnectorRouteClie
     return c.json(result.body as never, result.status as 200);
   };
   for (const [path, operation] of [['capabilities', 'capabilities'], ['gateway/model-set', 'modelSet'],
-    ['update/status', 'updateStatus'], ['self-update/status', 'selfUpdateStatus'], ['maintenance/status', 'maintenanceStatus']] as const) {
+    ['update/status', 'updateStatus'], ['self-update/status', 'selfUpdateStatus'], ['runtime-updates/status', 'runtimeUpdatesStatus'], ['maintenance/status', 'maintenanceStatus']] as const) {
     app.get(`${base}/${path}`, c => handle(c, original => dispatch(c, original, {operation}, createCommandKey(randomUUID()))));
   }
   for (const [path, operation] of [['gateway/model-set/reconcile', 'reconcile'], ['update/check', 'updateCheck']] as const) {
@@ -160,6 +160,36 @@ export function registerHubConnectionControl(app: Hono, deps: ConnectorRouteClie
   });
   app.post(`${base}/self-update/schedule`, handleSelfUpdateSchedule);
   app.put(`${base}/self-update/schedule`, handleSelfUpdateSchedule);
+  const parseRuntimeId = (value: unknown): 'codex' | 'ghcp' | 'agy' | undefined =>
+    value === 'codex' || value === 'ghcp' || value === 'agy' ? value : undefined;
+  app.post(`${base}/runtime-updates/check`, c => handle(c, async original => {
+    const raw = await body(c), runtime = parseRuntimeId(raw.runtime);
+    if (!runtime) return c.json({error: 'Invalid control request'}, 400);
+    const key = typeof raw.idempotencyKey === 'string' && /^[A-Za-z0-9._:-]{1,200}$/.test(raw.idempotencyKey) ? raw.idempotencyKey : createCommandKey(randomUUID());
+    return dispatch(c, original, {operation: 'runtimeUpdatesCheck', request: {runtime}}, key);
+  }));
+  app.post(`${base}/runtime-updates/apply`, c => handle(c, async original => {
+    const raw = await body(c), runtime = parseRuntimeId(raw.runtime);
+    if (!runtime) return c.json({error: 'Invalid control request'}, 400);
+    const key = typeof raw.idempotencyKey === 'string' && /^[A-Za-z0-9._:-]{1,200}$/.test(raw.idempotencyKey) ? raw.idempotencyKey : createCommandKey(randomUUID());
+    return dispatch(c, original, {operation: 'runtimeUpdatesApply', request: {runtime, ...(raw.force === true ? {force: true} : {})}}, key);
+  }));
+  const handleRuntimeUpdatesSchedule = (c: Context) => handle(c, async original => {
+    const raw = await body(c), runtime = parseRuntimeId(raw.runtime);
+    if (!runtime) return c.json({error: 'Invalid control request'}, 400);
+    const key = typeof raw.idempotencyKey === 'string' && /^[A-Za-z0-9._:-]{1,200}$/.test(raw.idempotencyKey) ? raw.idempotencyKey : createCommandKey(randomUUID());
+    return dispatch(c, original, {
+      operation: 'runtimeUpdatesSchedule',
+      request: {
+        runtime,
+        ...(typeof raw.enabled === 'boolean' ? {enabled: raw.enabled} : {}),
+        ...(typeof raw.intervalHours === 'number' && Number.isFinite(raw.intervalHours) ? {intervalHours: raw.intervalHours} : {}),
+        ...(typeof raw.idleOnly === 'boolean' ? {idleOnly: raw.idleOnly} : {}),
+      },
+    }, key);
+  });
+  app.post(`${base}/runtime-updates/schedule`, handleRuntimeUpdatesSchedule);
+  app.put(`${base}/runtime-updates/schedule`, handleRuntimeUpdatesSchedule);
   app.get(`${base}/control/receipts/:key`, c => handle(c, async original => {
     const key = c.req.param('key')!, query = c.req.queries(), operation = c.req.query('operation');
     if (!/^[A-Za-z0-9._:-]{1,200}$/.test(key) || Object.keys(query).length !== 1 || query.operation?.length !== 1

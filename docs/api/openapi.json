@@ -5119,7 +5119,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/hub-connection-control.ts",
-            "line": 163
+            "line": 193
           }
         ],
         "x-aod-raw-path": "/api/hub/v1/connections/:connectionId/control/receipts/:key",
@@ -6224,6 +6224,10 @@
         },
         "x-aod-sources": [
           {
+            "file": "apps/server/src/routes/hub-connection-control.ts",
+            "line": 171
+          },
+          {
             "file": "apps/server/src/routes/hub.ts",
             "line": 902
           }
@@ -6256,6 +6260,10 @@
           }
         },
         "x-aod-sources": [
+          {
+            "file": "apps/server/src/routes/hub-connection-control.ts",
+            "line": 165
+          },
           {
             "file": "apps/server/src/routes/hub.ts",
             "line": 898
@@ -6290,6 +6298,10 @@
         },
         "x-aod-sources": [
           {
+            "file": "apps/server/src/routes/hub-connection-control.ts",
+            "line": 191
+          },
+          {
             "file": "apps/server/src/routes/hub.ts",
             "line": 910
           }
@@ -6320,6 +6332,10 @@
           }
         },
         "x-aod-sources": [
+          {
+            "file": "apps/server/src/routes/hub-connection-control.ts",
+            "line": 192
+          },
           {
             "file": "apps/server/src/routes/hub.ts",
             "line": 911
@@ -15619,7 +15635,7 @@
       }
     }
   },
-  "x-aod-static-registrations": 600,
+  "x-aod-static-registrations": 604,
   "x-aod-unresolved-registrations": [
     {
       "method": "patch",
