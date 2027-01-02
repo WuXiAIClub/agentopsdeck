@@ -160,6 +160,35 @@ test('resolveHubContextTarget distinguishes session items, group headers, and bl
     })),
     { kind: 'group', groupId: 'g-1', groupKind: 'custom' },
   );
-  assert.deepEqual(resolveHubContextTarget(mockEl({})), { kind: 'blank' });
+  assert.deepEqual(
+    resolveHubContextTarget(mockEl({})),
+    { kind: 'blank' },
+  );
   assert.deepEqual(resolveHubContextTarget(null), { kind: 'blank' });
+});
+
+test('filterAndSortHubSessions hides ephemeral subagents by default and supports projectId filtering', () => {
+  const list = [
+    session('std-a', { sessionKind: 'standard', projectId: 'proj-1', lastActiveAt: 100 }),
+    session('eph-a', { sessionKind: 'ephemeral_subagent', projectId: 'proj-1', lastActiveAt: 200 }),
+    session('pro-a', { sessionKind: 'promoted_subagent', projectId: 'proj-1', lastActiveAt: 300 }),
+    session('std-b', { sessionKind: 'standard', projectId: 'proj-2', lastActiveAt: 400 }),
+  ];
+
+  assert.deepEqual(
+    filterAndSortHubSessions(list, '', 'all').map(s => s.sessionKey),
+    ['std-b', 'pro-a', 'std-a'],
+  );
+  assert.deepEqual(
+    filterAndSortHubSessions(list, '', 'all', { includeEphemeralSubagents: true }).map(s => s.sessionKey),
+    ['std-b', 'pro-a', 'eph-a', 'std-a'],
+  );
+  assert.deepEqual(
+    filterAndSortHubSessions(list, '', 'all', { projectId: 'proj-1' }).map(s => s.sessionKey),
+    ['pro-a', 'std-a'],
+  );
+  assert.deepEqual(
+    filterAndSortHubSessions(list, '', 'all', { projectId: 'proj-1', includeEphemeralSubagents: true }).map(s => s.sessionKey),
+    ['pro-a', 'eph-a', 'std-a'],
+  );
 });

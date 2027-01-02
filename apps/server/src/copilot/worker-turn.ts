@@ -1,5 +1,6 @@
 import { fork, type ChildProcess } from 'node:child_process';
 import { createPrivateWorkerScope, WORKER_SCOPE_ENV, type PrivateWorkerScope } from '../connector/private-worker-scope.js';
+import { resolveSafeRequestedCwd } from '../connector/session-cwd.js';
 import { fileURLToPath } from 'node:url';
 import { COPILOT_PROTOCOL_VERSION, isCompatibleCopilotCliVersion, type CopilotNativeTurn, type CopilotHistoryIdentity } from './dispatch-adapter.js';
 import { copilotWorkerEnvironment } from './worker-environment.js';
@@ -53,8 +54,17 @@ export class CopilotWorkerTurn implements CopilotNativeTurn {
     this.admitted = new Promise((resolve, reject) => { this.admit = resolve; this.rejectAdmit = reject; });
     void this.verified.catch(() => {}); void this.admitted.catch(() => {});
     this.scope = createPrivateWorkerScope(request.config);
+    const authorizedRoots = [request.config.workspace, ...(request.config.authorizedWorkspaceRoots ?? [])];
+    const workerCwd = request.execution.cwd
+      ? resolveSafeRequestedCwd(
+        request.execution.cwd,
+        request.config.workspace,
+        [request.config.homeDirectory, request.config.sdkDirectory, request.config.auth.credentialFile, request.config.boardToolsDirectory, request.config.a2aToolsDirectory],
+        { strict: true, mustBeWithinAny: authorizedRoots },
+      )
+      : request.config.workspace;
     try {
-      this.child = fork(launch.entry, [], { cwd: request.config.workspace, env: { ...copilotWorkerEnvironment(request.config), ...(this.scope ? { [WORKER_SCOPE_ENV]: this.scope.path } : {}) },
+      this.child = fork(launch.entry, [], { cwd: workerCwd, env: { ...copilotWorkerEnvironment(request.config), ...(this.scope ? { [WORKER_SCOPE_ENV]: this.scope.path } : {}) },
         execArgv: launch.execArgv, detached: process.platform !== 'win32', ...{ windowsHide: true }, stdio: ['ignore', 'ignore', 'ignore', 'ipc'], serialization: 'json' });
     } catch (error) { this.scope?.close(); throw error; }
     if (projection.interaction && request.interactionMode === 'interactive') this.interaction = new WorkerInteractionPort(

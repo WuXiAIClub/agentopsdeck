@@ -17,6 +17,11 @@ export type CodexSubagentObservation = {
   agents: Array<{
     id: string;
     path?: string;
+    /** Optional heterogeneous A2A subagent metadata (backward-compatible). */
+    runtime?: string;
+    environmentLabel?: string;
+    childSessionKey?: string;
+    attentionRequired?: boolean;
     status: 'pendingInit' | 'running' | 'interrupted' | 'completed' | 'errored' | 'shutdown' | 'notFound' | 'unknown';
     message?: string;
     currentStep?: string;

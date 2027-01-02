@@ -15,6 +15,18 @@ const SessionRecoveryButton = (props: React.ComponentProps<typeof LazySessionRec
 import { workspaceResourceEvents } from './lib/workspace-resource-events';
 import React, { lazy, memo, Suspense, useCallback, useContext, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { AGENTOPSDECK_BUILD, FAST_MESSAGE_EVENT_TYPE, FAST_SESSION_EVENT_TYPE, MAX_MESSAGE_CHARS, LEGACY_MAX_MESSAGE_CHARS, resolveMessageLimits } from '@agentopsdeck/shared';
+import type { ProjectSelectionValue } from './components/ProjectSelector';
+const LazyProjectSelector = lazy(() => import('./components/ProjectSelector').then(module => ({ default: module.ProjectSelector })));
+const ProjectSelector = (props: React.ComponentProps<typeof LazyProjectSelector>) => <Suspense fallback={null}><LazyProjectSelector {...props} /></Suspense>;
+function bindSessionProject(sessionKey: string, opts?: { projectId?: string | undefined; projectEnvId?: string | undefined; projectSlotId?: string | undefined }) {
+  if (!opts?.projectId) return;
+  void import('./lib/projects-api').then(({ projectsApi }) => projectsApi.setSessionBinding(sessionKey, {
+    projectId: opts.projectId!,
+    ...(opts.projectEnvId ? { envId: opts.projectEnvId } : {}),
+    ...(opts.projectSlotId ? { primarySlotId: opts.projectSlotId } : {}),
+    sessionKind: 'standard',
+  })).catch(() => {});
+}
 import { applyFastMessagePatch, applyFastSessionPatchToSelected, applyFastSessionPatchToState } from './lib/sse-fast-path';
 const LazyLongTextReference = lazy(() => import('./components/LongTextReference').then(module => ({ default: module.LongTextReference })));
 const LongTextReference = (props: React.ComponentProps<typeof LazyLongTextReference>) => <Suspense fallback={null}><LazyLongTextReference {...props} /></Suspense>;
@@ -1682,7 +1694,13 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
 
   async function createSession(target: NewSessionTarget, label = 'New web session', options?: { onCreated?: ((sessionKey: string) => void) | undefined }) {
     const agentId = target.ownerUserId ? 'codex' : target.agentId;
-    await createSessionForAgent(agentId, label, target.connectionId, target.ownerUserId, options);
+    await createSessionForAgent(agentId, label, target.connectionId, target.ownerUserId, {
+      ...options,
+      ...(target.cwd ? { cwd: target.cwd } : {}),
+      ...(target.projectId ? { projectId: target.projectId } : {}),
+      ...(target.projectEnvId ? { projectEnvId: target.projectEnvId } : {}),
+      ...(target.projectSlotId ? { projectSlotId: target.projectSlotId } : {}),
+    });
   }
 
   useRetireOpenedCreation(selected?.sessionKey);
@@ -1692,7 +1710,13 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
     label = `New ${shortAgent(agentId)} session`,
     connectionId = 'local',
     ownerUserId?: string,
-    options?: { onCreated?: ((sessionKey: string) => void) | undefined },
+    options?: {
+      onCreated?: ((sessionKey: string) => void) | undefined;
+      cwd?: string | undefined;
+      projectId?: string | undefined;
+      projectEnvId?: string | undefined;
+      projectSlotId?: string | undefined;
+    },
   ) {
     if (creatingSession) return;
     setError(undefined);
@@ -1701,6 +1725,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
     try {
       const title = label.trim() || `New ${shortAgent(agentId)} session`;
       await createSessionWithRecovery({ agentId, connectionId, ...(ownerUserId ? { ownerUserId } : {}) }, title, async (created) => {
+        if (!ownerUserId) bindSessionProject(created.key, options);
         if (ownerUserId) {
           if (options?.onCreated) {
             if (recoveryScope() === scope) {
@@ -1726,7 +1751,7 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
         } else {
           selectSession(session);
         }
-      });
+      }, options?.cwd ? { cwd: options.cwd } : undefined);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -2160,6 +2185,10 @@ type NewSessionTarget = {
   groupId: string;
   agentId: string;
   ownerUserId?: string;
+  cwd?: string;
+  projectId?: string;
+  projectEnvId?: string;
+  projectSlotId?: string;
 };
 
 function environmentOptions(state: HubSessionsState): EnvironmentOption[] {
@@ -2545,7 +2574,17 @@ function RunProgressNotice({ session, messages, syncError, refreshing = false, o
       </div>
     </details> : null}
     {visibleGoal ? <SessionGoal goal={visibleGoal} /> : null}
-    {showCodexSubagentBar ? <SessionSubagents session={session} messages={messages} stale={streamRecovering || !!syncError} now={now} /> : null}
+    {showCodexSubagentBar ? (
+      <SessionSubagents
+        session={session}
+        messages={messages}
+        stale={streamRecovering || !!syncError}
+        now={now}
+        onOpenChildSession={(childKey) => {
+          window.location.hash = `#/session/${encodeURIComponent(childKey)}`;
+        }}
+      />
+    ) : null}
     {ghcpCompanion ? (
       <button
         type="button"
@@ -2598,6 +2637,7 @@ function NewSessionDialog({ open, creating, environments, optionsForEnvironment,
   }, [open]);
   const [draft, setDraft] = useState(closedNewSessionDraft);
   const [connectionId, setConnectionId] = useState(initialConnectionId || 'local');
+  const [projectSelection, setProjectSelection] = useState<ProjectSelectionValue>({});
   const [shared, setShared] = useState<EnvironmentOption[]>([]);
   const [loadingEnvironments, setLoadingEnvironments] = useState(false);
   const [environmentError, setEnvironmentError] = useState('');
@@ -2608,7 +2648,7 @@ function NewSessionDialog({ open, creating, environments, optionsForEnvironment,
   const [discovery, setDiscovery] = useState<{ key: string; options: AgentGroupOption[]; error?: string }>();
   const scope = recoveryScope();
   useEffect(() => {
-    if (!open) { setShared([]); setAfter(undefined); setNextCursor(null); return; }
+    if (!open) { setProjectSelection({}); setShared([]); setAfter(undefined); setNextCursor(null); return; }
     const controller = new AbortController();
     const current = () => !controller.signal.aborted && scope === recoveryScope();
     setLoadingEnvironments(true); setEnvironmentError('');
@@ -2656,7 +2696,11 @@ function NewSessionDialog({ open, creating, environments, optionsForEnvironment,
     : discoverRemote ? remoteDiscovery?.options ?? [] : selectedEnvironment ? optionsForEnvironment(effectiveConnectionId) : [];
   const target = (groupId: string): NewSessionTarget => ({ connectionId: effectiveConnectionId, groupId,
     agentId: options.find(option => option.id === groupId)!.defaultAgentId,
-    ...(selectedEnvironment?.ownerUserId ? { ownerUserId: selectedEnvironment.ownerUserId } : {}) });
+    ...(selectedEnvironment?.ownerUserId ? { ownerUserId: selectedEnvironment.ownerUserId } : {}),
+    ...(projectSelection.cwd ? { cwd: projectSelection.cwd } : {}),
+    ...(projectSelection.projectId ? { projectId: projectSelection.projectId } : {}),
+    ...(projectSelection.envId ? { projectEnvId: projectSelection.envId } : {}),
+    ...(projectSelection.slotId ? { projectSlotId: projectSelection.slotId } : {}) });
 
   useEffect(() => {
     setConnectionId((current) => {
@@ -2702,6 +2746,24 @@ function NewSessionDialog({ open, creating, environments, optionsForEnvironment,
         <button type="button" className="os-new-session-close-btn" onClick={onClose} aria-label={tr("Close")}><X size={17} /></button>
       </div>
       <div className="os-new-session-body">
+        <div>
+          <label className="os-new-session-label block">{tr("Project")}</label>
+          <div className="mt-2">
+            <ProjectSelector
+              mode="create"
+              allowCreate
+              value={projectSelection}
+              disabled={creating}
+              defaultConnectionId={effectiveConnectionId || 'local'}
+              defaultEnvLabel={selectedEnvironment?.label ?? 'Local'}
+              onChange={(next) => {
+                setProjectSelection(next);
+                const matched = next.connectionId ? availableEnvironments.find((env) => (env.connectionId ?? env.id) === next.connectionId) : undefined;
+                if (matched) setConnectionId(matched.id);
+              }}
+            />
+          </div>
+        </div>
         <div>
           <div className="os-new-session-field-head">
             <label className="os-new-session-label" htmlFor="new-session-env">{tr("Environment")}</label>
@@ -4008,12 +4070,28 @@ function MobileApp() {
 
   async function createSession(target: NewSessionTarget, label = 'New web session') {
     const agentId = target.ownerUserId ? 'codex' : target.agentId;
-    await createSessionForAgent(agentId, label, target.connectionId, target.ownerUserId);
+    await createSessionForAgent(agentId, label, target.connectionId, target.ownerUserId, {
+      ...(target.cwd ? { cwd: target.cwd } : {}),
+      ...(target.projectId ? { projectId: target.projectId } : {}),
+      ...(target.projectEnvId ? { projectEnvId: target.projectEnvId } : {}),
+      ...(target.projectSlotId ? { projectSlotId: target.projectSlotId } : {}),
+    });
   }
 
   useRetireOpenedCreation(selected?.sessionKey);
 
-  async function createSessionForAgent(agentId: string, label = `New ${shortAgent(agentId)} session`, connectionId = 'local', ownerUserId?: string) {
+  async function createSessionForAgent(
+    agentId: string,
+    label = `New ${shortAgent(agentId)} session`,
+    connectionId = 'local',
+    ownerUserId?: string,
+    options?: {
+      cwd?: string | undefined;
+      projectId?: string | undefined;
+      projectEnvId?: string | undefined;
+      projectSlotId?: string | undefined;
+    },
+  ) {
     if (creatingSession) return;
     setError(undefined);
     setCreatingSession(true);
@@ -4021,6 +4099,7 @@ function MobileApp() {
     try {
       const title = label.trim() || `New ${shortAgent(agentId)} session`;
       await createSessionWithRecovery({ agentId, connectionId, ...(ownerUserId ? { ownerUserId } : {}) }, title, async (created) => {
+        if (!ownerUserId) bindSessionProject(created.key, options);
         if (ownerUserId) {
           if (recoveryScope() === scope) window.location.hash = `#/session/${encodeURIComponent(sessionAddress({ ownerUserId, sessionId: created.key }).key)}`;
           return;
@@ -4030,7 +4109,7 @@ function MobileApp() {
         const session = findSessionByKey(sessionData, created.key) ?? newSessionSummary(created.key, agentId, title, connectionForId(sessionsState, connectionId));
         setSessionsState((current) => ensureSessionInState(current, session));
         setSelected(session);
-      });
+      }, options?.cwd ? { cwd: options.cwd } : undefined);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {

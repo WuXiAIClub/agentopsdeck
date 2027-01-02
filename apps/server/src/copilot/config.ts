@@ -3,6 +3,8 @@ import { claudePrivatePath, pathsOverlap } from '../claude/config.js';
 import { parseSdkModelChoices } from '../connector/sdk-models.js';
 import { sdkCompactTimeout } from '../connector/sdk-compact-config.js';
 import { boardToolsDirectory } from '../tools/workspace-board-worker.js';
+import { a2aToolsDirectory } from '../tools/a2a-worker-bridge.js';
+import { parseAuthorizedWorkspaceRoots } from '../connector/session-cwd.js';
 
 export type CopilotAuth = { mode: 'github'; credentialFile: string }
   | { mode: 'provider'; credentialFile: string; providerType: 'openai' | 'azure' | 'anthropic';
@@ -14,6 +16,8 @@ export type CopilotConfig = {
   modelChoices?: string[];
   compactTimeoutMs?: number;
   boardToolsDirectory?: string;
+  a2aToolsDirectory?: string;
+  authorizedWorkspaceRoots?: string[];
   toolPolicy?: 'none' | 'workspace-read' | 'workspace-edit' | 'trusted-exec';
 };
 const prefix = 'AOD_COPILOT_';
@@ -72,6 +76,9 @@ export function copilotConfig(env: NodeJS.ProcessEnv, platform: NodeJS.Platform 
   const toolPolicy = env[`${prefix}TOOL_POLICY`] ?? 'none';
   if (!['none', 'workspace-read', 'workspace-edit', 'trusted-exec'].includes(toolPolicy)) throw new Error('Invalid AOD_COPILOT_TOOL_POLICY');
   const boardDirectory = boardToolsDirectory(env[`${prefix}BOARD_TOOLS_DIR`], [sdkDirectory, homeDirectory, workspace, auth.credentialFile], platform);
-  return { sdkDirectory, homeDirectory, workspace, model, modelChoices, startupTimeoutMs, auth, ...(boardDirectory ? { boardToolsDirectory: boardDirectory } : {}), compactTimeoutMs: sdkCompactTimeout(env, prefix),
+  const a2aDirectory = a2aToolsDirectory(env[`${prefix}A2A_TOOLS_DIR`], [sdkDirectory, homeDirectory, workspace, auth.credentialFile], platform);
+  const authorizedWorkspaceRoots = parseAuthorizedWorkspaceRoots(env[`${prefix}WORKSPACE_ROOTS`] ?? env.AOD_WORKSPACE_ROOTS)
+    .filter(root => !pathsOverlap(root, homeDirectory, platform) && !pathsOverlap(root, sdkDirectory, platform) && !pathsOverlap(root, auth.credentialFile, platform));
+  return { sdkDirectory, homeDirectory, workspace, model, modelChoices, startupTimeoutMs, auth, ...(boardDirectory ? { boardToolsDirectory: boardDirectory } : {}), ...(a2aDirectory ? { a2aToolsDirectory: a2aDirectory } : {}), ...(authorizedWorkspaceRoots.length ? { authorizedWorkspaceRoots } : {}), compactTimeoutMs: sdkCompactTimeout(env, prefix),
     toolPolicy: toolPolicy as NonNullable<CopilotConfig['toolPolicy']> };
 }

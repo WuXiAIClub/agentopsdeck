@@ -36,6 +36,10 @@ export type CompanionSubagentChild = {
   currentStep?: string | undefined;
   latestText?: string | undefined;
   message?: string | undefined;
+  runtime?: string | undefined;
+  environmentLabel?: string | undefined;
+  childSessionKey?: string | undefined;
+  attentionRequired?: boolean | undefined;
   steps: readonly CodexSubagentStep[];
   firstObservedAt?: number | undefined;
   lastObservedAt?: number | undefined;
@@ -222,14 +226,20 @@ function resolveCodexCompanion(
         rawStatus === 'unknown' && prev && prev.status !== 'unknown' ? prev.status : rawStatus;
       const label = formatSubagentLabel({ id: rawAgent.id, path: rawAgent.path ?? undefined });
 
+      const isTerminal = terminalStatuses.has(effectiveStatus);
+      const nextAttention = isTerminal ? false : (rawAgent.attentionRequired ?? prev?.attentionRequired);
       children.set(rawAgent.id, {
         id: rawAgent.id,
         label: prev && prev.label !== prev.id && label === rawAgent.id ? prev.label : label,
         status: effectiveStatus,
         task: obs.task ?? prev?.task,
-        currentStep: rawAgent.currentStep ?? (terminalStatuses.has(effectiveStatus) ? undefined : prev?.currentStep),
+        currentStep: rawAgent.currentStep ?? (isTerminal ? undefined : prev?.currentStep),
         latestText: rawAgent.latestText ?? rawAgent.message ?? prev?.latestText,
         message: rawAgent.message ?? prev?.message,
+        runtime: rawAgent.runtime ?? prev?.runtime,
+        environmentLabel: rawAgent.environmentLabel ?? prev?.environmentLabel,
+        childSessionKey: rawAgent.childSessionKey ?? prev?.childSessionKey,
+        attentionRequired: nextAttention,
         steps: nextSteps,
         firstObservedAt: at === undefined || reset ? at : (prev?.firstObservedAt ?? at),
         lastObservedAt: Math.max(at ?? 0, latestStepUpdate) || prev?.lastObservedAt,
@@ -242,7 +252,9 @@ function resolveCodexCompanion(
   if (!childList.length && !waiting) return undefined;
 
   const anyChildActive = childList.some((c) => c.status === 'running' || c.status === 'pendingInit');
-  const hasLiveDispatch = isCurrentActiveWave && (waiting || anyChildActive || hasPendingSubagentCall);
+  const anyChildAttention = childList.some((c) => c.attentionRequired === true);
+  const hasLiveDispatch =
+    anyChildAttention || (isCurrentActiveWave && (waiting || anyChildActive || hasPendingSubagentCall));
   const waveId = targetTurnId ?? waveRows[0]!.id;
 
   const isAntigravity = session.source === 'antigravity'

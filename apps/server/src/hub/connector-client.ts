@@ -221,6 +221,31 @@ export class ConnectorClient {
     } finally { await drain?.wait(); }
   }
 
+  async binaryResponse(path: string, init: ConnectorJsonRequestInit = {}, maxBytes = 64 * 1024 * 1024): Promise<{ body: Uint8Array; status: number; headers: Headers }> {
+    const drain = new OriginalTransportDrain();
+    try {
+      const response = await this.open(path, init, false, false, false, drain);
+      const reader = response.body!.getReader();
+      const chunks: Uint8Array[] = [];
+      let size = 0;
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          await this.authorizeResponse(response);
+          if (done) break;
+          size += value.byteLength;
+          if (size > maxBytes) throw new ConnectorClientError(413, 'Connector binary response exceeds size limit');
+          chunks.push(value);
+        }
+        await this.authorizeResponse(response);
+        return { body: new Uint8Array(Buffer.concat(chunks, size)), status: response.status, headers: response.headers };
+      } finally {
+        await reader.cancel().catch(() => undefined);
+        reader.releaseLock();
+      }
+    } finally { await drain.wait(); }
+  }
+
   private async open(path: string, init: ConnectorJsonRequestInit = {}, idle = false, allowRangeError = false, allowNotModified = false, drain?: OriginalTransportDrain) {
     const { deadlineMs: requestDeadlineMs, ...requestInit } = init;
     const effectiveDeadlineMs = requestDeadlineMs !== undefined && Number.isFinite(requestDeadlineMs) && requestDeadlineMs > 0

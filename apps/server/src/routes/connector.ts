@@ -18,6 +18,8 @@ import { RuntimeCliUpdateService, type RuntimeCliId } from '../system/runtime-cl
 import { verifyCopilotWorker } from '../copilot/worker-environment.js';
 import { AntigravityBurnRateTracker } from '../antigravity/burn-rate-tracker.js';
 import { collectConnectorHostInfo } from '../connector/host-info.js';
+import { collectConnectorRuntimeCapabilities, collectConnectorWorkspaceRoots } from '../connector/capabilities-metadata.js';
+import { validRequestedCwdSyntax } from '../connector/session-cwd.js';
 import { registerConnectorMachineHttp } from '../connector/machine-http.js';
 import { closeMachineServices } from '../connector/machine-authority.js';
 import { registerConnectorBoardBindings } from '../connector/board-bindings-http.js';
@@ -587,6 +589,15 @@ export function registerConnectorRoutes(app: Hono, deps: {
           features: { text: true, queue: true, interrupt: true, history: true, attachments: true, compact: true, delete: true, modelOverride: true, interactions: sdkHttp.sdkInteractions ? sdkHttp.sdkInteractions.ready('ghcp') === true : !!deps.interactions && deps.copilot?.ready === true } },
         antigravity: { enabled: !!deps.antigravity, ready: deps.antigravity?.ready === true, status: deps.antigravity?.status ?? 'disabled', ownerOnly: true,
           features: { text: true, queue: true, interrupt: true, history: true, attachments: true, compact: true, delete: true, modelOverride: true, interactions: false } } },
+      workspaceRoots: collectConnectorWorkspaceRoots(deps.config),
+      runtimeCapabilities: collectConnectorRuntimeCapabilities({
+        codex: codexEnabled,
+        claude: !!deps.claude,
+        copilot: !!deps.copilot,
+        antigravity: !!deps.antigravity,
+        hermes: !!deps.hermes,
+        openclaw: Boolean(deps.config.localOpenClawCli || deps.config.gatewayWsUrl || deps.config.adminRpcUrl),
+      }),
       scopes: principal.scopes,
       limits: { maxMessageChars: MAX_MESSAGE_CHARS, maxRequestsPerMinute: 120, maxSseConnections: 2 },
       // Capabilities must not depend on an optional OpenClaw model lookup.
@@ -1576,8 +1587,15 @@ export function registerConnectorRoutes(app: Hono, deps: {
     if (!principal) return c.json({ error: 'missing sessions:create scope' }, 403);
     const agentId = c.req.param('agentId');
     if ((agentId === 'ghcp' || agentId === 'claude-code' || agentId === 'antigravity') && !sdk(agentId)) return c.json({ error: 'Requested Agent runtime is disabled' }, 409);
-    const body = await c.req.json().catch(() => ({})) as { title?: string; label?: string; model?: string };
+    const body = await c.req.json().catch(() => ({})) as { title?: string; label?: string; model?: string; cwd?: string; writableRoots?: string[] };
     const title = String(body.title ?? body.label ?? 'New chat').trim() || 'New chat';
+    if (body.cwd !== undefined && body.cwd !== null && !validRequestedCwdSyntax(body.cwd)) {
+      return c.json({ error: 'Invalid session working directory' }, 400);
+    }
+    const requestedCwd = typeof body.cwd === 'string' ? body.cwd : undefined;
+    const requestedWritableRoots = Array.isArray(body.writableRoots)
+      ? body.writableRoots.filter((entry): entry is string => validRequestedCwdSyntax(entry))
+      : undefined;
     const validateIdentity = (sessionKey: string) => {
       if (deps.connectorUsers.commands.sessionDeletion(sessionKey)) throw new SessionDeletionConflict();
     };
@@ -1595,8 +1613,11 @@ export function registerConnectorRoutes(app: Hono, deps: {
       if (body.model && body.model !== expectedModel) return c.json({ error: 'Use the configured Agent model' }, 409);
       if (title.length > 120 || /[\x00-\x1f\x7f]/.test(title)) return c.json({ error: 'Invalid SDK session title' }, 400);
       try {
-        const created = sdk(agentId)!.commands.createSession(title, { authorize,
-          accept: result => c.get('commitCreation')({ status: 201, body: result }) });
+        const created = sdk(agentId)!.commands.createSession(title, {
+          ...(requestedCwd ? { cwd: requestedCwd } : {}),
+          authorize,
+          accept: result => c.get('commitCreation')({ status: 201, body: result }),
+        });
         return c.json(created, 201);
       } catch (error) { return c.json({ error: 'Agent creation unavailable' }, error instanceof TurnAuthorizationError ? 403 : 503); }
     }
@@ -1612,7 +1633,12 @@ export function registerConnectorRoutes(app: Hono, deps: {
       if (!deps.codex || deps.codex.enabled === false) return c.json({ error: 'Codex connector is disabled' }, 409);
       try {
         authorize();
-        const created = await deps.codex.createSession({ title, ...(body.model ? { model: body.model } : {}) }, acceptIdentity, authorize, validateIdentity);
+        const created = await deps.codex.createSession({
+          title,
+          ...(body.model ? { model: body.model } : {}),
+          ...(requestedCwd ? { cwd: requestedCwd } : {}),
+          ...(requestedWritableRoots?.length ? { writableRoots: requestedWritableRoots } : {}),
+        }, acceptIdentity, authorize, validateIdentity);
         return c.json({ key: created.key, agentId, title }, 201);
       } catch (error) {
         if (error instanceof TurnAuthorizationError) return c.json({ error: 'session authorization changed' }, 403);

@@ -1,5 +1,16 @@
 /** English source keys are the fallback. Never pass user content as a key. */
 export const chinese = {
+  'Needs approval': '等待审批',
+  'Promote to session': '转为常驻会话',
+  'Promoted': '已转正',
+  'Standalone session (no project)': '独立会话（不绑定项目）',
+  'Directory slot': '目录槽位',
+  'All projects': '全部项目',
+  'New project': '新建项目',
+  'Project name': '项目名称',
+  'Workspace directory path': '工作区目录路径',
+  'Create project': '创建项目',
+  'Creating project…': '正在创建项目…',
   'Direct session creation enabled.': '已允许对端按需创建新会话。',
   'Direct session creation disabled.': '已关闭对端按需创建新会话。',
   'Allow direct session creation (quota limited)': '允许对端创建新会话（受配额限制）',

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ChatMessage, SessionSummary } from '@agentopsdeck/shared';
 import { decodeGhcpMessageScope, resolveSessionSubagentCompanion } from './subagent-companion.js';
+import { codexSubagents, hasActiveOrAttentionSubagents } from './codex-subagents.js';
 
 function ghcpId(
   sessionKey: string,
@@ -258,4 +259,109 @@ test('resolves Antigravity subagent observations with runtimeKind antigravity', 
   assert.equal(state.waveId, 'antigravity:exec-agy-1');
   assert.equal(state.children[0]?.label, 'Researcher (research)');
   assert.equal(state.children[0]?.task, 'Investigate subagent projection');
+});
+
+test('propagates heterogeneous runtime, environmentLabel, childSessionKey, and attentionRequired', () => {
+  const session: SessionSummary = {
+    sessionKey: 'codex:parent-a2a',
+    agentId: 'codex',
+    title: 'Parent A2A',
+    status: 'running',
+    runtime: {
+      turnId: 'turn-a2a',
+      phase: 'running',
+      connection: 'connected',
+      sync: 'current',
+      lastEventAt: 2000,
+    },
+  };
+  const messages: ChatMessage[] = [
+    {
+      id: 'm-a2a-1',
+      sessionKey: session.sessionKey,
+      turnId: 'turn-a2a',
+      role: 'tool',
+      toolCallId: 'tc-a2a-1',
+      toolPhase: 'call',
+      text: 'spawn_agent',
+      createdAt: 1000,
+      status: 'sending',
+      codexSubagent: {
+        action: 'spawnAgent',
+        source: 'live',
+        observedAt: 1000,
+        task: 'Run cross-runtime check',
+        agents: [
+          {
+            id: 'child-a2a-1',
+            path: '/root/remote-worker',
+            status: 'running',
+            runtime: 'claude',
+            environmentLabel: 'Lab 58',
+            childSessionKey: 'claude:remote-1',
+            attentionRequired: true,
+          },
+        ],
+      },
+    },
+    {
+      id: 'm-a2a-2',
+      sessionKey: session.sessionKey,
+      turnId: 'turn-a2a',
+      role: 'tool',
+      toolCallId: 'tc-a2a-2',
+      toolPhase: 'result',
+      text: 'update',
+      createdAt: 1500,
+      status: 'sent',
+      codexSubagent: {
+        action: 'wait',
+        source: 'live',
+        observedAt: 1500,
+        agents: [
+          {
+            id: 'child-a2a-1',
+            status: 'completed',
+          },
+        ],
+      },
+    },
+  ];
+
+  // Live state with only the first message preserves metadata and surfaces attentionRequired
+  const liveCompanion = resolveSessionSubagentCompanion(session, [messages[0]!], false);
+  assert.ok(liveCompanion);
+  assert.equal(liveCompanion.hasLiveDispatch, true);
+  assert.equal(liveCompanion.children[0]?.runtime, 'claude');
+  assert.equal(liveCompanion.children[0]?.environmentLabel, 'Lab 58');
+  assert.equal(liveCompanion.children[0]?.childSessionKey, 'claude:remote-1');
+  assert.equal(liveCompanion.children[0]?.attentionRequired, true);
+
+  const liveCodex = codexSubagents(session, [messages[0]!], false);
+  assert.equal(liveCodex.children[0]?.runtime, 'claude');
+  assert.equal(liveCodex.children[0]?.environmentLabel, 'Lab 58');
+  assert.equal(liveCodex.children[0]?.childSessionKey, 'claude:remote-1');
+  assert.equal(liveCodex.children[0]?.attentionRequired, true);
+  assert.equal(
+    hasActiveOrAttentionSubagents({ children: liveCodex.children, waiting: false, active: false }),
+    true,
+  );
+
+  // Terminal update preserves runtime/env/key but clears attentionRequired
+  const doneCompanion = resolveSessionSubagentCompanion(session, messages, false);
+  assert.ok(doneCompanion);
+  assert.equal(doneCompanion.children[0]?.runtime, 'claude');
+  assert.equal(doneCompanion.children[0]?.environmentLabel, 'Lab 58');
+  assert.equal(doneCompanion.children[0]?.childSessionKey, 'claude:remote-1');
+  assert.equal(doneCompanion.children[0]?.attentionRequired, false);
+
+  const doneCodex = codexSubagents(session, messages, false);
+  assert.equal(doneCodex.children[0]?.runtime, 'claude');
+  assert.equal(doneCodex.children[0]?.environmentLabel, 'Lab 58');
+  assert.equal(doneCodex.children[0]?.childSessionKey, 'claude:remote-1');
+  assert.equal(doneCodex.children[0]?.attentionRequired, false);
+  assert.equal(
+    hasActiveOrAttentionSubagents({ children: doneCodex.children, waiting: false, active: false }),
+    false,
+  );
 });

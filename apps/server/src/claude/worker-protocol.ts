@@ -5,7 +5,7 @@ import type { ClaudeProjectedMessage } from './message-projection.js';
 import type { ClaudeTextStream, ClaudeStreamFinal } from './stream-projection.js';
 import type { ClaudeToolDetail } from './tool-details.js';
 
-export type ClaudeWorkerStart = { kind: 'start'; config: ClaudeConfig; execution: SdkExecution; text: string; context?: string; taskFiles?: string[]; interactionMode?: 'automatic' | 'interactive'; attachments?: import('../connector/sdk-attachment-input.js').SdkInputAttachment[] };
+export type ClaudeWorkerStart = { kind: 'start'; config: ClaudeConfig; execution: SdkExecution; text: string; context?: string; taskFiles?: string[]; companionDirectories?: string[]; interactionMode?: 'automatic' | 'interactive'; attachments?: import('../connector/sdk-attachment-input.js').SdkInputAttachment[] };
 export type ClaudeWorkerCompact = import('../connector/sdk-compact-worker.js').CompactWorkerRequest<ClaudeConfig>;
 export type ClaudeWorkerPreflightRequest = { kind: 'preflight'; config: ClaudeConfig };
 export type ClaudeWorkerCompletionAck = { kind: 'finished-ack'; id: string; nativeSessionId: string };

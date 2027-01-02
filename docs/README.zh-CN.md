@@ -15,6 +15,7 @@ AgentOpsDeck（AOD）**1.0.8** 是面向多智能体、多主机协同的源码�
 | 启用智能体、拆分 Hub/Connector | [集成指南](integrations.zh-CN.md) |
 | 了解权限模型与 Connector Token Scope | [权限与 Scope 说明](permissions.zh-CN.md) |
 | 跨 Connector 配置会话角色与多会话编排 | [会话编排指南](orchestration.zh-CN.md) |
+| 使用虚拟项目与跨 Agent A2A 协同 | [虚拟项目与跨 Agent A2A 协同](virtual-projects-and-a2a.zh-CN.md) |
 | 重启不中断智能体会话（Phase 3 独立守护进程） | [独立运行时守护进程](codex-daemon.md) |
 | VS Code Agent Host 接入状态 | [AHP](integrations.zh-CN.md#vs-code-agent-hostahp) |
 | 查看尚未完成的 Antigravity CLI 连接器 | [Antigravity CLI 开发](antigravity-cli.zh-CN.md) |

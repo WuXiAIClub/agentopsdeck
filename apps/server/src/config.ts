@@ -9,6 +9,7 @@ import { parseBoardBindingPolicies, type BoardBindingPolicy } from './connector/
 import { parseBoardAgentEndpoint } from './hub/workspace-board-bindings.js';
 import { parseFileBoardPolicy, type FileBoardPolicy } from './connector/workspace-board-file-policy.js';
 import { boardToolsDirectory } from './tools/workspace-board-worker.js';
+import { a2aToolsDirectory } from './tools/a2a-worker-bridge.js';
 import { parseWebsiteGateway, type WebsiteGatewayConfig } from './hub/website-gateway.js';
 import { isIP } from 'node:net';
 import { parseAuthTrustedProxies } from './auth/request-source.js';
@@ -154,6 +155,7 @@ export type ServerConfig = {
   };
   codex: {
     boardToolsDirectory?: string | undefined;
+    a2aToolsDirectory?: string | undefined;
     historyCache?: RolloutCachePolicy;
     enabled: boolean;
     command: string;
@@ -381,6 +383,9 @@ export function loadConfig(env = process.env): ServerConfig {
     },
     codex: {
       boardToolsDirectory: boardToolsDirectory(env.AOD_CODEX_BOARD_TOOLS_DIR,
+        [stateDirectory, emptyToUndefined(env.HOME) ?? emptyToUndefined(env.USERPROFILE) ?? homedir(),
+          codexHome, env.AOD_CODEX_DEFAULT_CWD?.trim() || join(stateDirectory, 'workspace')]),
+      a2aToolsDirectory: a2aToolsDirectory(env.AOD_CODEX_A2A_TOOLS_DIR,
         [stateDirectory, emptyToUndefined(env.HOME) ?? emptyToUndefined(env.USERPROFILE) ?? homedir(),
           codexHome, env.AOD_CODEX_DEFAULT_CWD?.trim() || join(stateDirectory, 'workspace')]),
       historyCache: rolloutCachePolicyFromEnv(env),

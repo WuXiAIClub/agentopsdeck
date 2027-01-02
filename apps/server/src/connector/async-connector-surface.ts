@@ -49,6 +49,7 @@ import { AodSelfUpdateError, AodSelfUpdateService } from '../system/self-update.
 import { RuntimeCliUpdateService, type RuntimeCliId } from '../system/runtime-cli-updater.js';
 import { verifyCopilotWorker } from '../copilot/worker-environment.js';
 import { collectConnectorHostInfo } from './host-info.js';
+import { collectConnectorRuntimeCapabilities, collectConnectorWorkspaceRoots } from './capabilities-metadata.js';
 import { createDefaultTrafficGuard, trafficGuardResponse, trafficGuardSubject } from '../auth/traffic-guard.js';
 
 type Assembly = Awaited<ReturnType<typeof createAsyncRuntimeAssembly>>;
@@ -593,6 +594,15 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
               antigravity: { enabled: !!antigravity, ready: antigravity?.ready === true, status: antigravity?.status ?? 'disabled', ownerOnly: true,
                 features: { text: true, queue: true, interrupt: true, history: true, attachments: true, compact: true, delete: true, modelOverride: true, interactions: false } },
             },
+            workspaceRoots: collectConnectorWorkspaceRoots(config),
+            runtimeCapabilities: collectConnectorRuntimeCapabilities({
+              codex: codexEnabled,
+              claude: !!claude,
+              copilot: !!copilot,
+              antigravity: !!antigravity,
+              hermes: hermesEnabled,
+              openclaw: Boolean(config.localOpenClawCli || config.gatewayWsUrl || config.adminRpcUrl),
+            }),
             scopes: handle.principal.scopes,
             limits: { maxMessageChars: MAX_MESSAGE_CHARS, maxRequestsPerMinute: 120, maxSseConnections: 2 },
             gateway: { statusVisible: handle.principal.scopes.includes('models:read'), opsAllowed: handle.principal.scopes.includes('models:write'), version: config.connector.gatewayVersion },

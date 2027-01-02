@@ -1,7 +1,7 @@
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { TextDecoder } from 'node:util';
-import { parseAntigravityQuotaWait, type AntigravityQuotaWaitState } from '@agentopsdeck/shared';
+import { parseAntigravityQuotaWait, type A2APermissionTier, type AntigravityQuotaWaitState } from '@agentopsdeck/shared';
 import type { AntigravityConfig } from './config.js';
 import { antigravityEnvironment, verifyAntigravityEnvironment } from './environment.js';
 import { resolveSafeRequestedCwd } from '../connector/session-cwd.js';
@@ -68,6 +68,72 @@ export class AntigravityAcpDisconnectError extends Error {
   }
 }
 
+export type AcpPermissionTier = A2APermissionTier;
+export type AcpPermissionOption = { optionId: string; kind?: string };
+export type AcpPermissionOperatorPrompt = (prompt: {
+  sessionId: string;
+  toolCall: Record<string, unknown>;
+  options: AcpPermissionOption[];
+}) => Promise<'allow-once' | 'deny'>;
+
+/**
+ * 3-tier Antigravity ACP permission policy using the native `session/request_permission`
+ * hook directly as the out-of-bounds detector (never fragile shell command regexes):
+ * - `read-only`: always cancels permission escalations (paired with `agy acp --sandbox`)
+ * - `workspace-auto`: bubbles escalated requests to the human operator callback (`askOperator`)
+ * - `full-auto`: auto-approves once (only when local Connector policy permits)
+ */
+export async function handleAcpPermissionRequest(
+  params: {
+    sessionId: string;
+    toolCall: Record<string, unknown>;
+    options: AcpPermissionOption[];
+  },
+  tier: AcpPermissionTier,
+  askOperator?: AcpPermissionOperatorPrompt,
+): Promise<{ outcome: { outcome: 'selected'; optionId: string } | { outcome: 'cancelled' } }> {
+  const allowOnceId = params.options.find(o => o.kind === 'allow_once')?.optionId
+    ?? params.options.find(o => o.kind === 'allow_always')?.optionId
+    ?? selectAllowOptionId(params.options);
+  if (!allowOnceId) return { outcome: { outcome: 'cancelled' } };
+
+  if (tier === 'read-only') {
+    return { outcome: { outcome: 'cancelled' } };
+  }
+  if (tier === 'full-auto') {
+    return { outcome: { outcome: 'selected', optionId: allowOnceId } };
+  }
+  // workspace-auto: bubble out-of-bounds escalations to the human operator
+  if (!askOperator) {
+    return { outcome: { outcome: 'cancelled' } };
+  }
+  try {
+    const decision = await askOperator(params);
+    return decision === 'allow-once'
+      ? { outcome: { outcome: 'selected', optionId: allowOnceId } }
+      : { outcome: { outcome: 'cancelled' } };
+  } catch {
+    return { outcome: { outcome: 'cancelled' } };
+  }
+}
+
+export function buildAntigravityA2AMcpServers(a2aLeaseFilePath?: string): Array<{
+  name: string;
+  command: string;
+  args: string[];
+  env: Array<{ name: string; value: string }>;
+}> {
+  if (!a2aLeaseFilePath) return [];
+  const isTsSource = import.meta.url.endsWith('.ts');
+  const entryPath = fileURLToPath(new URL(isTsSource ? '../tools/a2a-mcp-stdio-entry.ts' : '../tools/a2a-mcp-stdio-entry.js', import.meta.url));
+  return [{
+    name: 'agentopsdeck_a2a',
+    command: process.execPath,
+    args: [...(isTsSource ? process.execArgv : []), entryPath, a2aLeaseFilePath],
+    env: [], // Zero secrets passed through child process environment; stdio bridge reads lease via O_NOFOLLOW
+  }];
+}
+
 function selectAllowOptionId(options: unknown[]): string | undefined {
   const candidates = options.filter((item): item is Record<string, unknown> => record(item) && typeof item.optionId === 'string' && identity(item.optionId));
   const preferred = candidates.find(item => item.kind === 'allow_always')
@@ -113,6 +179,8 @@ export class AntigravityAcpClient {
     config: AntigravityConfig;
     assertOwnership: () => void;
     update: (update: AntigravitySessionUpdate) => void;
+    permissionTier?: AcpPermissionTier;
+    askOperator?: AcpPermissionOperatorPrompt;
   }) {
     synchronousAssertion(options.assertOwnership);
     verifyAntigravityEnvironment(options.config);
@@ -127,7 +195,9 @@ export class AntigravityAcpClient {
     if (this.daemonEndpoint) {
       return;
     }
-    const args = options.config.permissionMode === 'deny'
+    const effectiveTier: AcpPermissionTier = options.permissionTier
+      ?? (options.config.permissionMode === 'deny' ? 'read-only' : 'full-auto');
+    const args = effectiveTier === 'read-only'
       ? ['acp', '--sandbox', '--disable-telemetry']
       : ['acp', '--disable-telemetry'];
     const isWindows = process.platform === 'win32';
@@ -215,17 +285,21 @@ export class AntigravityAcpClient {
     return this.activeModelId;
   }
 
-  async newSession(cwd?: string): Promise<string> {
+  async newSession(cwd?: string, a2aLeaseFilePath?: string): Promise<string> {
     if (!this.negotiated || this.sessionId || this.openingSession || this.prompting) throw failure();
     this.openingSession = true;
     try {
+      const allowedRoots = this.options.config.authorizedWorkspaceRoots?.length
+        ? [this.options.config.workspace, ...this.options.config.authorizedWorkspaceRoots]
+        : undefined;
       const targetCwd = resolveSafeRequestedCwd(
         cwd,
         this.options.config.workspace,
-        [this.options.config.homeDirectory],
-        { strict: Boolean(cwd) },
+        [this.options.config.homeDirectory, this.options.config.a2aToolsDirectory],
+        { strict: Boolean(cwd), ...(allowedRoots ? { mustBeWithinAny: allowedRoots } : {}) },
       );
-      const value = await this.setupRequest('session/new', { cwd: targetCwd, mcpServers: [] });
+      const mcpServers = buildAntigravityA2AMcpServers(a2aLeaseFilePath);
+      const value = await this.setupRequest('session/new', { cwd: targetCwd, mcpServers });
       if (!record(value) || !identity(value.sessionId)) throw failure();
       this.sessionId = value.sessionId;
       this.captureSessionModel(value);
@@ -234,19 +308,24 @@ export class AntigravityAcpClient {
     finally { this.openingSession = false; }
   }
 
-  async resumeOwnedSession(sessionId: string, assertOwnedSession: (sessionId: string) => void, cwd?: string): Promise<void> {
+  async resumeOwnedSession(sessionId: string, assertOwnedSession: (sessionId: string) => void, cwd?: string, a2aLeaseFilePath?: string): Promise<void> {
     if (!this.negotiated || this.sessionId || this.openingSession || this.prompting || !identity(sessionId)
       || !record(this.initializedCapabilities?.sessionCapabilities)
       || !record(this.initializedCapabilities.sessionCapabilities.resume)) throw failure();
     synchronousAssertion(() => assertOwnedSession(sessionId));
     this.openingSession = true;
     try {
+      const allowedRoots = this.options.config.authorizedWorkspaceRoots?.length
+        ? [this.options.config.workspace, ...this.options.config.authorizedWorkspaceRoots]
+        : undefined;
       const targetCwd = resolveSafeRequestedCwd(
         cwd,
         this.options.config.workspace,
-        [this.options.config.homeDirectory],
+        [this.options.config.homeDirectory, this.options.config.a2aToolsDirectory],
+        { ...(allowedRoots ? { mustBeWithinAny: allowedRoots } : {}) },
       );
-      const value = await this.setupRequest('session/resume', { sessionId, cwd: targetCwd, mcpServers: [] });
+      const mcpServers = buildAntigravityA2AMcpServers(a2aLeaseFilePath);
+      const value = await this.setupRequest('session/resume', { sessionId, cwd: targetCwd, mcpServers });
       if (!record(value)) throw failure();
       this.sessionId = sessionId;
       this.captureSessionModel(value);
@@ -381,14 +460,38 @@ export class AntigravityAcpClient {
       if (value.method === 'session/request_permission') {
         if (!this.promptSent || value.params.sessionId !== this.sessionId || !record(value.params.toolCall)
           || !Array.isArray(value.params.options) || value.params.options.length > 64 || ++this.permissionCount > 1024) throw failure();
-        const optionId = this.options.config.permissionMode === 'deny' ? undefined : selectAllowOptionId(value.params.options);
-        this.write({
-          jsonrpc: '2.0',
-          id: value.id,
-          result: optionId
-            ? { outcome: { outcome: 'selected', optionId } }
-            : { outcome: { outcome: 'cancelled' } },
-        });
+        const effectiveTier: AcpPermissionTier = this.options.permissionTier
+          ?? (this.options.config.permissionMode === 'deny' ? 'read-only' : 'full-auto');
+        const normalizedOptions: AcpPermissionOption[] = value.params.options
+          .filter((item): item is Record<string, unknown> => record(item) && typeof item.optionId === 'string' && identity(item.optionId))
+          .map(item => ({ optionId: item.optionId as string, ...(typeof item.kind === 'string' ? { kind: item.kind } : {}) }));
+        const requestId = value.id;
+        const toolCall = value.params.toolCall;
+        const activeSessionId = this.sessionId!;
+        if (effectiveTier === 'workspace-auto' && this.options.askOperator) {
+          void handleAcpPermissionRequest(
+            { sessionId: activeSessionId, toolCall, options: normalizedOptions },
+            effectiveTier,
+            this.options.askOperator,
+          ).then(result => {
+            if (!this.failed && this.sessionId === activeSessionId) {
+              this.write({ jsonrpc: '2.0', id: requestId, result });
+            }
+          }).catch(() => {
+            if (!this.failed && this.sessionId === activeSessionId) {
+              this.write({ jsonrpc: '2.0', id: requestId, result: { outcome: { outcome: 'cancelled' } } });
+            }
+          });
+        } else {
+          const optionId = effectiveTier === 'full-auto' ? selectAllowOptionId(value.params.options) : undefined;
+          this.write({
+            jsonrpc: '2.0',
+            id: requestId,
+            result: optionId
+              ? { outcome: { outcome: 'selected', optionId } }
+              : { outcome: { outcome: 'cancelled' } },
+          });
+        }
       } else this.write({ jsonrpc: '2.0', id: value.id, error: { code: -32601, message: 'Method not supported by AgentOpsDeck' } });
       return;
     }

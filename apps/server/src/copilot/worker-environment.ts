@@ -10,6 +10,7 @@ import { verifyPrivateWorkerScope, WORKER_SCOPE_ENV } from '../connector/private
 import { assertWindowsPrivatePath, canonicalPrivatePath, windowsWorkerEnvironment, assertPrivateWorkerEnvironment } from '../connector/windows-private-worker.js';
 import { WindowsWorkerJob } from '../connector/windows-worker-job.js';
 import { boardToolsDirectory } from '../tools/workspace-board-worker.js';
+import { a2aToolsDirectory } from '../tools/a2a-worker-bridge.js';
 
 const denied = () => new Error('Copilot private worker configuration could not be verified');
 
@@ -36,6 +37,7 @@ export function assertCopilotWorkerEnvironment(config: CopilotConfig, env: NodeJ
 export async function verifyCopilotWorker(config: CopilotConfig, env: NodeJS.ProcessEnv): Promise<string> {
   try {
     boardToolsDirectory(config.boardToolsDirectory, [config.homeDirectory, config.sdkDirectory, config.workspace, config.auth.credentialFile]);
+    a2aToolsDirectory(config.a2aToolsDirectory, [config.homeDirectory, config.sdkDirectory, config.workspace, config.auth.credentialFile]);
     verifyPrivateWorkerScope(config.toolPolicy, env);
     if (!['linux', 'darwin', 'win32'].includes(process.platform) || process.platform !== 'win32' && process.getuid?.() === undefined
       || process.platform === 'win32' && !WindowsWorkerJob.active()) throw denied();
@@ -70,15 +72,23 @@ export async function verifyCopilotWorker(config: CopilotConfig, env: NodeJS.Pro
 
 /** Call only after verifyCopilotWorker inside the worker. Do not serialize the
  * result, which contains a secret, into IPC/logs/persistent configuration. */
-export async function copilotWorkerOptions(config: CopilotConfig, active: () => boolean = () => true, boardSessionId?: string, taskFiles: string[] = [], questionSessionId?: string) {
-  const policy = copilotToolPolicy(config, active, boardSessionId, taskFiles, questionSessionId);
+export async function copilotWorkerOptions(
+  config: CopilotConfig,
+  active: () => boolean = () => true,
+  boardSessionId?: string,
+  taskFiles: string[] = [],
+  questionSessionId?: string,
+  workspaceScope?: { sessionCwd?: string; companionDirectories?: readonly string[]; a2aSessionId?: string },
+) {
+  const effectiveWorkspace = workspaceScope?.sessionCwd ?? config.workspace;
+  const policy = copilotToolPolicy(config, active, boardSessionId, taskFiles, questionSessionId, workspaceScope);
   let key: string;
   try { key = await readPrivateWorkerCredential(config.auth.credentialFile); } catch { throw denied(); }
-  const client = { mode: 'empty' as const, workingDirectory: config.workspace,
+  const client = { mode: 'empty' as const, workingDirectory: effectiveWorkspace,
     baseDirectory: join(config.homeDirectory, 'copilot'), env: copilotWorkerEnvironment(config),
     builtinPluginDirectories: [], useLoggedInUser: false, logLevel: 'none' as const,
     ...(config.auth.mode === 'github' ? { gitHubToken: key } : {}) };
-  const session = { model: config.model, streaming: true, workingDirectory: config.workspace,
+  const session = { model: config.model, streaming: true, workingDirectory: effectiveWorkspace,
     enableConfigDiscovery: false, enableSessionTelemetry: false, enableFileChangeTracking: false,
     enableOnDemandInstructionDiscovery: false, enableFileHooks: false, enableHostGitOperations: false,
     enableSessionStore: false, enableSkills: false, skipEmbeddingRetrieval: true,

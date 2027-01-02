@@ -2,6 +2,7 @@ import { lstat, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import type { CopilotConfig } from './config.js';
 import { boardToolNames, validBoardToolInput } from '../tools/workspace-board-worker.js';
+import { a2aToolNames, validA2AToolInput, validA2AToolName } from '../tools/a2a-tool-specs.js';
 import { approvedTaskFile, sameTaskFilePath, validTurnFiles } from '../connector/sdk-turn-context.js';
 import { canonicalPrivatePath } from '../connector/windows-private-worker.js';
 import { copilotPatchPaths } from './patch-paths.js';
@@ -24,9 +25,19 @@ const protectedSegment = (part: string) => ['.git', '.github', '.copilot', '.cla
  * search, directory listing, external hooks, MCP, plugins or subagents.
  * Both the pre-tool hook and permission callback validate paths. Filesystem
  * TOCTOU remains possible: use a dedicated, trusted workspace. */
-export function copilotToolPolicy(config: Pick<CopilotConfig, 'workspace' | 'toolPolicy'>, active: () => boolean = () => true, boardSessionId?: string, taskFiles: string[] = [], questionSessionId?: string) {
+export function copilotToolPolicy(
+  config: Pick<CopilotConfig, 'workspace' | 'toolPolicy'>,
+  active: () => boolean = () => true,
+  boardSessionId?: string,
+  taskFiles: string[] = [],
+  questionSessionId?: string,
+  workspaceScope?: { sessionCwd?: string; companionDirectories?: readonly string[]; a2aSessionId?: string },
+) {
   if (!validTurnFiles(taskFiles)) throw new Error('Invalid task file grants');
   const files = [...taskFiles];
+  const primaryWorkspace = workspaceScope?.sessionCwd ?? config.workspace;
+  const companionDirs = [...(workspaceScope?.companionDirectories ?? [])];
+  const a2aSessionId = workspaceScope?.a2aSessionId;
   const mode = config.toolPolicy ?? 'none';
   if (!['none', 'workspace-read', 'workspace-edit', 'trusted-exec'].includes(mode)) throw new Error('Invalid Copilot tool policy');
   const edits = ['view', 'edit', 'create', 'apply_patch'];
@@ -37,9 +48,15 @@ export function copilotToolPolicy(config: Pick<CopilotConfig, 'workspace' | 'too
   async function file(value: unknown, create: boolean) {
     if (typeof value !== 'string' || !value || value.length > 4096 || /[\x00-\x1f\x7f]/.test(value)
       || value.split(/[\\/]/).includes('..')) return;
-    const root = await realpath(config.workspace), path = resolve(root, value);
+    const primaryRoot = await realpath(primaryWorkspace);
+    const allowedRoots = [primaryRoot];
+    for (const dir of companionDirs) {
+      try { allowedRoots.push(await realpath(dir)); } catch { /* ignore inaccessible companion */ }
+    }
+    const path = resolve(primaryRoot, value);
     if (await approvedTaskFile(files, path)) return path;
-    if (!within(root, path) || relative(root, path).split(sep).some(protectedSegment)) return;
+    const matchedRoot = allowedRoots.find(root => within(root, path));
+    if (!matchedRoot || relative(matchedRoot, path).split(sep).some(protectedSegment)) return;
     try {
       const stat = await lstat(path);
       if (!stat.isFile() || stat.isSymbolicLink() || !canonicalPrivatePath(path)) return;
@@ -60,8 +77,8 @@ export function copilotToolPolicy(config: Pick<CopilotConfig, 'workspace' | 'too
     return active();
   }
   return {
-    availableTools: [...tools, ...(questionSessionId ? ['ask_user'] : []), ...(boardSessionId ? boardToolNames : [])],
-    excludedTools: [...(tools.length || questionSessionId ? [] : ['builtin:*']), 'mcp:*', ...(boardSessionId ? [] : ['custom:*'])],
+    availableTools: [...tools, ...(questionSessionId ? ['ask_user'] : []), ...(boardSessionId ? boardToolNames : []), ...(a2aSessionId ? a2aToolNames : [])],
+    excludedTools: [...(tools.length || questionSessionId ? [] : ['builtin:*']), 'mcp:*', ...(boardSessionId || a2aSessionId ? [] : ['custom:*'])],
     async onPreToolUse(input: unknown, invocation: { sessionId: string }) {
       try {
         if (questionSessionId && active() && invocation.sessionId === questionSessionId && record(input)
@@ -71,6 +88,8 @@ export function copilotToolPolicy(config: Pick<CopilotConfig, 'workspace' | 'too
         }
         if (boardSessionId && active() && invocation.sessionId === boardSessionId && record(input) && input.sessionId === boardSessionId
           && typeof input.toolName === 'string' && validBoardToolInput(input.toolName, input.toolArgs)) return { permissionDecision: 'ask' as const };
+        if (a2aSessionId && active() && invocation.sessionId === a2aSessionId && record(input) && input.sessionId === a2aSessionId
+          && validA2AToolName(input.toolName) && validA2AToolInput(input.toolName, input.toolArgs)) return { permissionDecision: 'ask' as const };
         if (!active() || !record(input) || input.sessionId !== invocation.sessionId || typeof input.toolName !== 'string'
           || !tools.includes(input.toolName)) return denied;
         if (input.toolName === 'apply_patch') return await patch(input.toolArgs) ? { permissionDecision: 'ask' as const } : denied;
@@ -87,6 +106,11 @@ export function copilotToolPolicy(config: Pick<CopilotConfig, 'workspace' | 'too
         if (boardSessionId && active() && invocation.sessionId === boardSessionId && !invocation.managedSettingsEnabled && record(request)
           && !request.managedApprovalRequired && !request.requestSandboxBypass && ['hook', 'custom-tool'].includes(String(request.kind))
           && typeof request.toolName === 'string' && validBoardToolInput(request.toolName, request.kind === 'hook' ? request.toolArgs : request.args)) {
+          return { kind: 'approve-once' as const };
+        }
+        if (a2aSessionId && active() && invocation.sessionId === a2aSessionId && !invocation.managedSettingsEnabled && record(request)
+          && !request.managedApprovalRequired && !request.requestSandboxBypass && ['hook', 'custom-tool'].includes(String(request.kind))
+          && validA2AToolName(request.toolName) && validA2AToolInput(request.toolName, request.kind === 'hook' ? request.toolArgs : request.args)) {
           return { kind: 'approve-once' as const };
         }
         if (!active() || !tools.length || !record(request) || request.managedApprovalRequired || request.requestSandboxBypass

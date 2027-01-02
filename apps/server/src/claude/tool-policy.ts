@@ -2,7 +2,9 @@ import { lstat, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import type { ClaudeConfig } from './config.js';
 import { boardToolNames, validBoardToolInput } from '../tools/workspace-board-worker.js';
+import { a2aToolNames, validA2AToolInput } from '../tools/a2a-tool-specs.js';
 import { claudeBoardToolName } from './board-tools.js';
+import { claudeA2AToolName } from './a2a-tools.js';
 import { approvedTaskFile, validTurnFiles } from '../connector/sdk-turn-context.js';
 
 const readTools = ['Read', 'Glob', 'Grep'];
@@ -23,21 +25,34 @@ const protectedSegment = (part: string) => ['.git', '.claude'].includes(part.toL
  * owned worker cgroup; it is host execution, NOT workspace confinement.
  * No native background tasks, hooks, MCP or nested agents.
  * Concurrent filesystem changes and recursive native search are not isolated. */
-export function claudeToolPolicy(config: ClaudeConfig, active: () => boolean = () => true, boardEnabled = false, taskFiles: string[] = []) {
+export function claudeToolPolicy(
+  config: ClaudeConfig,
+  active: () => boolean = () => true,
+  boardEnabled = false,
+  taskFiles: string[] = [],
+  workspaceScope?: { sessionCwd?: string; companionDirectories?: readonly string[]; a2aEnabled?: boolean },
+) {
   if (!validTurnFiles(taskFiles)) throw new Error('Invalid task file grants');
   const files = [...taskFiles];
+  const primaryWorkspace = workspaceScope?.sessionCwd ?? config.workspace;
+  const companionDirs = [...(workspaceScope?.companionDirectories ?? [])];
+  const a2aEnabled = Boolean(workspaceScope?.a2aEnabled);
   const mode = config.toolPolicy ?? 'none';
   if (!['none', 'workspace-read', 'workspace-edit', 'trusted-exec'].includes(mode)) throw new Error('Invalid Claude tool policy');
   const tools = mode === 'trusted-exec' ? [...editTools, 'Bash'] : mode === 'workspace-edit' ? editTools : mode === 'workspace-read' ? readTools : [];
   return {
     tools: [...tools],
-    permissions: { ask: [...tools, ...(boardEnabled ? boardToolNames.map(claudeBoardToolName) : [])], allow: [], defaultMode: 'default',
+    permissions: { ask: [...tools, ...(boardEnabled ? boardToolNames.map(claudeBoardToolName) : []), ...(a2aEnabled ? a2aToolNames.map(claudeA2AToolName) : [])], allow: [], defaultMode: 'default',
       disableBypassPermissionsMode: 'disable', blockReadsOutsideWorkingDirectories: true },
     async canUseTool(name: string, input: Record<string, unknown>, invocation?: { signal?: AbortSignal }) {
       try {
         if (boardEnabled && active() && !invocation?.signal?.aborted) {
           const boardName = boardToolNames.find(tool => claudeBoardToolName(tool) === name);
           if (boardName && validBoardToolInput(boardName, input)) return { behavior: 'allow' as const, updatedInput: input };
+        }
+        if (a2aEnabled && active() && !invocation?.signal?.aborted) {
+          const a2aName = a2aToolNames.find(tool => claudeA2AToolName(tool) === name);
+          if (a2aName && validA2AToolInput(a2aName, input)) return { behavior: 'allow' as const, updatedInput: input };
         }
         if (!active() || invocation?.signal?.aborted || !tools.includes(name) || !input || typeof input !== 'object' || Array.isArray(input)) return deny();
         if (name === 'Bash') {
@@ -50,16 +65,22 @@ export function claudeToolPolicy(config: ClaudeConfig, active: () => boolean = (
           return { behavior: 'allow' as const, updatedInput: { ...input, run_in_background: false, dangerouslyDisableSandbox: false } };
         }
         const field = ['Read', 'Write', 'Edit'].includes(name) ? 'file_path' : 'path';
-        const value = input[field] ?? (field === 'path' ? config.workspace : undefined);
+        const value = input[field] ?? (field === 'path' ? primaryWorkspace : undefined);
         if (typeof value !== 'string' || !value || value.length > 4096 || /[\x00-\x1f\x7f]/.test(value)) return deny();
-        const root = await realpath(config.workspace), path = resolve(root, value);
+        const primaryRoot = await realpath(primaryWorkspace);
+        const allowedRoots = [primaryRoot];
+        for (const dir of companionDirs) {
+          try { allowedRoots.push(await realpath(dir)); } catch { /* ignore inaccessible companion */ }
+        }
+        const path = resolve(primaryRoot, value);
         if (field === 'file_path' && await approvedTaskFile(files, path)) {
           if (!active() || invocation?.signal?.aborted) return deny();
           return { behavior: 'allow' as const, updatedInput: { ...input, [field]: path } };
         }
-        if (!within(root, path)) return deny();
+        const matchedRoot = allowedRoots.find(root => within(root, path));
+        if (!matchedRoot) return deny();
         // Refuse traversing repository settings/metadata via a direct file tool.
-        if (relative(root, path).split(sep).some(protectedSegment)) return deny();
+        if (relative(matchedRoot, path).split(sep).some(protectedSegment)) return deny();
         let canonical: string;
         try {
           const target = await lstat(path);
@@ -70,8 +91,9 @@ export function claudeToolPolicy(config: ClaudeConfig, active: () => boolean = (
           if (name !== 'Write' || (error as NodeJS.ErrnoException).code !== 'ENOENT') return deny();
           canonical = resolve(await realpath(dirname(path)), relative(dirname(path), path));
         }
-        if (!within(root, canonical)) return deny();
-        if (relative(root, canonical).split(sep).some(protectedSegment)) return deny();
+        const canonicalRoot = allowedRoots.find(root => within(root, canonical));
+        if (!canonicalRoot) return deny();
+        if (relative(canonicalRoot, canonical).split(sep).some(protectedSegment)) return deny();
         // Native globs must not turn an in-scope base into an outside search.
         for (const key of name === 'Glob' ? ['pattern'] : name === 'Grep' ? ['glob'] : []) {
           const pattern = input[key];

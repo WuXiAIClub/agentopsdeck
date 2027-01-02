@@ -3,15 +3,18 @@ import type { ServerConfig } from '../config.js';
 import type { ConnectorMachineAuthority } from './machine-authority.js';
 import { closeMachineServices } from './machine-authority.js';
 import { registerConnectorFileRoutes } from './files-http.js';
+import { registerConnectorA2ABundleRoutes } from './a2a-bundles-http.js';
 import { registerConnectorIssueRoutes } from './issues-http.js';
 import { registerConnectorWebsiteRoutes } from './websites-http.js';
 import { registerConnectorWebsiteAccess } from './website-access-http.js';
 import { registerConnectorWebsiteActions } from './website-actions-http.js';
 import { registerConnectorTerminals } from './terminals-http.js';
 import { ConnectorOwnerUnavailable } from './connector-owner-domain.js';
+import { collectConnectorWorkspaceRoots } from './capabilities-metadata.js';
 import type { LocalTerminalAccessController } from './local-terminal-access.js';
 
-type MachineConfig = Pick<ServerConfig, 'fileBrowserRoots' | 'issueSources' | 'websiteServices' | 'terminalTargets'>;
+type MachineConfig = Pick<ServerConfig, 'fileBrowserRoots' | 'issueSources' | 'websiteServices' | 'terminalTargets'>
+  & Partial<Pick<ServerConfig, 'codex' | 'claude' | 'copilot' | 'antigravity' | 'hermes'>>;
 
 /** Original opt-in machine effects, shared by both Connector roots. Construction
  * neither fetches remote content nor starts a PTY. Authority is supplied by the
@@ -21,7 +24,7 @@ export function registerConnectorMachineHttp(app: Hono, tokens: ConnectorMachine
   const services: { close(): Promise<void> }[] = [];
   let closed = false, closing: Promise<void> | undefined;
   const base = '/api/connector/v1';
-  const paths = ['files', 'issues', 'websites', 'website-access', 'website-actions', 'terminals'];
+  const paths = ['files', 'a2a', 'issues', 'websites', 'website-access', 'website-actions', 'terminals'];
   app.use(`${base}/*`, async (c, next) => {
     const path = c.req.path.slice(base.length + 1).split('/')[0];
     if (closed && paths.includes(path!)) return c.json({ error: 'Machine service unavailable' }, 503);
@@ -40,6 +43,35 @@ export function registerConnectorMachineHttp(app: Hono, tokens: ConnectorMachine
   let ready: Promise<void>;
   try {
     services.push(registerConnectorFileRoutes(app, tokens, config.fileBrowserRoots));
+    const discoveredRoots = config.codex
+      ? collectConnectorWorkspaceRoots(config as Parameters<typeof collectConnectorWorkspaceRoots>[0]).map(r => r.path)
+      : [];
+    const authorizedBundleRoots = [...new Set([...Object.values(config.fileBrowserRoots ?? {}), ...discoveredRoots])];
+    const blockedPaths: Array<string | undefined> = [
+      config.codex?.homeDirectory,
+      config.codex?.boardToolsDirectory,
+      config.codex?.a2aToolsDirectory,
+      config.claude?.homeDirectory,
+      config.claude?.sdkDirectory,
+      config.claude?.apiKeyFile,
+      config.claude?.boardToolsDirectory,
+      config.claude?.a2aToolsDirectory,
+      config.copilot?.homeDirectory,
+      config.copilot?.sdkDirectory,
+      config.copilot?.auth?.credentialFile,
+      config.copilot?.boardToolsDirectory,
+      config.copilot?.a2aToolsDirectory,
+      config.antigravity?.homeDirectory,
+      config.antigravity?.a2aToolsDirectory,
+      config.hermes?.homeDirectory,
+    ];
+    if (authorizedBundleRoots.length > 0) {
+      registerConnectorA2ABundleRoutes(app, {
+        tokens,
+        authorizedRoots: () => authorizedBundleRoots,
+        blockedPaths,
+      });
+    }
     services.push(registerConnectorIssueRoutes(app, tokens, config.issueSources));
     services.push(registerConnectorWebsiteRoutes(app, tokens, config.websiteServices));
     services.push(registerConnectorWebsiteAccess(app, tokens, config.websiteServices));

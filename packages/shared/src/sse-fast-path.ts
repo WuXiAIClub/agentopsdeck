@@ -30,6 +30,7 @@ export type FastMessagePatch =
       toolContextTokens?: number;
       contentTruncated?: boolean;
       failureReason?: string;
+      codexSubagent?: import('./codex-subagent.js').CodexSubagentObservation;
     }
   | {
       kind: 'snapshot';
@@ -54,6 +55,7 @@ export type FastMessagePatch =
       toolContextTokens?: number;
       contentTruncated?: boolean;
       failureReason?: string;
+      codexSubagent?: import('./codex-subagent.js').CodexSubagentObservation;
     }
   | {
       kind: 'deleted';

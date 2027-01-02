@@ -16,6 +16,7 @@ native execution or cross-Hub federation only after reviewing their permissions.
 | Enable agents or separate Hub/Connector | [Integrations](integrations.md) |
 | Understand permissions & Connector token scopes | [Permissions & scopes](permissions.md) |
 | Coordinate multi-session roles across Connectors | [Session orchestration](orchestration.md) |
+| Work across hosts with Virtual Projects & A2A | [Virtual Projects & Cross-Agent A2A](virtual-projects-and-a2a.md) |
 | Keep agent turns alive across restarts (Phase 3) | [Detached runtime daemons](codex-daemon.md) |
 | VS Code Agent Host integration status | [AHP](integrations.md#vs-code-agent-host-ahp) |
 | Review the unfinished Antigravity CLI connector | [Antigravity CLI development](antigravity-cli.md) |
