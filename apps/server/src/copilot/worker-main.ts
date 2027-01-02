@@ -1,7 +1,7 @@
 import { waitForPrivateWorkerGroup } from '../connector/private-worker-supervision.js';
 import { enterPrivateWorkerScope } from '../connector/private-worker-scope.js';
 import { WindowsWorkerJob } from '../connector/windows-worker-job.js';
-import { COPILOT_CLI_VERSION, COPILOT_PROTOCOL_VERSION } from './dispatch-adapter.js';
+import { COPILOT_PROTOCOL_VERSION, isCompatibleCopilotCliVersion } from './dispatch-adapter.js';
 import { verifyCopilotWorker, copilotWorkerOptions } from './worker-environment.js';
 import { InteractionWorker } from '../commands/interaction-worker.js';
 import { copilotInteractionPolicy } from './interaction-policy.js';
@@ -68,7 +68,7 @@ export async function runCopilotWorker(request: CopilotWorkerStart | CopilotWork
   try {
     await client.start();
     const status = await client.getStatus();
-    if (stopped || status.version !== COPILOT_CLI_VERSION || status.protocolVersion !== COPILOT_PROTOCOL_VERSION) throw failed();
+    if (stopped || !isCompatibleCopilotCliVersion(status.version) || status.protocolVersion !== COPILOT_PROTOCOL_VERSION) throw failed();
     if (request.kind === 'preflight') {
       await close(); await waitForPrivateWorkerGroup();
       await emit({ kind: 'preflight-complete' }); return;

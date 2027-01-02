@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3983,
+    "totalFiles": 3985,
     "byKind": {
       "config": 64,
       "docs": 71,
       "asset": 8,
-      "test": 1893,
-      "runtime": 1933,
+      "test": 1894,
+      "runtime": 1934,
       "generated": 14
     },
     "byModule": {
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 155,
+      "server": 157,
       "antigravity": 17,
       "execution": 470,
       "api-auth": 392,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3929,
+      "semantic": 3931,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3948,
+      "no-finding": 3950,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -23206,8 +23206,8 @@
     },
     {
       "path": "apps/server/src/copilot/dispatch-adapter.ts",
-      "size": 12317,
-      "sha256": "1e581c1f6fd606addb4e1c1f71864eabec0b01b662ffbb0a23d9c7efca55fb45",
+      "size": 13217,
+      "sha256": "1a616c6b0623f1a5198b0bf55786a2c149d0f0db3c25c70913f2d0c84ed57416",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -23772,8 +23772,8 @@
     },
     {
       "path": "apps/server/src/copilot/worker-environment.ts",
-      "size": 6516,
-      "sha256": "dfa4e92dab9380834341ba77906796908bbd9013cc0411d83e453fabe8864ce7",
+      "size": 6552,
+      "sha256": "2d500e69827ab2f48bd2bc8944d8ce23dc4946ce9e867ba1e212f19f5c501de5",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -23793,8 +23793,8 @@
     },
     {
       "path": "apps/server/src/copilot/worker-main.ts",
-      "size": 12487,
-      "sha256": "88864c1361badb51e814f892185f454499491afa1df0f4b2e96788fd6bfaf053",
+      "size": 12505,
+      "sha256": "9b8549cccbe1c6588c7f66eb6d7808342c0c887aca0c920c882451cf406cba94",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -23895,8 +23895,8 @@
     },
     {
       "path": "apps/server/src/copilot/worker-turn.ts",
-      "size": 12381,
-      "sha256": "a44073c397544c4bcd978f0d621f4ff50b0b374675cec5161d4e05bb17a1b311",
+      "size": 12399,
+      "sha256": "bd95ce9e3eede9c98e91890dceecff81f0cacb17a7a2260d43befb8670dac4b0",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -46525,6 +46525,34 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "193 lines; 0 parse diagnostics; structural nodes {\"imports\":6,\"tests\":0,\"awaits\":9,\"sqlCalls\":0,\"fileMutationCalls\":0,\"timers\":3,\"catches\":5}.. No candidates in the four limited privacy-pattern categories; not proof of absence. Complete semantic/control-flow/caller inspection not completed in this bounded pass. Syntax/pattern evidence and any test execution do not establish security approval. Remaining closure: full control-flow/callers/tests and applicable migration/authority/retention/portability/provenance checks for this file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/system/runtime-cli-updater.test.ts",
+      "size": 5762,
+      "sha256": "ed8c0011f70354da9e186642f221a14d0a2098cf4663feebd6f43d8faf95c839",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/system/runtime-cli-updater.ts",
+      "size": 12897,
+      "sha256": "4b9ff972d014e97fc6515a2f2d8979f113d327cc6f133cd407f8541f83a07a39",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {

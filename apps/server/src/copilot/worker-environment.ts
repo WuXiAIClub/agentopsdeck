@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { pathsOverlap } from '../claude/config.js';
 import { readPrivateWorkerCredential } from '../connector/private-worker-credential.js';
 import type { CopilotConfig } from './config.js';
-import { COPILOT_CLI_VERSION, COPILOT_SDK_VERSION } from './dispatch-adapter.js';
+import { isCompatibleCopilotCliVersion, isCompatibleCopilotSdkVersion } from './dispatch-adapter.js';
 import { copilotToolPolicy } from './tool-policy.js';
 import { verifyPrivateWorkerScope, WORKER_SCOPE_ENV } from '../connector/private-worker-scope.js';
 import { assertWindowsPrivatePath, canonicalPrivatePath, windowsWorkerEnvironment, assertPrivateWorkerEnvironment } from '../connector/windows-private-worker.js';
@@ -60,8 +60,8 @@ export async function verifyCopilotWorker(config: CopilotConfig, env: NodeJS.Pro
       await directory(path, true);
     }
     const manifest = JSON.parse(await readFile(join(config.sdkDirectory, 'package.json'), 'utf8'));
-    if (manifest.name !== '@github/copilot-sdk' || manifest.version !== COPILOT_SDK_VERSION
-      || manifest.copilotCliVersion !== COPILOT_CLI_VERSION) throw denied();
+    if (manifest.name !== '@github/copilot-sdk' || !isCompatibleCopilotSdkVersion(manifest.version)
+      || !isCompatibleCopilotCliVersion(manifest.copilotCliVersion)) throw denied();
     const entry = join(config.sdkDirectory, 'dist', 'index.js'), stat = await lstat(entry);
     if (!stat.isFile() || stat.isSymbolicLink() || !canonicalPrivatePath(entry)) throw denied();
     return pathToFileURL(entry).href;
