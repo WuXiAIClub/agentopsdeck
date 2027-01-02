@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { bindingKey, identifier, principalKey } from './foundation.js';
+import { bindingKey, identifier, principalKey, shareDeadline } from './foundation.js';
 import type { Recipient } from './invitations.js';
 
 // Only the Connector supplies profiles. A peer can redeem a single-use offer,
@@ -121,6 +121,98 @@ export class CreationOffers {
         issued: Number(row.issued),
         expires: Number(row.expires),
       }));
+  }
+
+  quotaUsage(peer: Recipient, now = this.clock()): { todayCount: number; activeCount: number } {
+    const audience = this.audience(peer);
+    const utcDayStart = Math.floor(now / 86_400_000) * 86_400_000;
+    const todayRow = this.db.prepare(
+      'SELECT COUNT(*) AS n FROM federation_creation WHERE audience=? AND issued>=?',
+    ).get(audience, utcDayStart);
+    const activeRow = this.db.prepare(
+      'SELECT COUNT(*) AS n FROM federation_creation WHERE audience=? AND revoked=0 AND expires>? AND (alias IS NOT NULL OR command IS NOT NULL)',
+    ).get(audience, now);
+    return {
+      todayCount: Number(todayRow?.n ?? 0),
+      activeCount: Number(activeRow?.n ?? 0),
+    };
+  }
+
+  profileIds(): string[] {
+    return [...this.profiles.keys()];
+  }
+
+  async redeemDirect(
+    input: Recipient,
+    profileId: string,
+    request: string,
+    limits: { maxSessionsPerDay: number; maxActiveSessions: number; defaultShareHours: number },
+  ): Promise<
+    | { state: 'created'; id: string; alias: string; expires: number; reused?: boolean }
+    | { state: 'unknown'; id: string }
+    | { state: 'quota_exceeded' }
+    | undefined
+  > {
+    if (this.db.isTransaction) throw Error('Creation requires durable claim');
+    const peer = structuredClone(input);
+    const audience = this.audience(peer);
+    identifier(request);
+    const profile = this.profiles.get(identifier(profileId));
+    if (!profile) return;
+
+    const now = this.clock();
+    const utcDayStart = Math.floor(now / 86_400_000) * 86_400_000;
+    const id = randomUUID();
+    const commandId = randomUUID();
+    const expires = shareDeadline(limits.defaultShareHours, now);
+
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const existing = this.db.prepare(
+        'SELECT id, alias, expires, revoked FROM federation_creation WHERE audience=? AND request=?',
+      ).get(audience, request);
+      if (existing) {
+        this.db.exec('COMMIT');
+        if (existing.revoked) return;
+        return typeof existing.alias === 'string'
+          ? { state: 'created', id: String(existing.id), alias: existing.alias, expires: Number(existing.expires), reused: true }
+          : { state: 'unknown', id: String(existing.id) };
+      }
+      const todayCount = Number(this.db.prepare(
+        'SELECT COUNT(*) AS n FROM federation_creation WHERE audience=? AND issued>=?',
+      ).get(audience, utcDayStart)?.n ?? 0);
+      const activeCount = Number(this.db.prepare(
+        'SELECT COUNT(*) AS n FROM federation_creation WHERE audience=? AND revoked=0 AND expires>? AND (alias IS NOT NULL OR command IS NOT NULL)',
+      ).get(audience, now)?.n ?? 0);
+      if (todayCount >= limits.maxSessionsPerDay || activeCount >= limits.maxActiveSessions) {
+        this.db.exec('COMMIT');
+        return { state: 'quota_exceeded' };
+      }
+      this.db.prepare(`INSERT INTO federation_creation
+        (id, audience, profile, generation, issued, expires, revoked, request, command)
+        VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`)
+        .run(id, audience, profile.id, profile.generation, now, expires, request, commandId);
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+
+    try {
+      const result = await profile.create({
+        commandId,
+        actorId: principalKey(peer.actor),
+        source: bindingKey(peer.binding),
+      });
+      if (result.commandId !== commandId) return { state: 'unknown', id };
+      const alias = identifier(result.alias);
+      this.db.prepare('UPDATE federation_creation SET alias=? WHERE command=?').run(alias, commandId);
+      if (this.live(peer)) return { state: 'created', id, alias, expires };
+      return { state: 'unknown', id };
+    } catch {
+      // Never repeat an external creation after losing an acknowledgement.
+      return { state: 'unknown', id };
+    }
   }
 
   async redeem(input: Recipient, id: string, request: string) {

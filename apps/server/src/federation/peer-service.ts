@@ -138,6 +138,10 @@ export function createPublicationHandler(peers: readonly PeerRoute[] | PeerRoute
     richHandlers?: SessionRichHandlers;
     hubProxy?: (peer: Recipient, input: HubProxyRequest) => Promise<HubProxyResponse>;
     notebookHandlers?: NotebookPeerHandlers;
+    directCreation?: {
+      capabilities(peer: Recipient): import('@agentopsdeck/shared').FederationCreationCapabilities;
+      create(peer: Recipient, input: Record<string, unknown>): Promise<Response>;
+    };
   }) {
   const registry = Array.isArray(peers) ? createPeerRouteRegistry(peers) : peers as PeerRouteRegistry;
   const handle = (peer: Recipient, req: Request): Promise<Response> | Response => {
@@ -274,6 +278,19 @@ export function createPublicationHandler(peers: readonly PeerRoute[] | PeerRoute
         });
       const pendingCreations = creation ? creation.pendingFor(peer) : [];
       return Response.json({ invitations: pendingShares, creationOffers: pendingCreations });
+    }
+    if (parts[1] === 'creation' && parts[2] === 'capabilities' && req.method === 'GET') {
+      if (!extras?.directCreation) return Response.json({ enabled: false });
+      return Response.json(extras.directCreation.capabilities(peer));
+    }
+    if (parts[1] === 'creation' && parts[2] === 'direct' && req.method === 'POST') {
+      if (!extras?.directCreation) return Response.json({ error: 'Direct session creation is disabled' }, { status: 403 });
+      return req.json().catch(() => null).then(body => {
+        if (!body || typeof body !== 'object' || Array.isArray(body)) {
+          return Response.json({ error: 'Invalid creation payload' }, { status: 400 });
+        }
+        return extras.directCreation!.create(peer, body as Record<string, unknown>);
+      });
     }
     if (parts[1] === 'creation') {
       if (!creation) return new Response(null, { status: 404 });
@@ -545,6 +562,10 @@ export function publicationServer(identity: PeerIdentity, peers: readonly PeerRo
     richHandlers?: SessionRichHandlers;
     hubProxy?: (peer: Recipient, input: HubProxyRequest) => Promise<HubProxyResponse>;
     notebookHandlers?: NotebookPeerHandlers;
+    directCreation?: {
+      capabilities(peer: Recipient): import('@agentopsdeck/shared').FederationCreationCapabilities;
+      create(peer: Recipient, input: Record<string, unknown>): Promise<Response>;
+    };
   }) {
   const { handle, registry } = createPublicationHandler(
     peers, owner, invites, approvedUntil, reader, layouts, submissions, creation, requestAccess, connected, extras,

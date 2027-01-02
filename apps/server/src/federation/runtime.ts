@@ -7,6 +7,11 @@ import { createSecureContext } from 'node:tls';
 import type { ServerConfig } from '../config.js';
 import type { DeckStore } from '../projection/deck-store.js';
 import { ALLOWED_SHARE_HOURS, PERMANENT_SHARE_UNTIL_MS, bindingKey, identifier, principalKey, shareDeadline } from './foundation.js';
+import {
+  normalizeFederationCreationPolicy,
+  type FederationCreationCapabilities,
+  type FederationCreationPolicy,
+} from '@agentopsdeck/shared';
 import { Invitations, type Recipient } from './invitations.js';
 import { PublishedSessions, deckReader, type RemoteDeckReader } from './deck-reader.js';
 import { ReadAuthority, type ReadTarget } from './read-authority.js';
@@ -102,7 +107,15 @@ function recipient(row: Pair, nodeId: string, hubId: string): Recipient {
   return { binding, actor: { issuer: hubId, subject: identifier(row.subject) } };
 }
 
-type RouteEntry = { recipient: Recipient; certificate: Buffer; aliases: string[]; dynamic?: boolean; label?: string; allowFullProxy: boolean };
+type RouteEntry = {
+  recipient: Recipient;
+  certificate: Buffer;
+  aliases: string[];
+  dynamic?: boolean;
+  label?: string;
+  allowFullProxy: boolean;
+  creationPolicy?: FederationCreationPolicy;
+};
 
 function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['publication']>, source: LocalPublication,
   pairingStore: DynamicPairingStore, relayOrigin?: string) {
@@ -145,6 +158,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
       aliases: aliases.list(peer.binding).map(item => item.alias),
       dynamic: true,
       allowFullProxy: dyn.allowFullProxy,
+      ...(dyn.creationPolicy ? { creationPolicy: dyn.creationPolicy } : {}),
       ...(dyn.label ? { label: dyn.label } : {}),
     };
     routes.push(entry);
@@ -199,7 +213,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
   if (!source.standalone && source.nativeBridge?.createSession) {
     if (config.nativeCreationProfiles !== undefined) {
       nativeCreationConfigs.push(...config.nativeCreationProfiles);
-    } else if (config.allowNativeCreation === true || (config.allowNativeCreation !== false && config.creationProfiles === undefined)) {
+    } else if (config.allowNativeCreation === true) {
       for (const rt of source.nativeBridge.availableRuntimes?.() ?? []) {
         nativeCreationConfigs.push({
           id: `native-${rt}`,
@@ -539,6 +553,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
         ...(route.dynamic ? { dynamic: true } : {}),
         ...(route.label ? { label: route.label } : {}),
         allowFullProxy: route.allowFullProxy,
+        ...(route.creationPolicy ? { creationPolicy: route.creationPolicy } : {}),
         aliases: [...route.aliases],
         shares: invites.active(peer).map(row => {
           const meta = sessionMeta(peer, row.alias, row.id);
@@ -656,6 +671,16 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
       if (!route || !route.dynamic) return false;
       if (!pairingStore.setRecipientFullProxy(binding, allowFullProxy)) return false;
       route.allowFullProxy = allowFullProxy;
+      return true;
+    },
+    setRecipientCreationPolicy(binding, policy) {
+      const route = byId.get(binding);
+      if (!route || !route.dynamic) return false;
+      const clean = policy ? normalizeFederationCreationPolicy(policy) : null;
+      if (policy && !clean) return false;
+      if (!pairingStore.setRecipientCreationPolicy(binding, clean ?? null)) return false;
+      if (clean) route.creationPolicy = clean;
+      else delete route.creationPolicy;
       return true;
     },
     removeRecipientPairing(binding) {
@@ -1419,6 +1444,95 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
             }),
           }
         : {}),
+      directCreation: {
+        capabilities(peer): FederationCreationCapabilities {
+          const route = byId.get(peer.binding.bindingId);
+          const policy = route?.creationPolicy;
+          if (!route || !policy?.enabled || !creation) return { enabled: false };
+          const allProfiles = creation.profileIds().map(id => {
+            const nat = nativeCreationConfigs.find(c => c.id === id);
+            return { id, ...(nat ? { runtime: nat.runtime } : {}) };
+          });
+          const allowed = allProfiles.filter(p => {
+            if (policy.allowedProfiles?.length && !policy.allowedProfiles.includes(p.id)) return false;
+            if (p.runtime && !policy.allowedRuntimes.includes(p.runtime)) return false;
+            if (!p.runtime && policy.allowedProfiles?.length && !policy.allowedProfiles.includes(p.id)) return false;
+            return true;
+          });
+          const usage = creation.quotaUsage(peer);
+          return {
+            enabled: true,
+            runtimes: [...new Set(allowed.map(p => p.runtime).filter((r): r is NonNullable<typeof r> => Boolean(r)))],
+            profiles: allowed,
+            remainingToday: Math.max(0, policy.maxSessionsPerDay - usage.todayCount),
+            maxSessionsPerDay: policy.maxSessionsPerDay,
+            activeCount: usage.activeCount,
+            maxActiveSessions: policy.maxActiveSessions,
+            autoParticipate: policy.autoParticipate,
+          };
+        },
+        async create(peer, input) {
+          const route = byId.get(peer.binding.bindingId);
+          const policy = route?.creationPolicy;
+          if (!route || !policy?.enabled || !creation) {
+            return Response.json({ error: 'Direct session creation is disabled' }, { status: 403 });
+          }
+          if ('cwd' in input || 'directory' in input || 'workspace' in input) {
+            return Response.json({ error: 'Raw cwd is not allowed; select a named profileId' }, { status: 400 });
+          }
+          const profileId = typeof input.profileId === 'string' ? input.profileId.trim() : '';
+          const requestId = typeof input.requestId === 'string' ? input.requestId.trim() : '';
+          if (!profileId || !/^[a-f0-9-]{36}$/.test(requestId)) {
+            return Response.json({ error: 'profileId and UUID requestId are required' }, { status: 400 });
+          }
+          const nat = nativeCreationConfigs.find(c => c.id === profileId);
+          if (policy.allowedProfiles?.length && !policy.allowedProfiles.includes(profileId)) {
+            return Response.json({ error: 'Creation profile is not allowed' }, { status: 403 });
+          }
+          if (nat && !policy.allowedRuntimes.includes(nat.runtime)) {
+            return Response.json({ error: 'Runtime is not allowed for this recipient' }, { status: 403 });
+          }
+          const result = await creation.redeemDirect(peer, profileId, requestId, {
+            maxSessionsPerDay: policy.maxSessionsPerDay,
+            maxActiveSessions: policy.maxActiveSessions,
+            defaultShareHours: policy.defaultShareHours,
+          });
+          if (!result) return Response.json({ error: 'Creation profile unavailable' }, { status: 404 });
+          if (result.state === 'quota_exceeded') {
+            return Response.json({ error: 'Session creation quota exceeded' }, { status: 429 });
+          }
+          if (result.state !== 'created') {
+            return Response.json({ state: 'unknown', grant: result.id }, { status: 202 });
+          }
+          const access = creation.access(peer, result.id);
+          if (!access) return Response.json({ error: 'Created session unavailable' }, { status: 404 });
+          if (!result.reused) {
+            if (!invites.attachCreated(result.id, peer, access.alias, access.expires)) {
+              return Response.json({ error: 'Could not attach created session grant' }, { status: 409 });
+            }
+            if (policy.autoParticipate) {
+              db.prepare('INSERT OR IGNORE INTO federation_auto_participate VALUES (?)').run(result.id);
+              const resolved = owner.resolve(peer.binding, peer.actor, result.id);
+              if (resolved) owner.apply(resolved, owner.current(resolved)?.revision ?? 0, Math.min(Date.now() + MAX_LEASE_MS, access.expires), access.expires);
+            }
+            audit.record({
+              event: 'session_create',
+              commandId: requestId,
+              bindingId: peer.binding.bindingId,
+              hubId: peer.actor.issuer,
+              ...(route.label ? { hubLabel: route.label } : {}),
+              actorSubject: peer.actor.subject,
+              grantId: result.id,
+              sessionKey: access.native,
+              action: `direct:${profileId}`,
+              textChars: 0,
+              mediaCount: 0,
+              status: 201,
+            });
+          }
+          return Response.json({ state: 'created', grant: result.id, alias: access.alias, ...(result.reused ? { reused: true } : {}) });
+        },
+      },
     },
   );
   const notebookManagement: NotebookManagement = {

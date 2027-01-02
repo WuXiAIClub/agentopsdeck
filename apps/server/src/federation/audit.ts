@@ -5,7 +5,7 @@ export type FederationAuditEntry = {
   id: string;
   commandId?: string;
   ts: number;
-  event: 'remote_command' | 'remote_submit' | 'hub_proxy' | 'notebook_grant' | 'notebook_write' | 'notebook_revoke';
+  event: 'remote_command' | 'remote_submit' | 'hub_proxy' | 'notebook_grant' | 'notebook_write' | 'notebook_revoke' | 'session_create';
   bindingId: string;
   hubId: string;
   hubLabel?: string;

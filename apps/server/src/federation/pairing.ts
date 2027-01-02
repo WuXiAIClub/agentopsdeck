@@ -1,6 +1,7 @@
 import { X509Certificate } from 'node:crypto';
 import { isIP } from 'node:net';
 import type { DatabaseSync } from 'node:sqlite';
+import { normalizeFederationCreationPolicy, type FederationCreationPolicy } from '@agentopsdeck/shared';
 import { isNodeId } from '../connector/node-identity.js';
 import { bindingKey, identifier, type Binding, type Principal } from './foundation.js';
 import type { Recipient } from './invitations.js';
@@ -12,6 +13,7 @@ export type DynamicRecipientRow = {
   certificatePem: string;
   label?: string;
   allowFullProxy: boolean;
+  creationPolicy?: FederationCreationPolicy;
   createdAt: number;
 };
 
@@ -127,6 +129,11 @@ export class DynamicPairingStore {
     } catch {
       // Column already exists on newer databases.
     }
+    try {
+      db.exec('ALTER TABLE federation_dynamic_recipients ADD COLUMN creation_policy_json TEXT');
+    } catch {
+      // Column already exists on newer databases.
+    }
   }
 
   addRecipient(input: {
@@ -158,6 +165,13 @@ export class DynamicPairingStore {
       .run(allowFullProxy ? 1 : 0, validateLabel(bindingId, 'bindingId')).changes === 1;
   }
 
+  setRecipientCreationPolicy(bindingId: string, policy: FederationCreationPolicy | null): boolean {
+    const clean = policy ? normalizeFederationCreationPolicy(policy) : null;
+    if (policy && !clean) throw new Error('Invalid creation policy');
+    return this.db.prepare('UPDATE federation_dynamic_recipients SET creation_policy_json=? WHERE binding_id=?')
+      .run(clean ? JSON.stringify(clean) : null, validateLabel(bindingId, 'bindingId')).changes === 1;
+  }
+
   removeRecipient(bindingId: string): boolean {
     return this.db.prepare('DELETE FROM federation_dynamic_recipients WHERE binding_id=?')
       .run(validateLabel(bindingId, 'bindingId')).changes === 1;
@@ -165,17 +179,26 @@ export class DynamicPairingStore {
 
   listRecipients(): DynamicRecipientRow[] {
     return this.db.prepare(`
-      SELECT binding_id, hub_id, subject, certificate_pem, label, allow_full_proxy, created_at
+      SELECT binding_id, hub_id, subject, certificate_pem, label, allow_full_proxy, creation_policy_json, created_at
       FROM federation_dynamic_recipients ORDER BY created_at, binding_id
-    `).all().map(row => ({
-      bindingId: String(row.binding_id),
-      hubId: String(row.hub_id),
-      subject: String(row.subject),
-      certificatePem: String(row.certificate_pem),
-      ...(typeof row.label === 'string' && row.label ? { label: row.label } : {}),
-      allowFullProxy: Number(row.allow_full_proxy) === 1,
-      createdAt: Number(row.created_at),
-    }));
+    `).all().map(row => {
+      let creationPolicy: FederationCreationPolicy | undefined;
+      if (typeof row.creation_policy_json === 'string' && row.creation_policy_json) {
+        try {
+          creationPolicy = normalizeFederationCreationPolicy(JSON.parse(row.creation_policy_json));
+        } catch { /* ignore malformed policy row (fails closed) */ }
+      }
+      return {
+        bindingId: String(row.binding_id),
+        hubId: String(row.hub_id),
+        subject: String(row.subject),
+        certificatePem: String(row.certificate_pem),
+        ...(typeof row.label === 'string' && row.label ? { label: row.label } : {}),
+        allowFullProxy: Number(row.allow_full_proxy) === 1,
+        ...(creationPolicy ? { creationPolicy } : {}),
+        createdAt: Number(row.created_at),
+      };
+    });
   }
 
   addImport(input: {

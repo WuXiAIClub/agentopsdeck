@@ -306,6 +306,8 @@ function method(path: string) {
   if (/^\/notebooks\/[a-f0-9-]{36}\/(save|save-archive|move)$/.test(path)) return 'POST';
   if (path === '/hub-proxy') return 'POST';
   if (/^\/sessions\/[a-f0-9-]{36}\/receipts\/[a-f0-9-]{36}$/.test(path)) return 'GET';
+  if (path === '/creation/capabilities') return 'GET';
+  if (path === '/creation/direct') return 'POST';
   if (/^\/creation\/[a-f0-9-]{36}\/[a-f0-9-]{36}$/.test(path)) return 'POST';
   if (/^\/sessions\/[a-f0-9-]{36}\/request-access$/.test(path)) return 'POST';
   if (/^\/sessions\/[a-f0-9-]{36}\/participation$/.test(path)) return 'GET';
@@ -731,7 +733,7 @@ export function httpsSignedDispatch(
     const verb = method(path);
     const isStream = /^\/(?:sessions|notebooks)\/[a-f0-9-]{36}\/stream(?:\?|$)/.test(path);
     const isMedia = path.includes('/media/');
-    const expectsBody = path.endsWith('/submit') || path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write') || path.endsWith('/save') || path.endsWith('/save-archive') || path.endsWith('/move') || path === '/hub-proxy';
+    const expectsBody = path.endsWith('/submit') || path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write') || path.endsWith('/save') || path.endsWith('/save-archive') || path.endsWith('/move') || path === '/hub-proxy' || path === '/creation/direct';
     if (expectsBody !== !!submission) throw new Error('Invalid peer payload');
     const bodyBuf = submission ? Buffer.from(JSON.stringify(submission), 'utf8') : Buffer.alloc(0);
     const timeoutMs = path === '/hub-proxy' ? 60000
@@ -865,7 +867,7 @@ export function peerDispatch(origin: string, identity: PeerIdentity, route: Peer
     const verb = method(path);
     const isStream = /^\/(?:sessions|notebooks)\/[a-f0-9-]{36}\/stream(?:\?|$)/.test(path);
     const isMedia = path.includes('/media/');
-    const expectsBody = path.endsWith('/submit') || path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write') || path.endsWith('/save') || path.endsWith('/save-archive') || path.endsWith('/move') || path === '/hub-proxy';
+    const expectsBody = path.endsWith('/submit') || path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write') || path.endsWith('/save') || path.endsWith('/save-archive') || path.endsWith('/move') || path === '/hub-proxy' || path === '/creation/direct';
     if (expectsBody !== !!submission) throw new Error('Invalid peer payload');
     const timeoutMs = path === '/hub-proxy' ? 60000
       : (path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write')) ? 15000

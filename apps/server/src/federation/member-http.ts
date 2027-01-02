@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { HubMemberRequestError, type AsyncHubMemberRequests } from '../hub/async-member-request.js';
 import { ALLOWED_SHARE_HOURS, bindingKey, identifier, principalKey, type Principal } from './foundation.js';
+import type { FederationCreationPolicy } from '@agentopsdeck/shared';
 import type { MountStore } from './mount-store.js';
 import { mountedHttp } from './mounted-http.js';
 import { receiverHttp } from './invitation-http.js';
@@ -63,7 +64,7 @@ export type Management = {
     grants: Array<{ id: string; alias: string; sessionKey: string; state: 'pending' | 'accepted' }>;
   } | undefined;
   list(owner: string): { binding: string; hub: string; subject: string; aliases: string[]; group?: string;
-    dynamic?: boolean; label?: string; allowFullProxy?: boolean;
+    dynamic?: boolean; label?: string; allowFullProxy?: boolean; creationPolicy?: FederationCreationPolicy;
     shares: { id: string; alias: string; expires: number; state: string; requested?: boolean;
       title?: string; runtime?: string; autoParticipate?: boolean }[] }[];
   localSessions?(): Array<{ sessionKey: string; title: string; runtime: string; updatedAt?: number }>;
@@ -85,6 +86,7 @@ export type Management = {
     bindingId: string; hubId: string; subject: string; certificatePem: string; label?: string; allowFullProxy?: boolean;
   }): { binding: string; hub: string; subject: string; label?: string; allowFullProxy?: boolean };
   setRecipientFullProxy?(binding: string, allowFullProxy: boolean): boolean;
+  setRecipientCreationPolicy?(binding: string, policy: FederationCreationPolicy | null): boolean;
   removeRecipientPairing?(binding: string): boolean;
   pairingBundle?(): { nodeId: string; origin: string; relayOrigin?: string; certificatePem: string };
   audit?(options: { limit?: number; sessionKey?: string }): import('./audit.js').FederationAuditEntry[];
@@ -471,6 +473,50 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     return management!.setRecipientFullProxy(binding, data.allowFullProxy)
       ? c.json({ binding, allowFullProxy: data.allowFullProxy })
       : c.notFound();
+  });
+  app.patch('/sharing/pairing/recipients/:binding/creation-policy', bodyLimit({ maxSize: 8192 }), async c => {
+    if (!management!.setRecipientCreationPolicy) return c.notFound();
+    const data = await c.req.json().catch(() => null) as { policy?: FederationCreationPolicy | null } | null;
+    if (!data || (data.policy !== null && (typeof data.policy !== 'object' || Array.isArray(data.policy)))) {
+      return c.json({ error: 'Invalid creation policy payload' }, 400);
+    }
+    await checks.get(c.req)!();
+    c.req.raw.signal.throwIfAborted();
+    const binding = c.req.param('binding');
+    return management!.setRecipientCreationPolicy(binding, data.policy ?? null)
+      ? c.json({ binding, creationPolicy: data.policy ?? null })
+      : c.notFound();
+  });
+  app.get('/publishers/:binding/creation/capabilities', async c => {
+    const actor = actors.get(c.req.raw)!;
+    const binding = c.req.param('binding');
+    const peer = peers.find(p => p.recipient.binding.bindingId === binding && principalKey(p.recipient.actor) === principalKey(actor));
+    if (!peer) return c.notFound();
+    const reply = await peer.dispatch(peer.recipient, '/creation/capabilities', c.req.raw.signal);
+    if (!reply.ok) return c.json({ enabled: false });
+    const data = await reply.json().catch(() => ({ enabled: false }));
+    return c.json(data);
+  });
+  app.post('/publishers/:binding/creation/direct', bodyLimit({ maxSize: 8192 }), async c => {
+    const actor = actors.get(c.req.raw)!;
+    const binding = c.req.param('binding');
+    const body = await c.req.json().catch(() => null) as Record<string, unknown> | null;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return c.json({ error: 'Invalid payload' }, 400);
+    const peer = peers.find(p => p.recipient.binding.bindingId === binding && principalKey(p.recipient.actor) === principalKey(actor));
+    if (!peer) return c.notFound();
+    await checks.get(c.req)!();
+    const reply = await peer.dispatch(peer.recipient, '/creation/direct', c.req.raw.signal, body);
+    const data = await reply.json().catch(() => ({})) as Record<string, unknown>;
+    if (!reply.ok) return c.json(data, reply.status as 400 | 403 | 404 | 409 | 429 | 502);
+    if (data.state === 'created' && typeof data.grant === 'string' && typeof data.alias === 'string') {
+      const mountId = mounts.attach(actor, peer.recipient.binding, data.grant, {
+        nodeId: peer.recipient.binding.nodeId,
+        kind: 'session',
+        alias: identifier(data.alias),
+      });
+      return c.json({ ...data, mountId }, 201);
+    }
+    return c.json(data, reply.status as 200 | 202);
   });
   app.delete('/sharing/pairing/recipients/:binding', async c => {
     if (!management!.removeRecipientPairing) return c.notFound();
