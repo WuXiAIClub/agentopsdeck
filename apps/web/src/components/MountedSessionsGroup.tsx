@@ -1216,6 +1216,31 @@ function Sharing({
           <span>{t('Allow full Hub proxy (owned Hubs only)')}</span>
         </label>
       )}
+      {peer.dynamic && (
+        <label className="mt-1.5 flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
+          <input
+            type="checkbox"
+            name={`allowDirectCreation-${peer.binding}`}
+            checked={Boolean((peer as { creationPolicy?: { enabled?: boolean } }).creationPolicy?.enabled)}
+            disabled={busy}
+            onChange={e => {
+              const next = e.target.checked;
+              void change(async (client, signal) => {
+                await client.setRecipientCreationPolicy(peer.binding, next ? {
+                  enabled: true,
+                  allowedRuntimes: ['codex', 'antigravity'],
+                  maxSessionsPerDay: 5,
+                  maxActiveSessions: 3,
+                  autoParticipate: true,
+                  defaultShareHours: 0,
+                } : null, signal);
+                return next ? t('Direct session creation enabled.') : t('Direct session creation disabled.');
+              });
+            }}
+          />
+          <span>{t('Allow direct session creation (quota limited)')}</span>
+        </label>
+      )}
       {peer.dynamic && <Button size="sm" variant="ghost" disabled={busy} onClick={() => {
         if (!window.confirm(t('Permanently disconnect these pairings? Chat access, layouts and creation will stop. Reconnecting requires new pairing IDs.'))) return;
         void change(async (client, signal) => {
@@ -1612,6 +1637,31 @@ function Sharing({
                       }}
                     />
                     <span>{t('Allow full Hub proxy (owned Hubs only)')}</span>
+                  </label>
+                )}
+                {peer.dynamic && (
+                  <label className="mt-1.5 flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
+                    <input
+                      type="checkbox"
+                      name={`allowDirectCreationMgmt-${peer.binding}`}
+                      checked={Boolean((peer as { creationPolicy?: { enabled?: boolean } }).creationPolicy?.enabled)}
+                      disabled={busy}
+                      onChange={e => {
+                        const next = e.target.checked;
+                        void change(async (client, signal) => {
+                          await client.setRecipientCreationPolicy(peer.binding, next ? {
+                            enabled: true,
+                            allowedRuntimes: ['codex', 'antigravity'],
+                            maxSessionsPerDay: 5,
+                            maxActiveSessions: 3,
+                            autoParticipate: true,
+                            defaultShareHours: 0,
+                          } : null, signal);
+                          return next ? t('Direct session creation enabled.') : t('Direct session creation disabled.');
+                        });
+                      }}
+                    />
+                    <span>{t('Allow direct session creation (quota limited)')}</span>
                   </label>
                 )}
                 {peer.dynamic && <Button size="sm" variant="ghost" disabled={busy} onClick={() => {

@@ -87,6 +87,7 @@ export default function AntigravityUsagePanel({
   const syncedShowOther = syncedConfig.showOtherModels;
   const [selectedConnection, setSelectedConnection] = useState(() => syncedConnectorId ?? '');
   const [generation, setGeneration] = useState(0);
+  const [burnChartOpen, setBurnChartOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [result, setResult] = useState<{
     generation: number;
@@ -538,26 +539,59 @@ export default function AntigravityUsagePanel({
           {sampledAt}
         </>}
         {usage.burnSummary && (
-          <div
-            className="mb-2 flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50/80 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200"
-            data-antigravity-burn-summary={usage.burnSummary.rating}
-            title={usage.burnSummary.externalActivityDetected ? t('External account usage detected') : undefined}
-          >
-            <span>
-              {t(
-                usage.burnSummary.rating === 'good_time' ? 'Good time · Low burn'
-                  : usage.burnSummary.rating === 'fast_burn' ? 'Fast burn'
-                    : usage.burnSummary.rating === 'low_quota' ? 'Low quota'
-                      : usage.burnSummary.rating === 'calibrating' ? 'Calibrating burn rate'
-                        : 'Normal burn',
-              )}
-              {usage.burnSummary.burnMultiplier !== null ? ` · ${usage.burnSummary.burnMultiplier.toFixed(2)}×` : ''}
-            </span>
-            {usage.burnSummary.headroomDeltaPct !== null ? (
-              <span className={usage.burnSummary.headroomDeltaPct >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}>
-                {`${usage.burnSummary.headroomDeltaPct >= 0 ? '+' : ''}${usage.burnSummary.headroomDeltaPct.toFixed(1)}%`}
+          <div className="mb-2 space-y-1.5">
+            <button
+              type="button"
+              onClick={() => setBurnChartOpen(open => !open)}
+              className="flex w-full flex-wrap items-center justify-between gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50/80 px-2.5 py-1.5 text-left text-[11px] font-semibold text-slate-700 transition hover:border-blue-300 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200"
+              data-antigravity-burn-summary={usage.burnSummary.rating}
+              aria-expanded={burnChartOpen}
+              title={usage.burnSummary.externalActivityDetected ? t('External account usage detected') : undefined}
+            >
+              <span>
+                {t(
+                  usage.burnSummary.rating === 'good_time' ? 'Good time · Low burn'
+                    : usage.burnSummary.rating === 'fast_burn' ? 'Fast burn'
+                      : usage.burnSummary.rating === 'low_quota' ? 'Low quota'
+                        : usage.burnSummary.rating === 'calibrating' ? 'Calibrating burn rate'
+                          : 'Normal burn',
+                )}
+                {usage.burnSummary.burnMultiplier !== null ? ` · ${usage.burnSummary.burnMultiplier.toFixed(2)}×` : ''}
               </span>
-            ) : null}
+              {usage.burnSummary.headroomDeltaPct !== null ? (
+                <span className={usage.burnSummary.headroomDeltaPct >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}>
+                  {`${usage.burnSummary.headroomDeltaPct >= 0 ? '+' : ''}${usage.burnSummary.headroomDeltaPct.toFixed(1)}%`}
+                </span>
+              ) : null}
+            </button>
+            {burnChartOpen && (
+              <div className="rounded-xl border border-slate-200/75 bg-white/85 px-2.5 py-2 dark:border-slate-700 dark:bg-slate-900/60">
+                <div className="mb-1 flex items-center justify-between text-[10px] font-semibold text-slate-500">
+                  <span>{t('24h burn trend')}</span>
+                  <span>{usage.burnSummary.calibrated ? t('Calibrated ({blocks} blocks)', { blocks: String(usage.burnSummary.activeBlockCount) }) : t('Needs 6 active blocks')}</span>
+                </div>
+                <div className="flex h-10 items-end gap-0.5" role="img" aria-label={t('24h burn trend')}>
+                  {usage.burnSummary.hourlyBuckets.map(bucket => {
+                    const ratio = bucket.avgMultiplier === null ? 0.12 : Math.min(1, Math.max(0.18, bucket.avgMultiplier / 2));
+                    const color = bucket.avgMultiplier === null
+                      ? 'bg-slate-200 dark:bg-slate-700'
+                      : bucket.avgMultiplier <= 0.85
+                        ? 'bg-emerald-500'
+                        : bucket.avgMultiplier >= 1.35
+                          ? 'bg-rose-500'
+                          : 'bg-blue-400';
+                    return (
+                      <div
+                        key={bucket.hour}
+                        className={`flex-1 rounded-t ${color}`}
+                        style={{ height: `${Math.round(ratio * 100)}%` }}
+                        title={`${String(bucket.hour).padStart(2, '0')}:00 · ${bucket.avgMultiplier !== null ? `${bucket.avgMultiplier.toFixed(2)}×` : '—'}`}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
         {compactBuckets.length > 0 && (

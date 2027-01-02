@@ -36,6 +36,7 @@ import { verifyAntigravityEnvironment } from './environment.js';
 import { AntigravityProcessWorker } from './execution-worker.js';
 import { AntigravityQuotaRetryManager } from './quota-retry.js';
 import type { AntigravityWeeklyQuotaGuard } from './quota-guard.js';
+import type { AntigravityBurnRateTracker } from './burn-rate-tracker.js';
 import type { AntigravitySessionQuotaBudgetStore } from './session-quota-budget.js';
 import { AntigravitySubagentTracker, antigravitySubagentObservation } from './subagent-projection.js';
 import {
@@ -1031,9 +1032,10 @@ export class AntigravityDispatchAdapter implements SdkDispatchAdapter {
 export class AntigravityExecutionDriver extends SdkExecutionDriver<AntigravitySdkTurn> {
   constructor(options: Pick<SdkDriverOptions<AntigravitySdkTurn>, 'deadlineMs' | 'admissionReady' | 'canDispatch' | 'authorize' | 'changed' | 'startCompact' | 'compactTimeoutMs' | 'turnContext'> & {
     store: Pick<ConnectorUserStore, 'turns' | 'antigravityJournal' | 'antigravityTranscript'>;
+    burnTracker?: AntigravityBurnRateTracker | undefined;
     start: (execution: SdkExecution, text: string, projection: AntigravityProjection, context?: SdkTurnContext) => AntigravitySdkTurn;
   }) {
-    const { store } = options;
+    const { store, burnTracker } = options;
     super({
       ...options,
       journal: store.antigravityJournal,
@@ -1043,7 +1045,16 @@ export class AntigravityExecutionDriver extends SdkExecutionDriver<AntigravitySd
       start: (execution, text, changed, context) => options.start(execution, text, {
         project: (row, detail) => { store.antigravityTranscript.append(execution, row, text, detail); changed(); },
         stream: snapshot => { if (store.antigravityTranscript.updateStream(execution, snapshot)) changed(); },
-        metrics: sample => { if (store.antigravityJournal.recordMetrics(execution, sample)) changed(); },
+        metrics: sample => {
+          if (sample.usage && burnTracker) {
+            burnTracker.recordTurnUsage({
+              ...(sample.usage.inputTokens !== undefined ? { inputTokens: sample.usage.inputTokens } : {}),
+              ...(sample.usage.outputTokens !== undefined ? { outputTokens: sample.usage.outputTokens } : {}),
+              ...(sample.usage.cacheReadTokens !== undefined ? { cacheReadTokens: sample.usage.cacheReadTokens } : {}),
+            });
+          }
+          if (store.antigravityJournal.recordMetrics(execution, sample)) changed();
+        },
       }, context),
     });
   }
@@ -1073,6 +1084,7 @@ export type AntigravityOwnedOptions = {
   turnContext?: OwnedDriverOptions['turnContext'];
   projection?: Pick<DeckStore, 'upsertSession' | 'replaceMessages' | 'removeSession'>;
   quotaGuard?: AntigravityWeeklyQuotaGuard;
+  burnTracker?: AntigravityBurnRateTracker;
   sessionQuotaBudget?: AntigravitySessionQuotaBudgetStore;
 };
 export type AntigravityStarter = (execution: SdkExecution, text: string, projection: AntigravityProjection,
@@ -1099,6 +1111,7 @@ export class AntigravityOwnedRuntime extends SdkOwnedRuntime<'antigravity', Anti
     let wakeSession: ((key: string) => void) | undefined;
     let runtimeDriver: AntigravityExecutionDriver | undefined;
     const quotaGuard = options.quotaGuard;
+    const burnTracker = options.burnTracker;
     const sessionQuotaBudget = options.sessionQuotaBudget;
     const budgetWakeTimers = new Map<string, ReturnType<typeof setTimeout>>();
     const budgetPendingOps = new Map<string, Promise<void>>();
@@ -1270,6 +1283,11 @@ export class AntigravityOwnedRuntime extends SdkOwnedRuntime<'antigravity', Anti
                   });
                 },
               });
+            if (burnTracker && quotaGuard) {
+              void turn.finished.finally(() => {
+                burnTracker.notifyTurnFinished(() => quotaGuard.readUsageAndSnapshot().then(r => r.usage));
+              });
+            }
             if (sessionQuotaBudget && quotaGuard) {
               const turnModel = sessionModel(execution.key);
               void turn.finished.finally(() => {

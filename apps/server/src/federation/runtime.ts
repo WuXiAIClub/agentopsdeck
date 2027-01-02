@@ -23,6 +23,7 @@ import { createPeerRouteRegistry, createPeerSignatureVerifier, handleSignedPeerH
 import { createPublicationHandler, renewShares } from './peer-service.js';
 import { FederationNotebookMountStore, FederationNotebookStore } from './notebooks.js';
 import { NotebookChangeBus, createNotebookPeerHandlers } from './notebook-handlers.js';
+import { relayUpstreamSessionRequest } from './reshare-policy.js';
 import type { NotebookManagement } from './notebook-member-http.js';
 import { MAX_LEASE_MS } from './read-authority.js';
 import type { ImportManagement, ImportPeer, Management } from './member-http.js';
@@ -118,7 +119,8 @@ type RouteEntry = {
 };
 
 function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['publication']>, source: LocalPublication,
-  pairingStore: DynamicPairingStore, relayOrigin?: string) {
+  pairingStore: DynamicPairingStore, relayOrigin?: string,
+  relayDeps?: { mounts: MountStore; peers: readonly ImportPeer[] }) {
   if (!isIP(config.host) || !Number.isInteger(config.port) || config.port < 1 || config.port > 65535)
     throw Error('Invalid publication listener');
   const invites = new Invitations(db);
@@ -1313,6 +1315,31 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
             return res;
           },
           async resource(peer, target, input) {
+            const sourceEntry = aliases.sourceOf(peer.binding, target.resource.alias);
+            if (sourceEntry?.kind === 'mount') {
+              const upstreamPolicy = relayDeps?.mounts.provenance(sourceEntry.mountId);
+              const upstreamSource = relayDeps?.mounts.sources(peer.actor, sourceEntry.mountId)[0];
+              const upstreamPeer = upstreamSource && relayDeps?.peers.find(p => bindingKey(p.recipient.binding) === bindingKey(upstreamSource.binding));
+              if (!upstreamPolicy || !upstreamSource || !upstreamPeer) {
+                return { status: 403, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Reshare unavailable"}')) };
+              }
+              const relayRes = await relayUpstreamSessionRequest({
+                upstreamPolicy,
+                relayHubId: target.binding.hubId,
+                downstreamHubId: peer.actor.issuer,
+                upstreamGrantId: upstreamSource.grantId,
+                action: input.kind,
+                ...(input.query ? { subPath: input.query } : {}),
+                signal: input.signal,
+                dispatchUpstream: (path, sig) => upstreamPeer.dispatch(upstreamPeer.recipient, path, sig),
+                onRevoked: () => { owner.revoke(peer.binding, target.grantId); invites.retire(target.grantId); },
+              });
+              return {
+                status: relayRes.status,
+                contentType: relayRes.headers.get('content-type') || 'application/json',
+                body: new Uint8Array(await relayRes.arrayBuffer()),
+              };
+            }
             const key = resolveTargetKey(peer, target);
             if (!key || workers.has(key) || (input.method !== 'GET' && !hasNativeCollab) || !source.hubProxy) {
               return { status: 404, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Unavailable"}')) };
@@ -1756,7 +1783,7 @@ export async function startFederation(options: NonNullable<ServerConfig['federat
       const relayOrigin = rawRelayOrigin && /^https:\/\//.test(rawRelayOrigin)
         ? new URL(rawRelayOrigin).origin
         : undefined;
-      publisher = preparePublisher(db, publish, source, pairingStore, relayOrigin);
+      publisher = preparePublisher(db, publish, source, pairingStore, relayOrigin, { mounts, peers });
       const server = publisher.server;
       await new Promise<void>((resolve, reject) => {
         server.once('error', reject);

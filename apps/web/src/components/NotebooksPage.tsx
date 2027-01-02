@@ -77,7 +77,18 @@ export function NotebooksPage({
   useEffect(() => {
     const controller = new AbortController();
     void loadFederatedNotebooks(controller.signal);
-    return () => controller.abort();
+    const onOpenFed = (event: Event) => {
+      const mountId = (event as CustomEvent<{ mountId?: string }>).detail?.mountId;
+      if (typeof mountId === 'string' && mountId) {
+        setSharedOpen(true);
+        setSelected({ kind: 'federated', mountId });
+      }
+    };
+    window.addEventListener('aod:open-federated-notebook', onOpenFed);
+    return () => {
+      controller.abort();
+      window.removeEventListener('aod:open-federated-notebook', onOpenFed);
+    };
   }, [loadFederatedNotebooks]);
 
   const handleAcceptFedInvitation = async (inv: FederatedNotebookInvitation) => {

@@ -1,5 +1,17 @@
 /** English source keys are the fallback. Never pass user content as a key. */
 export const chinese = {
+  'Direct session creation enabled.': '已允许对端按需创建新会话。',
+  'Direct session creation disabled.': '已关闭对端按需创建新会话。',
+  'Allow direct session creation (quota limited)': '允许对端创建新会话（受配额限制）',
+  'Runtime CLI update request failed.': '底层 Agent CLI 更新请求失败。',
+  'Agent CLI updates': '底层 Agent CLI 更新',
+  'Update codex, ghcp, and agy via official package managers when idle.': '空闲时通过官方方式更新 codex、ghcp 与 agy。',
+  'Check': '检查',
+  'Auto-update when idle (every {hours}h)': '空闲时自动更新（每 {hours} 小时）',
+  '24h burn trend': '24 小时消耗趋势',
+  'Calibrated ({blocks} blocks)': '已校准（{blocks} 组样本）',
+  'Needs 6 active blocks': '至少需要 6 组活跃样本',
+  'Open notebook': '打开笔记本',
   'External account usage detected': '检测到其他设备或外部额度消耗',
   'Good time · Low burn': '推荐时段 · 低消耗',
   'Fast burn': '消耗偏快',
