@@ -5,7 +5,9 @@ import { X } from 'lucide-react';
 import { api, recoveryScope, subscribeRecoveryScope } from '../api';
 import { sessionPreviewCache, previewKey, previewActivityVersion, PREVIEW_REFRESH_MS } from '../lib/session-preview-cache';
 import { displayTitle, writeHashRoute } from '../lib/session-utils';
+import { assistantDisplayText } from '../lib/assistant-output';
 import { useI18n } from '../lib/i18n';
+import { CompactMarkdown } from './CompactMarkdown';
 const LazyQuickSessionMessage = lazy(() => import('./QuickSessionMessage').then(module => ({ default: module.QuickSessionMessage })));
 const QuickSessionMessage = (props: React.ComponentProps<typeof LazyQuickSessionMessage>) => <Suspense fallback={null}><LazyQuickSessionMessage {...props} /></Suspense>;
 import { currentSessionCardDrag } from '../lib/session-card-drag';
@@ -89,9 +91,13 @@ function SessionPeek({ session, completion = false, onClose, onBusyChange, style
       <button type="button" aria-label={t('Close preview')} onClick={onClose}><X size={16} /></button></header>
     <div className="session-peek-messages" aria-busy={loading}>
       {loading && !messages.length && !summary && <p role="status">{t('Reading latest messages…')}</p>}
-      {summary && <div className="session-peek-message"><small>{t('Last known summary')}</small><p>{summary}</p></div>}
+      {summary && <div className="session-peek-message"><small>{t('Last known summary')}</small><CompactMarkdown text={summary} /></div>}
       {!loading && !error && !messages.length && !summary && <p>{t('No recent messages')}</p>}
-      {messages.map(message => <div className={`session-peek-message is-${message.role}`} key={message.id}><small>{t(message.role === 'user' ? 'You' : 'Agent')}</small><p>{String(message.text ?? '')}</p></div>)}
+      {messages.map(message => {
+        const text = message.role === 'assistant' ? assistantDisplayText(message) : String(message.text ?? '').trim();
+        if (!text) return null;
+        return <div className={`session-peek-message is-${message.role}`} key={message.id}><small>{t(message.role === 'user' ? 'You' : 'Agent')}</small><CompactMarkdown text={text} /></div>;
+      })}
       {error && <button type="button" onClick={() => setAttempt(value => value + 1)}>{t('Preview unavailable · retry')}</button>}
     </div>
     {!session.archived && <QuickSessionMessage inline session={session} onClose={onClose} onAccepted={() => setAttempt(value => value + 1)} onBusyChange={busyChange} />}

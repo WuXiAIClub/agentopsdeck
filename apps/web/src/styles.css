@@ -10855,6 +10855,128 @@ body:fullscreen {
   text-overflow: ellipsis;
 }
 
+.os-desktop-toast-body {
+  font-size: 11.5px;
+  line-height: 1.38;
+  color: #cbd5e1;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.os-notification-item-body {
+  font-size: 11.5px;
+  line-height: 1.42;
+  color: #cbd5e1;
+  word-break: break-word;
+}
+
+.os-desktop-shell.color-mode-light .os-desktop-toast-body,
+.os-desktop-shell.color-mode-light .os-notification-item-body {
+  color: #334155;
+}
+
+/* Lightweight side-effect-free CompactMarkdown */
+.compact-md {
+  font-size: inherit;
+  line-height: 1.45;
+  color: inherit;
+  word-break: break-word;
+}
+.compact-md.is-inline {
+  display: inline;
+}
+.compact-md-p,
+.compact-md-h {
+  margin: 0 0 0.25rem;
+}
+.compact-md-p:last-child,
+.compact-md-h:last-child,
+.compact-md-list:last-child,
+.compact-md-pre:last-child,
+.compact-md-quote:last-child {
+  margin-bottom: 0;
+}
+.compact-md-h {
+  font-weight: 700;
+}
+.compact-md-inline-p,
+.compact-md-inline-h,
+.compact-md-inline-list,
+.compact-md-inline-li,
+.compact-md-inline-quote {
+  display: inline;
+}
+.compact-md-list {
+  margin: 0 0 0.25rem;
+  padding-left: 1.1rem;
+  list-style: disc;
+}
+.compact-md-list.is-ordered {
+  list-style: decimal;
+}
+.compact-md-code {
+  padding: 0.05rem 0.28rem;
+  border-radius: 4px;
+  background: rgba(148, 163, 184, 0.22);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.9em;
+}
+.compact-md-pre {
+  margin: 0 0 0.25rem;
+  padding: 0.4rem 0.55rem;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.45);
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.88em;
+}
+.os-desktop-shell.color-mode-light .compact-md-pre,
+.session-peek-message .compact-md-pre {
+  background: rgba(15, 23, 42, 0.06);
+}
+.compact-md-quote {
+  margin: 0 0 0.25rem;
+  padding-left: 0.55rem;
+  border-left: 2px solid rgba(148, 163, 184, 0.55);
+  opacity: 0.9;
+}
+.compact-md-hr {
+  margin: 0.35rem 0;
+  border: 0;
+  border-top: 1px solid rgba(148, 163, 184, 0.28);
+}
+.compact-md-link {
+  color: #38bdf8;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.os-desktop-shell.color-mode-light .compact-md-link,
+.session-peek-message .compact-md-link {
+  color: #2563eb;
+}
+.compact-md-image {
+  opacity: 0.78;
+  font-style: italic;
+}
+.compact-md-table-wrap {
+  overflow-x: auto;
+  margin-bottom: 0.25rem;
+}
+.compact-md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92em;
+}
+.compact-md-table th,
+.compact-md-table td {
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  padding: 0.15rem 0.35rem;
+  text-align: left;
+}
+
 .os-desktop-toast-close {
   padding: 4px;
   border: 0;
@@ -16932,6 +17054,28 @@ html[data-color-mode="dark"] .session-custom-color {
   letter-spacing: 0.03em;
   text-transform: lowercase;
   color: #475569;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.markdown-code-block-lines {
+  font-style: normal;
+  font-weight: 500;
+  font-size: 10px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #64748b;
+  opacity: 0.9;
+}
+.markdown-code-block-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.markdown-code-block.is-collapsed .markdown-code-block-header {
+  border-bottom: 0;
 }
 .markdown-code-copy-btn {
   display: inline-flex;
@@ -16983,6 +17127,9 @@ html[data-color-mode="dark"] .session-custom-color {
 }
 :is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) .markdown-code-block-lang {
   color: #94a3b8;
+}
+:is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) .markdown-code-block-lines {
+  color: #64748b;
 }
 :is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) .markdown-code-copy-btn {
   background: rgba(15, 23, 42, 0.75);
@@ -20118,6 +20265,25 @@ html[data-color-mode="dark"] .aod-orch-card:not(.is-on-user) .aod-orch-chip-stat
   min-width: 18px;
   padding: 0;
   margin-left: 4px;
+}
+
+.desktop-tool-ellipsis-btn.is-error {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(254, 242, 242, 0.96);
+  color: #b91c1c;
+}
+
+.desktop-tool-ellipsis-btn.is-error:hover,
+.desktop-tool-ellipsis-btn.is-error:focus-visible {
+  background: rgba(254, 226, 226, 0.98);
+  border-color: rgba(220, 38, 38, 0.6);
+  color: #991b1b;
+}
+
+html[data-color-mode="dark"] .desktop-tool-ellipsis-btn.is-error {
+  border-color: rgba(248, 113, 113, 0.45);
+  background: rgba(127, 29, 29, 0.4);
+  color: #fca5a5;
 }
 
 .desktop-tool-ellipsis-btn:hover,

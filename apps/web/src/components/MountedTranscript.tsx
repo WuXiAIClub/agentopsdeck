@@ -8,6 +8,7 @@ import { DesktopMessageWithTools, DesktopToolTimeline, MarkdownText, MessageRead
 import { FederatedNativeComposer, type FederatedAttachment } from './FederatedNativeComposer';
 import { MountedSessionControls } from './MountedSessionControls';
 import { SessionHubAutoScrollContext } from './AutoScrollControl';
+import { SessionCodePreviewContext, useSessionCodePreviewProvider } from '../lib/code-preview-collapse';
 import { Button } from './ui/button';
 
 type Client = Awaited<ReturnType<typeof openMountedSessions>>;
@@ -568,8 +569,9 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
       ? snapshot.session.activeModel
       : undefined;
   const loaded = Boolean(snapshot || page);
+  const codePreviewState = useSessionCodePreviewProvider(id, 'mounted');
 
-  return <ToolDetailFetcherContext.Provider value={fetchToolDetail}>
+  return <SessionCodePreviewContext.Provider value={codePreviewState}><ToolDetailFetcherContext.Provider value={fetchToolDetail}>
     <div
       data-font-area={desktop ? 'chat' : undefined}
       className={desktop ? 'desktop-session-frame relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden text-sm' : 'max-h-96 overflow-auto border-l-2 pl-3 text-sm'}
@@ -702,5 +704,5 @@ function ScopedTranscript({ epoch, id, desktop }: { epoch: number; id: string; d
         />
       )}
     </div>
-  </ToolDetailFetcherContext.Provider>;
+  </ToolDetailFetcherContext.Provider></SessionCodePreviewContext.Provider>;
 }

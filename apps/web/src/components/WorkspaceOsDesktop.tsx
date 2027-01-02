@@ -76,6 +76,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useVisibleSessions } from '../lib/visible-sessions';
+import { CompactMarkdown } from './CompactMarkdown';
 import {
   buildDesktopIcons,
   computeCascadeWindowGeometry,
@@ -1121,10 +1122,11 @@ export default function WorkspaceOsDesktop({
           rawTitle && rawTitle !== s.sessionKey && !rawTitle.startsWith('agent:')
             ? rawTitle
             : s.sessionKey.split(':').pop()?.slice(0, 24) || s.sessionKey;
+        const snippet = s.recent?.replace(/\s+/g, ' ').trim().slice(0, 180);
         pushDesktopNotification({
           kind: 'session-completed',
           title: t('Session task completed'),
-          body: `${displayTitle} — ${t('Reply ready to view')}`,
+          body: snippet ? `${displayTitle} — ${snippet}` : `${displayTitle} — ${t('Reply ready to view')}`,
           sessionKey: s.sessionKey,
           showToast: true,
         });
@@ -8999,7 +9001,7 @@ export default function WorkspaceOsDesktop({
                           })}
                         </small>
                       </div>
-                      <p>{item.body}</p>
+                      <CompactMarkdown text={item.body} className="os-notification-item-body" />
                     </div>
                     <button
                       type="button"
@@ -9055,7 +9057,7 @@ export default function WorkspaceOsDesktop({
               </div>
               <div className="os-desktop-toast-text">
                 <strong>{toast.title}</strong>
-                <span>{toast.body}</span>
+                <CompactMarkdown text={toast.body} inline className="os-desktop-toast-body" />
               </div>
               <button
                 type="button"

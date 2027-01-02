@@ -60,7 +60,9 @@ const UnlockScreen = (props: React.ComponentProps<typeof LazyUnlockScreen>) => <
 import { DesktopComposerDock } from './components/DesktopComposerDock';
 import { ScheduledMessageButton, ScheduledMessagesBar, useSessionScheduledMessages } from './components/ScheduledMessageControls';
 import { ToolChainVerbosityControl } from './components/ToolChainVerbosityControl';
-import { QuickShareSessionDialog, isFederationShareEnabled } from './components/QuickShareSessionDialog';
+import { isFederationShareEnabled } from './lib/federation-share';
+const LazyQuickShareSessionDialog = lazy(() => import('./components/QuickShareSessionDialog').then(module => ({ default: module.QuickShareSessionDialog })));
+const QuickShareSessionDialog = (props: React.ComponentProps<typeof LazyQuickShareSessionDialog>) => <Suspense fallback={null}><LazyQuickShareSessionDialog {...props} /></Suspense>;
 import { confirmAction } from './components/ui/confirm';
 import { editText } from './components/ui/edit-text';
 import { WorkspacePreferencesProvider, useWorkspacePreferences, useSessionTone } from './components/WorkspacePreferences';
@@ -200,6 +202,8 @@ import { useHoverReveal } from './lib/use-hover-reveal';
 const LazyQuickSessionMessage = lazy(() => import('./components/QuickSessionMessage').then(module => ({ default: module.QuickSessionMessage })));
 const QuickSessionMessage = (props: React.ComponentProps<typeof LazyQuickSessionMessage>) => <Suspense fallback={null}><LazyQuickSessionMessage {...props} /></Suspense>;
 import { AutoScrollControl, SessionHubAutoScrollContext } from './components/AutoScrollControl';
+import { CodePreviewCollapseButton } from './components/CodePreviewCollapseControl';
+import { SessionCodePreviewContext, useSessionCodePreviewProvider } from './lib/code-preview-collapse';
 import { SessionIdentityRow } from './components/ConnectorMark';
 const LazyBrowserSettings = lazy(() => import('./components/BrowserSettings').then(module => ({ default: module.BrowserSettings })));
 const BrowserSettings = () => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyBrowserSettings /></Suspense>;
@@ -3064,6 +3068,7 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
   const [hasMessagesBelow, setHasMessagesBelow] = useState(false);
   const [localAutoScrollEnabled, setLocalAutoScrollEnabled] = useState(true);
   const autoScrollEnabled = hubAutoScroll ? hubAutoScroll.enabled : localAutoScrollEnabled;
+  const codePreviewState = useSessionCodePreviewProvider(session.sessionKey);
   const [deliveryMode, setDeliveryModeState] = useState<SendDeliveryMode>(() => defaultDeliveryMode(session));
   const [voiceState, setVoiceState] = useState<VoiceState>(() => getVoiceUnavailableReason() ? 'unsupported' : 'idle');
   usePageRefreshGuard(() => !sending && !uploads.isPreparing() && !pendingMedia.length && voiceState !== 'listening');
@@ -3557,7 +3562,7 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
     {hasMessagesBelow ? <button type="button" className="newer-messages-pill" onClick={() => scrollToBottom('auto', true)} aria-label={tr("Jump to latest messages")}>{tr('New messages below')} ↓</button> : null}
   </div></ToolDetailCacheContext.Provider>, [desktopDetailCache, finalReply, inputMapJumpId, jumpToInputMessage, COMPOSER_MAX_MESSAGE_CHARS, tr, activeSearchMessageId, autoScrollEnabled, conversationMessages.length, desktopRenderItems, desktopVisibleMessages, hasMessagesBelow, historyLoading, loadOlderMessagesNow, messages, renderedMessages, olderHistoryAvailable, olderHistoryTotal, serverHiddenCount, syncError, messagesLoading, messagesRefreshing, onLoadMoreHistory, onSent, renderedScrollKey, searchMatchIds, displaySession, queueActive, queueDraft, setQueueDraft, desktopQueueControls, handleDesktopMediaLoad]);
 
-  return <section data-font-area="chat" className="desktop-session-frame flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-[1.4rem] border border-white/70 bg-white/64 md:rounded-[1.6rem] xl:rounded-[2rem]">
+  return <SessionCodePreviewContext.Provider value={codePreviewState}><section data-font-area="chat" className="desktop-session-frame flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-[1.4rem] border border-white/70 bg-white/64 md:rounded-[1.6rem] xl:rounded-[2rem]">
     <PaneStatusControls>
       <PaneStatus label={presentation.label} state={presentation.state}>
         <dl className="pane-context-identity">
@@ -3576,6 +3581,7 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
       {session.source === 'codex' ? <SessionSkills caption key={`skills:${recoveryScope()}:${session.sessionKey}`} sessionKey={session.sessionKey} /> : null}
       {session.source === 'codex' ? <SessionSharing key={`${recoveryScope()}:${session.sessionKey}`} sessionKey={session.sessionKey} placement="toolbar" /> : null}
       {isFederationShareEnabled() ? <QuickSharePaneButton session={session} /> : null}
+      <CodePreviewCollapseButton priority={52} />
       <AutoScrollControl enabled={autoScrollEnabled} onChange={toggleAutoScroll} />
       <SessionHandoffButton caption key={`handoff:${recoveryScope()}:${session.sessionKey}`} session={session} messages={conversationMessages} deliveryMode={deliveryMode} maxMessageChars={COMPOSER_MAX_MESSAGE_CHARS} onError={setSendError} />
       <button type="button" data-caption-priority={30} className="pane-compact-control" disabled={compacting || isSessionBusy(session) || !sessionRuntimeUi(session).compact}
@@ -3715,7 +3721,7 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
         await submitMessage();
       }}
     />
-  </section>;
+  </section></SessionCodePreviewContext.Provider>;
 }
 
 function mobileSavedSessionStorageKey() {
@@ -4369,6 +4375,7 @@ function SessionDetail({ syncError, olderHistoryError, maxMessageChars, session,
   useMessageRetryUpdates(session.sessionKey, setOptimisticMessages, onSent);
   const [hasMessagesBelow, setHasMessagesBelow] = useState(false);
   const [autoScrollEnabled, setAutoScrollEnabled] = useState(true);
+  const codePreviewState = useSessionCodePreviewProvider(session.sessionKey);
   const [deliveryMode, setDeliveryModeState] = useState<SendDeliveryMode>(() => defaultDeliveryMode(session));
   const [messageSearch, setMessageSearch] = useState('');
   const [activeSearchIndex, setActiveSearchIndex] = useState(0);
@@ -4885,7 +4892,7 @@ function SessionDetail({ syncError, olderHistoryError, maxMessageChars, session,
   const syncIssueLabel = sessionSyncIssueLabel(session, syncError);
   const isTransientMobileSyncIssue = syncIssueLabel === 'Latest messages unavailable';
 
-  return <main className="mobile-session-detail-shell flex flex-col bg-slate-100 text-slate-950 sm:mx-auto sm:max-w-[540px]">
+  return <SessionCodePreviewContext.Provider value={codePreviewState}><main className="mobile-session-detail-shell flex flex-col bg-slate-100 text-slate-950 sm:mx-auto sm:max-w-[540px]">
     <header data-session-state={presentation.state} title={isTransientMobileSyncIssue ? tr(syncIssueLabel) : undefined} style={{ borderTop: `3px solid ${isTransientMobileSyncIssue ? '#f59e0b' : tone.accent}` }} className={cn("session-state-header sticky top-0 z-20 border-b px-2.5 pb-1 pt-[max(4px,env(safe-area-inset-top))] backdrop-blur transition-colors", isTransientMobileSyncIssue ? "border-amber-200/80 bg-amber-50/90" : "border-white/70 bg-white/95")}>
       {syncIssueLabel && !isTransientMobileSyncIssue ? <HistorySyncIssue label={syncIssueLabel} detail={syncError ?? session.runtime?.reason} onRetry={onSent} /> : null}
       {olderHistoryError && onLoadMoreHistory ? <HistorySyncIssue label="Older messages unavailable" detail={olderHistoryError} onRetry={async () => { await onLoadMoreHistory(); }} /> : null}
@@ -4899,6 +4906,7 @@ function SessionDetail({ syncError, olderHistoryError, maxMessageChars, session,
         {session.source === 'codex' ? <SessionAutomationControl key={`automation:${recoveryScope()}:${session.sessionKey}`} sessionKey={session.sessionKey} /> : null}
         {['codex', 'claude-code', 'ghcp'].includes(session.agentId ?? '') ? <SessionGuidanceControl key={`guidance:${recoveryScope()}:${session.sessionKey}`} sessionKey={session.sessionKey} /> : null}
         {['codex', 'claude-code', 'ghcp', 'antigravity'].includes(session.agentId ?? '') ? <SessionTokenUsage sessionKey={session.sessionKey} caption /> : null}
+        <CodePreviewCollapseButton priority={52} />
         <AutoScrollControl enabled={autoScrollEnabled} onChange={toggleAutoScroll} />
         <Button
           type="button"
@@ -5072,7 +5080,7 @@ function SessionDetail({ syncError, olderHistoryError, maxMessageChars, session,
       {maxMessageChars !== undefined && COMPOSER_MAX_MESSAGE_CHARS < MAX_MESSAGE_CHARS ? <p className="text-xs text-slate-500" role="status">{tr('This Connector currently allows {limit} characters. Upgrade it to support longer messages.', { limit: formatNumber(COMPOSER_MAX_MESSAGE_CHARS) })}</p> : null}
       {mobileMessageTooLong ? <div className="px-1 text-[0.66rem] font-semibold text-red-600" role="status">{tr("Message is too long:")}{formatNumber(text.length)}/{formatNumber(COMPOSER_MAX_MESSAGE_CHARS)}</div> : null}
     </form>
-  </main>;
+  </main></SessionCodePreviewContext.Provider>;
 }
 
 

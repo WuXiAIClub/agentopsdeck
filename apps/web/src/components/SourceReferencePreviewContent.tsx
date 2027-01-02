@@ -9,6 +9,7 @@ import { isMarkdownFile, MarkdownFile } from './MarkdownFile';
 import { observeOnceVisible } from '../lib/observe-once';
 import { observePreviewRetention } from '../lib/observe-preview-retention';
 import { NarrowSourcePreview } from './NarrowSourcePreview';
+import { useCodePreviewCollapse } from '../lib/code-preview-collapse';
 
 /** Phrasing elements keep cards valid inside Markdown paragraphs/list items. */
 export function SourceReferencePreview(props: {
@@ -38,8 +39,10 @@ function InlineSourceReferencePreview({ reference, media, children, deferApprova
 }) {
   const { t: tr } = useI18n();
   const root = useRef<HTMLSpanElement>(null);
+  const bulkCollapse = useCodePreviewCollapse();
+  const bulkGenerationRef = useRef(bulkCollapse.generation);
   const [visible, setVisible] = useState(false), [expanded, setExpanded] = useState(false), [details, setDetails] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => bulkCollapse.collapsed);
   const [compactCode, setCompactCode] = useState(false);
   const [approving, setApproving] = useState(false), [approvalError, setApprovalError] = useState('');
   const key = sourcePreviewCacheKey(window.location.origin, apiBaseUrl(), recoveryScope(), media?.url, reference.path, reference.line);
@@ -90,6 +93,12 @@ function InlineSourceReferencePreview({ reference, media, children, deferApprova
       requestAnimationFrame(restore);
     }
   }, [preview, expanded, collapsed]);
+  useEffect(() => {
+    if (bulkGenerationRef.current === bulkCollapse.generation) return;
+    bulkGenerationRef.current = bulkCollapse.generation;
+    pendingRestoreRef.current = preserveScrollAnchor(320);
+    setCollapsed(bulkCollapse.collapsed);
+  }, [bulkCollapse.collapsed, bulkCollapse.generation, preserveScrollAnchor]);
   const approval = async (approve: boolean) => {
     if (!media || !key || approving || (approve && !canApprove)) return;
     const scope = recoveryScope();

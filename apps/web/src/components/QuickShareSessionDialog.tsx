@@ -7,10 +7,7 @@ import { useI18n } from '../lib/i18n';
 import { displayTitle } from '../lib/session-utils';
 import { Button } from './ui/button';
 
-export function isFederationShareEnabled(): boolean {
-  return typeof document !== 'undefined'
-    && Boolean(document.querySelector('meta[name="aod-federation-import"][content="enabled"]'));
-}
+export { isFederationShareEnabled } from '../lib/federation-share';
 
 type RecipientOption = { binding: string; hub: string; subject: string; label?: string };
 

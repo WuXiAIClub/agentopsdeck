@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, RefreshCcw, Share2, X } from 'lucide-react';
 import { openMountedSessions, recoveryEpoch, recoveryScope, subscribeRecoveryScope } from '../api';
 import type { InboxInvitation } from '../lib/mounted-sessions';
-import { isFederationShareEnabled } from './QuickShareSessionDialog';
+import { isFederationShareEnabled } from '../lib/federation-share';
 import { useI18n } from '../lib/i18n';
 import { Button } from './ui/button';
 
