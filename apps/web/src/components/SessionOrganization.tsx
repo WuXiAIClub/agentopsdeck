@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ChevronRight, Pin, RotateCcw, MoreHorizontal, Pencil, ArrowUp, ArrowDown, Trash2 } from 'lucide-react';
 import { ActionMenu } from './ui/action-menu';
 import { validSessionTags, type SessionSummary } from '@agentopsdeck/shared';
+const LazySessionIconPicker = React.lazy(() => import('./SessionIconPicker').then(module => ({ default: module.SessionIconPicker })));
 import { useWorkspacePreferences, updateSessionStyle, WorkspacePreferenceNotice } from './WorkspacePreferences';
 import { moveWorkspaceSession, reorderWorkspaceSession, moveWorkspaceGroup, removeWorkspaceGroup } from '../lib/workspace-organization';
 import { useI18n } from '../lib/i18n';
@@ -37,6 +38,17 @@ export function SessionOrganizationActions({ sessionKey }: { sessionKey: string 
         <label className="session-custom-color" title={t('Custom color')}><span>+</span><input name="sessionorganization-input-1" type="color" aria-label={t('Custom color')} value={customColor} onChange={event => { const color = event.target.value; setCustomColor(color); void change(current => updateSessionStyle(current, sessionKey, { color })); }} /></label>
         <button type="button" className="session-color-auto" title={t('Automatic color')} aria-label={t('Automatic color')} aria-pressed={!style?.color} onClick={() => void change(current => { if (current.sessions[sessionKey]) delete current.sessions[sessionKey]!.color; return current; })}><RotateCcw size={12} /></button>
       </div>
+      <React.Suspense fallback={null}>
+        <LazySessionIconPicker
+          sessionKey={sessionKey}
+          style={style}
+          onSelectIcon={icon => void change(current => updateSessionStyle(current, sessionKey, { icon }))}
+          onClearIcon={() => void change(current => {
+            if (current.sessions[sessionKey]) delete current.sessions[sessionKey]!.icon;
+            return current;
+          })}
+        />
+      </React.Suspense>
       <label className="session-group-select">{t('Move to group')}
         <select name="sessionorganization-select-2" value={style?.groupId ?? ''} onChange={event => { const id = event.target.value || undefined; void change(current => moveWorkspaceSession(current, sessionKey, id)); }}>
           <option value="">{t('Ungrouped')}</option>{value.groups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}

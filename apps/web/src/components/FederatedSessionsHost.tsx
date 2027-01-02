@@ -11,6 +11,8 @@ import { useMessageHistory } from '../lib/use-message-history';
 import { FEDERATED_MSG_CACHE_LIMIT, mergeFederatedSessionsState, selectMessagesToCache } from '../lib/federated-sessions-merge';
 import { DesktopMessageWithTools, DesktopToolTimeline, ToolDetailFetcherContext, desktopMessageItems } from './messages';
 import { SessionCodePreviewContext, useSessionCodePreviewProvider } from '../lib/code-preview-collapse';
+import { SessionAreaContextMenu } from './SessionAreaContextMenu';
+import { editText } from './ui/edit-text';
 
 function hasTextSelectionInside(container: HTMLElement | null): boolean {
   if (!container) return false;
@@ -782,10 +784,37 @@ function RemoteSessionPane({
   ]);
 
   const codePreviewState = useSessionCodePreviewProvider(session.sessionKey, binding);
+  const frameRef = useRef<HTMLDivElement>(null);
   return (
     <SessionCodePreviewContext.Provider value={codePreviewState}>
     <ToolDetailFetcherContext.Provider value={fetchDetail}>
-      <div data-font-area="chat" className="desktop-session-frame relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden text-sm">
+      <div ref={frameRef} data-font-area="chat" className="desktop-session-frame relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden text-sm">
+        <SessionAreaContextMenu
+          containerRef={frameRef}
+          session={session}
+          onOpenModel={() => frameRef.current?.dispatchEvent(new Event('agentopsdeck:session-model'))}
+          onOpenSearch={() => frameRef.current?.dispatchEvent(new Event('agentopsdeck:session-search'))}
+          onCompact={canCompact ? () => void sendAction('compact') : undefined}
+          compactDisabled={controlBusy || running}
+          onRefresh={triggerBurstRefresh}
+          onRename={() => {
+            const scope = recoveryScope();
+            if (!scope) return;
+            editText({
+              title: t('Rename session'),
+              initial: session.title ?? '',
+              maxLength: 200,
+              onSave: async nextTitle => {
+                const trimmed = nextTitle.trim();
+                if (!trimmed) return;
+                await api.updateSettings(session.sessionKey, { title: trimmed }, crypto.randomUUID(), scope);
+                triggerBurstRefresh();
+              },
+            });
+          }}
+          autoScrollEnabled={autoScrollEnabled}
+          onToggleAutoScroll={hubAutoScroll?.toggle}
+        />
         <RemoteSessionControls
           api={api}
           binding={binding}

@@ -1,4 +1,4 @@
-import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type DragEvent as ReactDragEvent, type ReactNode } from 'react';
+import { lazy, memo, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent as ReactMouseEvent, type DragEvent as ReactDragEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { SessionSummary } from '@agentopsdeck/shared';
 import {
@@ -34,7 +34,9 @@ import {
 import { openMountedSessions, recoveryEpoch, recoveryScope } from '../api';
 import type { MountedSession } from '../lib/mounted-sessions';
 import { FederatedBindingContext } from '../lib/federated-scope';
-import { QuickShareSessionDialog, isFederationShareEnabled } from './QuickShareSessionDialog';
+import { isFederationShareEnabled } from '../lib/federation-share';
+const LazyQuickShareSessionDialog = lazy(() => import('./QuickShareSessionDialog').then(module => ({ default: module.QuickShareSessionDialog })));
+const QuickShareSessionDialog = (props: ComponentProps<typeof LazyQuickShareSessionDialog>) => <Suspense fallback={null}><LazyQuickShareSessionDialog {...props} /></Suspense>;
 import { readCardConfig, writeCardConfig, type SyncedCardConfig } from '../lib/card-config-sync';
 import { SessionHubAutoScrollContext } from './AutoScrollControl';
 import { Transcript } from './MountedTranscript';
@@ -56,6 +58,7 @@ import {
 } from '../lib/session-hub-list';
 import { useWorkspacePreferences, WorkspacePreferenceNotice } from './WorkspacePreferences';
 import { SessionOrganizationActions } from './SessionOrganization';
+import { SessionAvatarIcon } from './SessionAvatarIcon';
 import { PaneToolbarScope } from './PaneToolbar';
 import { CaptionOverflow } from './CaptionOverflow';
 import { CaptionIconButton } from './CaptionIconButton';
@@ -88,6 +91,7 @@ type HubContextMenuState =
   | { kind: 'blank'; x: number; y: number };
 
 const dragType = sessionCardDragType;
+const groupDragType = 'application/x-agentopsdeck-group';
 
 function storageKeyFor(scope: string, cardId: string, suffix: string) {
   return `agentopsdeck.session-hub:${JSON.stringify([scope || 'default', cardId, suffix])}`;
@@ -777,6 +781,8 @@ export default function WorkspaceSessionHub({
   );
   const [contextMenu, setContextMenu] = useState<HubContextMenuState>();
   const [dragOverGroup, setDragOverGroup] = useState<string>();
+  const [dragOverItem, setDragOverItem] = useState<{ key: string; after: boolean }>();
+  const [dragOverGroupReorder, setDragOverGroupReorder] = useState<string>();
   const [collapsedOverrides, setCollapsedOverrides] = useState<Record<string, boolean>>({});
   const collapsedOverridesRef = useRef(collapsedOverrides);
   collapsedOverridesRef.current = collapsedOverrides;
@@ -1113,7 +1119,19 @@ export default function WorkspaceSessionHub({
   const handleDropOnGroup = useCallback((event: ReactDragEvent<HTMLElement>, groupId?: string, beforeKey?: string) => {
     endSessionCardDrag();
     setDragOverGroup(undefined);
-    if (!prefsReady || prefsSaving || !event.dataTransfer.types.includes(dragType)) return;
+    setDragOverItem(undefined);
+    setDragOverGroupReorder(undefined);
+    if (!prefsReady || prefsSaving) return;
+    if (event.dataTransfer.types.includes(groupDragType)) {
+      const draggedGroupId = event.dataTransfer.getData(groupDragType);
+      if (draggedGroupId && groupId && draggedGroupId !== groupId) {
+        event.preventDefault();
+        event.stopPropagation();
+        void changePreferences(current => moveWorkspaceGroup(current, draggedGroupId, groupId));
+      }
+      return;
+    }
+    if (!event.dataTransfer.types.includes(dragType)) return;
     const key = event.dataTransfer.getData(dragType);
     if (!key || key === beforeKey || !sessions.some(session => session.sessionKey === key)) return;
     event.preventDefault();
@@ -1152,7 +1170,7 @@ export default function WorkspaceSessionHub({
       : t('Multi-session switcher');
   const cardTitle = customTitle || defaultCardTitle;
 
-  const renderSessionItem = (session: SessionSummary, groupId?: string) => {
+  const renderSessionItem = (session: SessionSummary, groupId?: string, orderedGroupSessions?: readonly SessionSummary[], itemIndex = -1) => {
     const status = effectiveSessionStatus(session);
     const isRunning = status === 'running' || hasQueueBlockingRun(session);
     const isWaiting = status === 'waiting';
@@ -1160,7 +1178,13 @@ export default function WorkspaceSessionHub({
     const isUnread = Boolean(completedSessionKeys?.has(session.sessionKey));
     const isActive = !activeMounted && activeSession?.sessionKey === session.sessionKey;
     const runtimeLabel = session.sessionRef?.runtimeId || session.agentId || session.source || t('Session');
-    const customColor = preferences.sessions[session.sessionKey]?.color;
+    const stylePref = preferences.sessions[session.sessionKey];
+    const customColor = stylePref?.color;
+    const customIcon = stylePref?.icon;
+    const visualStatus = isRunning ? 'running' : isWaiting ? 'waiting' : isFailed ? 'failed' : isUnread ? 'unread' : status;
+    const dropIndicatorClass = dragOverItem?.key === session.sessionKey
+      ? (dragOverItem.after ? ' is-drop-after' : ' is-drop-before')
+      : '';
     return (
       <button
         key={session.sessionKey}
@@ -1174,19 +1198,42 @@ export default function WorkspaceSessionHub({
           event.dataTransfer.effectAllowed = 'move';
           beginSessionCardDrag(session.sessionKey);
         }}
-        onDragEnd={() => { endSessionCardDrag(); setDragOverGroup(undefined); }}
+        onDragEnd={() => { endSessionCardDrag(); setDragOverGroup(undefined); setDragOverItem(undefined); setDragOverGroupReorder(undefined); }}
         onDragOver={event => {
           if (prefsReady && !prefsSaving && event.dataTransfer.types.includes(dragType)) {
             event.preventDefault();
+            event.stopPropagation();
+            event.dataTransfer.dropEffect = 'move';
+            const rect = event.currentTarget.getBoundingClientRect();
+            const after = event.clientY > rect.top + rect.height / 2;
+            setDragOverItem(prev => prev?.key === session.sessionKey && prev.after === after ? prev : { key: session.sessionKey, after });
           }
         }}
-        onDrop={event => handleDropOnGroup(event, groupId, session.sessionKey)}
-        className={`workspace-session-hub-item${isActive ? ' is-active' : ''}${session.hidden || session.archived ? ' is-muted' : ''}`}
+        onDragLeave={event => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+            setDragOverItem(prev => prev?.key === session.sessionKey ? undefined : prev);
+          }
+        }}
+        onDrop={event => {
+          const rect = event.currentTarget.getBoundingClientRect();
+          const after = event.clientY > rect.top + rect.height / 2;
+          const nextBeforeKey = after && orderedGroupSessions && itemIndex >= 0
+            ? orderedGroupSessions[itemIndex + 1]?.sessionKey
+            : after
+              ? undefined
+              : session.sessionKey;
+          handleDropOnGroup(event, groupId, nextBeforeKey);
+        }}
+        className={`workspace-session-hub-item${isActive ? ' is-active' : ''}${session.hidden || session.archived ? ' is-muted' : ''}${dropIndicatorClass}`}
         style={customColor ? { borderLeftColor: customColor, borderLeftWidth: 3 } : undefined}
         onClick={() => selectSession(session.sessionKey)}
       >
-        <span className="workspace-session-hub-avatar" aria-hidden="true">
-          <Bot size={14} />
+        <span
+          className="workspace-session-hub-avatar"
+          style={customColor ? { backgroundColor: `${customColor}20`, color: customColor } : undefined}
+          aria-hidden="true"
+        >
+          <SessionAvatarIcon icon={customIcon} color={customColor} size={14} />
           {isRunning ? <span className="workspace-session-hub-dot is-running" />
             : isWaiting ? <span className="workspace-session-hub-dot is-waiting" />
               : isFailed ? <span className="workspace-session-hub-dot is-failed" />
@@ -1201,13 +1248,13 @@ export default function WorkspaceSessionHub({
             <time>{formatAgo(session.lastActiveAt)}</time>
           </span>
           <span className="workspace-session-hub-item-sub">
-            <span className="workspace-session-hub-runtime">{runtimeLabel}</span>
-            {hasMultipleConnectors && <ConnectorMark session={session} compact />}
-            {session.hidden && <span className="workspace-session-hub-flag is-hidden">{t('hidden')}</span>}
-            {session.archived && <span className="workspace-session-hub-flag is-archived">{t('archived')}</span>}
-            <span className="workspace-session-hub-status" data-status={status}>
+            <span className="workspace-session-hub-status" data-status={visualStatus}>
               {isRunning ? t('Running') : isWaiting ? t('Waiting') : isUnread ? t('Updated') : sessionStatusLabel(status)}
             </span>
+            <span className="workspace-session-hub-runtime">{runtimeLabel}</span>
+            {session.hidden && <span className="workspace-session-hub-flag is-hidden">{t('hidden')}</span>}
+            {session.archived && <span className="workspace-session-hub-flag is-archived">{t('archived')}</span>}
+            {hasMultipleConnectors && <span className="workspace-session-hub-connector-tail"><ConnectorMark session={session} compact /></span>}
           </span>
         </span>
       </button>
@@ -1530,19 +1577,29 @@ export default function WorkspaceSessionHub({
               ) : groupedSections.length > 0 ? (
                 groupedSections.map(section => {
                   const isDropTarget = dragOverGroup === section.id;
+                  const isGroupReorderTarget = Boolean(section.groupId && dragOverGroupReorder === section.groupId);
                   const canToggle = section.kind === 'custom' || section.kind === 'ungrouped';
                   return (
                     <div
                       key={section.id}
-                      className={`workspace-session-hub-group${isDropTarget ? ' is-drop-target' : ''}`}
+                      className={`workspace-session-hub-group${isDropTarget ? ' is-drop-target' : ''}${isGroupReorderTarget ? ' is-group-drop-before' : ''}`}
                       onDragOver={event => {
-                        if (section.kind === 'pinned' || !prefsReady || prefsSaving || !event.dataTransfer.types.includes(dragType)) return;
+                        if (section.kind === 'pinned' || !prefsReady || prefsSaving) return;
+                        if (section.kind === 'custom' && event.dataTransfer.types.includes(groupDragType)) {
+                          event.preventDefault();
+                          event.dataTransfer.dropEffect = 'move';
+                          setDragOverGroupReorder(section.groupId);
+                          return;
+                        }
+                        if (!event.dataTransfer.types.includes(dragType)) return;
                         event.preventDefault();
+                        event.dataTransfer.dropEffect = 'move';
                         setDragOverGroup(section.id);
                       }}
                       onDragLeave={event => {
                         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
                           setDragOverGroup(current => (current === section.id ? undefined : current));
+                          setDragOverGroupReorder(current => (current === section.groupId ? undefined : current));
                         }
                       }}
                       onDrop={event => {
@@ -1550,7 +1607,18 @@ export default function WorkspaceSessionHub({
                         handleDropOnGroup(event, section.groupId);
                       }}
                     >
-                      <div className="flex min-w-0 items-center gap-0.5">
+                      <div
+                        className="flex min-w-0 items-center gap-0.5"
+                        draggable={section.kind === 'custom' && Boolean(section.groupId) && prefsReady && !prefsSaving}
+                        onDragStart={event => {
+                          if (section.kind === 'custom' && section.groupId) {
+                            event.stopPropagation();
+                            event.dataTransfer.setData(groupDragType, section.groupId);
+                            event.dataTransfer.effectAllowed = 'move';
+                          }
+                        }}
+                        onDragEnd={() => { setDragOverGroupReorder(undefined); setDragOverGroup(undefined); setDragOverItem(undefined); }}
+                      >
                         <button
                           type="button"
                           className="workspace-session-hub-group-head min-w-0 flex-1"
@@ -1587,7 +1655,7 @@ export default function WorkspaceSessionHub({
                           {section.sessions.length === 0 ? (
                             <p className="workspace-session-hub-empty-group">{t('Empty group')}</p>
                           ) : (
-                            section.sessions.map(session => renderSessionItem(session, section.groupId))
+                            section.sessions.map((session, idx) => renderSessionItem(session, section.groupId, section.sessions, idx))
                           )}
                         </div>
                       )}
@@ -1595,7 +1663,7 @@ export default function WorkspaceSessionHub({
                   );
                 })
               ) : (
-                visibleSessions.map(session => renderSessionItem(session))
+                visibleSessions.map((session, idx) => renderSessionItem(session, undefined, visibleSessions, idx))
               )}
               {filteredMounted.length > 0 && (
                 <div className="workspace-session-hub-group" data-hub-mounted-group>
@@ -1697,10 +1765,20 @@ export default function WorkspaceSessionHub({
                 <>
                   <div className="workspace-session-hub-stage-bar">
                     <div className="workspace-session-hub-stage-title">
+                      {preferences.sessions[activeSession.sessionKey]?.icon ? (
+                        <SessionAvatarIcon
+                          icon={preferences.sessions[activeSession.sessionKey]?.icon}
+                          color={preferences.sessions[activeSession.sessionKey]?.color}
+                          size={14}
+                          className="shrink-0"
+                        />
+                      ) : null}
                       {titleSlot}
-                      <ConnectorMark session={activeSession} compact />
                       <span className="workspace-session-hub-stage-runtime">
                         {activeSession.sessionRef?.runtimeId || activeSession.agentId || activeSession.source || t('Session')}
+                      </span>
+                      <span className="workspace-session-hub-stage-connector">
+                        <ConnectorMark session={activeSession} compact />
                       </span>
                     </div>
                     <CaptionOverflow captionSelector=".workspace-session-hub-stage-bar" titleSelector=".workspace-session-hub-stage-title">

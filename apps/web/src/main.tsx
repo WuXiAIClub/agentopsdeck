@@ -60,7 +60,9 @@ const UnlockScreen = (props: React.ComponentProps<typeof LazyUnlockScreen>) => <
 import { DesktopComposerDock } from './components/DesktopComposerDock';
 import { ScheduledMessageButton, ScheduledMessagesBar, useSessionScheduledMessages } from './components/ScheduledMessageControls';
 import { ToolChainVerbosityControl } from './components/ToolChainVerbosityControl';
-import { QuickShareSessionDialog, isFederationShareEnabled } from './components/QuickShareSessionDialog';
+import { isFederationShareEnabled } from './lib/federation-share';
+const LazyQuickShareSessionDialog = lazy(() => import('./components/QuickShareSessionDialog').then(module => ({ default: module.QuickShareSessionDialog })));
+const QuickShareSessionDialog = (props: React.ComponentProps<typeof LazyQuickShareSessionDialog>) => <Suspense fallback={null}><LazyQuickShareSessionDialog {...props} /></Suspense>;
 import { confirmAction } from './components/ui/confirm';
 import { editText } from './components/ui/edit-text';
 import { WorkspacePreferencesProvider, useWorkspacePreferences, useSessionTone } from './components/WorkspacePreferences';
@@ -202,6 +204,7 @@ const QuickSessionMessage = (props: React.ComponentProps<typeof LazyQuickSession
 import { AutoScrollControl, SessionHubAutoScrollContext } from './components/AutoScrollControl';
 import { CodePreviewCollapseButton } from './components/CodePreviewCollapseControl';
 import { SessionCodePreviewContext, useSessionCodePreviewProvider } from './lib/code-preview-collapse';
+import { SessionAreaContextMenu } from './components/SessionAreaContextMenu';
 import { SessionIdentityRow } from './components/ConnectorMark';
 const LazyBrowserSettings = lazy(() => import('./components/BrowserSettings').then(module => ({ default: module.BrowserSettings })));
 const BrowserSettings = () => <Suspense fallback={<p role="status">{translate('Loading…')}</p>}><LazyBrowserSettings /></Suspense>;
@@ -2784,6 +2787,13 @@ function MessageSearchBar({ value, onChange, total, activeIndex, onPrevious, onN
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(false);
+  useEffect(() => {
+    const host = anchor.current?.closest('.desktop-session-frame');
+    if (!host) return;
+    const onSearch = () => setOpen(true);
+    host.addEventListener('agentopsdeck:session-search', onSearch);
+    return () => host.removeEventListener('agentopsdeck:session-search', onSearch);
+  }, []);
   const trimmed = value.trim();
   const expanded = focused || Boolean(trimmed);
   return <>{caption ? <CaptionIconButton priority={100} ref={anchor} label={tr('Search messages')} aria-expanded={open} data-has-query={Boolean(trimmed)} onClick={() => setOpen(!open)}><Search size={13} /></CaptionIconButton>
@@ -2848,8 +2858,16 @@ function QuickSharePaneButton({ session }: { session: SessionSummary }) {
   const { t: tr } = useI18n();
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
+  const anchorRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const host = anchorRef.current?.closest('.desktop-session-frame');
+    if (!host) return;
+    const onShare = () => setOpen(true);
+    host.addEventListener('agentopsdeck:session-share', onShare);
+    return () => host.removeEventListener('agentopsdeck:session-share', onShare);
+  }, []);
   return <>
-    <CaptionIconButton priority={38} label={tr('Share to Hub…')} title={tr('Share to Hub…')} onClick={() => setOpen(true)}>
+    <CaptionIconButton ref={anchorRef} priority={38} label={tr('Share to Hub…')} title={tr('Share to Hub…')} onClick={() => setOpen(true)}>
       <Share2 size={14} />
     </CaptionIconButton>
     {open ? <QuickShareSessionDialog key={`${recoveryScope()}:${session.sessionKey}`} session={session} onClose={close} /> : null}
@@ -3077,6 +3095,7 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
   const stickToBottomRef = useRef(true);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const desktopFrameRef = useRef<HTMLElement | null>(null);
   const remoteSendBusy = useRef(false);
   useEffect(() => {
     const input = inputRef.current;
@@ -3560,7 +3579,25 @@ function DesktopChatPanel({ active, syncError, onRetrySync, maxMessageChars, ses
     {hasMessagesBelow ? <button type="button" className="newer-messages-pill" onClick={() => scrollToBottom('auto', true)} aria-label={tr("Jump to latest messages")}>{tr('New messages below')} ↓</button> : null}
   </div></ToolDetailCacheContext.Provider>, [desktopDetailCache, finalReply, inputMapJumpId, jumpToInputMessage, COMPOSER_MAX_MESSAGE_CHARS, tr, activeSearchMessageId, autoScrollEnabled, conversationMessages.length, desktopRenderItems, desktopVisibleMessages, hasMessagesBelow, historyLoading, loadOlderMessagesNow, messages, renderedMessages, olderHistoryAvailable, olderHistoryTotal, serverHiddenCount, syncError, messagesLoading, messagesRefreshing, onLoadMoreHistory, onSent, renderedScrollKey, searchMatchIds, displaySession, queueActive, queueDraft, setQueueDraft, desktopQueueControls, handleDesktopMediaLoad]);
 
-  return <SessionCodePreviewContext.Provider value={codePreviewState}><section data-font-area="chat" className="desktop-session-frame flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-[1.4rem] border border-white/70 bg-white/64 md:rounded-[1.6rem] xl:rounded-[2rem]">
+  return <SessionCodePreviewContext.Provider value={codePreviewState}><section ref={desktopFrameRef} data-font-area="chat" className="desktop-session-frame flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-[1.4rem] border border-white/70 bg-white/64 md:rounded-[1.6rem] xl:rounded-[2rem]">
+    <SessionAreaContextMenu
+      containerRef={desktopFrameRef}
+      session={session}
+      onOpenModel={() => desktopFrameRef.current?.dispatchEvent(new Event('agentopsdeck:session-model'))}
+      onOpenSearch={() => desktopFrameRef.current?.dispatchEvent(new Event('agentopsdeck:session-search'))}
+      onCompact={() => void compactSession()}
+      compactDisabled={compacting || isSessionBusy(session) || !sessionRuntimeUi(session).compact}
+      onRefresh={() => void onRetrySync()}
+      onRename={() => renameSessionDialog(session, onRenamed)}
+      onShare={isFederationShareEnabled() ? () => desktopFrameRef.current?.dispatchEvent(new Event('agentopsdeck:session-share')) : undefined}
+      onPinChange={() => void toggleSessionPinned()}
+      onHideChange={() => void toggleSessionHidden()}
+      onArchiveChange={() => void toggleSessionArchived()}
+      onDelete={() => void deleteSession()}
+      deleteDisabled={deleting || !sessionRuntimeUi(session).deleteSession}
+      autoScrollEnabled={autoScrollEnabled}
+      onToggleAutoScroll={() => toggleAutoScroll()}
+    />
     <PaneStatusControls>
       <PaneStatus label={presentation.label} state={presentation.state}>
         <dl className="pane-context-identity">

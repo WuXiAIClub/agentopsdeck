@@ -13,6 +13,7 @@ import type { SessionSummary } from '@agentopsdeck/shared';
 import { ApiResponseError, recoveryScope, type HubConnection, type api as ApiType } from '../api';
 import { useI18n } from '../lib/i18n';
 import { sessionRuntimeUi } from '../lib/session-runtime-ui';
+import { effectiveSessionStatus, sessionStatusLabel } from '../lib/session-utils';
 import { AnchoredPanel } from './AnchoredPanel';
 import { ToolChainVerbosityControl } from './ToolChainVerbosityControl';
 import { AutoScrollControl } from './AutoScrollControl';
@@ -312,6 +313,19 @@ export function RemoteSessionControls({
     setCustomModel(false);
     setModelMessage('');
   }, [modelOpen]);
+
+  useEffect(() => {
+    const host = modelAnchor.current?.closest('.desktop-session-frame') ?? searchAnchor.current?.closest('.desktop-session-frame');
+    if (!host) return;
+    const openModel = () => setModelOpen(true);
+    const openSearch = () => setSearchOpen(true);
+    host.addEventListener('agentopsdeck:session-model', openModel);
+    host.addEventListener('agentopsdeck:session-search', openSearch);
+    return () => {
+      host.removeEventListener('agentopsdeck:session-model', openModel);
+      host.removeEventListener('agentopsdeck:session-search', openSearch);
+    };
+  }, [session.sessionKey, binding]);
 
   useEffect(() => {
     if (!modelOpen || ui.configuredModel) return;
@@ -623,6 +637,9 @@ export function RemoteSessionControls({
     <div className="workspace-session-hub-stage-bar">
       <div className="workspace-session-hub-stage-title">
         <span className="truncate text-sm font-bold leading-snug">{session.title || session.sessionKey}</span>
+        <span className="workspace-session-hub-status is-stage-pill" data-status={running ? 'running' : effectiveSessionStatus(session)}>
+          {running ? t('Running') : sessionStatusLabel(effectiveSessionStatus(session))}
+        </span>
         <span className="workspace-session-hub-stage-runtime">{runtime}</span>
       </div>
       <div className="session-pane-status-actions">{controls}</div>

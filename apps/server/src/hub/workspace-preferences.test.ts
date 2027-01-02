@@ -41,7 +41,13 @@ test('workspace validation bounds data and rejects CSS injection, foreign groups
     { ...empty, groups: [{ id: 'x', name: ' ' }] },
     { ...empty, revision: -1 },
     { ...empty, sessions: { key: { order: Infinity } } },
+    { ...empty, sessions: { key: { icon: '../evil' } } },
+    { ...empty, sessions: { key: { icon: 'UPPER' } } },
+    { ...empty, sessions: { key: { icon: 'a b' } } },
+    { ...empty, sessions: { key: { icon: 'x'.repeat(33) } } },
   ]) assert.equal(workspacePreferencesSchema.safeParse(value).success, false);
+  assert.equal(workspacePreferencesSchema.safeParse({ ...empty, sessions: { key: { icon: 'rocket' } } }).success, true);
+  assert.equal(workspacePreferencesSchema.safeParse({ ...empty, sessions: { key: { icon: '🚀' } } }).success, true);
 });
 
 test('workspace preferences survive closing and reopening a physical SQLite database', () => {

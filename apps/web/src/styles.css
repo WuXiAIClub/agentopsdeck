@@ -3257,22 +3257,22 @@ article:has(> .message-delivery[data-delivery="submitting"]) {
 .connector-mark.is-pane-badge {
   flex: 0 1 auto;
   max-width: 112px;
-  gap: 5px;
-  padding: 1px 7px 1px 6px;
+  gap: 4px;
+  padding: 1px 6px 1px 5px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--connector-accent, #475569) 28%, transparent);
-  background: color-mix(in srgb, var(--connector-accent, #475569) 10%, rgba(255, 255, 255, 0.82));
-  color: color-mix(in srgb, var(--connector-accent, #334155) 82%, #0f172a);
-  font-size: 10.5px;
-  font-weight: 650;
+  border: 1px solid color-mix(in srgb, #64748b 22%, transparent);
+  background: color-mix(in srgb, #64748b 7%, rgba(255, 255, 255, 0.72));
+  color: #475569;
+  font-size: 10px;
+  font-weight: 550;
   line-height: 1.35;
 }
 .connector-mark.is-pane-badge .connector-mark-dot {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border-radius: 999px;
   flex-shrink: 0;
-  background: var(--connector-accent, #475569);
+  background: color-mix(in srgb, var(--connector-accent, #64748b) 70%, #94a3b8);
 }
 .connector-mark.is-pane-badge .connector-mark-text {
   overflow: hidden;
@@ -3280,9 +3280,9 @@ article:has(> .message-delivery[data-delivery="submitting"]) {
   white-space: nowrap;
 }
 html[data-color-mode="dark"] .connector-mark.is-pane-badge {
-  border-color: color-mix(in srgb, var(--connector-accent, #94a3b8) 42%, transparent);
-  background: color-mix(in srgb, var(--connector-accent, #94a3b8) 18%, rgba(15, 23, 42, 0.72));
-  color: color-mix(in srgb, var(--connector-accent, #e2e8f0) 35%, #f1f5f9);
+  border-color: color-mix(in srgb, #94a3b8 26%, transparent);
+  background: color-mix(in srgb, #94a3b8 11%, rgba(15, 23, 42, 0.62));
+  color: #cbd5e1;
 }
 .session-identity-row { display: flex; width: 100%; min-width: 0; align-items: center; justify-content: space-between; gap: 1rem; color: #64748b; }
 .session-identity-row > .connector-mark { flex: 0 1 auto; padding: 0; background: transparent; color: inherit; font-size: 11px; font-weight: 500; }
@@ -3429,6 +3429,26 @@ html[data-color-mode="dark"] .connector-mark.is-pane-badge {
 .mobile-session-actions { position: absolute; top: 8px; right: 0; color: #64748b; }
 .mobile-session-actions > div { max-width: calc(100vw - 48px); }
 .session-organization-actions :disabled, .session-organization-toolbar :disabled { opacity: .5; cursor: not-allowed; }
+.session-icon-picker { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 6px; }
+.session-icon-picker-label { font-size: 11px; color: #64748b; }
+.session-icon-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 3px; }
+.session-icon-btn { display: grid; place-items: center; height: 24px; border: 1px solid transparent; border-radius: 6px; background: rgba(148, 163, 184, 0.12); color: #475569; cursor: pointer; padding: 0; }
+.session-icon-btn:hover { background: rgba(59, 130, 246, 0.14); color: #1d4ed8; }
+.session-icon-btn[aria-pressed="true"] { border-color: #2563eb; background: rgba(37, 99, 235, 0.14); color: #1d4ed8; }
+.session-icon-custom-row { display: flex; align-items: center; gap: 4px; }
+.session-icon-emoji-input { flex: 1 1 auto; min-width: 0; height: 24px; padding: 0 7px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; font-size: 11px; color: #0f172a; }
+.session-icon-reset-btn { display: grid; place-items: center; width: 24px; height: 24px; flex: 0 0 24px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; color: #64748b; cursor: pointer; padding: 0; }
+.session-context-verbosity { display: flex; flex-direction: column; gap: 4px; padding: 5px 10px 6px; }
+.session-context-verbosity-label { font-size: 10.5px; font-weight: 600; color: #64748b; }
+.session-context-verbosity-pills { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
+.session-context-verbosity-pills button { padding: 3px 4px; border-radius: 6px; border: 1px solid rgba(148, 163, 184, 0.35); background: rgba(248, 250, 252, 0.9); color: #475569; font-size: 10px; font-weight: 600; cursor: pointer; }
+.session-context-verbosity-pills button.is-active { border-color: #2563eb; background: rgba(37, 99, 235, 0.14); color: #1d4ed8; }
+html[data-color-mode="dark"] .session-icon-btn { background: rgba(51, 65, 85, 0.55); color: #cbd5e1; }
+html[data-color-mode="dark"] .session-icon-btn[aria-pressed="true"] { border-color: #60a5fa; background: rgba(59, 130, 246, 0.28); color: #93c5fd; }
+html[data-color-mode="dark"] .session-icon-emoji-input,
+html[data-color-mode="dark"] .session-icon-reset-btn { border-color: rgba(148, 163, 184, 0.35); background: rgba(15, 23, 42, 0.8); color: #e2e8f0; }
+html[data-color-mode="dark"] .session-context-verbosity-pills button { border-color: rgba(148, 163, 184, 0.28); background: rgba(30, 41, 59, 0.8); color: #cbd5e1; }
+html[data-color-mode="dark"] .session-context-verbosity-pills button.is-active { border-color: #60a5fa; background: rgba(59, 130, 246, 0.28); color: #93c5fd; }
 .long-text-reference { min-width: 0; width: 100%; border: 1px solid currentColor; border-radius: 12px; padding: 10px; }
 .long-text-reference-toggle { display: flex; width: 100%; align-items: center; gap: 8px; text-align: left; font-size: 12px; font-weight: 600; }
 .long-text-reference-toggle > :last-child { margin-left: auto; font-size: 11px; opacity: .8; }

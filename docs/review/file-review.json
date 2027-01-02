@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3961,
+    "totalFiles": 3966,
     "byKind": {
       "config": 64,
       "docs": 71,
       "asset": 8,
       "test": 1888,
-      "runtime": 1916,
+      "runtime": 1921,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 141,
+      "web": 146,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3907,
+      "semantic": 3912,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3926,
+      "no-finding": 3931,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -35903,8 +35903,8 @@
     },
     {
       "path": "apps/server/src/hub/workspace-preferences.test.ts",
-      "size": 3791,
-      "sha256": "5d3d168d2bfac4acd3e9e260dfdb2edb4c798f1fe67c0538fac48fc4f79ddf3b",
+      "size": 4262,
+      "sha256": "d3f2a62d4f26a2382bd949d1d6a760be60c59146b8719b0dbfd00ee9eeb9a23f",
       "module": "hub",
       "kind": "test",
       "depth": "semantic",
@@ -35921,8 +35921,8 @@
     },
     {
       "path": "apps/server/src/hub/workspace-preferences.ts",
-      "size": 4388,
-      "sha256": "e44862f6474ff2987d702bfabef93fc02f6fce891421db6e3306713718c23b42",
+      "size": 4483,
+      "sha256": "8daf4e9153d71f36811ce63bf35cd0abd4bb5e18ea55af1994a0fbf36c0c5e6b",
       "module": "hub",
       "kind": "runtime",
       "depth": "semantic",
@@ -47770,8 +47770,8 @@
     },
     {
       "path": "apps/web/src/components/FederatedSessionsHost.tsx",
-      "size": 43191,
-      "sha256": "f8e6347b75b1aad3e86810daa1abc996f386f47537d02f62d29ceec5d4933b1c",
+      "size": 44520,
+      "sha256": "435f9b33de5df5aa23bd1810fd95c2116f51a945c360577549b4b7711be6451f",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -47859,8 +47859,8 @@
     },
     {
       "path": "apps/web/src/components/FloatingShareInbox.tsx",
-      "size": 10010,
-      "sha256": "338dd1edbc4d12f3e4feb4bafc00d7ad55a716453c99bd4e35303284eea87c16",
+      "size": 10008,
+      "sha256": "86a869f6f372a52df0a5b18ebfa8f1f1757b07ba939b4405697fdf39e3a15b14",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -48492,8 +48492,8 @@
     },
     {
       "path": "apps/web/src/components/QuickShareSessionDialog.tsx",
-      "size": 12832,
-      "sha256": "18911b0a207b208e00d972a090f2331dbe1e2a4629204c825ebec83854397d98",
+      "size": 12706,
+      "sha256": "ae60288c24639be168763773586236cfc1d33c04c61ce3f73f6b77b4f0a7e7bd",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -48506,8 +48506,8 @@
     },
     {
       "path": "apps/web/src/components/RemoteSessionControls.tsx",
-      "size": 29714,
-      "sha256": "a6892611b89b672c708b43e62cf86e129c503f701c98e1196322a299a0f9999c",
+      "size": 30663,
+      "sha256": "afb6e28bfa7d3c56e629d911c1c7649473b740d47ce64e3f0812d1169ebf736b",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -48640,6 +48640,34 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/components/SessionAreaContextMenu.tsx",
+      "size": 2296,
+      "sha256": "c4a86daef321e348cb83ee9c4f9f82af76e5691feb76e21bf0929c0bf5b60234",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/components/SessionAreaContextMenuPanel.tsx",
+      "size": 10494,
+      "sha256": "66cfbf78324ff8e1fc2aa5c36e94d164465d20cf77197430d9981884c19548f0",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/components/SessionAutomationControl.tsx",
       "size": 777,
       "sha256": "6290a8b67e5b7f685552cfadfe68ceeee500f9492d380fc8ca52212fc39b2062",
@@ -48674,9 +48702,23 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/components/SessionAvatarIcon.tsx",
+      "size": 1522,
+      "sha256": "ac64c5c342f40806de05cbcaab84811f0ea26683b2317963e5b8ed55aad4420f",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/components/SessionColorMark.tsx",
-      "size": 349,
-      "sha256": "1e92bfb1d077d1cde8823f76d30a22acb5b747c9f202ec49243d535eaf6dc8e2",
+      "size": 1083,
+      "sha256": "6debf057a206ddd2d57755e95f5171c020a7be0d59ac06690ca0fe1ece3e3ec1",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -48860,6 +48902,20 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/components/SessionIconPicker.tsx",
+      "size": 2573,
+      "sha256": "eeb7b20f2c7f75660a6224be3dd6bd290ae4afbad603ffb9f3dadc0dfdbba131",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/components/SessionInputMap.tsx",
       "size": 6465,
       "sha256": "b168a4c59100b14c53934469f6bd1106860efa38574d37006411d905f0080ca9",
@@ -48943,8 +48999,8 @@
     },
     {
       "path": "apps/web/src/components/SessionOrganization.tsx",
-      "size": 14839,
-      "sha256": "06c00b103bbcbc976859d0e192e569dbf423ef805fbb73447fa62ddf64b0e36e",
+      "size": 15429,
+      "sha256": "b051e3c59f344610ac80649e9803c42c3e46985f6e24752b2aa4a55cfa87b607",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -49132,8 +49188,8 @@
     },
     {
       "path": "apps/web/src/components/SessionWorkspaceView.tsx",
-      "size": 160581,
-      "sha256": "2a8d7f137ecccd57d6a3365e1ce47e8457f6df14bdad33547e25e70a78137e0a",
+      "size": 160903,
+      "sha256": "9c54aebcf81a7509709e200aea2f4f58d861890d9ef55366d47524299380d5bc",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -50212,8 +50268,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceSessionHub.tsx",
-      "size": 80797,
-      "sha256": "7980c661ebe08528178d87041cbed9c2b6e5d0fb11bf889c2cbe7fb546ee6024",
+      "size": 85671,
+      "sha256": "7e35cfa354af2d4fac2c2c5b80fff51fa610b5c0f8c9a2afc928450a4ab24f8f",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -51058,8 +51114,8 @@
     },
     {
       "path": "apps/web/src/components/workspace-session-hub.css",
-      "size": 9910,
-      "sha256": "fbb18d639346fd18bf914441563879b7eea73391b6b00c065df8e62d81ef9573",
+      "size": 11477,
+      "sha256": "83602a4800c6e1bb5d6019b24a1b6756d47c15c1d458d3c764326039516c17c7",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -52716,6 +52772,20 @@
       "path": "apps/web/src/lib/federated-sessions-merge.ts",
       "size": 3469,
       "sha256": "5e4bbca7bac3abc7189d4a8bace8e23843b4e714d29c235320e4a975a37db47c",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/federation-share.ts",
+      "size": 194,
+      "sha256": "bc95836a2b80b57c603c4f5359a5ec30fcc55d16622aeafd0ccb506482885790",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -57706,8 +57776,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 359476,
-      "sha256": "689fafc3431fb46aa80d0830a46fd04fc5c2b4a57f86ffb4ec312ca38de69330",
+      "size": 359626,
+      "sha256": "4746682607d89d9adeb7b6e7c9a7600619b623cc3e325a17af28705aad6f5c73",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -59376,8 +59446,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "b4b9b6008bdfaa329b2f01f367040b5fdd4a67a16ac94468084cad3be3bc3f27",
-      "size": 434457,
+      "sha256": "ab0526c622bd8b3b1cf484ff19f12d073d6fe0370223a6ab89ec3db7eb759992",
+      "size": 436701,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
@@ -59396,8 +59466,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "966cfc685af10bb92b174f184917757880dbc50c5a7199cb9eb0755ed56947ad",
-      "size": 687258,
+      "sha256": "1d62fd6be2fd179df4a5251685fb92b7520f2b0e7ac5455f59bc4094cffc6744",
+      "size": 689665,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"
@@ -66582,8 +66652,8 @@
     },
     {
       "path": "packages/shared/src/index.ts",
-      "size": 22080,
-      "sha256": "c8b79d705c128c404a3491c05e8578ab761fad42592d4eba9f56a2cedde2a5db",
+      "size": 22139,
+      "sha256": "386db1fde68043c0177c75c294311db77f0aac22f9c0777e01308d4f3a059970",
       "module": "governance",
       "kind": "runtime",
       "depth": "structural",
@@ -67255,8 +67325,8 @@
     },
     {
       "path": "packages/shared/src/workspace-preferences.ts",
-      "size": 845,
-      "sha256": "8bf95e5e328ecfddef67078f69ec42e52dc86efca36315d47b296bf37394f7bf",
+      "size": 1523,
+      "sha256": "1972186b1820972b8770c57f7d31f9255b731efafa3c97b51e1c080566ccd8b8",
       "module": "governance",
       "kind": "runtime",
       "depth": "semantic",
