@@ -7,6 +7,7 @@ import type { Recipient } from './invitations.js';
 import type { Invitations } from './invitations.js';
 import type { Submissions } from './submissions.js';
 import { TurnAuthorizationError } from '../commands/turn-queue.js';
+import type { NotebookPeerHandlers } from './notebook-handlers.js';
 
 export type SessionMetaResolver = (peer: Recipient, alias: string, grantId?: string) => {
   title?: string;
@@ -136,6 +137,7 @@ export function createPublicationHandler(peers: readonly PeerRoute[] | PeerRoute
     onAccepted?: (peer: Recipient, grantId: string) => void;
     richHandlers?: SessionRichHandlers;
     hubProxy?: (peer: Recipient, input: HubProxyRequest) => Promise<HubProxyResponse>;
+    notebookHandlers?: NotebookPeerHandlers;
   }) {
   const registry = Array.isArray(peers) ? createPeerRouteRegistry(peers) : peers as PeerRouteRegistry;
   const handle = (peer: Recipient, req: Request): Promise<Response> | Response => {
@@ -191,6 +193,70 @@ export function createPublicationHandler(peers: readonly PeerRoute[] | PeerRoute
           headers: resHeaders,
         });
       });
+    }
+    if (pathname === '/notebook-invitations/pending' && req.method === 'GET') {
+      if (!extras?.notebookHandlers) return Response.json({ invitations: [] });
+      return Response.json({ invitations: extras.notebookHandlers.pending(peer) });
+    }
+    if (parts[1] === 'notebook-invitations' && parts[3] === 'accept' && req.method === 'POST') {
+      if (!extras?.notebookHandlers || !/^[a-f0-9-]{36}$/.test(parts[2] ?? '')) return new Response(null, { status: 404 });
+      const accepted = extras.notebookHandlers.accept(peer, parts[2]!);
+      return accepted ? Response.json(accepted, { status: 200 }) : new Response(null, { status: 404 });
+    }
+    if (parts[1] === 'notebooks' && /^[a-f0-9-]{36}$/.test(parts[2] ?? '')) {
+      if (!extras?.notebookHandlers) return new Response(null, { status: 404 });
+      const nb = extras.notebookHandlers;
+      const grantId = parts[2]!;
+      const op = parts[3] ?? '';
+      const url = new URL(req.url);
+      if (op === 'meta' && req.method === 'GET') {
+        const meta = nb.meta(peer, grantId);
+        return meta ? Response.json(meta) : new Response(null, { status: 404 });
+      }
+      if (op === 'snapshot' && req.method === 'GET') {
+        const since = url.searchParams.get('since') ?? undefined;
+        return nb.snapshot(peer, grantId, since, req.signal).then(res => {
+          if (res.status === 304) return new Response(null, { status: 304, headers: { etag: res.etag } });
+          if (res.status === 200) return Response.json(res.snapshot, { headers: { etag: res.snapshot.etag } });
+          return new Response(null, { status: res.status });
+        });
+      }
+      if (op === 'stream' && req.method === 'GET') {
+        const since = url.searchParams.get('since') ?? undefined;
+        return nb.stream(peer, grantId, since, req.signal).then(res => res ?? new Response(null, { status: 404 }));
+      }
+      if (op === 'archive' && req.method === 'GET') {
+        return nb.archive(peer, grantId, req.signal).then(res =>
+          res.status === 200 ? Response.json(res) : new Response(null, { status: res.status }),
+        );
+      }
+      if (op === 'search' && req.method === 'GET') {
+        const q = url.searchParams.get('q') ?? '';
+        return nb.search(peer, grantId, q, req.signal).then(res =>
+          res.status === 200 ? Response.json({ matches: res.matches }) : new Response(null, { status: res.status }),
+        );
+      }
+      if ((op === 'save' || op === 'save-archive') && req.method === 'POST') {
+        return req.json().catch(() => null).then(async data => {
+          if (!data || typeof data !== 'object') return new Response(null, { status: 400 });
+          const d = data as Record<string, unknown>;
+          const input = {
+            expectedRevision: typeof d.expectedRevision === 'number' ? d.expectedRevision : -1,
+            text: typeof d.text === 'string' ? d.text : '',
+            policyVersion: typeof d.policyVersion === 'number' ? d.policyVersion : 0,
+            ...(d.sender && typeof d.sender === 'object' && typeof (d.sender as Record<string, unknown>).label === 'string'
+              ? { senderLabel: (d.sender as Record<string, unknown>).label as string }
+              : {}),
+          };
+          const res = op === 'save'
+            ? await nb.save(peer, grantId, input, req.signal)
+            : await nb.saveArchive(peer, grantId, input, req.signal);
+          if (res.status === 200) return Response.json(res);
+          if (res.status === 409) return Response.json(res, { status: 409 });
+          return new Response(null, { status: res.status });
+        });
+      }
+      return new Response(null, { status: 404 });
     }
     if (pathname === '/invitations/pending' && req.method === 'GET') {
       const pendingShares = invites.active(peer)
@@ -478,6 +544,7 @@ export function publicationServer(identity: PeerIdentity, peers: readonly PeerRo
     onAccepted?: (peer: Recipient, grantId: string) => void;
     richHandlers?: SessionRichHandlers;
     hubProxy?: (peer: Recipient, input: HubProxyRequest) => Promise<HubProxyResponse>;
+    notebookHandlers?: NotebookPeerHandlers;
   }) {
   const { handle, registry } = createPublicationHandler(
     peers, owner, invites, approvedUntil, reader, layouts, submissions, creation, requestAccess, connected, extras,

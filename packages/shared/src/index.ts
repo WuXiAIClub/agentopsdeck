@@ -570,6 +570,18 @@ export * from './command-key.js';
 export type { WorkspaceGroup, WorkspaceSessionStyle, WorkspacePreferences, SessionIconPreset } from './workspace-preferences.js';
 export { SESSION_ICON_PRESETS, validSessionIcon, validSessionTags } from './workspace-preferences.js';
 export { NOTEBOOK_MAX_CHARS, NOTEBOOK_ARCHIVE_MAX_CHARS, NOTEBOOK_BODY_MAX_BYTES, NOTEBOOK_FOLDER_MAX_CHARS, NOTEBOOK_TAG_MAX_CHARS, NOTEBOOK_MAX_TAGS, DEFAULT_HUB_NOTEBOOK_LAYOUT, normalizeNotebookFolder, normalizeNotebookTags, validHubNotebookLayout, type HubNotebookLayout, type SessionNotebookDocument } from './session-notebook.js';
+export {
+  computeNotebookEtag,
+  mergeNotebookText3Way,
+  type NotebookShareScope,
+  type NotebookShareKind,
+  type FederatedNotebookGrant,
+  type FederatedNotebookInvitation,
+  type FederatedNotebookMount,
+  type FederatedNotebookSnapshot,
+  type NotebookMergeConflictHunk,
+  type NotebookMergeResult,
+} from './federated-notebooks.js';
 export type { ConnectorLifecycleOperation, ConnectorLifecycleJob, ConnectorLifecycleStatus, ConnectorLifecycleReceipt } from './connector-lifecycle.js';
 export * from './session-file-index.js';
 export * from './session-skills.js';

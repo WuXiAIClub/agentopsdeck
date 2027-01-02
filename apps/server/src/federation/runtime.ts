@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createSecureContext } from 'node:tls';
 import type { ServerConfig } from '../config.js';
 import type { DeckStore } from '../projection/deck-store.js';
-import { ALLOWED_SHARE_HOURS, bindingKey, identifier, principalKey, shareDeadline } from './foundation.js';
+import { ALLOWED_SHARE_HOURS, PERMANENT_SHARE_UNTIL_MS, bindingKey, identifier, principalKey, shareDeadline } from './foundation.js';
 import { Invitations, type Recipient } from './invitations.js';
 import { PublishedSessions, deckReader, type RemoteDeckReader } from './deck-reader.js';
 import { ReadAuthority, type ReadTarget } from './read-authority.js';
@@ -16,6 +16,9 @@ import { decodeHubSessionId, encodeHubSessionId } from '../hub/session-id.js';
 import { TurnAuthorizationError } from '../commands/turn-queue.js';
 import { createPeerRouteRegistry, createPeerSignatureVerifier, handleSignedPeerHttp, httpsSignedDispatch, peerDispatch, peerServer } from './peer-transport.js';
 import { createPublicationHandler, renewShares } from './peer-service.js';
+import { FederationNotebookMountStore, FederationNotebookStore } from './notebooks.js';
+import { NotebookChangeBus, createNotebookPeerHandlers } from './notebook-handlers.js';
+import type { NotebookManagement } from './notebook-member-http.js';
 import { MAX_LEASE_MS } from './read-authority.js';
 import type { ImportManagement, ImportPeer, Management } from './member-http.js';
 import { isolatedExecution } from './isolated-execution.js';
@@ -109,6 +112,8 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
   const owner = new ReadAuthority(db, source.nodeId);
   const aliases = new PublishedSessions(db);
   const layouts = new Layouts(db);
+  const notebookStore = new FederationNotebookStore(db);
+  const notebookChangeBus = new NotebookChangeBus();
 
   const staticRoutes: RouteEntry[] = (config.recipients ?? []).map(row => {
     const peer = recipient(row, source.nodeId, row.hubId);
@@ -1397,10 +1402,146 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
               recordProxyAudit(res.status);
               return res;
             },
+            notebookHandlers: createNotebookPeerHandlers({
+              store: notebookStore,
+              hubProxy: input => source.hubProxy!({
+                method: input.method,
+                path: input.path,
+                ...(input.contentType ? { contentType: input.contentType } : {}),
+                ...(input.ifNoneMatch ? { ifNoneMatch: input.ifNoneMatch } : {}),
+                ...(input.historyDelta === '1' ? { historyDelta: '1' as const } : {}),
+                ...(input.body ? { body: input.body } : {}),
+                signal: input.signal,
+              }),
+              audit,
+              changeBus: notebookChangeBus,
+              labelForBinding: id => byId.get(id)?.label,
+            }),
           }
         : {}),
     },
   );
+  const notebookManagement: NotebookManagement = {
+    list() {
+      const results = [];
+      for (const route of routes) {
+        for (const row of notebookStore.listByBinding(route.recipient.binding)) {
+          results.push({
+            id: row.id,
+            binding: route.recipient.binding.bindingId,
+            hub: route.recipient.actor.issuer,
+            subject: route.recipient.actor.subject,
+            alias: row.alias,
+            kind: row.kind,
+            targetId: row.targetId,
+            scope: row.scope,
+            includeArchive: row.includeArchive,
+            policyVersion: row.policyVersion,
+            expires: row.expires,
+            state: row.state,
+            ...(row.title ? { title: row.title } : {}),
+          });
+        }
+      }
+      return results;
+    },
+    offer(ownerUserId, input) {
+      const route = byId.get(input.binding);
+      if (!route) return undefined;
+      const until = input.hours === 0 ? PERMANENT_SHARE_UNTIL_MS : Date.now() + input.hours * 3_600_000;
+      const row = notebookStore.offer(route.recipient, {
+        kind: input.kind,
+        targetId: input.targetId,
+        ownerUserId,
+        ...(input.title ? { title: input.title } : {}),
+        scope: input.scope,
+        includeArchive: input.includeArchive,
+        until,
+      });
+      audit.record({
+        event: 'notebook_grant',
+        bindingId: route.recipient.binding.bindingId,
+        hubId: route.recipient.actor.issuer,
+        ...(route.label ? { hubLabel: route.label } : {}),
+        actorSubject: route.recipient.actor.subject,
+        grantId: row.id,
+        action: `offer:${row.scope}`,
+        textChars: 0,
+        mediaCount: 0,
+        status: 201,
+      });
+      return {
+        id: row.id,
+        binding: route.recipient.binding.bindingId,
+        hub: route.recipient.actor.issuer,
+        subject: route.recipient.actor.subject,
+        alias: row.alias,
+        kind: row.kind,
+        targetId: row.targetId,
+        scope: row.scope,
+        includeArchive: row.includeArchive,
+        policyVersion: row.policyVersion,
+        expires: row.expires,
+        state: row.state,
+        ...(row.title ? { title: row.title } : {}),
+      };
+    },
+    setPolicy(_owner, bindingId, grantId, expectedPolicyVersion, next) {
+      const route = byId.get(bindingId);
+      if (!route) return undefined;
+      const updated = notebookStore.setPolicy(route.recipient.binding, grantId, expectedPolicyVersion, next);
+      if (!updated || updated === 'conflict') return updated;
+      notebookChangeBus.emit({ kind: 'scope', grantId: updated.id, alias: updated.alias });
+      audit.record({
+        event: 'notebook_grant',
+        bindingId: route.recipient.binding.bindingId,
+        hubId: route.recipient.actor.issuer,
+        ...(route.label ? { hubLabel: route.label } : {}),
+        actorSubject: route.recipient.actor.subject,
+        grantId: updated.id,
+        action: `policy:${updated.scope}:v${updated.policyVersion}`,
+        textChars: 0,
+        mediaCount: 0,
+        status: 200,
+      });
+      return {
+        id: updated.id,
+        binding: route.recipient.binding.bindingId,
+        hub: route.recipient.actor.issuer,
+        subject: route.recipient.actor.subject,
+        alias: updated.alias,
+        kind: updated.kind,
+        targetId: updated.targetId,
+        scope: updated.scope,
+        includeArchive: updated.includeArchive,
+        policyVersion: updated.policyVersion,
+        expires: updated.expires,
+        state: updated.state,
+        ...(updated.title ? { title: updated.title } : {}),
+      };
+    },
+    revoke(_owner, bindingId, grantId) {
+      const route = byId.get(bindingId);
+      if (!route) return false;
+      const ok = notebookStore.retire(route.recipient.binding, grantId);
+      if (ok) {
+        notebookChangeBus.emit({ kind: 'revoked', grantId });
+        audit.record({
+          event: 'notebook_revoke',
+          bindingId: route.recipient.binding.bindingId,
+          hubId: route.recipient.actor.issuer,
+          ...(route.label ? { hubLabel: route.label } : {}),
+          actorSubject: route.recipient.actor.subject,
+          grantId,
+          action: 'revoke',
+          textChars: 0,
+          mediaCount: 0,
+          status: 200,
+        });
+      }
+      return ok;
+    },
+  };
   const server = peerServer(identity(config), registry, handlePeer);
   server.on('listening', () => {
     const tick = () => {
@@ -1415,7 +1556,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
   });
   const verifyPeerSignature = createPeerSignatureVerifier(registry);
   const handleSignedPeer = (req: Request) => handleSignedPeerHttp(req, verifyPeerSignature, handlePeer);
-  return { management, server, handleSignedPeer, execution };
+  return { management, notebookManagement, server, handleSignedPeer, execution };
 }
 
 export async function startFederation(options: NonNullable<ServerConfig['federation']>, hubId: string,
@@ -1561,12 +1702,13 @@ export async function startFederation(options: NonNullable<ServerConfig['federat
       },
     } : undefined;
 
-    const dispatch = async (target: ReadTarget, path: string, signal: AbortSignal) => {
+    const notebookMounts = new FederationNotebookMountStore(db, hubId);
+    const dispatch = async (target: ReadTarget, path: string, signal: AbortSignal, submission?: Record<string, unknown>) => {
       const peer = byId.get(target.binding.bindingId);
       if (!peer) return new Response(null, { status: 404 });
-      return peer.dispatch(target, path, AbortSignal.any([signal, stop.signal]));
+      return peer.dispatch(target, path, AbortSignal.any([signal, stop.signal]), submission);
     };
-    return { mounts, peers, dispatch, management: publisher?.management, importManagement, handleSignedPeer: publisher?.handleSignedPeer, close };
+    return { mounts, notebookMounts, peers, dispatch, management: publisher?.management, notebookManagement: publisher?.notebookManagement, importManagement, handleSignedPeer: publisher?.handleSignedPeer, close };
   } catch (error) {
     await close();
     throw error;

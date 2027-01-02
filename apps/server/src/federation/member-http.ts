@@ -8,6 +8,8 @@ import { sanitizeLayoutName, shape } from './layouts.js';
 import { bodyLimit } from 'hono/body-limit';
 import { mediaResourceId } from '../messages/media-resource.js';
 import type { Recipient } from './invitations.js';
+import type { FederationNotebookMountStore } from './notebooks.js';
+import { registerNotebookMemberRoutes, type NotebookManagement } from './notebook-member-http.js';
 
 export type ImportPeer = {
   recipient: Recipient;
@@ -92,7 +94,8 @@ export type Management = {
 // optional federation database. No fallback to a default or administrator user.
 export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests, 'begin'>,
   mounts: MountStore, dispatch: Parameters<typeof mountedHttp>[2], peers: readonly ImportPeer[] = [],
-  management?: Management, localNode?: string, importManagement?: ImportManagement) {
+  management?: Management, localNode?: string, importManagement?: ImportManagement,
+  notebookExtras?: { mounts: FederationNotebookMountStore; management?: NotebookManagement | undefined }) {
   identifier(issuer);
   const app = new Hono();
   const actors = new WeakMap<Request, Principal>();
@@ -1246,6 +1249,16 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     });
     return c.json({ sessions: [...visible.values()], cursor: rows.at(-1)?.mountId });
   });
+  if (notebookExtras) {
+    registerNotebookMemberRoutes(app, {
+      getActor: req => actors.get(req),
+      check: req => checks.get(req)!(),
+      notebookMounts: notebookExtras.mounts,
+      dispatch: dispatch as Parameters<typeof registerNotebookMemberRoutes>[1]['dispatch'],
+      peers,
+      management: notebookExtras.management,
+    });
+  }
   app.route('/', mountedHttp(mounts, async request => actors.get(request), dispatch));
   return app;
 }

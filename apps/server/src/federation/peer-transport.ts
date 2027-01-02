@@ -299,6 +299,11 @@ const readHeaderString = (value: string | string[] | null | undefined) =>
   typeof value === 'string' && value.length > 0 ? value : undefined;
 function method(path: string) {
   if (path === '/invitations/pending') return 'GET';
+  if (path === '/notebook-invitations/pending') return 'GET';
+  if (/^\/notebook-invitations\/[a-f0-9-]{36}\/accept$/.test(path)) return 'POST';
+  if (/^\/notebooks\/[a-f0-9-]{36}\/(meta|archive|search)(?:\?[a-zA-Z0-9_=&.%-]{0,512})?$/.test(path)) return 'GET';
+  if (/^\/notebooks\/[a-f0-9-]{36}\/(snapshot|stream)(?:\?since=[a-f0-9]{16,64})?$/.test(path)) return 'GET';
+  if (/^\/notebooks\/[a-f0-9-]{36}\/(save|save-archive|move)$/.test(path)) return 'POST';
   if (path === '/hub-proxy') return 'POST';
   if (/^\/sessions\/[a-f0-9-]{36}\/receipts\/[a-f0-9-]{36}$/.test(path)) return 'GET';
   if (/^\/creation\/[a-f0-9-]{36}\/[a-f0-9-]{36}$/.test(path)) return 'POST';
@@ -417,7 +422,7 @@ export function peerServer(identity: PeerIdentity, routes: readonly PeerRoute[] 
           req.setTimeout(0);
           payload = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
         }
-        const isStream = /^\/sessions\/[a-f0-9-]{36}\/stream(?:\?|$)/.test(path);
+        const isStream = /^\/(?:sessions|notebooks)\/[a-f0-9-]{36}\/stream(?:\?|$)/.test(path);
         const disconnected = new AbortController();
         res.once('close', () => disconnected.abort());
         const requestSignal = isStream
@@ -545,7 +550,7 @@ export async function handleSignedPeerHttp(
   }
   const isCommand = path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write') || path === '/hub-proxy';
   const hasBody = path.endsWith('/submit') || isCommand;
-  const isStream = /^\/sessions\/[a-f0-9-]{36}\/stream(?:\?|$)/.test(path);
+  const isStream = /^\/(?:sessions|notebooks)\/[a-f0-9-]{36}\/stream(?:\?|$)/.test(path);
   let rawBody: Buffer = Buffer.alloc(0);
   if (hasBody) {
     const limit = isCommand ? maxBytes : PEER_SUBMIT_MAX_BYTES;
@@ -724,9 +729,9 @@ export function httpsSignedDispatch(
     if (bindingKey(target.binding) !== binding || principalKey(target.actor) !== actor)
       throw new Error('Wrong peer scope');
     const verb = method(path);
-    const isStream = /^\/sessions\/[a-f0-9-]{36}\/stream(?:\?|$)/.test(path);
+    const isStream = /^\/(?:sessions|notebooks)\/[a-f0-9-]{36}\/stream(?:\?|$)/.test(path);
     const isMedia = path.includes('/media/');
-    const expectsBody = path.endsWith('/submit') || path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write') || path === '/hub-proxy';
+    const expectsBody = path.endsWith('/submit') || path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write') || path.endsWith('/save') || path.endsWith('/save-archive') || path.endsWith('/move') || path === '/hub-proxy';
     if (expectsBody !== !!submission) throw new Error('Invalid peer payload');
     const bodyBuf = submission ? Buffer.from(JSON.stringify(submission), 'utf8') : Buffer.alloc(0);
     const timeoutMs = path === '/hub-proxy' ? 60000
@@ -858,9 +863,9 @@ export function peerDispatch(origin: string, identity: PeerIdentity, route: Peer
     if (bindingKey(target.binding) !== binding || principalKey(target.actor) !== actor)
       throw new Error('Wrong peer scope');
     const verb = method(path);
-    const isStream = /^\/sessions\/[a-f0-9-]{36}\/stream(?:\?|$)/.test(path);
+    const isStream = /^\/(?:sessions|notebooks)\/[a-f0-9-]{36}\/stream(?:\?|$)/.test(path);
     const isMedia = path.includes('/media/');
-    const expectsBody = path.endsWith('/submit') || path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write') || path === '/hub-proxy';
+    const expectsBody = path.endsWith('/submit') || path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write') || path.endsWith('/save') || path.endsWith('/save-archive') || path.endsWith('/move') || path === '/hub-proxy';
     if (expectsBody !== !!submission) throw new Error('Invalid peer payload');
     const timeoutMs = path === '/hub-proxy' ? 60000
       : (path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write')) ? 15000
