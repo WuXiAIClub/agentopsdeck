@@ -46,6 +46,8 @@ import type { SystemReadDependencies } from '../routes/system.js';
 import type { ApplicationMediaPorts } from '../application-media-http.js';
 import { readJsonBody } from '../utils/http-body.js';
 import { AodSelfUpdateError, AodSelfUpdateService } from '../system/self-update.js';
+import { RuntimeCliUpdateService, type RuntimeCliId } from '../system/runtime-cli-updater.js';
+import { verifyCopilotWorker } from '../copilot/worker-environment.js';
 import { collectConnectorHostInfo } from './host-info.js';
 import { createDefaultTrafficGuard, trafficGuardResponse, trafficGuardSubject } from '../auth/traffic-guard.js';
 
@@ -147,6 +149,7 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
   let hotSessions: ReturnType<typeof createHotSessionWarmer> | undefined;
   let ahp: ReturnType<typeof registerConnectorAhp> | undefined;
   let selfUpdate: AodSelfUpdateService | undefined;
+  let runtimeCliUpdates: RuntimeCliUpdateService | undefined;
   let surfaceDeck: DeckStore | undefined;
   const hotTracker = new HotSessionTracker();
   const refreshes = createTaskDrain();
@@ -274,7 +277,7 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
       // Startup/refresh failure is already reported to its caller. Cleanup
       // failures remain visible and never cause another lease acquisition.
       let failed = results.slice(0, drains.length).some(result => result.status === 'rejected');
-      for (const release of [() => Promise.resolve(selfUpdate?.close()), () => assembly?.close(), () => binding?.close(), () => events.close(), () => credentials.close(), () => http ? undefined : sampler?.close()]) {
+      for (const release of [() => Promise.resolve(runtimeCliUpdates?.close()), () => Promise.resolve(selfUpdate?.close()), () => assembly?.close(), () => binding?.close(), () => events.close(), () => credentials.close(), () => http ? undefined : sampler?.close()]) {
         const result = await Promise.allSettled([safe(release)]);
         if (result[0].status === 'rejected') failed = true;
       }
@@ -440,6 +443,31 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
         ];
       },
       resumeStartupDelayMs: 6_000,
+    });
+    runtimeCliUpdates = new RuntimeCliUpdateService({
+      stateDir: dirname(config.selfUpdate.stateFile),
+      codexBinary: config.codex.command,
+      ...(config.antigravity?.command ? { agyBinary: config.antigravity.command } : {}),
+      ...(config.copilot?.sdkDirectory ? { copilotSdkDir: config.copilot.sdkDirectory } : {}),
+      isIdle: (runtime) => !listActiveSessionsForDrain().some(s =>
+        runtime === 'agy' ? s.runtime === 'antigravity' : s.runtime === runtime,
+      ),
+      setDrainHold: (runtime, held) => {
+        if (runtime === 'codex') assembly?.codex.setDrainHold(held);
+        else if (runtime === 'ghcp') assembly?.sdk.copilot?.setDrainHold?.(held);
+        else if (runtime === 'agy') assembly?.sdk.antigravity?.setDrainHold?.(held);
+      },
+      verifyRuntime: async (runtime) => {
+        if (runtime === 'ghcp' && config.copilot) {
+          try {
+            await verifyCopilotWorker(config.copilot, process.env);
+            return { ok: true };
+          } catch {
+            return { ok: false, reason: 'Copilot SDK verification failed' };
+          }
+        }
+        return { ok: true };
+      },
     });
     const connectorGuard = createDefaultTrafficGuard('connector');
     app.use('/api/connector/v1/*', async (c, next) => {
@@ -809,6 +837,86 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
         return c.json({ error: res.error }, res.status);
       }
     });
+    const parseRuntimeCliId = (value: unknown): RuntimeCliId | undefined =>
+      value === 'codex' || value === 'ghcp' || value === 'agy' ? value : undefined;
+    app.get(`${base}/runtime-updates/status`, async c => {
+      c.header('Cache-Control', 'no-store');
+      try {
+        return await surfaceRoutes.run(async () => {
+          const handle = await authority!.begin(c.req.raw, 'sessions:read');
+          await handle.check();
+          return c.json({ runtimes: runtimeCliUpdates!.getStatus() });
+        });
+      } catch (error) {
+        const res = authFailure(error, 'sessions:read');
+        return c.json({ error: res.error }, res.status);
+      }
+    });
+    app.post(`${base}/runtime-updates/check`, async c => {
+      c.header('Cache-Control', 'no-store');
+      try {
+        return await surfaceRoutes.run(async () => {
+          const writer = await control!.writeScope(c.req.raw, 'connector:update');
+          const raw = await readJsonBody(c.req.raw, 4096).catch(() => ({})) as Record<string, unknown>;
+          assertLive();
+          await writer.check();
+          assertLive();
+          const runtime = parseRuntimeCliId(raw.runtime);
+          if (!runtime) return c.json({ error: 'invalid_runtime' }, 400);
+          return c.json({ status: await runtimeCliUpdates!.check(runtime) });
+        });
+      } catch (error) {
+        if (error instanceof HTTPException && [400, 413].includes(error.status)) return error.getResponse();
+        const res = authFailure(error, 'connector:update');
+        return c.json({ error: res.error }, res.status);
+      }
+    });
+    app.post(`${base}/runtime-updates/apply`, async c => {
+      c.header('Cache-Control', 'no-store');
+      try {
+        return await surfaceRoutes.run(async () => {
+          const writer = await control!.writeScope(c.req.raw, 'connector:update');
+          const raw = await readJsonBody(c.req.raw, 4096).catch(() => ({})) as Record<string, unknown>;
+          assertLive();
+          await writer.check();
+          assertLive();
+          const runtime = parseRuntimeCliId(raw.runtime);
+          if (!runtime) return c.json({ error: 'invalid_runtime' }, 400);
+          return c.json({ status: await runtimeCliUpdates!.apply(runtime, { force: raw.force === true }) });
+        });
+      } catch (error) {
+        if (error instanceof HTTPException && [400, 413].includes(error.status)) return error.getResponse();
+        const res = authFailure(error, 'connector:update');
+        return c.json({ error: res.error }, res.status);
+      }
+    });
+    const handleRuntimeUpdatesSchedule = async (c: import('hono').Context) => {
+      c.header('Cache-Control', 'no-store');
+      try {
+        return await surfaceRoutes.run(async () => {
+          const writer = await control!.writeScope(c.req.raw, 'connector:update');
+          const raw = await readJsonBody(c.req.raw, 4096).catch(() => ({})) as Record<string, unknown>;
+          assertLive();
+          await writer.check();
+          assertLive();
+          const runtime = parseRuntimeCliId(raw.runtime);
+          if (!runtime) return c.json({ error: 'invalid_runtime' }, 400);
+          return c.json({
+            status: await runtimeCliUpdates!.updateSchedule(runtime, {
+              ...(typeof raw.enabled === 'boolean' ? { enabled: raw.enabled } : {}),
+              ...(typeof raw.intervalHours === 'number' ? { intervalHours: raw.intervalHours } : {}),
+              ...(typeof raw.idleOnly === 'boolean' ? { idleOnly: raw.idleOnly } : {}),
+            }),
+          });
+        });
+      } catch (error) {
+        if (error instanceof HTTPException && [400, 413].includes(error.status)) return error.getResponse();
+        const res = authFailure(error, 'connector:update');
+        return c.json({ error: res.error }, res.status);
+      }
+    };
+    app.post(`${base}/runtime-updates/schedule`, handleRuntimeUpdatesSchedule);
+    app.put(`${base}/runtime-updates/schedule`, handleRuntimeUpdatesSchedule);
     app.post(`${base}/gateway/model-set/reconcile`, async c => {
       c.header('Cache-Control', 'no-store');
       try {
@@ -890,7 +998,8 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
           try {
             const { usage, quotaGuard: guardSnapshot } = await quotaGuard.readUsageAndSnapshot();
             await handle.check();
-            return c.json({ usage, quotaGuard: guardSnapshot });
+            const burnSummary = assembly?.sdk.antigravityBurnTracker?.getSummary();
+            return c.json({ usage: burnSummary ? { ...usage, burnSummary } : usage, quotaGuard: guardSnapshot });
           } catch (error) {
             if (error instanceof ReadRequestError || error instanceof ConnectorOwnerUnavailable) throw error;
             return c.json({ error: 'antigravity_usage_unavailable' }, 503);
@@ -1120,6 +1229,7 @@ export async function createAsyncConnectorSurface(options: AsyncConnectorSurface
         if (runtimes.state !== 'ready') throw new ConnectorOwnerUnavailable();
         state = 'ready'; report(10, false);
         hotSessions?.scheduleWarm();
+        runtimeCliUpdates?.startScheduler();
         void selfUpdate?.processPendingResumes();
       });
       void preparation.catch(() => {});

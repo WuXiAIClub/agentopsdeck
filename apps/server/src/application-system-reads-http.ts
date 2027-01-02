@@ -15,6 +15,7 @@ import {
   parseAodSelfUpdateDrainRequest,
   type AodDetachedRuntimesStatus,
 } from '@agentopsdeck/shared';
+import { AntigravityBurnRateTracker } from './antigravity/burn-rate-tracker.js';
 import { AntigravityWeeklyQuotaGuard } from './antigravity/quota-guard.js';
 import {
   AntigravitySessionQuotaBudgetStore,
@@ -33,6 +34,7 @@ export function registerApplicationSystemReadsHttp(app: Hono, deps: SystemReadDe
   available(): boolean;
   commands?: Pick<ReturnType<typeof createApplicationCommandScopes>, 'run'>;
   antigravityQuotaGuard?: AntigravityWeeklyQuotaGuard;
+  antigravityBurnTracker?: AntigravityBurnRateTracker;
   antigravitySessionQuotaBudget?: AntigravitySessionQuotaBudgetStore;
   selfUpdate?: AodSelfUpdateService;
   getDetachedRuntimes?: () => AodDetachedRuntimesStatus;
@@ -41,6 +43,12 @@ export function registerApplicationSystemReadsHttp(app: Hono, deps: SystemReadDe
   const ownsQuotaGuard = !deps.antigravityQuotaGuard && Boolean(deps.config.antigravity);
   const quotaGuard = deps.antigravityQuotaGuard
     ?? (deps.config.antigravity ? new AntigravityWeeklyQuotaGuard({ config: deps.config.antigravity }) : undefined);
+  const ownsBurnTracker = !deps.antigravityBurnTracker && Boolean(deps.config.antigravity);
+  const burnTracker = deps.antigravityBurnTracker
+    ?? (deps.config.antigravity ? new AntigravityBurnRateTracker({ homeDirectory: deps.config.antigravity.homeDirectory }) : undefined);
+  if (ownsBurnTracker && burnTracker && quotaGuard) {
+    burnTracker.startBackgroundSampling(() => quotaGuard.readUsageAndSnapshot().then(r => r.usage));
+  }
   const sessionQuotaBudget = deps.antigravitySessionQuotaBudget
     ?? (deps.config.antigravity ? new AntigravitySessionQuotaBudgetStore(antigravitySessionQuotaBudgetFilePath(deps.config.antigravity)) : undefined);
   const ownsSelfUpdate = !deps.selfUpdate;
@@ -158,7 +166,8 @@ export function registerApplicationSystemReadsHttp(app: Hono, deps: SystemReadDe
     if (!quotaGuard) return context.json({ usage: null });
     try {
       const { usage, quotaGuard: guardSnapshot } = await quotaGuard.readUsageAndSnapshot();
-      return context.json({ usage, quotaGuard: guardSnapshot });
+      const burnSummary = burnTracker?.getSummary();
+      return context.json({ usage: burnSummary ? { ...usage, burnSummary } : usage, quotaGuard: guardSnapshot });
     } catch { return context.json({ error: 'antigravity_usage_unavailable' }, 503); }
   });
   original.get('/api/antigravity/quota-guard', async context => {
@@ -489,6 +498,7 @@ export function registerApplicationSystemReadsHttp(app: Hono, deps: SystemReadDe
   let closing: Promise<void> | undefined;
   return Object.freeze({ close: () => {
     closed = true;
+    if (ownsBurnTracker) burnTracker?.close();
     if (ownsQuotaGuard) quotaGuard?.close();
     if (ownsSelfUpdate) selfUpdate.close();
     // Both admission lanes freeze synchronously; retain physical provider work

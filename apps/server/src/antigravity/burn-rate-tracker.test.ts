@@ -123,6 +123,27 @@ test('AntigravityBurnRateTracker persists JSONL samples and ignores corrupt rows
 
     const reloaded = new AntigravityBurnRateTracker({ homeDirectory: dir, now: () => BASE_TS + 2000 });
     assert.equal(reloaded.getSummary().sampleCount, 1);
+
+    // Concurrent recordUsageSample writes serialize cleanly and prefer the active model's group.
+    tracker.recordTurnUsage({ inputTokens: 15_000, outputTokens: 2_000, model: 'claude-opus-4-6' });
+    const [r1, r2] = await Promise.all([
+      tracker.recordUsageSample({
+        sampledAt: BASE_TS + 5 * 60_000,
+        groups: [
+          { name: 'Gemini Models', windows: [{ id: '5h', window: '5h', remainingFraction: 1.0, resetAt: BASE_TS + 5 * HOUR }] },
+          { name: 'Claude Models', windows: [{ id: '5h', window: '5h', remainingFraction: 0.72, resetAt: BASE_TS + 5 * HOUR }] },
+        ],
+      }),
+      tracker.recordUsageSample({
+        sampledAt: BASE_TS + 10 * 60_000,
+        groups: [
+          { name: 'Gemini Models', windows: [{ id: '5h', window: '5h', remainingFraction: 1.0, resetAt: BASE_TS + 5 * HOUR }] },
+          { name: 'Claude Models', windows: [{ id: '5h', window: '5h', remainingFraction: 0.70, resetAt: BASE_TS + 5 * HOUR }] },
+        ],
+      }),
+    ]);
+    assert.equal(r1.sampleCount, 2);
+    assert.equal(r2.sampleCount, 3);
     tracker.close();
     reloaded.close();
   } finally {

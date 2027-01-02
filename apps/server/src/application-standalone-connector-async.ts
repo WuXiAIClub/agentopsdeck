@@ -202,6 +202,7 @@ export async function createAsyncStandaloneConnectorLayer(config: ServerConfig, 
       observeActor: originalAuth.observeActor, available: ready, diagnostics,
       ...(originalSurface.selfUpdate ? { selfUpdate: originalSurface.selfUpdate } : {}),
       ...(originalSurface.runtimes.sdk.antigravityQuotaGuard ? { antigravityQuotaGuard: originalSurface.runtimes.sdk.antigravityQuotaGuard } : {}),
+      ...(originalSurface.runtimes.sdk.antigravityBurnTracker ? { antigravityBurnTracker: originalSurface.runtimes.sdk.antigravityBurnTracker } : {}),
       ...(originalSurface.runtimes.sdk.antigravitySessionQuotaBudget ? { antigravitySessionQuotaBudget: originalSurface.runtimes.sdk.antigravitySessionQuotaBudget } : {}),
       normalizeError: () => 'system_operation_failed',
     });

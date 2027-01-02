@@ -232,6 +232,7 @@ export async function createAsyncCombinedLayer(config: ServerConfig, options: Co
           observeActor: hub.observeActor, available: ready, diagnostics,
           ...(originalSurface.selfUpdate ? { selfUpdate: originalSurface.selfUpdate } : {}),
           ...(originalSurface.runtimes.sdk.antigravityQuotaGuard ? { antigravityQuotaGuard: originalSurface.runtimes.sdk.antigravityQuotaGuard } : {}),
+          ...(originalSurface.runtimes.sdk.antigravityBurnTracker ? { antigravityBurnTracker: originalSurface.runtimes.sdk.antigravityBurnTracker } : {}),
           ...(originalSurface.runtimes.sdk.antigravitySessionQuotaBudget ? { antigravitySessionQuotaBudget: originalSurface.runtimes.sdk.antigravitySessionQuotaBudget } : {}),
           normalizeError: error => error instanceof Error ? error.message : String(error),
         });

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, Download } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
+import { rewriteFederatedApiPath, useFederatedBinding } from '../lib/federated-scope';
+import { getWorkspaceSyncScope } from '../lib/workspace-sync-preference';
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';
 
@@ -16,17 +18,36 @@ type RuntimeCliEntry = {
   schedule: { enabled: boolean; intervalHours: number; idleOnly: boolean };
 };
 
+const INTERVAL_OPTIONS = [6, 12, 24, 72, 168] as const;
+
 export default function RuntimeCliUpdatesCard({ connectionId }: { connectionId: string }) {
   const { t } = useI18n();
+  const binding = useFederatedBinding();
   const [items, setItems] = useState<RuntimeCliEntry[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
-  const base = `/api/hub/v1/connections/${encodeURIComponent(connectionId)}/runtime-updates`;
+  const base = rewriteFederatedApiPath(
+    `/api/hub/v1/connections/${encodeURIComponent(connectionId)}/runtime-updates`,
+    binding,
+  );
+
+  const authHeaders = (json = false): Record<string, string> => {
+    const scope = getWorkspaceSyncScope();
+    return {
+      ...(json ? { 'content-type': 'application/json' } : {}),
+      ...(scope ? { 'x-agentopsdeck-recovery-scope': scope } : {}),
+    };
+  };
 
   const load = useCallback(async (signal?: AbortSignal) => {
     setError('');
     try {
-      const res = await fetch(`${base}/status`, { credentials: 'same-origin', cache: 'no-store', ...(signal ? { signal } : {}) });
+      const res = await fetch(`${base}/status`, {
+        credentials: 'include',
+        cache: 'no-store',
+        headers: authHeaders(),
+        ...(signal ? { signal } : {}),
+      });
       if (!res.ok) {
         if (!signal?.aborted) setItems([]);
         return;
@@ -50,9 +71,9 @@ export default function RuntimeCliUpdatesCard({ connectionId }: { connectionId: 
     try {
       const res = await fetch(`${base}/${action}`, {
         method: 'POST',
-        credentials: 'same-origin',
+        credentials: 'include',
         cache: 'no-store',
-        headers: { 'content-type': 'application/json' },
+        headers: authHeaders(true),
         body: JSON.stringify({ runtime, ...extra }),
       });
       if (!res.ok) {
@@ -114,16 +135,33 @@ export default function RuntimeCliUpdatesCard({ connectionId }: { connectionId: 
                 </Button>
               </div>
             </div>
-            <label className="mt-2 flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-300">
-              <input
-                type="checkbox"
-                name={`runtime-auto-update-${item.runtime}`}
-                checked={item.schedule.enabled}
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-300">
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  name={`runtime-auto-update-${item.runtime}`}
+                  checked={item.schedule.enabled}
+                  disabled={busy !== null}
+                  onChange={e => void mutate('schedule', item.runtime, { enabled: e.target.checked, idleOnly: true })}
+                />
+                <span>{t('Auto-update when idle (every {hours}h)', { hours: String(item.schedule.intervalHours) })}</span>
+              </label>
+              <select
+                aria-label={`${item.runtime} interval`}
+                name={`runtime-auto-update-interval-${item.runtime}`}
+                value={String(item.schedule.intervalHours)}
                 disabled={busy !== null}
-                onChange={e => void mutate('schedule', item.runtime, { enabled: e.target.checked, idleOnly: true })}
-              />
-              <span>{t('Auto-update when idle (every {hours}h)', { hours: String(item.schedule.intervalHours) })}</span>
-            </label>
+                onChange={e => void mutate('schedule', item.runtime, { intervalHours: Number(e.target.value), idleOnly: true })}
+                className="h-6 rounded border border-slate-200 bg-white px-1.5 text-[11px] text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              >
+                {(INTERVAL_OPTIONS.includes(item.schedule.intervalHours as (typeof INTERVAL_OPTIONS)[number])
+                  ? INTERVAL_OPTIONS
+                  : [...INTERVAL_OPTIONS, item.schedule.intervalHours].sort((a, b) => a - b)
+                ).map(hours => (
+                  <option key={hours} value={String(hours)}>{`${hours}h`}</option>
+                ))}
+              </select>
+            </div>
             {item.lastMessage ? <p className="mt-1 truncate text-[10px] text-slate-500">{item.lastMessage}</p> : null}
           </div>
         ))}

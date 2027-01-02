@@ -1035,7 +1035,7 @@ export class AntigravityExecutionDriver extends SdkExecutionDriver<AntigravitySd
     burnTracker?: AntigravityBurnRateTracker | undefined;
     start: (execution: SdkExecution, text: string, projection: AntigravityProjection, context?: SdkTurnContext) => AntigravitySdkTurn;
   }) {
-    const { store, burnTracker } = options;
+    const { store } = options;
     super({
       ...options,
       journal: store.antigravityJournal,
@@ -1045,16 +1045,7 @@ export class AntigravityExecutionDriver extends SdkExecutionDriver<AntigravitySd
       start: (execution, text, changed, context) => options.start(execution, text, {
         project: (row, detail) => { store.antigravityTranscript.append(execution, row, text, detail); changed(); },
         stream: snapshot => { if (store.antigravityTranscript.updateStream(execution, snapshot)) changed(); },
-        metrics: sample => {
-          if (sample.usage && burnTracker) {
-            burnTracker.recordTurnUsage({
-              ...(sample.usage.inputTokens !== undefined ? { inputTokens: sample.usage.inputTokens } : {}),
-              ...(sample.usage.outputTokens !== undefined ? { outputTokens: sample.usage.outputTokens } : {}),
-              ...(sample.usage.cacheReadTokens !== undefined ? { cacheReadTokens: sample.usage.cacheReadTokens } : {}),
-            });
-          }
-          if (store.antigravityJournal.recordMetrics(execution, sample)) changed();
-        },
+        metrics: sample => { if (store.antigravityJournal.recordMetrics(execution, sample)) changed(); },
       }, context),
     });
   }
@@ -1237,8 +1228,24 @@ export class AntigravityOwnedRuntime extends SdkOwnedRuntime<'antigravity', Anti
           start: (execution, text, turnProjection, context) => {
             hooks.assertOwnership();
             quotaRetries.cancel(execution.key);
+            let latestTurnUsage: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number } | undefined;
+            const trackedProjection: AntigravityProjection = burnTracker
+              ? {
+                  ...turnProjection,
+                  metrics: sample => {
+                    if (sample.usage) {
+                      latestTurnUsage = {
+                        ...(sample.usage.inputTokens !== undefined ? { inputTokens: sample.usage.inputTokens } : {}),
+                        ...(sample.usage.outputTokens !== undefined ? { outputTokens: sample.usage.outputTokens } : {}),
+                        ...(sample.usage.cacheReadTokens !== undefined ? { cacheReadTokens: sample.usage.cacheReadTokens } : {}),
+                      };
+                    }
+                    turnProjection.metrics?.(sample);
+                  },
+                }
+              : turnProjection;
             const turn = start
-              ? start(execution, text, turnProjection, hooks.assertOwnership)
+              ? start(execution, text, trackedProjection, hooks.assertOwnership)
               : new AntigravitySdkTurn({
                 config: structuredClone(config),
                 execution,
@@ -1247,7 +1254,7 @@ export class AntigravityOwnedRuntime extends SdkOwnedRuntime<'antigravity', Anti
                 ...(options.store.sdkAttachments.forExecution(execution).length
                   ? { attachments: options.store.sdkAttachments.forExecution(execution) }
                   : {}),
-                projection: turnProjection,
+                projection: trackedProjection,
                 assertOwnership: hooks.assertOwnership,
                 onQuotaWait: (wait, resumePrompt) => {
                   quotaRetries.schedule(execution.key, wait, resumePrompt, async (key, prompt) => {
@@ -1283,9 +1290,16 @@ export class AntigravityOwnedRuntime extends SdkOwnedRuntime<'antigravity', Anti
                   });
                 },
               });
-            if (burnTracker && quotaGuard) {
+            if (burnTracker) {
+              const turnModel = sessionModel(execution.key);
               void turn.finished.finally(() => {
-                burnTracker.notifyTurnFinished(() => quotaGuard.readUsageAndSnapshot().then(r => r.usage));
+                burnTracker.recordTurnUsage({
+                  ...(latestTurnUsage ?? {}),
+                  ...(turnModel ? { model: turnModel } : {}),
+                });
+                if (quotaGuard) {
+                  burnTracker.notifyTurnFinished(() => quotaGuard.readUsageAndSnapshot().then(r => r.usage));
+                }
               });
             }
             if (sessionQuotaBudget && quotaGuard) {
@@ -1476,7 +1490,11 @@ export class AntigravityConnectorRuntime implements ConnectorAgentLifecycle {
 type AsyncLifecycle = AsyncSdkOwnedOptions<'antigravity', AntigravityConfig, AsyncAntigravityExecutionDriver>;
 export type AsyncAntigravityOwnedOptions = Pick<AsyncLifecycle, 'owner' | 'config' | 'projection' | 'changed' | 'diagnostics'>
   & Pick<AsyncSdkDriverOptions<AntigravitySdkTurn>, 'turnContext'>
-  & { quotaGuard?: AntigravityWeeklyQuotaGuard; sessionQuotaBudget?: AntigravitySessionQuotaBudgetStore };
+  & {
+    quotaGuard?: AntigravityWeeklyQuotaGuard;
+    burnTracker?: AntigravityBurnRateTracker;
+    sessionQuotaBudget?: AntigravitySessionQuotaBudgetStore;
+  };
 export type AsyncAntigravityOwnedPorts = Partial<Pick<AsyncLifecycle, 'check' | 'deleteNative'>> & {
   start?: ConstructorParameters<typeof AsyncAntigravityExecutionDriver>[0]['start'];
   compact?: (execution: SdkCompactExecution, assertOwnership: () => void) => SdkOwnedCompactWorker;
@@ -1495,6 +1513,7 @@ export async function createAsyncAntigravityOwnedRuntime(options: AsyncAntigravi
   let notifyChanged: ((key: string) => void) | undefined;
   let runtimeDriver: AsyncAntigravityExecutionDriver | undefined;
   const quotaGuard = options.quotaGuard;
+  const burnTracker = options.burnTracker;
   const sessionQuotaBudget = options.sessionQuotaBudget;
   const budgetWakeTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const budgetPendingOps = new Map<string, Promise<void>>();
@@ -1618,15 +1637,31 @@ export async function createAsyncAntigravityOwnedRuntime(options: AsyncAntigravi
         start: (execution, text, projection, context, attachments, interaction) => {
           hooks.assertOwnership();
           quotaRetries.cancel(execution.key);
+          let latestTurnUsage: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number } | undefined;
+          const trackedProjection: typeof projection = burnTracker
+            ? {
+                ...projection,
+                metrics: sample => {
+                  if (sample.usage) {
+                    latestTurnUsage = {
+                      ...(sample.usage.inputTokens !== undefined ? { inputTokens: sample.usage.inputTokens } : {}),
+                      ...(sample.usage.outputTokens !== undefined ? { outputTokens: sample.usage.outputTokens } : {}),
+                      ...(sample.usage.cacheReadTokens !== undefined ? { cacheReadTokens: sample.usage.cacheReadTokens } : {}),
+                    };
+                  }
+                  projection.metrics(sample);
+                },
+              }
+            : projection;
           const turn = ports.start
-            ? ports.start(execution, text, projection, context, attachments, interaction)
+            ? ports.start(execution, text, trackedProjection, context, attachments, interaction)
             : new AntigravitySdkTurn({
               config: structuredClone(config),
               execution,
               text,
               ...(context ? { context } : {}),
               ...(attachments?.length ? { attachments } : {}),
-              projection,
+              projection: trackedProjection,
               assertOwnership: hooks.assertOwnership,
               onQuotaWait: (wait, resumePrompt) => {
                 quotaRetries.schedule(execution.key, wait, resumePrompt, () => {
@@ -1635,6 +1670,18 @@ export async function createAsyncAntigravityOwnedRuntime(options: AsyncAntigravi
                 });
               },
             });
+          if (burnTracker) {
+            const turnModel = sessionModel(execution.key);
+            void turn.finished.finally(() => {
+              burnTracker.recordTurnUsage({
+                ...(latestTurnUsage ?? {}),
+                ...(turnModel ? { model: turnModel } : {}),
+              });
+              if (quotaGuard) {
+                burnTracker.notifyTurnFinished(() => quotaGuard.readUsageAndSnapshot().then(r => r.usage));
+              }
+            });
+          }
           if (sessionQuotaBudget && quotaGuard) {
             const turnModel = sessionModel(execution.key);
             void turn.finished.finally(() => {

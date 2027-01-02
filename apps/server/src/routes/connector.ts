@@ -15,6 +15,7 @@ import type { InteractionRuntime } from '../commands/interaction-runtime.js';
 import { AGENTOPSDECK_BUILD, CONNECTOR_PROTOCOL, CONNECTOR_PROTOCOL_HEADER, MAX_MESSAGE_CHARS, MAX_TEXT_MESSAGE_BODY_BYTES, parseAntigravitySessionQuotaBudgetPolicy, parseAntigravityWeeklyQuotaGuardPolicy, parseAodAutoUpdateSchedulePolicy, parseAodSelfUpdateApplyRequest, parseAodSelfUpdateCheckRequest } from '@agentopsdeck/shared';
 import { AodSelfUpdateError, AodSelfUpdateService } from '../system/self-update.js';
 import { RuntimeCliUpdateService, type RuntimeCliId } from '../system/runtime-cli-updater.js';
+import { verifyCopilotWorker } from '../copilot/worker-environment.js';
 import { AntigravityBurnRateTracker } from '../antigravity/burn-rate-tracker.js';
 import { collectConnectorHostInfo } from '../connector/host-info.js';
 import { registerConnectorMachineHttp } from '../connector/machine-http.js';
@@ -447,7 +448,22 @@ export function registerConnectorRoutes(app: Hono, deps: {
     codexBinary: deps.config.codex.command,
     ...(deps.config.antigravity?.command ? { agyBinary: deps.config.antigravity.command } : {}),
     ...(deps.config.copilot?.sdkDirectory ? { copilotSdkDir: deps.config.copilot.sdkDirectory } : {}),
+    isIdle: (runtime) => !deps.store.getSessionsState().groups
+      .flatMap(g => g.sessions)
+      .some(s => (s.hasActiveRun || s.status === 'running') && (runtime === 'agy' ? s.source === 'antigravity' : s.source === runtime)),
+    verifyRuntime: async (runtime) => {
+      if (runtime === 'ghcp' && deps.config.copilot) {
+        try {
+          await verifyCopilotWorker(deps.config.copilot, process.env);
+          return { ok: true };
+        } catch {
+          return { ok: false, reason: 'Copilot SDK verification failed' };
+        }
+      }
+      return { ok: true };
+    },
   });
+  if (!deps.runtimeCliUpdates) runtimeCliUpdates.startScheduler();
   const parseRuntimeCliId = (value: unknown): RuntimeCliId | undefined =>
     value === 'codex' || value === 'ghcp' || value === 'agy' ? value : undefined;
 
@@ -731,7 +747,6 @@ export function registerConnectorRoutes(app: Hono, deps: {
     ?? (deps.config.antigravity ? new AntigravityBurnRateTracker({ homeDirectory: deps.config.antigravity.homeDirectory }) : undefined);
   if (ownsAntigravityBurnTracker && antigravityBurnTracker && antigravityQuotaGuard) {
     antigravityBurnTracker.startBackgroundSampling(() => antigravityQuotaGuard.readUsageAndSnapshot().then(r => r.usage));
-    process.once('beforeExit', () => antigravityBurnTracker.close());
   }
   const antigravitySessionQuotaBudget = deps.antigravitySessionQuotaBudget
     ?? (deps.config.antigravity ? new AntigravitySessionQuotaBudgetStore(antigravitySessionQuotaBudgetFilePath(deps.config.antigravity)) : undefined);
