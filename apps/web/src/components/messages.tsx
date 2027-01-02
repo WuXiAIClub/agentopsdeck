@@ -50,6 +50,7 @@ import { MessageDelivery, QueueMessageBody } from './MessageDelivery';
 import { RenderRecoveryBoundary } from './RenderRecoveryBoundary';
 import { compactToolEntryCount, groupedToolElapsedMs, isToolExecuting, splitToolNameAndTarget, toolVariantFromLabel, type ToolOutputVariant } from '../lib/tool-timeline';
 import { useSessionToolChainVerbosity } from '../lib/tool-chain-verbosity';
+import { useCodePreviewCollapse } from '../lib/code-preview-collapse';
 import { buildToolHoverPreviewData, parseToolDetail, type ToolHoverPreviewData } from '../lib/tool-detail-format';
 import { ToolDetailBody, translateToolStatusLabel } from './ToolDetailBody';
 import { createMessageItemProjector } from '../lib/incremental-message-items';
@@ -278,8 +279,11 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
   const { entries, liveNow } = useToolTimelineEntries(messages);
   const [toolVerbosity] = useSessionToolChainVerbosity(messages[0]?.sessionKey);
   useEffect(() => {
-    if (entries.length <= 4 && expandedAll) setExpandedAll(false);
-  }, [entries.length, expandedAll]);
+    setExpandedAll(false);
+  }, [toolVerbosity]);
+  useEffect(() => {
+    if (toolVerbosity !== 'summary' && entries.length <= 4 && expandedAll) setExpandedAll(false);
+  }, [toolVerbosity, entries.length, expandedAll]);
   const openEntry = openKey === null ? undefined : entries.find((entry) => entry.stableKey === openKey);
   const openDetail = openEntry ? details[openEntry.id] : undefined;
   const compactEntryCount = toolVerbosity === 'compact'
@@ -561,34 +565,8 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
 
   if (!entries.length || toolVerbosity === 'hidden') return null;
 
-  if (toolVerbosity === 'summary' && !expandedAll) {
-    const failedCount = entries.filter(e => e.hint === 'failed').length;
-    const executingCount = entries.filter(e => e.hint === 'executing').length;
-    return (
-      <div
-        ref={timelineRef}
-        className={cn('desktop-tool-timeline desktop-tool-track', attached && 'desktop-attached-tools')}
-        data-history-tool-layout={liveNow === undefined ? 'stable' : 'active'}
-        role="list"
-        aria-label={tr("Tool execution sequence")}
-      >
-        <button
-          type="button"
-          className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-slate-50/90 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700/80 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:bg-slate-700/70"
-          onClick={() => setExpandedAll(true)}
-          aria-expanded={false}
-        >
-          <span>{tr('{count} tool steps', { count: entries.length })}</span>
-          {executingCount > 0 ? <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-blue-500" aria-hidden="true" /> : null}
-          {failedCount > 0 ? <span className="rounded bg-rose-100 px-1 text-[10px] font-semibold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">{failedCount}!</span> : null}
-          <span className="text-[10px] opacity-70">{tr('Show tool chain')}</span>
-        </button>
-      </div>
-    );
-  }
-
-  const renderToolNode = (entry: (typeof entries)[number], index: number, showTrailingLink: boolean) => {
-    const isCompactOlderEntry = index < compactEntryCount;
+  const renderToolNode = (entry: (typeof entries)[number], index: number, showTrailingLink: boolean, forceCompact = false) => {
+    const isCompactOlderEntry = forceCompact || index < compactEntryCount;
     const isOpen = openKey === entry.stableKey;
     return <span className="desktop-tool-node" role="listitem" key={entry.id}>
             <button
@@ -621,8 +599,43 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
           </span>;
   };
 
-  return <div ref={timelineRef} className={cn('desktop-tool-timeline desktop-tool-track', attached && 'desktop-attached-tools', shouldCollapseMiddle && 'desktop-tool-timeline--folded')} data-history-tool-layout={openKey === null && liveNow === undefined ? 'stable' : 'active'} role="list" aria-label={tr("Tool execution sequence")} aria-description={tr('{count} tools', { count: entries.length })}>
-    {shouldCollapseMiddle ? <>
+  const isSummaryFolded = toolVerbosity === 'summary' && !expandedAll;
+  const failedCount = isSummaryFolded ? entries.filter(e => e.hint === 'failed').length : 0;
+  const executingCount = isSummaryFolded ? entries.filter(e => e.hint === 'executing').length : 0;
+  const hiddenSummaryCount = isSummaryFolded ? Math.max(0, entries.length - 2) : 0;
+  const lastSummaryIndex = entries.length - 1;
+  const summaryTitle = isSummaryFolded ? tr('{count} tool steps', { count: entries.length }) : undefined;
+
+  return <div ref={timelineRef} className={cn('desktop-tool-timeline desktop-tool-track', attached && 'desktop-attached-tools', (shouldCollapseMiddle || isSummaryFolded) && 'desktop-tool-timeline--folded')} data-history-tool-layout={openKey === null && liveNow === undefined ? 'stable' : 'active'} role="list" aria-label={tr("Tool execution sequence")} aria-description={summaryTitle ?? tr('{count} tools', { count: entries.length })}>
+    {isSummaryFolded ? (
+      entries.length === 1 ? (
+        renderToolNode(entries[0]!, 0, false, false)
+      ) : (
+        <>
+          {renderToolNode(entries[0]!, 0, true, true)}
+          {openEntryIndex > 0 && openEntryIndex < lastSummaryIndex ? renderToolNode(entries[openEntryIndex]!, openEntryIndex, true, false) : null}
+          {hiddenSummaryCount > 0 || executingCount > 0 || failedCount > 0 ? (
+            <span className="desktop-tool-node desktop-tool-node--more" role="listitem">
+              <button
+                type="button"
+                className={cn('desktop-tool-ellipsis-btn', failedCount > 0 && 'is-error')}
+                onClick={() => setExpandedAll(true)}
+                aria-expanded={false}
+                aria-label={tr('Expand all tools')}
+                title={`${summaryTitle} · ${tr('Show tool chain')}`}
+              >
+                <span aria-hidden="true">…</span>
+                {hiddenSummaryCount > 0 ? <small>+{hiddenSummaryCount}</small> : null}
+                {executingCount > 0 ? <span className="ml-0.5 h-1.5 w-1.5 animate-pulse rounded-full bg-blue-500" aria-hidden="true" /> : null}
+                {failedCount > 0 ? <span className="ml-0.5 text-[9.5px] font-bold text-rose-600 dark:text-rose-400">{failedCount}!</span> : null}
+              </button>
+              <span className="desktop-tool-link desktop-tool-link--ellipsis" aria-hidden="true" />
+            </span>
+          ) : null}
+          {renderToolNode(entries[lastSummaryIndex]!, lastSummaryIndex, false, false)}
+        </>
+      )
+    ) : shouldCollapseMiddle ? <>
       {renderToolNode(entries[0]!, 0, true)}
       {renderToolNode(entries[1]!, 1, true)}
       {openEntryIndex >= 2 && openEntryIndex < entries.length - 2 ? renderToolNode(entries[openEntryIndex]!, openEntryIndex, true) : null}
@@ -643,7 +656,7 @@ function DesktopToolTimelineContent({ messages, attached }: { messages: ChatMess
       {renderToolNode(entries[entries.length - 1]!, entries.length - 1, false)}
     </> : <>
       {entries.map((entry, index) => renderToolNode(entry, index, index < entries.length - 1))}
-      {compactViewport && expandedAll && entries.length > 4 ? (
+      {expandedAll && (toolVerbosity === 'summary' || ((toolVerbosity === 'compact' || compactViewport) && entries.length > 4)) ? (
         <span className="desktop-tool-node desktop-tool-node--collapse" role="listitem">
           <button
             type="button"
@@ -733,6 +746,10 @@ function MobileToolStripContent({ messages, compact = false }: { messages: ChatM
   const stripRef = useRef<HTMLDivElement | null>(null);
   const mobileAnchorRef = useRef<{ container: HTMLElement; topBefore: number } | null>(null);
   const { entries, liveNow } = useToolTimelineEntries(messages);
+  const [toolVerbosity] = useSessionToolChainVerbosity(messages[0]?.sessionKey);
+  useEffect(() => {
+    setExpandedAll(false);
+  }, [toolVerbosity]);
   useLayoutEffect(() => {
     const anchor = mobileAnchorRef.current;
     mobileAnchorRef.current = null;
@@ -744,11 +761,13 @@ function MobileToolStripContent({ messages, compact = false }: { messages: ChatM
     }
   }, [openKey, expandedAll]);
   useEffect(() => {
-    if (entries.length <= 6 && expandedAll) setExpandedAll(false);
-  }, [entries.length, expandedAll]);
+    if (toolVerbosity !== 'summary' && entries.length <= 6 && expandedAll) setExpandedAll(false);
+  }, [toolVerbosity, entries.length, expandedAll]);
   const openEntry = entries.find((entry) => entry.stableKey === openKey);
-  if (!entries.length) return null;
-  const shouldTruncate = !expandedAll && entries.length > 6;
+  if (!entries.length || toolVerbosity === 'hidden') return null;
+  const shouldTruncateSummary = toolVerbosity === 'summary' && !expandedAll && entries.length > 2;
+  const shouldTruncateCompact = toolVerbosity === 'compact' && !expandedAll && entries.length > 3;
+  const shouldTruncate = shouldTruncateSummary || shouldTruncateCompact || (!expandedAll && entries.length > 6);
   const openIdx = openKey ? entries.findIndex((entry) => entry.stableKey === openKey) : -1;
   const captureMobileAnchor = () => {
     const strip = stripRef.current;
@@ -781,7 +800,36 @@ function MobileToolStripContent({ messages, compact = false }: { messages: ChatM
 
   return <div ref={stripRef} className={cn('mobile-tool-strip', compact && 'mobile-tool-strip--compact')} data-history-tool-layout={openKey === null && liveNow === undefined ? 'stable' : 'active'} aria-label={tr('{count} tools', { count: entries.length })}>
     <div className={cn("mobile-tool-strip-scroll", expandedAll && "is-expanded")} role="list" aria-label={tr("Tool execution sequence")}>
-      {shouldTruncate ? <>
+      {shouldTruncateSummary ? <>
+        {renderToolPill(entries[0]!, 0)}
+        {openIdx > 0 && openIdx < entries.length - 1 ? renderToolPill(entries[openIdx]!, openIdx) : null}
+        <button
+          type="button"
+          className="mobile-tool-pill-more"
+          onClick={() => {
+            captureMobileAnchor();
+            setExpandedAll(true);
+          }}
+          aria-label={tr("Expand all tools")}
+          title={tr('{count} tool steps', { count: entries.length })}
+        >…+{entries.length - 2}</button>
+        {renderToolPill(entries[entries.length - 1]!, entries.length - 1)}
+      </> : shouldTruncateCompact ? <>
+        {renderToolPill(entries[0]!, 0)}
+        {openIdx > 0 && openIdx < entries.length - 2 ? renderToolPill(entries[openIdx]!, openIdx) : null}
+        <button
+          type="button"
+          className="mobile-tool-pill-more"
+          onClick={() => {
+            captureMobileAnchor();
+            setExpandedAll(true);
+          }}
+          aria-label={tr("Expand all tools")}
+          title={tr("Expand all tools")}
+        >…</button>
+        {renderToolPill(entries[entries.length - 2]!, entries.length - 2)}
+        {renderToolPill(entries[entries.length - 1]!, entries.length - 1)}
+      </> : shouldTruncate ? <>
         {[0, 1, 2].map((idx) => renderToolPill(entries[idx]!, idx))}
         {openIdx >= 3 && openIdx < entries.length - 3 ? renderToolPill(entries[openIdx]!, openIdx) : null}
         <button
@@ -1277,14 +1325,23 @@ function extractCodeLanguage(node: React.ReactNode): string | undefined {
 
 function MarkdownCodeBlock({ children, isUser }: { children: React.ReactNode; isUser: boolean }) {
   const { t } = useI18n();
+  const bulkCollapse = useCodePreviewCollapse();
+  const [collapsed, setCollapsed] = useState(bulkCollapse.collapsed);
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<number | undefined>(undefined);
+  const lastGenerationRef = useRef(bulkCollapse.generation);
+  useEffect(() => {
+    if (bulkCollapse.generation === lastGenerationRef.current) return;
+    lastGenerationRef.current = bulkCollapse.generation;
+    setCollapsed(bulkCollapse.collapsed);
+  }, [bulkCollapse.collapsed, bulkCollapse.generation]);
   useEffect(() => () => { if (timerRef.current !== undefined) window.clearTimeout(timerRef.current); }, []);
   const language = extractCodeLanguage(children);
+  const rawCode = useMemo(() => extractNodeText(children).replace(/\n$/, ''), [children]);
+  const lineCount = rawCode ? rawCode.split(/\r?\n/).length : 0;
   const handleCopy = async () => {
-    const raw = extractNodeText(children).replace(/\n$/, '');
     try {
-      await writeClipboardText(raw);
+      await writeClipboardText(rawCode);
       setCopied(true);
       if (timerRef.current !== undefined) window.clearTimeout(timerRef.current);
       timerRef.current = window.setTimeout(() => setCopied(false), 1800);
@@ -1293,23 +1350,40 @@ function MarkdownCodeBlock({ children, isUser }: { children: React.ReactNode; is
     }
   };
   return (
-    <div className={cn('markdown-code-block mb-3 last:mb-0', isUser && 'is-user')}>
+    <div className={cn('markdown-code-block mb-3 last:mb-0', isUser && 'is-user', collapsed && 'is-collapsed')}>
       <div className="markdown-code-block-header">
-        <span className="markdown-code-block-lang">{language ?? t('Code')}</span>
-        <button
-          type="button"
-          className={cn('markdown-code-copy-btn', copied && 'is-copied')}
-          aria-label={t(copied ? 'Copied' : 'Copy code')}
-          title={t(copied ? 'Copied' : 'Copy code')}
-          onClick={() => void handleCopy()}
-        >
-          {copied ? <Check className="h-3 w-3 shrink-0" aria-hidden="true" /> : <Copy className="h-3 w-3 shrink-0" aria-hidden="true" />}
-          <span>{t(copied ? 'Copied' : 'Copy')}</span>
-        </button>
+        <span className="markdown-code-block-lang">
+          {language ?? t('Code')}
+          {collapsed && lineCount > 0 ? <em className="markdown-code-block-lines">{t('{count} lines', { count: lineCount })}</em> : null}
+        </span>
+        <div className="markdown-code-block-actions">
+          <button
+            type="button"
+            className="markdown-code-copy-btn"
+            aria-expanded={!collapsed}
+            aria-label={t(collapsed ? 'Show preview' : 'Hide preview')}
+            title={t(collapsed ? 'Show preview' : 'Hide preview')}
+            onClick={() => setCollapsed(v => !v)}
+          >
+            <span>{t(collapsed ? 'Expand' : 'Collapse')}</span>
+          </button>
+          <button
+            type="button"
+            className={cn('markdown-code-copy-btn', copied && 'is-copied')}
+            aria-label={t(copied ? 'Copied' : 'Copy code')}
+            title={t(copied ? 'Copied' : 'Copy code')}
+            onClick={() => void handleCopy()}
+          >
+            {copied ? <Check className="h-3 w-3 shrink-0" aria-hidden="true" /> : <Copy className="h-3 w-3 shrink-0" aria-hidden="true" />}
+            <span>{t(copied ? 'Copied' : 'Copy')}</span>
+          </button>
+        </div>
       </div>
-      <pre className={cn('markdown-code-pre max-w-full min-w-0 overflow-x-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere]', isUser ? 'bg-white/12' : 'bg-slate-50/80')}>
-        {children}
-      </pre>
+      {!collapsed ? (
+        <pre className={cn('markdown-code-pre max-w-full min-w-0 overflow-x-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere]', isUser ? 'bg-white/12' : 'bg-slate-50/80')}>
+          {children}
+        </pre>
+      ) : null}
     </div>
   );
 }

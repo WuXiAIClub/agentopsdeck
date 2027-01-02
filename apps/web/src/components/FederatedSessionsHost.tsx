@@ -10,6 +10,7 @@ import { useChatAutoScroll } from '../lib/use-chat-auto-scroll';
 import { useMessageHistory } from '../lib/use-message-history';
 import { FEDERATED_MSG_CACHE_LIMIT, mergeFederatedSessionsState, selectMessagesToCache } from '../lib/federated-sessions-merge';
 import { DesktopMessageWithTools, DesktopToolTimeline, ToolDetailFetcherContext, desktopMessageItems } from './messages';
+import { SessionCodePreviewContext, useSessionCodePreviewProvider } from '../lib/code-preview-collapse';
 
 function hasTextSelectionInside(container: HTMLElement | null): boolean {
   if (!container) return false;
@@ -780,7 +781,9 @@ function RemoteSessionPane({
     visibleRemoteMessages,
   ]);
 
+  const codePreviewState = useSessionCodePreviewProvider(session.sessionKey, binding);
   return (
+    <SessionCodePreviewContext.Provider value={codePreviewState}>
     <ToolDetailFetcherContext.Provider value={fetchDetail}>
       <div data-font-area="chat" className="desktop-session-frame relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden text-sm">
         <RemoteSessionControls
@@ -851,6 +854,7 @@ function RemoteSessionPane({
         />
       </div>
     </ToolDetailFetcherContext.Provider>
+    </SessionCodePreviewContext.Provider>
   );
 }
 

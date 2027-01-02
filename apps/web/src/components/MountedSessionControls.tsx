@@ -14,6 +14,7 @@ import { useI18n } from '../lib/i18n';
 import type { MountMeta } from '../lib/mounted-sessions';
 import { AnchoredPanel } from './AnchoredPanel';
 import { AutoScrollControl } from './AutoScrollControl';
+import { CodePreviewCollapseButton } from './CodePreviewCollapseControl';
 import { CaptionIconButton } from './CaptionIconButton';
 import { PaneStatusControls, usePaneStatusTarget } from './PaneToolbar';
 import { FileEntriesListView, SkillsListView, TokenUsageSummaryView } from './RemoteSessionControls';
@@ -271,6 +272,7 @@ export function MountedSessionControls({
             : <SkillsListView data={skillsData} />}
       </AnchoredPanel>
 
+      <CodePreviewCollapseButton priority={52} />
       <AutoScrollControl enabled={autoScroll} onChange={onToggleAutoScroll} />
 
       <CaptionIconButton priority={80} ref={modelAnchor} label={t('Session model')} title={modelLabel ?? t('Default model')} aria-expanded={modelOpen} onClick={() => setModelOpen(v => !v)}>

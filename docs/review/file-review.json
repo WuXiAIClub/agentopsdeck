@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3957,
+    "totalFiles": 3961,
     "byKind": {
       "config": 64,
       "docs": 71,
       "asset": 8,
-      "test": 1887,
-      "runtime": 1913,
+      "test": 1888,
+      "runtime": 1916,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 137,
+      "web": 141,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3903,
+      "semantic": 3907,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3922,
+      "no-finding": 3926,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -47623,6 +47623,20 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/components/CodePreviewCollapseControl.tsx",
+      "size": 1183,
+      "sha256": "fd3cc06dcef01b607cc412162ba82de9c6dbff6aedfc2672cd42c3c7a8f424c0",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/components/CommandRecoveryNotice.tsx",
       "size": 22615,
       "sha256": "47ed4b644c845803ca4efb58f704b99bf593e9d456f85e8e7cc1ed4be380bd73",
@@ -47640,6 +47654,20 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "[\"全文检查 scope/epoch 与现有 journal；最多 4 条 bounded sweep，创建/队列/删除/settings/compact/message 使用原 receipt。unknown 保留，不自动重新发送；队列/删除/settings/compact 未知禁止忘记，普通 message 交 Resend；loop/listener/abort 清理。\",\"journal/receipt-recovery-loop 与各 mutation helper 在清单外；双语 browser 测试源码读过但未执行；不能将桌面浏览器命令视为已受该架构保护。\"]",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/components/CompactMarkdown.tsx",
+      "size": 4957,
+      "sha256": "d5335431ad8dec2471ab3c9baa6590dae65cf3a9df08f7b9bbe298f558d95976",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -47742,8 +47770,8 @@
     },
     {
       "path": "apps/web/src/components/FederatedSessionsHost.tsx",
-      "size": 42891,
-      "sha256": "ed8bcf553fcc2682defc578fd8366f79a8869192df32e795b509485862cbb299",
+      "size": 43191,
+      "sha256": "f8e6347b75b1aad3e86810daa1abc996f386f47537d02f62d29ceec5d4933b1c",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -48113,8 +48141,8 @@
     },
     {
       "path": "apps/web/src/components/MountedSessionControls.tsx",
-      "size": 20439,
-      "sha256": "4118029cef3c9d2bf331e471ba629be5a6dfc012b43c421c2271ee2d19a55c70",
+      "size": 20563,
+      "sha256": "8684d3673eb373ebcea67cac9e942a600becfd820f124fe6e8e7ec077203d5fe",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -48141,8 +48169,8 @@
     },
     {
       "path": "apps/web/src/components/MountedTranscript.tsx",
-      "size": 32451,
-      "sha256": "c3949d2138097cfd796c5777dbf035fad0ae9c7fd79989f22be7e7e7b642735f",
+      "size": 32727,
+      "sha256": "3c0aa2cbc172895ab7839170c688a7dd1dfa2096c7eabc38a4efcc5881f1abe5",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -48478,8 +48506,8 @@
     },
     {
       "path": "apps/web/src/components/RemoteSessionControls.tsx",
-      "size": 29590,
-      "sha256": "457d244f103626b4869d345902925e87e6d23c021ad1aae9ae55799e07df7f64",
+      "size": 29714,
+      "sha256": "a6892611b89b672c708b43e62cf86e129c503f701c98e1196322a299a0f9999c",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -48932,8 +48960,8 @@
     },
     {
       "path": "apps/web/src/components/SessionPeek.tsx",
-      "size": 13465,
-      "sha256": "5534e97fab5ba92d90208eb876fdbf1c8ff23ce57800b94ca553dd9efaf2e2f2",
+      "size": 13773,
+      "sha256": "1ea7d47627e05ac4c0071baa440789f0b5fbce262ba97e61d2ae9b93cffa0e41",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -49307,8 +49335,8 @@
     },
     {
       "path": "apps/web/src/components/SourceReferencePreviewContent.tsx",
-      "size": 15171,
-      "sha256": "6297ca7bbbba8a52a8af5d4ed7bd6022e1872d4144ed5903de358b5f57fac277",
+      "size": 15703,
+      "sha256": "f854ea7c08d995c8ffe81f2f81446e151a553985601f26d626776497cade8ce0",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -50033,8 +50061,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceOsDesktop.tsx",
-      "size": 412350,
-      "sha256": "49d7fe7526c72f7944dc9ad97415fb4a480ea71527591a41c0917effa5389d01",
+      "size": 412634,
+      "sha256": "738fa32bf1c1337ef914cba1ef0da8e9173245fc6599c2ea4cf4f2dee9424a5c",
       "lineCount": 9609,
       "module": "web-ui",
       "kind": "runtime",
@@ -50593,8 +50621,8 @@
     },
     {
       "path": "apps/web/src/components/messages.tsx",
-      "size": 98549,
-      "sha256": "0f78d2d43d1748200ecc4088703e81c0da8092004f3104f5ea7bba33b34f633d",
+      "size": 102490,
+      "sha256": "600fbaf5a533284266ebbf2821de2bd7ca171ab2fa60e7f073775f4d39e934f8",
       "lineCount": 1281,
       "module": "web-ui",
       "kind": "runtime",
@@ -51669,6 +51697,34 @@
         "relevant-callers-and-contracts-inspected-as-noted"
       ],
       "notes": "完整阅读clsx/twMerge纯class组合，无HTML/URL/存储/网络副作用；对应工具detail renderer仅使用有限tone classes。",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/code-preview-collapse.test.ts",
+      "size": 2414,
+      "sha256": "9636ce5a627974b9d9f8f393d029e64e064d03491416b70ad2ae490efbffe601",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/code-preview-collapse.ts",
+      "size": 3881,
+      "sha256": "66019ae427ad44a18ec8d3c3c4524c5b677bab4ca44ae7331c9c30d9ca3455cc",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -57650,8 +57706,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 359332,
-      "sha256": "12fb0603b20f19fdd017c1bb8a97abf61f65bed80d0fe27e5952416ef74a6479",
+      "size": 359476,
+      "sha256": "689fafc3431fb46aa80d0830a46fd04fc5c2b4a57f86ffb4ec312ca38de69330",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -59320,8 +59376,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "9a7e9177e6abc8d6579f81522dde866d99b92e5c03b130f20706b4888881907e",
-      "size": 433814,
+      "sha256": "b4b9b6008bdfaa329b2f01f367040b5fdd4a67a16ac94468084cad3be3bc3f27",
+      "size": 434457,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",
@@ -59340,8 +59396,8 @@
         "exact-file-sha256-and-size"
       ],
       "notes": "Checked grouped menu grid and focus styles, viewport-constrained width and coarse pointer target rules while retaining popover positioning. Full stylesheet semantic review not repeated.",
-      "sha256": "98cad87e20b14642215c2c75b0af4ac599bc962b8f1fc63a24b6807ab75dd66a",
-      "size": 683553,
+      "sha256": "966cfc685af10bb92b174f184917757880dbc50c5a7199cb9eb0755ed56947ad",
+      "size": 687258,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-003"

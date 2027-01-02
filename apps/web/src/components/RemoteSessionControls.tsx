@@ -16,6 +16,7 @@ import { sessionRuntimeUi } from '../lib/session-runtime-ui';
 import { AnchoredPanel } from './AnchoredPanel';
 import { ToolChainVerbosityControl } from './ToolChainVerbosityControl';
 import { AutoScrollControl } from './AutoScrollControl';
+import { CodePreviewCollapseButton } from './CodePreviewCollapseControl';
 import { CaptionIconButton } from './CaptionIconButton';
 import { PaneStatusControls, PaneTitle, usePaneStatusTarget } from './PaneToolbar';
 import { Button } from './ui/button';
@@ -465,6 +466,7 @@ export function RemoteSessionControls({
             : <SkillsListView data={skillsData} />}
       </AnchoredPanel>
 
+      <CodePreviewCollapseButton priority={52} />
       {onToggleAutoScroll && (
         <AutoScrollControl enabled={autoScroll} onChange={onToggleAutoScroll} />
       )}
