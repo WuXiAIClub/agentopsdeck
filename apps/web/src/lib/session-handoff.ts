@@ -1,12 +1,19 @@
 import {
-  LEGACY_MAX_MESSAGE_CHARS,
+  HANDOFF_CONTEXT_TIERS,
+  MAX_MESSAGE_CHARS,
+  buildCanonicalTranscriptMarkdown,
+  collectHandoffSourceFiles,
   normalizeSourceFiles,
+  resolveHandoffBudget,
+  summarizeHandoffToolLine,
   workspaceFileCardResource,
   type BoardDocument,
   type BoardSummary,
   type ChatMessage,
+  type HandoffContextTier,
   type SessionSummary,
 } from '@agentopsdeck/shared';
+export { HANDOFF_CONTEXT_TIERS, type HandoffContextTier };
 import type { GuidanceSnapshot } from './session-guidance.js';
 import { secureRandomUuid } from './random-id.js';
 import type { NotebookDocument } from './session-notebook.js';
@@ -132,27 +139,15 @@ function cleanMessageExcerpt(content: string | undefined, maxChars: number): str
   return `${normalized.slice(0, headChars).trimEnd()}\n… [truncated] …\n${normalized.slice(-tailChars).trimStart()}`;
 }
 
-function pickRecentRoleExcerpts(
-  messages: readonly ChatMessage[],
-  role: 'user' | 'assistant',
-  maxItems: number,
-  perItemChars: number,
-): string[] {
-  const picked: string[] = [];
-  const seen = new Set<string>();
-  for (let i = messages.length - 1; i >= 0 && picked.length < maxItems; i--) {
-    const msg = messages[i];
-    if (!msg || msg.role !== role) continue;
-    if (msg.status === 'failed') continue;
-    const rawText = msg.text ?? (msg as ChatMessage & { content?: string }).content;
-    const text = cleanMessageExcerpt(rawText, perItemChars);
-    if (!text) continue;
-    if (text === '/stop' || text === '/compact') continue;
-    if (seen.has(text)) continue;
-    seen.add(text);
-    picked.push(text);
+function pickAnchorUserObjective(messages: readonly ChatMessage[], maxChars: number): { id: string; text: string } | undefined {
+  for (const msg of messages) {
+    if (!msg || msg.role !== 'user' || msg.status === 'failed') continue;
+    const raw = (msg.text ?? (msg as ChatMessage & { content?: string }).content ?? '').trim();
+    if (!raw || raw === '/stop' || raw === '/compact' || raw.startsWith('[Session Handoff /')) continue;
+    const text = cleanMessageExcerpt(raw, maxChars);
+    if (text) return { id: msg.id, text };
   }
-  return picked.reverse();
+  return undefined;
 }
 
 function inferWorkingDirectoryHint(
@@ -189,10 +184,23 @@ export type BuildHandoffPromptInput = {
   watermark: SessionWatermarkState;
   inherited: InheritedArtifactsSummary;
   maxChars?: number | undefined;
+  tier?: HandoffContextTier | undefined;
+  overflowArchiveTarget?: 'attachment' | 'notebook-archive' | undefined;
+  carriedAttachmentCount?: number | undefined;
 };
 
-export function buildSessionHandoffPrompt(input: BuildHandoffPromptInput): string {
-  const hardCeiling = Math.max(2_000, Math.min(input.maxChars ?? LEGACY_MAX_MESSAGE_CHARS, LEGACY_MAX_MESSAGE_CHARS) - 600);
+export type SessionHandoffBundle = {
+  prompt: string;
+  overflowMarkdown?: string | undefined;
+  capturedMessages: number;
+  omittedMessages: number;
+  tier: HandoffContextTier;
+  hardCeiling: number;
+};
+
+export function buildSessionHandoffBundle(input: BuildHandoffPromptInput): SessionHandoffBundle {
+  const tier: HandoffContextTier = input.tier ?? 'detailed';
+  const hardCeiling = resolveHandoffBudget(tier, input.maxChars ?? MAX_MESSAGE_CHARS);
   const { sourceSession, messages, watermark, inherited } = input;
   const title = sourceSession.title?.trim() || sourceSession.sessionKey;
 
@@ -210,9 +218,10 @@ export function buildSessionHandoffPrompt(input: BuildHandoffPromptInput): strin
   const reasonPhrase = watermark.triggered
     ? (metricParts.length ? ` after reaching volume watermark (${metricParts.join(', ')})` : ' after reaching volume watermark')
     : (metricParts.length ? ` (${metricParts.join(', ')})` : '');
-  const lines: string[] = [
+  const headerLines: string[] = [
     '[Session Handoff / 无缝续接上下文]',
     `This is a clean continuation session forked from "${title}" (${sourceSession.sessionKey})${reasonPhrase}.`,
+    `Context tier: ${tier} (budget ~${Math.round(hardCeiling / 1000)}k chars).`,
     '',
   ];
 
@@ -237,54 +246,134 @@ export function buildSessionHandoffPrompt(input: BuildHandoffPromptInput): strin
     resourceLines.push(`- Re-bound Hub Notebook(s): ${inherited.migratedHubNotebookIds.map((id) => `\`${id}\``).join(', ')}`);
   }
   if (sourceSession.codexGoal?.objective?.trim()) {
-    resourceLines.push(`- Active Goal reference: ${cleanMessageExcerpt(sourceSession.codexGoal.objective, 300)} (status: ${sourceSession.codexGoal.status})`);
+    resourceLines.push(`- Active Goal reference: ${cleanMessageExcerpt(sourceSession.codexGoal.objective, 600)} (status: ${sourceSession.codexGoal.status})`);
+  }
+  if (input.carriedAttachmentCount && input.carriedAttachmentCount > 0) {
+    resourceLines.push(`- Carried attachments: ${input.carriedAttachmentCount} recent file(s)/image(s) attached to this message`);
+  }
+  if (input.overflowArchiveTarget === 'attachment') {
+    resourceLines.push('- Full transcript archive: attached as `handoff-history.md` for deeper lookup');
+  } else if (input.overflowArchiveTarget === 'notebook-archive') {
+    resourceLines.push('- Full transcript archive: saved in this session\'s Session Notebook cold archive');
   }
 
   if (resourceLines.length > 0) {
-    lines.push('## Inherited Workspace & Environment Context', ...resourceLines, '');
+    headerLines.push('## Inherited Workspace & Environment Context', ...resourceLines, '');
   }
 
+  const guidanceCap = tier === 'compact' ? 4_000 : tier === 'detailed' ? 8_000 : 12_000;
   if (inherited.guidancePreview?.trim()) {
-    lines.push(
+    headerLines.push(
       '## Fixed Guidance Excerpt',
-      cleanMessageExcerpt(inherited.guidancePreview, 1_200),
+      cleanMessageExcerpt(inherited.guidancePreview, guidanceCap),
       '',
     );
   }
 
+  const notebookCap = tier === 'compact' ? 6_000 : tier === 'detailed' ? 12_000 : 20_000;
   if (inherited.sessionNotebookPreview?.trim()) {
-    lines.push(
+    headerLines.push(
       '## Session Notebook Snapshot',
-      cleanMessageExcerpt(inherited.sessionNotebookPreview, 2_200),
+      cleanMessageExcerpt(inherited.sessionNotebookPreview, notebookCap),
       '',
     );
   }
 
-  const recentUser = pickRecentRoleExcerpts(messages, 'user', 5, 900);
-  if (recentUser.length > 0) {
-    lines.push('## Recent User Objectives & Instructions (Chronological)');
-    recentUser.forEach((item, idx) => {
-      lines.push(`### User [${idx + 1}/${recentUser.length}]`, item, '');
-    });
+  const anchorCap = tier === 'compact' ? 2_500 : tier === 'detailed' ? 5_000 : 8_000;
+  const anchor = pickAnchorUserObjective(messages, anchorCap);
+  if (anchor) {
+    headerLines.push('## Original Goal (Turn #1)', anchor.text, '');
   }
 
-  const recentAssistant = pickRecentRoleExcerpts(messages, 'assistant', 4, 1_200);
-  if (recentAssistant.length > 0) {
-    lines.push('## Latest Assistant Progress & Conclusions (Chronological)');
-    recentAssistant.forEach((item, idx) => {
-      lines.push(`### Assistant [${idx + 1}/${recentAssistant.length}]`, item, '');
-    });
+  const fileCap = tier === 'compact' ? 35 : tier === 'detailed' ? 60 : 80;
+  const sourceFiles = collectHandoffSourceFiles(messages, fileCap);
+  if (sourceFiles.length > 0) {
+    headerLines.push('## Touched / Referenced Files', ...sourceFiles.map(f => `- \`${f}\``), '');
   }
 
-  lines.push(
+  const toolCap = tier === 'compact' ? 18 : tier === 'detailed' ? 36 : 56;
+  const toolLines: string[] = [];
+  const seenTool = new Set<string>();
+  for (let i = messages.length - 1; i >= 0 && toolLines.length < toolCap; i--) {
+    const msg = messages[i];
+    if (!msg || msg.role !== 'tool') continue;
+    const line = summarizeHandoffToolLine(msg);
+    if (!line || seenTool.has(line)) continue;
+    seenTool.add(line);
+    toolLines.push(line);
+  }
+  if (toolLines.length > 0) {
+    headerLines.push('## Key Tool Actions & Errors (Chronological)', ...toolLines.reverse(), '');
+  }
+
+  const footer = [
     '## Handoff Readiness Request',
     '1. Briefly confirm you have absorbed the handoff summary, working directory, and any linked Notebook / Taskboard state (3-5 concise bullet points).',
     '2. Highlight the immediate next actionable step or open item, then stand by for my next instruction without repeating already-completed work.',
-  );
+  ].join('\n');
 
-  const full = lines.join('\n').trim();
-  if (full.length <= hardCeiling) return full;
-  return cleanMessageExcerpt(full, hardCeiling);
+  const conversationTurns: Array<{ id: string; role: 'user' | 'assistant'; text: string }> = [];
+  for (const msg of messages) {
+    if (!msg || (msg.role !== 'user' && msg.role !== 'assistant') || msg.status === 'failed') continue;
+    if (anchor && msg.id === anchor.id) continue;
+    const rawText = (msg.text ?? (msg as ChatMessage & { content?: string }).content ?? '').replace(/\r\n/g, '\n').trim();
+    if (!rawText || rawText === '/stop' || rawText === '/compact') continue;
+    conversationTurns.push({ id: msg.id, role: msg.role, text: rawText });
+  }
+
+  const fixedPrefix = headerLines.join('\n').trim();
+  const baseOverhead = fixedPrefix.length + footer.length + 80;
+  const turnBudget = Math.max(1_200, hardCeiling - baseOverhead);
+
+  // Backwards-pack chronological turns so the most recent turns stay intact.
+  const selectedTurns: string[] = [];
+  let usedTurnChars = 0;
+  let omittedMessages = 0;
+  const perTurnCap = tier === 'compact' ? 3_500 : tier === 'detailed' ? 8_000 : 14_000;
+  for (let i = conversationTurns.length - 1; i >= 0; i--) {
+    const turn = conversationTurns[i]!;
+    const excerpt = cleanMessageExcerpt(turn.text, perTurnCap);
+    const label = turn.role === 'user' ? 'User' : 'Assistant';
+    const block = `### ${label}\n${excerpt}\n`;
+    if (usedTurnChars + block.length + 1 > turnBudget) {
+      if (selectedTurns.length === 0) {
+        selectedTurns.push(cleanMessageExcerpt(block, Math.max(400, turnBudget)));
+        omittedMessages += i;
+      } else {
+        omittedMessages += i + 1;
+      }
+      break;
+    }
+    selectedTurns.unshift(block);
+    usedTurnChars += block.length + 1;
+  }
+
+  const parts = [fixedPrefix];
+  if (selectedTurns.length > 0) {
+    parts.push('', '## Recent Conversation History (Chronological)', ...selectedTurns);
+  }
+  parts.push('', footer);
+  const joined = parts.join('\n').trim();
+  const prompt = joined.length <= hardCeiling ? joined : cleanMessageExcerpt(joined, hardCeiling);
+
+  const shouldBuildOverflow = (omittedMessages > 0 || tier === 'full' || joined.length > hardCeiling)
+    && conversationTurns.length > 0;
+  const overflowMarkdown = shouldBuildOverflow
+    ? buildCanonicalTranscriptMarkdown(sourceSession, messages, { maxChars: 96_000 })
+    : undefined;
+
+  return {
+    prompt,
+    ...(overflowMarkdown ? { overflowMarkdown } : {}),
+    capturedMessages: selectedTurns.length + (anchor ? 1 : 0),
+    omittedMessages,
+    tier,
+    hardCeiling,
+  };
+}
+
+export function buildSessionHandoffPrompt(input: BuildHandoffPromptInput): string {
+  return buildSessionHandoffBundle(input).prompt;
 }
 
 export function parseHubNotebookIdFromResource(resourceId: string): string | null {

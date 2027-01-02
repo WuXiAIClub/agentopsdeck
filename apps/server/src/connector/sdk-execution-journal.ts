@@ -91,7 +91,8 @@ export class SdkExecutionJournal {
     }
     // Construct fields explicitly: never persist unexpected caller payloads.
     const data: SdkSession = { key: session.key, nativeSessionId: session.nativeSessionId,
-      title: session.title, createdAt: session.createdAt, nativeState: 'allocated' };
+      title: session.title, createdAt: session.createdAt, nativeState: 'allocated',
+      ...(session.model !== undefined && validSdkModel(session.model) ? { model: session.model } : {}) };
     this.atomic(check => {
       // Owning stores install their old-writer fence in this same transaction.
       // A rejected/duplicate create must not leave a partial schema transition.

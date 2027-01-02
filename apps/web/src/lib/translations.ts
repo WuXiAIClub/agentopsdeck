@@ -4208,6 +4208,14 @@ export const chinese = {
   "Emoji…": "输入 Emoji…",
   "Custom emoji icon": "自定义 Emoji 图标",
   "Default icon": "默认图标",
+  "XHigh": "超高",
+  "Thinking effort": "推理强度",
+  "Context depth": "上下文深度",
+  "Compact (~24k)": "精简（约 24k 字符）",
+  "Detailed (~60k)": "详细（约 60k 字符）",
+  "Full (~95k + Archive)": "完整（约 95k 字符 + 全量归档）",
+  "Carry over {count} recent attachment(s)": "携带最近 {count} 个附件",
+  "not ready": "未就绪",
 } as const;
 
 export type TranslationKey = keyof typeof chinese;

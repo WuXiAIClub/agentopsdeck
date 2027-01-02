@@ -158,6 +158,17 @@ export type SessionRef = {
 };
 
 export { MAX_MESSAGE_CHARS, MAX_TEXT_MESSAGE_BODY_BYTES, LONG_MESSAGE_PREVIEW_CHARS, LEGACY_MAX_MESSAGE_CHARS, resolveMessageLimits, type MessageLimits } from './message-limits.js';
+export {
+  HANDOFF_CONTEXT_TIERS,
+  resolveHandoffBudget,
+  isHandoffRuntimeSdk,
+  extractRecentHandoffMedia,
+  summarizeHandoffToolLine,
+  collectHandoffSourceFiles,
+  buildCanonicalTranscriptMarkdown,
+  type HandoffContextTier,
+  type HandoffMediaRef,
+} from './session-handoff.js';
 
 export type SessionSummary = {
   /** Last native goal observation. null proves absence; omitted is unknown.

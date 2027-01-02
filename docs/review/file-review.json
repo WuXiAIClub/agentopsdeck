@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3967,
+    "totalFiles": 3968,
     "byKind": {
       "config": 64,
       "docs": 71,
       "asset": 8,
       "test": 1888,
-      "runtime": 1922,
+      "runtime": 1923,
       "generated": 14
     },
     "byModule": {
@@ -52,18 +52,18 @@
       "docs": 14,
       "final-docs": 3,
       "integration": 1,
-      "shared": 19,
+      "shared": 20,
       "scripts": 33,
       "web-css-fixture": 1,
       "external": 2
     },
     "byDepth": {
-      "semantic": 3913,
+      "semantic": 3914,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3932,
+      "no-finding": 3933,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -18009,8 +18009,8 @@
     },
     {
       "path": "apps/server/src/connector/connector-sdk-local-domain.ts",
-      "size": 13585,
-      "sha256": "932bc789d195efa9c995d5720671977a314e13dfae9ecc2ef4a4bea12baddae5",
+      "size": 13831,
+      "sha256": "d039ca0e05d50879fcaa1f4a9b0a2f7773c22d6c83f512b00dc84e1b73c0e1d0",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -20669,8 +20669,8 @@
     },
     {
       "path": "apps/server/src/connector/sdk-execution-journal.ts",
-      "size": 30448,
-      "sha256": "37985dd1fe1fa6e49ab17780f7d613d5c9b78ed4a9ac8069b15087965cfea0d8",
+      "size": 30552,
+      "sha256": "bf7cde88654906cc11271dcdd45d4801a1dee5967e1814ceb57295b863eb9fed",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -41117,8 +41117,8 @@
     },
     {
       "path": "apps/server/src/routes/hub-connection-verification-projection.test.ts",
-      "sha256": "e2872f0fadbd15dfb37e27d82a80256e24ad590075c04256435b18692a7ec76e",
-      "size": 8417,
+      "sha256": "ce6bd29b0282f9513fe48ff98f7a0960c0d46e036ea3a00158eeb00c0e8a2b45",
+      "size": 8653,
       "module": "api-completion",
       "kind": "test",
       "depth": "semantic",
@@ -41137,8 +41137,8 @@
     },
     {
       "path": "apps/server/src/routes/hub-connection-verification.ts",
-      "sha256": "20047abbcac532642b87cf4c70ccfb66c9eb23d91d50cb1ad474acfe93274f28",
-      "size": 12862,
+      "sha256": "3a5ed424e19ae9259d0a80f24c6bc6a264ba2b2fe224505c157719cc91a723bb",
+      "size": 12952,
       "module": "api-completion",
       "kind": "runtime",
       "depth": "semantic",
@@ -48901,8 +48901,8 @@
     },
     {
       "path": "apps/web/src/components/SessionHandoffButton.tsx",
-      "size": 9907,
-      "sha256": "05c483f3e723dda17f424548cba8805635fedf672e0bd69f71095d9ff8762edf",
+      "size": 16413,
+      "sha256": "9bc51eb016bf202c72e5f5998e90c73092c173aba94980f07886c7dd96d3b660",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -50994,8 +50994,8 @@
     },
     {
       "path": "apps/web/src/components/useSessionHandoff.ts",
-      "size": 9941,
-      "sha256": "975f4d1ca9cd1987bb0a98748889471fc151e207263caa0462cbca20767dc32a",
+      "size": 15625,
+      "sha256": "6c25a5791e13f56d32a2b6498da5c9993590abce245f3e1deeb00ff77506fac8",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "semantic",
@@ -52742,8 +52742,8 @@
     },
     {
       "path": "apps/web/src/lib/federated-scope.test.ts",
-      "size": 9988,
-      "sha256": "1bf42c0adce69b0a416cec4da0abd4eae2b1e79b9555732549a02ee498edb945",
+      "size": 10144,
+      "sha256": "598650e19de5d629a3f2ced1b7166fecc5ebd2820be6308cec1f0a5dea3f5f18",
       "module": "web",
       "kind": "test",
       "depth": "semantic",
@@ -56183,8 +56183,8 @@
     },
     {
       "path": "apps/web/src/lib/session-handoff.test.ts",
-      "size": 22679,
-      "sha256": "4e668c8f4790edee09d130c38cbd32779e4da8741afbf03fc461d7cf61653104",
+      "size": 24550,
+      "sha256": "ce2195afe7bcf41932adb14e7aaa4b45392acd51bc8f1f5f33733bccd664f24c",
       "module": "web-state",
       "kind": "test",
       "depth": "semantic",
@@ -56201,8 +56201,8 @@
     },
     {
       "path": "apps/web/src/lib/session-handoff.ts",
-      "size": 33375,
-      "sha256": "3be1e9657f76ae72788150b0827fd6021edcd1d8e83568c4ba73462e7fc3c8a0",
+      "size": 37571,
+      "sha256": "32c1fa087ea617c8297c9a565724f0bd764e2d934f9777277d94e86bf90cc0e7",
       "module": "web-state",
       "kind": "runtime",
       "depth": "semantic",
@@ -57790,8 +57790,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 359626,
-      "sha256": "4746682607d89d9adeb7b6e7c9a7600619b623cc3e325a17af28705aad6f5c73",
+      "size": 360002,
+      "sha256": "916d4f6c0e6aee9b5243677e4fd44938afe48b440fb62145e048b2f84ec27a13",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -66666,8 +66666,8 @@
     },
     {
       "path": "packages/shared/src/index.ts",
-      "size": 22139,
-      "sha256": "386db1fde68043c0177c75c294311db77f0aac22f9c0777e01308d4f3a059970",
+      "size": 22424,
+      "sha256": "89e7eed952bb0b2a0e2aa709e373572bf5d2fd1117aca8fbd84c5fe94427f062",
       "module": "governance",
       "kind": "runtime",
       "depth": "structural",
@@ -66928,6 +66928,20 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Page max 50, safe revision, generation 128 and cursor 1024, normalized paths; untrusted upstream media discarded, retained range 4000, bounded rebuild counts/bytes/steps. Hub route constructs scoped media URLs; only selected route/test snippets inspected. Full application authority, browser/native sinks and regression contracts are not closed; structural only.",
+      "findings": []
+    },
+    {
+      "path": "packages/shared/src/session-handoff.ts",
+      "size": 6383,
+      "sha256": "d2181b1872da135bb84527dbd83d55029620cbae2c0afe98e23083de4c96a226",
+      "module": "shared",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {

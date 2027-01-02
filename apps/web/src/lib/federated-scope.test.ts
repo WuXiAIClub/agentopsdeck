@@ -155,9 +155,11 @@ test('source preview approval bar and inline preview preserve scroll anchor and 
 
 test('scheduled message popover renders in top-layer AnchoredPanel above composer', () => {
   const scheduledSrc = readFileSync('src/components/ScheduledMessageControls.tsx', 'utf8');
-  assert.match(scheduledSrc, /import \{ AnchoredPanel \} from '\.\/AnchoredPanel'/);
-  assert.match(scheduledSrc, /placement="above"/);
-  assert.doesNotMatch(scheduledSrc, /absolute bottom-full right-0/);
+  assert.match(scheduledSrc, /import\('\.\/ScheduledMessagePopover'\)/);
+  const popoverSrc = readFileSync('src/components/ScheduledMessagePopover.tsx', 'utf8');
+  assert.match(popoverSrc, /import \{ AnchoredPanel \} from '\.\/AnchoredPanel'/);
+  assert.match(popoverSrc, /placement="above"/);
+  assert.doesNotMatch(popoverSrc, /absolute bottom-full right-0/);
   const anchoredSrc = readFileSync('src/components/AnchoredPanel.tsx', 'utf8');
   assert.match(anchoredSrc, /placement\?: 'below' \| 'above'/);
 });

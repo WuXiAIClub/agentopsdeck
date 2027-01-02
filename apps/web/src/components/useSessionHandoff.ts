@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ChatMessage, SendDeliveryMode, SessionSummary } from '@agentopsdeck/shared';
+import {
+  NOTEBOOK_ARCHIVE_MAX_CHARS,
+  extractRecentHandoffMedia,
+  isHandoffRuntimeSdk,
+  type ChatMessage,
+  type HandoffContextTier,
+  type SendDeliveryMode,
+  type SendMessageUpload,
+  type SessionSummary,
+} from '@agentopsdeck/shared';
 import { api, recoveryScope } from '../api';
 import { CommandOutcomeUnknownError, newCommandKey } from '../lib/command-recovery';
 import { useI18n } from '../lib/i18n';
@@ -8,7 +17,7 @@ import { sessionAddress } from '../lib/session-address';
 import { createSessionWithRecovery } from '../lib/session-creation';
 import {
   SESSION_HANDOFF_EVENT,
-  buildSessionHandoffPrompt,
+  buildSessionHandoffBundle,
   buildSessionHandoffTitle,
   evaluateSessionWatermark,
   inheritSessionArtifacts,
@@ -27,7 +36,58 @@ export type SessionHandoffTarget = {
   agentId?: string | undefined;
   connectionId?: string | undefined;
   envLabel?: string | undefined;
+  tier?: HandoffContextTier | undefined;
+  model?: string | null | undefined;
+  thinking?: string | null | undefined;
+  carryMedia?: boolean | undefined;
 };
+
+function utf8TextToDataUrl(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return `data:text/markdown;base64,${btoa(binary)}`;
+}
+
+async function blobToDataUrl(blob: Blob): Promise<string> {
+  const buf = new Uint8Array(await blob.arrayBuffer());
+  let binary = '';
+  for (let i = 0; i < buf.length; i += 0x8000) {
+    binary += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  }
+  return `data:${blob.type || 'application/octet-stream'};base64,${btoa(binary)}`;
+}
+
+async function fetchHandoffMediaUploads(
+  messages: readonly ChatMessage[],
+  targetAgentId: string,
+  maxItems: number,
+): Promise<SendMessageUpload[]> {
+  const refs = extractRecentHandoffMedia(messages, targetAgentId, maxItems);
+  const uploads: SendMessageUpload[] = [];
+  for (const ref of refs) {
+    try {
+      const response = await fetch(ref.url, { credentials: 'same-origin' });
+      if (!response.ok) continue;
+      const blob = await response.blob();
+      if (!blob.size || blob.size > 5 * 1024 * 1024) continue;
+      const mimeType = ref.mimeType || blob.type || (ref.type === 'image' ? 'image/png' : 'text/plain');
+      const dataUrl = await blobToDataUrl(new Blob([blob], { type: mimeType }));
+      uploads.push({
+        type: ref.type,
+        name: ref.name.replace(/[/\\\x00-\x1f\x7f]/g, '_').slice(0, 200) || 'attachment',
+        mimeType,
+        size: blob.size,
+        dataUrl,
+      });
+    } catch {
+      // Best-effort attachment forwarding; never block handoff creation.
+    }
+  }
+  return uploads;
+}
 
 export type UseSessionHandoffOptions = {
   session: SessionSummary;
@@ -122,9 +182,13 @@ export function useSessionHandoff({
     const sourceAgentId = resolveCreationAgentId(session);
     const agentId = target?.agentId?.trim() || sourceAgentId;
     const crossAgent = agentId !== sourceAgentId;
+    const tier: HandoffContextTier = target?.tier ?? 'detailed';
     const connectionId = target?.connectionId?.trim() || resolveConnectionId(session);
     const handoffTitle = buildSessionHandoffTitle(session.title, session.sessionKey);
     const envLabel = target?.envLabel?.trim() || (session as SessionSummary & { envConnectionLabel?: string }).envConnectionLabel;
+    const targetUi = sessionRuntimeUi({ source: newSessionSource(agentId) });
+    const explicitModel = target?.model !== undefined ? (target.model?.trim() || null) : undefined;
+    const explicitThinking = target?.thinking !== undefined ? (target.thinking?.trim() || null) : undefined;
 
     setError('');
     setStage('creating');
@@ -144,26 +208,45 @@ export function useSessionHandoff({
           ...((session as SessionSummary & { cwd?: string }).cwd
             ? { cwd: (session as SessionSummary & { cwd?: string }).cwd }
             : {}),
-          ...(!crossAgent && session.model ? { model: session.model } : {}),
+          ...(explicitModel ? { model: explicitModel } : !crossAgent && session.model ? { model: session.model } : {}),
           ...(!crossAgent && session.modelProvider ? { modelProvider: session.modelProvider } : {}),
-          ...(!crossAgent && session.thinkingLevel ? { thinkingLevel: session.thinkingLevel } : {}),
+          ...(explicitThinking ? { thinkingLevel: explicitThinking } : !crossAgent && session.thinkingLevel ? { thinkingLevel: session.thinkingLevel } : {}),
           ...(connectionId ? { envConnectionId: connectionId } : {}),
           ...(envLabel ? { envConnectionLabel: envLabel } : {}),
         } as SessionSummary;
 
         if (mountedRef.current) setStage('inheriting');
 
+        let authoritativeMessages: readonly ChatMessage[] = messages;
+        if (messages.length < 400 && (session.messageCount ?? 0) > messages.length) {
+          try {
+            const fetched = await api.sessionMessages(session.sessionKey, 400);
+            if (Array.isArray(fetched?.messages) && fetched.messages.length > messages.length) {
+              authoritativeMessages = fetched.messages;
+            }
+          } catch {
+            // Fall back to already-loaded messages if history fetch fails.
+          }
+        }
+
         const inherited = await inheritSessionArtifacts(session.sessionKey, created.key, {
           isSharedSession: false,
           applyModelSettings: async () => {
+            if (targetUi.configuredModel) return false;
+            if (explicitModel !== undefined || explicitThinking !== undefined) {
+              if (!explicitModel && !explicitThinking) return false;
+              await updateSettingsWithRecovery(created.key, {
+                model: explicitModel ?? null,
+                ...(!targetUi.sdk && explicitThinking !== undefined ? { thinking: explicitThinking } : {}),
+              });
+              return true;
+            }
             if (crossAgent) return false;
             const draft = sessionRuntimeDraft(session);
             if (!draft.model && !draft.thinking) return false;
-            const ui = sessionRuntimeUi(session);
-            if (ui.configuredModel) return false;
             await updateSettingsWithRecovery(created.key, {
               model: draft.model || null,
-              ...(!ui.sdk ? { thinking: draft.thinking || null } : {}),
+              ...(!targetUi.sdk ? { thinking: draft.thinking || null } : {}),
             });
             return true;
           },
@@ -186,16 +269,69 @@ export function useSessionHandoff({
         if (recoveryScope() !== startScope) return;
         if (mountedRef.current) setStage('sending');
 
-        const prompt = buildSessionHandoffPrompt({
+        const targetIsSdk = isHandoffRuntimeSdk(agentId);
+        const mediaCap = targetIsSdk ? 5 : 6;
+        const uploads: SendMessageUpload[] = target?.carryMedia !== false
+          ? await fetchHandoffMediaUploads(authoritativeMessages, agentId, mediaCap)
+          : [];
+
+        const prelimBundle = buildSessionHandoffBundle({
           sourceSession: session,
-          messages,
+          messages: authoritativeMessages,
           watermark,
           inherited,
           maxChars: maxMessageChars,
+          tier,
+          carriedAttachmentCount: uploads.length,
         });
 
+        let overflowArchiveTarget: 'attachment' | 'notebook-archive' | undefined;
+        if (prelimBundle.overflowMarkdown) {
+          const cleanOverflow = prelimBundle.overflowMarkdown.replace(/\0/g, '').slice(0, NOTEBOOK_ARCHIVE_MAX_CHARS - 2000);
+          if (targetIsSdk && cleanOverflow.length <= 96_000) {
+            const dataUrl = utf8TextToDataUrl(cleanOverflow);
+            const sizeBytes = new TextEncoder().encode(cleanOverflow).byteLength;
+            uploads.unshift({
+              type: 'file',
+              name: 'handoff-history.md',
+              mimeType: 'text/markdown',
+              size: sizeBytes,
+              dataUrl,
+            });
+            overflowArchiveTarget = 'attachment';
+          } else {
+            try {
+              const dstArchive = await api.notebookArchive(created.key);
+              const merged = dstArchive.text.trim()
+                ? `${dstArchive.text.trimEnd()}\n\n---\n\n${cleanOverflow}`.slice(-NOTEBOOK_ARCHIVE_MAX_CHARS)
+                : cleanOverflow.slice(0, NOTEBOOK_ARCHIVE_MAX_CHARS);
+              await api.saveNotebookArchive(created.key, 'default', {
+                resourceId: dstArchive.resourceId,
+                text: merged,
+                revision: dstArchive.revision,
+              });
+              overflowArchiveTarget = 'notebook-archive';
+            } catch {
+              // Non-fatal: still deliver inline handoff prompt.
+            }
+          }
+        }
+
+        const prompt = overflowArchiveTarget
+          ? buildSessionHandoffBundle({
+              sourceSession: session,
+              messages: authoritativeMessages,
+              watermark,
+              inherited,
+              maxChars: maxMessageChars,
+              tier,
+              overflowArchiveTarget,
+              carriedAttachmentCount: uploads.length - (overflowArchiveTarget === 'attachment' ? 1 : 0),
+            }).prompt
+          : prelimBundle.prompt;
+
         try {
-          await sendMessageWithRecovery(created.key, prompt, deliveryMode, [], newCommandKey());
+          await sendMessageWithRecovery(created.key, prompt, deliveryMode, uploads, newCommandKey());
         } catch (sendErr) {
           if (!(sendErr instanceof CommandOutcomeUnknownError)) {
             saveFallbackDraft(startScope, created.key, prompt);

@@ -140,12 +140,13 @@ export async function executeConnectorSdkLocal<K extends ConnectorSdkLocalKind>(
         try { normalized = String(p.title ?? p.label ?? 'New chat').trim() || 'New chat'; }
         catch { normalized = ''; }
         if (!title(normalized)) return reject(400);
-        else if (p.model && p.model !== catalog.model) return reject(409);
+        else if (p.model !== undefined && p.model !== null && (typeof p.model !== 'string' || !sdkModelAllowed(catalog, p.model.trim()))) return reject(409);
         else {
+          const requestedModel = typeof p.model === 'string' && p.model.trim() ? p.model.trim() : undefined;
           const created = { key: `${input.runtime}:${randomUUID()}`, agentId: input.runtime, title: normalized };
           const commit = owner.commands.creationCommit(scope, input.commandKey, { status: 201, body: created });
           mutationStarted = true;
-          journal.create({ key: created.key, nativeSessionId: randomUUID(), title: normalized, createdAt: Date.now() }, db => {
+          journal.create({ key: created.key, nativeSessionId: randomUUID(), title: normalized, createdAt: Date.now(), ...(requestedModel ? { model: requestedModel } : {}) }, db => {
             check(); if (!owner.sdkCommandAdmissionOpen || owner.commands.sessionDeletion(created.key)) throw new LocalAuthorityDenied();
             commit(db);
           });

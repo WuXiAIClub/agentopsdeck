@@ -15,6 +15,7 @@ import {
   applyHandoffToWorkspaceLayout,
   migratePersistedLayoutsForHandoff,
   pushMigratedLayoutsToCloud,
+  buildSessionHandoffBundle,
   buildSessionHandoffPrompt,
   buildSessionHandoffTitle,
   evaluateSessionWatermark,
@@ -523,4 +524,59 @@ test('migratePersistedLayoutsForHandoff and pushMigratedLayoutsToCloud migrate s
   assert.equal(mergedCloudItems[1]?.workspace.panes[0]?.sessionKey, 'conn:new');
   assert.equal(store.has(`agentopsdeck:layout-sync-pending:${scope}:saved`), false);
   assert.equal(store.has(`agentopsdeck:layout-sync-pending:${scope}:current`), false);
+});
+
+test('buildSessionHandoffBundle supports 60k/95k tiers beyond 20k and emits overflow archive markdown', () => {
+  const sourceSession: SessionSummary = {
+    sessionKey: 'codex:big-1',
+    title: 'Large Migration',
+    status: 'idle',
+    source: 'codex',
+    agentId: 'codex',
+    cwd: '/repo/big',
+    messageCount: 60,
+  } as SessionSummary & { cwd: string };
+  const messages: ChatMessage[] = Array.from({ length: 40 }, (_, i) => ({
+    id: `m-${i}`,
+    sessionKey: 'codex:big-1',
+    role: i % 2 === 0 ? 'user' : 'assistant',
+    text: `Turn ${i}: ${'alpha '.repeat(220)}`,
+    createdAt: i + 1,
+  }));
+  const watermark = evaluateSessionWatermark(sourceSession, messages.length);
+  const detailed = buildSessionHandoffBundle({
+    sourceSession,
+    messages,
+    watermark,
+    inherited: {
+      sessionNotebookCopied: false,
+      guidanceCopied: false,
+      migratedBoardIds: [],
+      migratedHubNotebookIds: [],
+      modelApplied: false,
+    },
+    tier: 'detailed',
+    maxChars: 100_000,
+  });
+  assert.ok(detailed.prompt.length > 25_000, `expected >25k chars, got ${detailed.prompt.length}`);
+  assert.ok(detailed.prompt.length <= 60_000, `expected <=60k chars, got ${detailed.prompt.length}`);
+  assert.ok(detailed.prompt.includes('Turn 0:'), 'must preserve anchor Turn #1');
+  assert.ok(detailed.prompt.includes('Turn 39:'), 'must preserve latest turn');
+
+  const full = buildSessionHandoffBundle({
+    sourceSession,
+    messages,
+    watermark,
+    inherited: {
+      sessionNotebookCopied: false,
+      guidanceCopied: false,
+      migratedBoardIds: [],
+      migratedHubNotebookIds: [],
+      modelApplied: false,
+    },
+    tier: 'full',
+    maxChars: 100_000,
+  });
+  assert.ok(full.overflowMarkdown && full.overflowMarkdown.includes('# Handoff Transcript Archive'));
+  assert.ok(full.prompt.length <= 95_000);
 });
