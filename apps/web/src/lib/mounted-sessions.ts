@@ -1,4 +1,4 @@
-import type { ChatMessage } from '@agentopsdeck/shared';
+import type { ChatMessage, FederationCreationPolicy } from '@agentopsdeck/shared';
 const root = '/api/hub/v1/federation/mounts';
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const digest = /^[a-f0-9]{64}$/;
@@ -331,6 +331,9 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
     },
     async setRecipientFullProxy(binding: string, allowFullProxy: boolean, signal: AbortSignal) {
       return send('/sharing/pairing/recipients/' + label(binding) + '/proxy', signal, { allowFullProxy }, 'PATCH');
+    },
+    async setRecipientCreationPolicy(binding: string, policy: FederationCreationPolicy | null, signal: AbortSignal) {
+      return send('/sharing/pairing/recipients/' + label(binding) + '/creation-policy', signal, { policy }, 'PATCH');
     },
     async removeRecipientPairing(binding: string, signal: AbortSignal) {
       const res = await send('/sharing/pairing/recipients/' + label(binding), signal, undefined, 'DELETE');

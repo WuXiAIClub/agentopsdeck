@@ -1,7 +1,7 @@
 import { fork, type ChildProcess } from 'node:child_process';
 import { createPrivateWorkerScope, WORKER_SCOPE_ENV, type PrivateWorkerScope } from '../connector/private-worker-scope.js';
 import { fileURLToPath } from 'node:url';
-import { COPILOT_CLI_VERSION, COPILOT_PROTOCOL_VERSION, type CopilotNativeTurn, type CopilotHistoryIdentity } from './dispatch-adapter.js';
+import { COPILOT_PROTOCOL_VERSION, isCompatibleCopilotCliVersion, type CopilotNativeTurn, type CopilotHistoryIdentity } from './dispatch-adapter.js';
 import { copilotWorkerEnvironment } from './worker-environment.js';
 import { copilotLifecycleFrame, copilotHistoryIdentities, type CopilotWorkerReply, type CopilotWorkerStart, type CopilotLifecycleFrame } from './worker-protocol.js';
 import { validateCopilotProjection, type CopilotProjectedMessage } from './message-projection.js';
@@ -147,7 +147,7 @@ export class CopilotWorkerTurn implements CopilotNativeTurn {
         return;
       }
       if (reply.kind === 'verified') {
-        if (this.handshake || reply.sessionId !== this.request.execution.nativeSessionId || reply.version !== COPILOT_CLI_VERSION
+        if (this.handshake || reply.sessionId !== this.request.execution.nativeSessionId || !isCompatibleCopilotCliVersion(reply.version)
           || reply.protocolVersion !== COPILOT_PROTOCOL_VERSION) throw failed();
         this.handshake = true; this.verify({ sessionId: reply.sessionId, version: reply.version, protocolVersion: reply.protocolVersion });
       } else if (reply.kind === 'admitted') {

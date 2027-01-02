@@ -6,7 +6,12 @@ import { DatabaseSync } from 'node:sqlite';
 import { createSecureContext } from 'node:tls';
 import type { ServerConfig } from '../config.js';
 import type { DeckStore } from '../projection/deck-store.js';
-import { ALLOWED_SHARE_HOURS, bindingKey, identifier, principalKey, shareDeadline } from './foundation.js';
+import { ALLOWED_SHARE_HOURS, PERMANENT_SHARE_UNTIL_MS, bindingKey, identifier, principalKey, shareDeadline } from './foundation.js';
+import {
+  normalizeFederationCreationPolicy,
+  type FederationCreationCapabilities,
+  type FederationCreationPolicy,
+} from '@agentopsdeck/shared';
 import { Invitations, type Recipient } from './invitations.js';
 import { PublishedSessions, deckReader, type RemoteDeckReader } from './deck-reader.js';
 import { ReadAuthority, type ReadTarget } from './read-authority.js';
@@ -16,6 +21,10 @@ import { decodeHubSessionId, encodeHubSessionId } from '../hub/session-id.js';
 import { TurnAuthorizationError } from '../commands/turn-queue.js';
 import { createPeerRouteRegistry, createPeerSignatureVerifier, handleSignedPeerHttp, httpsSignedDispatch, peerDispatch, peerServer } from './peer-transport.js';
 import { createPublicationHandler, renewShares } from './peer-service.js';
+import { FederationNotebookMountStore, FederationNotebookStore } from './notebooks.js';
+import { NotebookChangeBus, createNotebookPeerHandlers } from './notebook-handlers.js';
+import { relayUpstreamSessionRequest } from './reshare-policy.js';
+import type { NotebookManagement } from './notebook-member-http.js';
 import { MAX_LEASE_MS } from './read-authority.js';
 import type { ImportManagement, ImportPeer, Management } from './member-http.js';
 import { isolatedExecution } from './isolated-execution.js';
@@ -99,16 +108,27 @@ function recipient(row: Pair, nodeId: string, hubId: string): Recipient {
   return { binding, actor: { issuer: hubId, subject: identifier(row.subject) } };
 }
 
-type RouteEntry = { recipient: Recipient; certificate: Buffer; aliases: string[]; dynamic?: boolean; label?: string; allowFullProxy: boolean };
+type RouteEntry = {
+  recipient: Recipient;
+  certificate: Buffer;
+  aliases: string[];
+  dynamic?: boolean;
+  label?: string;
+  allowFullProxy: boolean;
+  creationPolicy?: FederationCreationPolicy;
+};
 
 function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['publication']>, source: LocalPublication,
-  pairingStore: DynamicPairingStore, relayOrigin?: string) {
+  pairingStore: DynamicPairingStore, relayOrigin?: string,
+  relayDeps?: { mounts: MountStore; peers: readonly ImportPeer[] }) {
   if (!isIP(config.host) || !Number.isInteger(config.port) || config.port < 1 || config.port > 65535)
     throw Error('Invalid publication listener');
   const invites = new Invitations(db);
   const owner = new ReadAuthority(db, source.nodeId);
   const aliases = new PublishedSessions(db);
   const layouts = new Layouts(db);
+  const notebookStore = new FederationNotebookStore(db);
+  const notebookChangeBus = new NotebookChangeBus();
 
   const staticRoutes: RouteEntry[] = (config.recipients ?? []).map(row => {
     const peer = recipient(row, source.nodeId, row.hubId);
@@ -140,6 +160,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
       aliases: aliases.list(peer.binding).map(item => item.alias),
       dynamic: true,
       allowFullProxy: dyn.allowFullProxy,
+      ...(dyn.creationPolicy ? { creationPolicy: dyn.creationPolicy } : {}),
       ...(dyn.label ? { label: dyn.label } : {}),
     };
     routes.push(entry);
@@ -194,7 +215,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
   if (!source.standalone && source.nativeBridge?.createSession) {
     if (config.nativeCreationProfiles !== undefined) {
       nativeCreationConfigs.push(...config.nativeCreationProfiles);
-    } else if (config.allowNativeCreation === true || (config.allowNativeCreation !== false && config.creationProfiles === undefined)) {
+    } else if (config.allowNativeCreation === true) {
       for (const rt of source.nativeBridge.availableRuntimes?.() ?? []) {
         nativeCreationConfigs.push({
           id: `native-${rt}`,
@@ -534,6 +555,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
         ...(route.dynamic ? { dynamic: true } : {}),
         ...(route.label ? { label: route.label } : {}),
         allowFullProxy: route.allowFullProxy,
+        ...(route.creationPolicy ? { creationPolicy: route.creationPolicy } : {}),
         aliases: [...route.aliases],
         shares: invites.active(peer).map(row => {
           const meta = sessionMeta(peer, row.alias, row.id);
@@ -651,6 +673,16 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
       if (!route || !route.dynamic) return false;
       if (!pairingStore.setRecipientFullProxy(binding, allowFullProxy)) return false;
       route.allowFullProxy = allowFullProxy;
+      return true;
+    },
+    setRecipientCreationPolicy(binding, policy) {
+      const route = byId.get(binding);
+      if (!route || !route.dynamic) return false;
+      const clean = policy ? normalizeFederationCreationPolicy(policy) : null;
+      if (policy && !clean) return false;
+      if (!pairingStore.setRecipientCreationPolicy(binding, clean ?? null)) return false;
+      if (clean) route.creationPolicy = clean;
+      else delete route.creationPolicy;
       return true;
     },
     removeRecipientPairing(binding) {
@@ -1283,6 +1315,31 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
             return res;
           },
           async resource(peer, target, input) {
+            const sourceEntry = aliases.sourceOf(peer.binding, target.resource.alias);
+            if (sourceEntry?.kind === 'mount') {
+              const upstreamPolicy = relayDeps?.mounts.provenance(sourceEntry.mountId);
+              const upstreamSource = relayDeps?.mounts.sources(peer.actor, sourceEntry.mountId)[0];
+              const upstreamPeer = upstreamSource && relayDeps?.peers.find(p => bindingKey(p.recipient.binding) === bindingKey(upstreamSource.binding));
+              if (!upstreamPolicy || !upstreamSource || !upstreamPeer) {
+                return { status: 403, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Reshare unavailable"}')) };
+              }
+              const relayRes = await relayUpstreamSessionRequest({
+                upstreamPolicy,
+                relayHubId: target.binding.hubId,
+                downstreamHubId: peer.actor.issuer,
+                upstreamGrantId: upstreamSource.grantId,
+                action: input.kind,
+                ...(input.query ? { subPath: input.query } : {}),
+                signal: input.signal,
+                dispatchUpstream: (path, sig) => upstreamPeer.dispatch(upstreamPeer.recipient, path, sig),
+                onRevoked: () => { owner.revoke(peer.binding, target.grantId); invites.retire(target.grantId); },
+              });
+              return {
+                status: relayRes.status,
+                contentType: relayRes.headers.get('content-type') || 'application/json',
+                body: new Uint8Array(await relayRes.arrayBuffer()),
+              };
+            }
             const key = resolveTargetKey(peer, target);
             if (!key || workers.has(key) || (input.method !== 'GET' && !hasNativeCollab) || !source.hubProxy) {
               return { status: 404, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Unavailable"}')) };
@@ -1397,10 +1454,235 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
               recordProxyAudit(res.status);
               return res;
             },
+            notebookHandlers: createNotebookPeerHandlers({
+              store: notebookStore,
+              hubProxy: input => source.hubProxy!({
+                method: input.method,
+                path: input.path,
+                ...(input.contentType ? { contentType: input.contentType } : {}),
+                ...(input.ifNoneMatch ? { ifNoneMatch: input.ifNoneMatch } : {}),
+                ...(input.historyDelta === '1' ? { historyDelta: '1' as const } : {}),
+                ...(input.body ? { body: input.body } : {}),
+                signal: input.signal,
+              }),
+              audit,
+              changeBus: notebookChangeBus,
+              labelForBinding: id => byId.get(id)?.label,
+            }),
           }
         : {}),
+      directCreation: {
+        capabilities(peer): FederationCreationCapabilities {
+          const route = byId.get(peer.binding.bindingId);
+          const policy = route?.creationPolicy;
+          if (!route || !policy?.enabled || !creation) return { enabled: false };
+          const allProfiles = creation.profileIds().map(id => {
+            const nat = nativeCreationConfigs.find(c => c.id === id);
+            return { id, ...(nat ? { runtime: nat.runtime } : {}) };
+          });
+          const allowed = allProfiles.filter(p => {
+            if (policy.allowedProfiles?.length && !policy.allowedProfiles.includes(p.id)) return false;
+            if (p.runtime && !policy.allowedRuntimes.includes(p.runtime)) return false;
+            if (!p.runtime && policy.allowedProfiles?.length && !policy.allowedProfiles.includes(p.id)) return false;
+            return true;
+          });
+          const usage = creation.quotaUsage(peer);
+          return {
+            enabled: true,
+            runtimes: [...new Set(allowed.map(p => p.runtime).filter((r): r is NonNullable<typeof r> => Boolean(r)))],
+            profiles: allowed,
+            remainingToday: Math.max(0, policy.maxSessionsPerDay - usage.todayCount),
+            maxSessionsPerDay: policy.maxSessionsPerDay,
+            activeCount: usage.activeCount,
+            maxActiveSessions: policy.maxActiveSessions,
+            autoParticipate: policy.autoParticipate,
+          };
+        },
+        async create(peer, input) {
+          const route = byId.get(peer.binding.bindingId);
+          const policy = route?.creationPolicy;
+          if (!route || !policy?.enabled || !creation) {
+            return Response.json({ error: 'Direct session creation is disabled' }, { status: 403 });
+          }
+          if ('cwd' in input || 'directory' in input || 'workspace' in input) {
+            return Response.json({ error: 'Raw cwd is not allowed; select a named profileId' }, { status: 400 });
+          }
+          const profileId = typeof input.profileId === 'string' ? input.profileId.trim() : '';
+          const requestId = typeof input.requestId === 'string' ? input.requestId.trim() : '';
+          if (!profileId || !/^[a-f0-9-]{36}$/.test(requestId)) {
+            return Response.json({ error: 'profileId and UUID requestId are required' }, { status: 400 });
+          }
+          const nat = nativeCreationConfigs.find(c => c.id === profileId);
+          if (policy.allowedProfiles?.length && !policy.allowedProfiles.includes(profileId)) {
+            return Response.json({ error: 'Creation profile is not allowed' }, { status: 403 });
+          }
+          if (nat && !policy.allowedRuntimes.includes(nat.runtime)) {
+            return Response.json({ error: 'Runtime is not allowed for this recipient' }, { status: 403 });
+          }
+          const result = await creation.redeemDirect(peer, profileId, requestId, {
+            maxSessionsPerDay: policy.maxSessionsPerDay,
+            maxActiveSessions: policy.maxActiveSessions,
+            defaultShareHours: policy.defaultShareHours,
+          });
+          if (!result) return Response.json({ error: 'Creation profile unavailable' }, { status: 404 });
+          if (result.state === 'quota_exceeded') {
+            return Response.json({ error: 'Session creation quota exceeded' }, { status: 429 });
+          }
+          if (result.state !== 'created') {
+            return Response.json({ state: 'unknown', grant: result.id }, { status: 202 });
+          }
+          const access = creation.access(peer, result.id);
+          if (!access) return Response.json({ error: 'Created session unavailable' }, { status: 404 });
+          if (!result.reused) {
+            if (!invites.attachCreated(result.id, peer, access.alias, access.expires)) {
+              return Response.json({ error: 'Could not attach created session grant' }, { status: 409 });
+            }
+            if (policy.autoParticipate) {
+              db.prepare('INSERT OR IGNORE INTO federation_auto_participate VALUES (?)').run(result.id);
+              const resolved = owner.resolve(peer.binding, peer.actor, result.id);
+              if (resolved) owner.apply(resolved, owner.current(resolved)?.revision ?? 0, Math.min(Date.now() + MAX_LEASE_MS, access.expires), access.expires);
+            }
+            audit.record({
+              event: 'session_create',
+              commandId: requestId,
+              bindingId: peer.binding.bindingId,
+              hubId: peer.actor.issuer,
+              ...(route.label ? { hubLabel: route.label } : {}),
+              actorSubject: peer.actor.subject,
+              grantId: result.id,
+              sessionKey: access.native,
+              action: `direct:${profileId}`,
+              textChars: 0,
+              mediaCount: 0,
+              status: 201,
+            });
+          }
+          return Response.json({ state: 'created', grant: result.id, alias: access.alias, ...(result.reused ? { reused: true } : {}) });
+        },
+      },
     },
   );
+  const notebookManagement: NotebookManagement = {
+    list() {
+      const results = [];
+      for (const route of routes) {
+        for (const row of notebookStore.listByBinding(route.recipient.binding)) {
+          results.push({
+            id: row.id,
+            binding: route.recipient.binding.bindingId,
+            hub: route.recipient.actor.issuer,
+            subject: route.recipient.actor.subject,
+            alias: row.alias,
+            kind: row.kind,
+            targetId: row.targetId,
+            scope: row.scope,
+            includeArchive: row.includeArchive,
+            policyVersion: row.policyVersion,
+            expires: row.expires,
+            state: row.state,
+            ...(row.title ? { title: row.title } : {}),
+          });
+        }
+      }
+      return results;
+    },
+    offer(ownerUserId, input) {
+      const route = byId.get(input.binding);
+      if (!route) return undefined;
+      const until = input.hours === 0 ? PERMANENT_SHARE_UNTIL_MS : Date.now() + input.hours * 3_600_000;
+      const row = notebookStore.offer(route.recipient, {
+        kind: input.kind,
+        targetId: input.targetId,
+        ownerUserId,
+        ...(input.title ? { title: input.title } : {}),
+        scope: input.scope,
+        includeArchive: input.includeArchive,
+        until,
+      });
+      audit.record({
+        event: 'notebook_grant',
+        bindingId: route.recipient.binding.bindingId,
+        hubId: route.recipient.actor.issuer,
+        ...(route.label ? { hubLabel: route.label } : {}),
+        actorSubject: route.recipient.actor.subject,
+        grantId: row.id,
+        action: `offer:${row.scope}`,
+        textChars: 0,
+        mediaCount: 0,
+        status: 201,
+      });
+      return {
+        id: row.id,
+        binding: route.recipient.binding.bindingId,
+        hub: route.recipient.actor.issuer,
+        subject: route.recipient.actor.subject,
+        alias: row.alias,
+        kind: row.kind,
+        targetId: row.targetId,
+        scope: row.scope,
+        includeArchive: row.includeArchive,
+        policyVersion: row.policyVersion,
+        expires: row.expires,
+        state: row.state,
+        ...(row.title ? { title: row.title } : {}),
+      };
+    },
+    setPolicy(_owner, bindingId, grantId, expectedPolicyVersion, next) {
+      const route = byId.get(bindingId);
+      if (!route) return undefined;
+      const updated = notebookStore.setPolicy(route.recipient.binding, grantId, expectedPolicyVersion, next);
+      if (!updated || updated === 'conflict') return updated;
+      notebookChangeBus.emit({ kind: 'scope', grantId: updated.id, alias: updated.alias });
+      audit.record({
+        event: 'notebook_grant',
+        bindingId: route.recipient.binding.bindingId,
+        hubId: route.recipient.actor.issuer,
+        ...(route.label ? { hubLabel: route.label } : {}),
+        actorSubject: route.recipient.actor.subject,
+        grantId: updated.id,
+        action: `policy:${updated.scope}:v${updated.policyVersion}`,
+        textChars: 0,
+        mediaCount: 0,
+        status: 200,
+      });
+      return {
+        id: updated.id,
+        binding: route.recipient.binding.bindingId,
+        hub: route.recipient.actor.issuer,
+        subject: route.recipient.actor.subject,
+        alias: updated.alias,
+        kind: updated.kind,
+        targetId: updated.targetId,
+        scope: updated.scope,
+        includeArchive: updated.includeArchive,
+        policyVersion: updated.policyVersion,
+        expires: updated.expires,
+        state: updated.state,
+        ...(updated.title ? { title: updated.title } : {}),
+      };
+    },
+    revoke(_owner, bindingId, grantId) {
+      const route = byId.get(bindingId);
+      if (!route) return false;
+      const ok = notebookStore.retire(route.recipient.binding, grantId);
+      if (ok) {
+        notebookChangeBus.emit({ kind: 'revoked', grantId });
+        audit.record({
+          event: 'notebook_revoke',
+          bindingId: route.recipient.binding.bindingId,
+          hubId: route.recipient.actor.issuer,
+          ...(route.label ? { hubLabel: route.label } : {}),
+          actorSubject: route.recipient.actor.subject,
+          grantId,
+          action: 'revoke',
+          textChars: 0,
+          mediaCount: 0,
+          status: 200,
+        });
+      }
+      return ok;
+    },
+  };
   const server = peerServer(identity(config), registry, handlePeer);
   server.on('listening', () => {
     const tick = () => {
@@ -1415,7 +1697,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
   });
   const verifyPeerSignature = createPeerSignatureVerifier(registry);
   const handleSignedPeer = (req: Request) => handleSignedPeerHttp(req, verifyPeerSignature, handlePeer);
-  return { management, server, handleSignedPeer, execution };
+  return { management, notebookManagement, server, handleSignedPeer, execution };
 }
 
 export async function startFederation(options: NonNullable<ServerConfig['federation']>, hubId: string,
@@ -1501,7 +1783,7 @@ export async function startFederation(options: NonNullable<ServerConfig['federat
       const relayOrigin = rawRelayOrigin && /^https:\/\//.test(rawRelayOrigin)
         ? new URL(rawRelayOrigin).origin
         : undefined;
-      publisher = preparePublisher(db, publish, source, pairingStore, relayOrigin);
+      publisher = preparePublisher(db, publish, source, pairingStore, relayOrigin, { mounts, peers });
       const server = publisher.server;
       await new Promise<void>((resolve, reject) => {
         server.once('error', reject);
@@ -1561,12 +1843,13 @@ export async function startFederation(options: NonNullable<ServerConfig['federat
       },
     } : undefined;
 
-    const dispatch = async (target: ReadTarget, path: string, signal: AbortSignal) => {
+    const notebookMounts = new FederationNotebookMountStore(db, hubId);
+    const dispatch = async (target: ReadTarget, path: string, signal: AbortSignal, submission?: Record<string, unknown>) => {
       const peer = byId.get(target.binding.bindingId);
       if (!peer) return new Response(null, { status: 404 });
-      return peer.dispatch(target, path, AbortSignal.any([signal, stop.signal]));
+      return peer.dispatch(target, path, AbortSignal.any([signal, stop.signal]), submission);
     };
-    return { mounts, peers, dispatch, management: publisher?.management, importManagement, handleSignedPeer: publisher?.handleSignedPeer, close };
+    return { mounts, notebookMounts, peers, dispatch, management: publisher?.management, notebookManagement: publisher?.notebookManagement, importManagement, handleSignedPeer: publisher?.handleSignedPeer, close };
   } catch (error) {
     await close();
     throw error;

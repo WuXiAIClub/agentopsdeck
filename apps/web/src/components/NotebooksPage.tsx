@@ -1,6 +1,6 @@
 import { isImeComposing, isPlainEnter } from '../lib/ime';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { BookOpen, Check, ChevronDown, ChevronRight, Eye, EyeOff, ExternalLink, FileText, Folder, FolderOpen, Hash, Palette, Pencil, Plus, RefreshCcw, Search, StickyNote, X } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { BookOpen, Check, ChevronDown, ChevronRight, Cloud, Eye, EyeOff, ExternalLink, FileText, Folder, FolderOpen, Hash, Palette, Pencil, Plus, RefreshCcw, Search, Share2, StickyNote, X } from 'lucide-react';
 import {
   DEFAULT_HUB_NOTEBOOK_LAYOUT,
   NOTEBOOK_FOLDER_MAX_CHARS,
@@ -9,10 +9,13 @@ import {
   normalizeNotebookFolder,
   normalizeNotebookTags,
   validHubNotebookLayout,
+  type FederatedNotebookInvitation,
+  type FederatedNotebookMount,
   type HubNotebookLayout,
   type SessionSummary,
 } from '@agentopsdeck/shared';
 import { api, recoveryScope } from '../api';
+import { federatedNotebooksApi } from '../lib/federated-notebooks';
 import { useI18n } from '../lib/i18n';
 import { NOTEBOOK_COLORS } from '../lib/notebook-presentation';
 import { readCachedNotebookDocument, writeCachedNotebookDocument } from '../lib/session-notebook';
@@ -29,9 +32,13 @@ import {
   WorkspaceNotebook,
 } from './SessionNotebook';
 
+const FederatedNotebookShareDialog = lazy(() => import('./FederatedNotebookShareDialog'));
+const FederatedNotebookView = lazy(() => import('./FederatedNotebookView'));
+
 type SelectedNotebook =
   | { kind: 'global'; id: string }
-  | { kind: 'session'; sessionKey: string };
+  | { kind: 'session'; sessionKey: string }
+  | { kind: 'federated'; mountId: string };
 
 const UNFILED_FOLDER = '__unfiled__';
 
@@ -50,6 +57,50 @@ export function NotebooksPage({
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<SelectedNotebook | null>(null);
   const [legacySessionsOpen, setLegacySessionsOpen] = useState(false);
+  const [sharedOpen, setSharedOpen] = useState(true);
+  const [fedMounts, setFedMounts] = useState<FederatedNotebookMount[]>([]);
+  const [fedInvitations, setFedInvitations] = useState<FederatedNotebookInvitation[]>([]);
+  const [fedBusy, setFedBusy] = useState(false);
+
+  const loadFederatedNotebooks = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const [mountsRes, invRes] = await Promise.allSettled([
+        federatedNotebooksApi.listMounts(signal),
+        federatedNotebooksApi.listInvitations(signal),
+      ]);
+      if (signal?.aborted) return;
+      if (mountsRes.status === 'fulfilled') setFedMounts(mountsRes.value.notebooks);
+      if (invRes.status === 'fulfilled') setFedInvitations(invRes.value.invitations);
+    } catch { /* Federation disabled or unreachable. */ }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadFederatedNotebooks(controller.signal);
+    const onOpenFed = (event: Event) => {
+      const mountId = (event as CustomEvent<{ mountId?: string }>).detail?.mountId;
+      if (typeof mountId === 'string' && mountId) {
+        setSharedOpen(true);
+        setSelected({ kind: 'federated', mountId });
+      }
+    };
+    window.addEventListener('aod:open-federated-notebook', onOpenFed);
+    return () => {
+      controller.abort();
+      window.removeEventListener('aod:open-federated-notebook', onOpenFed);
+    };
+  }, [loadFederatedNotebooks]);
+
+  const handleAcceptFedInvitation = async (inv: FederatedNotebookInvitation) => {
+    if (fedBusy) return;
+    setFedBusy(true);
+    try {
+      const accepted = await federatedNotebooksApi.acceptInvitation(inv.publisher, inv.id);
+      await loadFederatedNotebooks();
+      setSelected({ kind: 'federated', mountId: accepted.mountId });
+    } catch { /* Ignore if already accepted or withdrawn. */ }
+    finally { setFedBusy(false); }
+  };
 
   const sortedSessions = useMemo(
     () => [...sessions].sort((left, right) => (right.lastActiveAt ?? 0) - (left.lastActiveAt ?? 0)),
@@ -133,19 +184,25 @@ export function NotebooksPage({
     if (selected) {
       if (selected.kind === 'global' && catalog.some((item) => item.id === selected.id)) return;
       if (selected.kind === 'session' && sortedSessions.some((session) => session.sessionKey === selected.sessionKey)) return;
+      if (selected.kind === 'federated' && fedMounts.some((mount) => mount.mountId === selected.mountId)) return;
     }
     if (catalog[0]) {
       setSelected({ kind: 'global', id: catalog[0].id });
+    } else if (fedMounts[0]) {
+      setSelected({ kind: 'federated', mountId: fedMounts[0].mountId });
     } else {
       setSelected(null);
     }
-  }, [catalog, sortedSessions, selected]);
+  }, [catalog, sortedSessions, fedMounts, selected]);
 
   const selectedGlobal = selected?.kind === 'global'
     ? catalog.find((item) => item.id === selected.id)
     : undefined;
   const selectedSession = selected?.kind === 'session'
     ? sortedSessions.find((session) => session.sessionKey === selected.sessionKey)
+    : undefined;
+  const selectedFederated = selected?.kind === 'federated'
+    ? fedMounts.find((mount) => mount.mountId === selected.mountId)
     : undefined;
 
   const handleCreateGlobal = async () => {
@@ -399,6 +456,73 @@ export function NotebooksPage({
               )}
             </section>
 
+            {(fedMounts.length > 0 || fedInvitations.length > 0) ? (
+              <section className="border-t border-slate-200/70 pt-3" aria-label={t('Shared from paired Hubs')}>
+                <button
+                  type="button"
+                  aria-expanded={sharedOpen}
+                  onClick={() => setSharedOpen((open) => !open)}
+                  className="flex w-full items-center justify-between rounded-xl px-1.5 py-1 text-left text-[0.68rem] font-bold uppercase tracking-[0.12em] text-blue-600 transition hover:bg-blue-50/70"
+                >
+                  <span className="inline-flex items-center gap-1">
+                    {sharedOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                    {t('Shared from paired Hubs')}
+                  </span>
+                  <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[0.62rem] font-bold text-blue-700">
+                    {fedMounts.length + fedInvitations.length}
+                  </span>
+                </button>
+                {sharedOpen ? (
+                  <div className="mt-2 space-y-1.5">
+                    {fedInvitations.map((inv) => (
+                      <div key={inv.id} className="flex items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 px-3 py-2">
+                        <div className="min-w-0 flex-1">
+                          <strong className="block truncate text-xs font-bold text-slate-900">{inv.title || inv.alias}</strong>
+                          <span className="text-[0.66rem] text-slate-600">
+                            {t('From {source}', { source: inv.publisherLabel || inv.publisher })} · {t(inv.scope === 'edit' ? 'Editable' : 'Read-only')}
+                          </span>
+                        </div>
+                        <Button size="sm" disabled={fedBusy} onClick={() => void handleAcceptFedInvitation(inv)}>
+                          {t('Accept')}
+                        </Button>
+                      </div>
+                    ))}
+                    {fedMounts.map((mount) => {
+                      const active = selected?.kind === 'federated' && selected.mountId === mount.mountId;
+                      return (
+                        <button
+                          key={mount.mountId}
+                          type="button"
+                          aria-current={active ? 'true' : undefined}
+                          onClick={() => setSelected({ kind: 'federated', mountId: mount.mountId })}
+                          className={cn(
+                            'group flex w-full items-center gap-2.5 rounded-2xl border px-3 py-2 text-left transition',
+                            active
+                              ? 'border-blue-300 bg-blue-50/85 shadow-sm'
+                              : 'border-slate-200/70 bg-white/80 hover:border-slate-300 hover:bg-slate-50/90',
+                          )}
+                        >
+                          <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg border border-blue-200/80 bg-blue-50 text-blue-600" aria-hidden="true">
+                            <Cloud size={12} />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <strong className="block truncate text-xs font-bold text-slate-900">{mount.title || mount.alias}</strong>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[0.64rem] font-medium text-slate-500">
+                              <span className="truncate">{mount.publisherLabel || mount.publisher}</span>
+                              <span>·</span>
+                              <span className={mount.scope === 'edit' ? 'text-blue-600' : 'text-slate-500'}>
+                                {t(mount.scope === 'edit' ? 'Editable' : 'Read-only')}
+                              </span>
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </section>
+            ) : null}
+
             {sortedSessions.length > 0 ? (
               <section className="border-t border-slate-200/70 pt-3" aria-label={t('Legacy session notes')}>
                 <button
@@ -466,6 +590,14 @@ export function NotebooksPage({
               item={selectedGlobal}
               knownFolders={knownFolders}
             />
+          ) : selectedFederated ? (
+            <Suspense fallback={<div className="p-6 text-xs text-slate-500">{t('Loading…')}</div>}>
+              <FederatedNotebookView
+                key={selectedFederated.mountId}
+                mount={selectedFederated}
+                onRevoked={() => void loadFederatedNotebooks()}
+              />
+            </Suspense>
           ) : selectedSession ? (
             <SessionNotebookDetail
               key={selectedSession.sessionKey}
@@ -527,6 +659,7 @@ function GlobalNotebookDetail({
   const [renaming, setRenaming] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [folderDraft, setFolderDraft] = useState(() => normalizeNotebookFolder(parsedLayout.folder) ?? '');
   const [tagDraft, setTagDraft] = useState('');
   const paletteRef = useRef<HTMLDivElement>(null);
@@ -696,12 +829,29 @@ function GlobalNotebookDetail({
           <Button
             variant="secondary"
             size="sm"
+            onClick={() => setShareOpen(true)}
+          >
+            <Share2 size={14} />
+            {t('Share to Hub')}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => updateLayout({ hidden: !parsedLayout.hidden })}
           >
             {parsedLayout.hidden ? <Eye size={14} /> : <EyeOff size={14} />}
             {parsedLayout.hidden ? t('Open floating card') : t('Hide floating card')}
           </Button>
         </div>
+        {shareOpen ? (
+          <Suspense fallback={null}>
+            <FederatedNotebookShareDialog
+              notebookId={item.id}
+              title={title}
+              onClose={() => setShareOpen(false)}
+            />
+          </Suspense>
+        ) : null}
       </header>
 
       <div className="notebooks-meta-bar flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-slate-200/70 bg-slate-50/70 px-4 py-2 text-xs sm:px-5">

@@ -9,11 +9,12 @@ import { validSdkModel } from './sdk-models.js';
 import { validateSdkMetricSample, type SdkMetrics } from './sdk-metrics.js';
 import type { NativeTokenUsageStore } from './native-token-usage.js';
 import { performanceDiagnostics, type PerformanceDiagnostics } from '../diagnostics/performance.js';
+import { validRequestedCwdSyntax } from './session-cwd.js';
 
 export type SdkAgentId = 'claude-code' | 'ghcp' | 'antigravity';
 export type SdkDeletion = { id: string; key: string; nativeSessionId: string; phase: 'pending' | 'unknown' | 'deleted'; createdAt: number };
 export type SdkNativeState = 'allocated' | 'starting' | 'ready' | 'unknown';
-export type SdkSession = { key: string; nativeSessionId: string; title: string; createdAt: number; nativeState: SdkNativeState; model?: string; metrics?: SdkMetrics };
+export type SdkSession = { key: string; nativeSessionId: string; title: string; createdAt: number; nativeState: SdkNativeState; model?: string; cwd?: string; metrics?: SdkMetrics };
 export type SdkExecutionPhase = 'dispatching' | 'running' | 'settling' | 'completed' | 'failed' | 'interrupted' | 'unknown';
 export type SdkTerminalOutcome = 'completed' | 'failed' | 'interrupted';
 export type SdkExecutionRef = { id: string; key: string; epoch: string };
@@ -21,6 +22,7 @@ export type SdkExecution = SdkExecutionRef & {
   nativeSessionId: string; nativeRequestId?: string; members: string[];
   nativeMode: 'create' | 'resume';
   model?: string;
+  cwd?: string;
   batch?: CodexBatch;
   phase: SdkExecutionPhase; outcome?: SdkTerminalOutcome; stopRequested: boolean; restarted?: boolean;
   createdAt: number; updatedAt: number;
@@ -91,7 +93,9 @@ export class SdkExecutionJournal {
     }
     // Construct fields explicitly: never persist unexpected caller payloads.
     const data: SdkSession = { key: session.key, nativeSessionId: session.nativeSessionId,
-      title: session.title, createdAt: session.createdAt, nativeState: 'allocated' };
+      title: session.title, createdAt: session.createdAt, nativeState: 'allocated',
+      ...(session.model !== undefined && validSdkModel(session.model) ? { model: session.model } : {}),
+      ...(session.cwd !== undefined && validRequestedCwdSyntax(session.cwd) ? { cwd: session.cwd } : {}) };
     this.atomic(check => {
       // Owning stores install their old-writer fence in this same transaction.
       // A rejected/duplicate create must not leave a partial schema transition.
@@ -212,6 +216,7 @@ export class SdkExecutionJournal {
       const execution: SdkExecution = { kind: 'message', id: ref.id, key: ref.key, epoch: ref.epoch,
         nativeSessionId: session.nativeSessionId, nativeMode: session.nativeState === 'allocated' ? 'create' : 'resume',
         members: [...members], phase: 'dispatching', ...(session.model ? { model: session.model } : {}),
+        ...(session.cwd ? { cwd: session.cwd } : {}),
         ...(batch ? { batch: { separator: batch.separator, members: batch.members.map(({ id, createdAt, imageCount }) => ({ id, createdAt, imageCount })) } } : {}),
         stopRequested: false, createdAt: now, updatedAt: now };
       // INSERT, never upsert: an execution identity cannot be reused for a new turn.
@@ -241,7 +246,8 @@ export class SdkExecutionJournal {
       const session = this.session(ref.key)!, now = this.now();
       const execution: SdkExecution = { kind: 'compact', id: ref.id, key: ref.key, epoch: ref.epoch,
         nativeSessionId: session.nativeSessionId, nativeMode: 'resume', members: [],
-        ...(session.model ? { model: session.model } : {}), control: { actorId },
+        ...(session.model ? { model: session.model } : {}),
+        ...(session.cwd ? { cwd: session.cwd } : {}), control: { actorId },
         phase: 'dispatching', stopRequested: false, createdAt: now, updatedAt: now };
       this.db.prepare('INSERT INTO sdk_agent_executions(runtime, id, session_key, phase, data) VALUES (?, ?, ?, ?, ?)')
         .run(this.runtime, execution.id, execution.key, execution.phase, JSON.stringify(execution));

@@ -158,6 +158,17 @@ export type SessionRef = {
 };
 
 export { MAX_MESSAGE_CHARS, MAX_TEXT_MESSAGE_BODY_BYTES, LONG_MESSAGE_PREVIEW_CHARS, LEGACY_MAX_MESSAGE_CHARS, resolveMessageLimits, type MessageLimits } from './message-limits.js';
+export {
+  HANDOFF_CONTEXT_TIERS,
+  resolveHandoffBudget,
+  isHandoffRuntimeSdk,
+  extractRecentHandoffMedia,
+  summarizeHandoffToolLine,
+  collectHandoffSourceFiles,
+  buildCanonicalTranscriptMarkdown,
+  type HandoffContextTier,
+  type HandoffMediaRef,
+} from './session-handoff.js';
 
 export type SessionSummary = {
   /** Last native goal observation. null proves absence; omitted is unknown.
@@ -168,6 +179,7 @@ export type SessionSummary = {
   controlCapabilities?: { compact: boolean; attachments?: boolean };
   sessionKey: string;
   agentId?: string;
+  cwd?: string;
   title: string;
   recent?: string;
   status: SessionStatus;
@@ -456,6 +468,7 @@ export type CompactSessionResponse = SendMessageResponse & {
 export type CreateSessionRequest = {
   label?: string;
   model?: string;
+  cwd?: string;
 };
 
 export type CreateSessionResponse = {
@@ -557,6 +570,18 @@ export * from './command-key.js';
 export type { WorkspaceGroup, WorkspaceSessionStyle, WorkspacePreferences, SessionIconPreset } from './workspace-preferences.js';
 export { SESSION_ICON_PRESETS, validSessionIcon, validSessionTags } from './workspace-preferences.js';
 export { NOTEBOOK_MAX_CHARS, NOTEBOOK_ARCHIVE_MAX_CHARS, NOTEBOOK_BODY_MAX_BYTES, NOTEBOOK_FOLDER_MAX_CHARS, NOTEBOOK_TAG_MAX_CHARS, NOTEBOOK_MAX_TAGS, DEFAULT_HUB_NOTEBOOK_LAYOUT, normalizeNotebookFolder, normalizeNotebookTags, validHubNotebookLayout, type HubNotebookLayout, type SessionNotebookDocument } from './session-notebook.js';
+export {
+  computeNotebookEtag,
+  mergeNotebookText3Way,
+  type NotebookShareScope,
+  type NotebookShareKind,
+  type FederatedNotebookGrant,
+  type FederatedNotebookInvitation,
+  type FederatedNotebookMount,
+  type FederatedNotebookSnapshot,
+  type NotebookMergeConflictHunk,
+  type NotebookMergeResult,
+} from './federated-notebooks.js';
 export type { ConnectorLifecycleOperation, ConnectorLifecycleJob, ConnectorLifecycleStatus, ConnectorLifecycleReceipt } from './connector-lifecycle.js';
 export * from './session-file-index.js';
 export * from './session-skills.js';
@@ -576,3 +601,5 @@ export * from './error-codes.js';
 export * from './wire-contracts.js';
 export * from './common-utils.js';
 export * from './type-guards-p2.js';
+export * from './federated-creation.js';
+export * from './antigravity-burn-rate.js';

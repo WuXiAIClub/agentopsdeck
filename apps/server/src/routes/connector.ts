@@ -14,6 +14,8 @@ import type { SdkLocalHttp } from '../connector/sdk-local-http.js';
 import type { InteractionRuntime } from '../commands/interaction-runtime.js';
 import { AGENTOPSDECK_BUILD, CONNECTOR_PROTOCOL, CONNECTOR_PROTOCOL_HEADER, MAX_MESSAGE_CHARS, MAX_TEXT_MESSAGE_BODY_BYTES, parseAntigravitySessionQuotaBudgetPolicy, parseAntigravityWeeklyQuotaGuardPolicy, parseAodAutoUpdateSchedulePolicy, parseAodSelfUpdateApplyRequest, parseAodSelfUpdateCheckRequest } from '@agentopsdeck/shared';
 import { AodSelfUpdateError, AodSelfUpdateService } from '../system/self-update.js';
+import { RuntimeCliUpdateService, type RuntimeCliId } from '../system/runtime-cli-updater.js';
+import { AntigravityBurnRateTracker } from '../antigravity/burn-rate-tracker.js';
 import { collectConnectorHostInfo } from '../connector/host-info.js';
 import { registerConnectorMachineHttp } from '../connector/machine-http.js';
 import { closeMachineServices } from '../connector/machine-authority.js';
@@ -154,7 +156,9 @@ export function registerConnectorRoutes(app: Hono, deps: {
   copilot?: CopilotConnectorRuntime;
   antigravity?: AntigravityConnectorRuntime;
   antigravityQuotaGuard?: AntigravityWeeklyQuotaGuard;
+  antigravityBurnTracker?: AntigravityBurnRateTracker;
   antigravitySessionQuotaBudget?: AntigravitySessionQuotaBudgetStore;
+  runtimeCliUpdates?: RuntimeCliUpdateService;
   artifactRegistry?: ArtifactRegistryAccess;
   openclawQueue?: OpenClawTurnQueue;
   refreshSessions: (options?: { maxAgeMs?: number }) => Promise<void>;
@@ -438,6 +442,56 @@ export function registerConnectorRoutes(app: Hono, deps: {
       },
     }),
   });
+  const runtimeCliUpdates = deps.runtimeCliUpdates ?? new RuntimeCliUpdateService({
+    stateDir: path.dirname(deps.config.selfUpdate.stateFile),
+    codexBinary: deps.config.codex.command,
+    ...(deps.config.antigravity?.command ? { agyBinary: deps.config.antigravity.command } : {}),
+    ...(deps.config.copilot?.sdkDirectory ? { copilotSdkDir: deps.config.copilot.sdkDirectory } : {}),
+  });
+  const parseRuntimeCliId = (value: unknown): RuntimeCliId | undefined =>
+    value === 'codex' || value === 'ghcp' || value === 'agy' ? value : undefined;
+
+  app.get(`${base}/runtime-updates/status`, (c) => {
+    const principal = requireScope(c.req.raw, deps.tokens, 'sessions:read');
+    if (!principal) return c.json({ error: 'missing sessions:read scope' }, 403);
+    c.header('Cache-Control', 'no-store');
+    return c.json({ runtimes: runtimeCliUpdates.getStatus() });
+  });
+  app.post(`${base}/runtime-updates/check`, async (c) => {
+    const principal = requireScope(c.req.raw, deps.tokens, 'connector:update');
+    if (!principal) return c.json({ error: 'missing connector:update scope' }, 403);
+    c.header('Cache-Control', 'no-store');
+    const raw = await readJsonBody(c.req.raw, 4096).catch(() => ({})) as Record<string, unknown>;
+    const runtime = parseRuntimeCliId(raw.runtime);
+    if (!runtime) return c.json({ error: 'invalid_runtime' }, 400);
+    return c.json({ status: await runtimeCliUpdates.check(runtime) });
+  });
+  app.post(`${base}/runtime-updates/apply`, async (c) => {
+    const principal = requireScope(c.req.raw, deps.tokens, 'connector:update');
+    if (!principal) return c.json({ error: 'missing connector:update scope' }, 403);
+    c.header('Cache-Control', 'no-store');
+    const raw = await readJsonBody(c.req.raw, 4096).catch(() => ({})) as Record<string, unknown>;
+    const runtime = parseRuntimeCliId(raw.runtime);
+    if (!runtime) return c.json({ error: 'invalid_runtime' }, 400);
+    return c.json({ status: await runtimeCliUpdates.apply(runtime, { force: raw.force === true }) });
+  });
+  const handleRuntimeUpdateSchedule = async (c: import('hono').Context) => {
+    const principal = requireScope(c.req.raw, deps.tokens, 'connector:update');
+    if (!principal) return c.json({ error: 'missing connector:update scope' }, 403);
+    c.header('Cache-Control', 'no-store');
+    const raw = await readJsonBody(c.req.raw, 4096).catch(() => ({})) as Record<string, unknown>;
+    const runtime = parseRuntimeCliId(raw.runtime);
+    if (!runtime) return c.json({ error: 'invalid_runtime' }, 400);
+    return c.json({
+      status: await runtimeCliUpdates.updateSchedule(runtime, {
+        ...(typeof raw.enabled === 'boolean' ? { enabled: raw.enabled } : {}),
+        ...(typeof raw.intervalHours === 'number' ? { intervalHours: raw.intervalHours } : {}),
+        ...(typeof raw.idleOnly === 'boolean' ? { idleOnly: raw.idleOnly } : {}),
+      }),
+    });
+  };
+  app.post(`${base}/runtime-updates/schedule`, handleRuntimeUpdateSchedule);
+  app.put(`${base}/runtime-updates/schedule`, handleRuntimeUpdateSchedule);
 
   app.get(`${base}/info`, (c) => {
     const hostInfo = collectConnectorHostInfo(selfUpdateService.snapshot());
@@ -672,6 +726,13 @@ export function registerConnectorRoutes(app: Hono, deps: {
   const ownsAntigravityQuotaGuard = !deps.antigravityQuotaGuard && Boolean(deps.config.antigravity);
   const antigravityQuotaGuard = deps.antigravityQuotaGuard
     ?? (deps.config.antigravity ? new AntigravityWeeklyQuotaGuard({ config: deps.config.antigravity }) : undefined);
+  const ownsAntigravityBurnTracker = !deps.antigravityBurnTracker && Boolean(deps.config.antigravity);
+  const antigravityBurnTracker = deps.antigravityBurnTracker
+    ?? (deps.config.antigravity ? new AntigravityBurnRateTracker({ homeDirectory: deps.config.antigravity.homeDirectory }) : undefined);
+  if (ownsAntigravityBurnTracker && antigravityBurnTracker && antigravityQuotaGuard) {
+    antigravityBurnTracker.startBackgroundSampling(() => antigravityQuotaGuard.readUsageAndSnapshot().then(r => r.usage));
+    process.once('beforeExit', () => antigravityBurnTracker.close());
+  }
   const antigravitySessionQuotaBudget = deps.antigravitySessionQuotaBudget
     ?? (deps.config.antigravity ? new AntigravitySessionQuotaBudgetStore(antigravitySessionQuotaBudgetFilePath(deps.config.antigravity)) : undefined);
   if (ownsAntigravityQuotaGuard && antigravityQuotaGuard) {
@@ -725,7 +786,8 @@ export function registerConnectorRoutes(app: Hono, deps: {
     try {
       const { usage, quotaGuard: guardSnapshot } = await antigravityQuotaGuard.readUsageAndSnapshot();
       if (!deps.tokens.hasScope(principal.tokenId, 'models:read')) return c.json({ error: 'Model access was revoked' }, 403);
-      return c.json({ usage, quotaGuard: guardSnapshot });
+      const burnSummary = antigravityBurnTracker?.getSummary();
+      return c.json({ usage: burnSummary ? { ...usage, burnSummary } : usage, quotaGuard: guardSnapshot });
     } catch {
       return c.json({ error: 'antigravity_usage_unavailable' }, 503);
     }

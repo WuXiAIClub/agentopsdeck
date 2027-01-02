@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { bindingKey, identifier, principalKey, type Binding, type Principal } from './foundation.js';
 import type { ReadTarget } from './read-authority.js';
+import type { ResharePolicy, ReshareScope } from './reshare-policy.js';
 
 export type Recipient = { binding: Binding; actor: Principal };
 
@@ -13,19 +14,79 @@ export class Invitations {
       id TEXT PRIMARY KEY, binding TEXT NOT NULL, actor TEXT NOT NULL, alias TEXT NOT NULL,
       until_ms INTEGER NOT NULL, state TEXT NOT NULL CHECK(state IN ('pending','accepted','retired'))
     )`);
+    const migrations = [
+      'ALTER TABLE federation_invitations ADD COLUMN allow_reshare INTEGER NOT NULL DEFAULT 0',
+      'ALTER TABLE federation_invitations ADD COLUMN max_hops INTEGER NOT NULL DEFAULT 0',
+      'ALTER TABLE federation_invitations ADD COLUMN origin_hub_id TEXT',
+      'ALTER TABLE federation_invitations ADD COLUMN origin_node_id TEXT',
+      'ALTER TABLE federation_invitations ADD COLUMN origin_grant_id TEXT',
+      'ALTER TABLE federation_invitations ADD COLUMN hop_chain_json TEXT',
+      'ALTER TABLE federation_invitations ADD COLUMN max_scope TEXT',
+      'ALTER TABLE federation_invitations ADD COLUMN upstream_expires INTEGER',
+    ];
+    for (const sql of migrations) {
+      try { db.exec(sql); } catch { /* already migrated */ }
+    }
   }
 
-  offer(to: Recipient, alias: string, until: number) {
+  offer(to: Recipient, alias: string, until: number, reshare?: Partial<ResharePolicy>) {
     if (!Number.isSafeInteger(until) || until <= this.now()) throw new Error('Invalid invitation deadline');
     const id = randomUUID();
-    this.db.prepare("INSERT INTO federation_invitations VALUES(?,?,?,?,?,'pending')")
-      .run(id, bindingKey(to.binding), principalKey(to.actor), identifier(alias), until);
+    const allowReshare = reshare?.allowReshare === true && (reshare.maxHops ?? 0) >= 1 ? 1 : 0;
+    const maxHops = allowReshare ? Math.max(0, Math.min(2, Math.trunc(reshare?.maxHops ?? 1))) : 0;
+    const scope: ReshareScope = reshare?.maxScope === 'collaborate' ? 'collaborate' : 'read_only';
+    const hopChain = reshare?.hopChain ? JSON.stringify(reshare.hopChain) : null;
+    this.db.prepare(`INSERT INTO federation_invitations
+      (id, binding, actor, alias, until_ms, state, allow_reshare, max_hops, origin_hub_id, origin_node_id, origin_grant_id, hop_chain_json, max_scope, upstream_expires)
+      VALUES(?,?,?,?,?,'pending',?,?,?,?,?,?,?,?)`)
+      .run(
+        id,
+        bindingKey(to.binding),
+        principalKey(to.actor),
+        identifier(alias),
+        until,
+        allowReshare,
+        maxHops,
+        reshare?.originHubId ?? null,
+        reshare?.originNodeId ?? null,
+        reshare?.originGrantId ?? null,
+        hopChain,
+        scope,
+        reshare?.upstreamExpires ?? null,
+      );
     return id;
+  }
+
+  resharePolicyFor(id: string, peer: Recipient): ResharePolicy | undefined {
+    const row = this.db.prepare(`SELECT allow_reshare, max_hops, origin_hub_id, origin_node_id, origin_grant_id,
+      hop_chain_json, max_scope, upstream_expires, until_ms
+      FROM federation_invitations WHERE id=? AND binding=? AND actor=? AND state!='retired' AND until_ms>?`)
+      .get(id, bindingKey(peer.binding), principalKey(peer.actor), this.now());
+    if (!row) return undefined;
+    let hopChain: string[] = [];
+    if (typeof row.hop_chain_json === 'string' && row.hop_chain_json) {
+      try {
+        const parsed = JSON.parse(row.hop_chain_json) as unknown;
+        if (Array.isArray(parsed)) hopChain = parsed.filter((v): v is string => typeof v === 'string');
+      } catch { /* fail closed */ }
+    }
+    const until = Number(row.until_ms);
+    return {
+      allowReshare: Number(row.allow_reshare) === 1,
+      maxHops: Number(row.max_hops ?? 0),
+      originHubId: typeof row.origin_hub_id === 'string' && row.origin_hub_id ? row.origin_hub_id : peer.binding.hubId,
+      originNodeId: typeof row.origin_node_id === 'string' && row.origin_node_id ? row.origin_node_id : peer.binding.nodeId,
+      originGrantId: typeof row.origin_grant_id === 'string' && row.origin_grant_id ? row.origin_grant_id : id,
+      hopChain,
+      maxScope: row.max_scope === 'collaborate' ? 'collaborate' : 'read_only',
+      upstreamExpires: typeof row.upstream_expires === 'number' ? Math.min(row.upstream_expires, until) : until,
+    };
   }
 
   attachCreated(id: string, peer: Recipient, alias: string, expires: number) {
     if (expires <= this.now()) return false;
-    this.db.prepare("INSERT OR IGNORE INTO federation_invitations VALUES(?,?,?,?,?,'pending')")
+    this.db.prepare(`INSERT OR IGNORE INTO federation_invitations
+      (id, binding, actor, alias, until_ms, state) VALUES(?,?,?,?,?,'pending')`)
       .run(id, bindingKey(peer.binding), principalKey(peer.actor), identifier(alias), expires);
     return !!this.db.prepare(`SELECT 1 FROM federation_invitations WHERE id=? AND binding=? AND actor=?
       AND alias=? AND until_ms=? AND state!='retired'`)

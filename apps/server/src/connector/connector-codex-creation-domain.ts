@@ -4,9 +4,10 @@ import { CommandCapacity, CommandConflict } from '../commands/receipts.js';
 import type { ConnectorUserStore } from './connector-user-store.js';
 import { validApplicationTransactionEvidence, type ApplicationTransactionEvidence, type ApplicationTransactionClient } from '../auth/application-transaction-gate.js';
 import { applicationControlTransaction } from './application-stop-transaction.js';
+import { validRequestedCwdSyntax } from './session-cwd.js';
 
 type Scope = { authorization: string; commandKey: string };
-export type CodexCreationIntent = { receiptId: string; title: string; model: string | null; boardTools: boolean };
+export type CodexCreationIntent = { receiptId: string; title: string; model: string | null; boardTools: boolean; cwd?: string };
 type Ref = { intent: CodexCreationIntent };
 export type CodexCreationResult = { commandKey: string; receipt: CommandReceipt; intent: CodexCreationIntent | null; admitted: boolean };
 export type ConnectorCodexCreationCommands = {
@@ -32,12 +33,15 @@ const authorization = (v: unknown): v is string => text(v, 4096) && !!v.trim() &
 function payload(v: unknown): Record<string, unknown> | null {
   if (!text(v, 8192)) return null;
   try { const p: unknown = JSON.parse(v);
-    return fields(p, [], ['title', 'label', 'model']) && (!Object.hasOwn(p, 'model') || p.model === null || typeof p.model === 'string') ? p : null;
+    return fields(p, [], ['title', 'label', 'model', 'cwd'])
+      && (!Object.hasOwn(p, 'model') || p.model === null || typeof p.model === 'string')
+      && (!Object.hasOwn(p, 'cwd') || p.cwd === null || p.cwd === undefined || validRequestedCwdSyntax(p.cwd)) ? p : null;
   } catch { return null; }
 }
-const intent = (v: unknown): v is CodexCreationIntent => fields(v, ['receiptId', 'title', 'model', 'boardTools']) && thread(v.receiptId)
-  && title(v.title) && (v.model === null || text(v.model, 8192)) && typeof v.boardTools === 'boolean';
-const same = (a: CodexCreationIntent, b: CodexCreationIntent) => a.receiptId === b.receiptId && a.title === b.title && a.model === b.model && a.boardTools === b.boardTools;
+const intent = (v: unknown): v is CodexCreationIntent => fields(v, ['receiptId', 'title', 'model', 'boardTools'], ['cwd']) && thread(v.receiptId)
+  && title(v.title) && (v.model === null || text(v.model, 8192)) && typeof v.boardTools === 'boolean'
+  && (!Object.hasOwn(v, 'cwd') || validRequestedCwdSyntax(v.cwd));
+const same = (a: CodexCreationIntent, b: CodexCreationIntent) => a.receiptId === b.receiptId && a.title === b.title && a.model === b.model && a.boardTools === b.boardTools && a.cwd === b.cwd;
 function receipt(v: unknown): v is CommandReceipt {
   if (!fields(v, ['id', 'key', 'state', 'createdAt', 'updatedAt'], ['result']) || !thread(v.id) || !commandKey(v.key)
     || !Number.isSafeInteger(v.createdAt) || Number(v.createdAt) < 0 || !Number.isSafeInteger(v.updatedAt) || Number(v.updatedAt) < 0) return false;
@@ -101,7 +105,8 @@ export function createConnectorCodexCreation(owner: ConnectorUserStore, tokens?:
               () => owner.sdkCommandAdmissionOpen && bindings.size < 128 && owner.codexCreations.available(boardTools) && v.rejectFresh !== 'runtime_unavailable',
               receiptId => {
                 check(); owner.codexCreations.reserve(receiptId, boardTools);
-                original = { receiptId, title: normalized, model: typeof p.model === 'string' && p.model ? p.model : null, boardTools };
+                const cwd = typeof p.cwd === 'string' && validRequestedCwdSyntax(p.cwd) ? p.cwd : undefined;
+                original = { receiptId, title: normalized, model: typeof p.model === 'string' && p.model ? p.model : null, boardTools, ...(cwd ? { cwd } : {}) };
                 return { metadata: { runtime: 'codex', receiptId } };
               }, false, check, check, control?.claim);
             if (claimed.fresh && original) bindings.set(original.receiptId, { scope, commandKey: v.commandKey, actorId: actor.tokenId, intent: original,

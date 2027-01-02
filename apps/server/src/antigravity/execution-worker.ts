@@ -40,14 +40,14 @@ export class AntigravityProcessWorker implements AntigravityExecutionWorker {
     return this.client.initialize();
   }
 
-  newSession(): Promise<string> {
+  newSession(cwd?: string): Promise<string> {
     if (this.draining) return Promise.reject(failure());
-    return this.client.newSession();
+    return this.client.newSession(cwd);
   }
 
-  resumeOwnedSession(sessionId: string, assertOwnedSession: (sessionId: string) => void): Promise<void> {
+  resumeOwnedSession(sessionId: string, assertOwnedSession: (sessionId: string) => void, cwd?: string): Promise<void> {
     if (this.draining) return Promise.reject(failure());
-    return this.client.resumeOwnedSession(sessionId, assertOwnedSession);
+    return this.client.resumeOwnedSession(sessionId, assertOwnedSession, cwd);
   }
 
   setModel(modelId: string): Promise<void> {

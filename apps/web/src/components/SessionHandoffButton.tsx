@@ -1,12 +1,28 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { GitFork, Loader2, X } from 'lucide-react';
-import type { ChatMessage, SendDeliveryMode, SessionSummary } from '@agentopsdeck/shared';
+import type { ChatMessage, ConnectorCapabilities, HandoffContextTier, SendDeliveryMode, SessionSummary } from '@agentopsdeck/shared';
+import { extractRecentHandoffMedia } from '@agentopsdeck/shared';
 import { useScopedApi, type HubConnection } from '../api';
 import { Button } from './ui/button';
 import { CaptionIconButton } from './CaptionIconButton';
 import { useI18n } from '../lib/i18n';
+import { newSessionSource, sessionRuntimeUi } from '../lib/session-runtime-ui';
 import { useSessionHandoff } from './useSessionHandoff';
+
+const THINKING_LEVELS = [
+  { value: '', label: 'Default' },
+  { value: 'low', label: 'Low' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'high', label: 'High' },
+  { value: 'xhigh', label: 'XHigh' },
+] as const;
+
+const TIER_OPTIONS: Array<{ value: HandoffContextTier; labelKey: 'Compact (~24k)' | 'Detailed (~60k)' | 'Full (~95k + Archive)' }> = [
+  { value: 'compact', labelKey: 'Compact (~24k)' },
+  { value: 'detailed', labelKey: 'Detailed (~60k)' },
+  { value: 'full', labelKey: 'Full (~95k + Archive)' },
+];
 
 const HANDOFF_AGENTS = [
   { id: 'codex', label: 'Codex' },
@@ -65,6 +81,9 @@ export function SessionHandoffButton({
   const api = useScopedApi();
   const agentSelectId = useId();
   const connectorSelectId = useId();
+  const tierSelectId = useId();
+  const modelSelectId = useId();
+  const thinkingSelectId = useId();
   const { shared, busy, stageLabel, error, runHandoff } = useSessionHandoff({
     session,
     messages,
@@ -74,7 +93,13 @@ export function SessionHandoffButton({
   const [open, setOpen] = useState(false);
   const [targetAgent, setTargetAgent] = useState<string>(() => currentAgentId(session));
   const [targetConnection, setTargetConnection] = useState<string>(() => currentConnectionId(session));
+  const [tier, setTier] = useState<HandoffContextTier>('detailed');
+  const [targetModel, setTargetModel] = useState<string>('');
+  const [targetThinking, setTargetThinking] = useState<string>('');
+  const [carryMedia, setCarryMedia] = useState<boolean>(true);
   const [connections, setConnections] = useState<HubConnection[]>([]);
+  const [connCapabilities, setConnCapabilities] = useState<ConnectorCapabilities | null>(null);
+  const [models, setModels] = useState<Array<{ id: string; label: string }>>([]);
 
   useEffect(() => {
     setTargetAgent(currentAgentId(session));
@@ -108,14 +133,61 @@ export function SessionHandoffButton({
     [connections, targetConnection],
   );
 
+  useEffect(() => {
+    if (!open || !targetConnection) return;
+    let alive = true;
+    setConnCapabilities(null);
+    void api.hubConnectionCapabilities(targetConnection)
+      .then(caps => {
+        if (alive) setConnCapabilities(caps);
+      })
+      .catch(() => {
+        if (alive) setConnCapabilities(null);
+      });
+    return () => { alive = false; };
+  }, [open, targetConnection, api]);
+
+  const targetUi = useMemo(
+    () => sessionRuntimeUi({ source: newSessionSource(targetAgent) }),
+    [targetAgent],
+  );
+
+  useEffect(() => {
+    if (!open || !targetConnection || targetUi.configuredModel || !targetUi.modelCatalog) {
+      setModels([]);
+      return;
+    }
+    const controller = new AbortController();
+    setTargetModel('');
+    setTargetThinking('');
+    void api.runtimeModels(targetConnection, targetUi.modelCatalog, controller.signal)
+      .then(res => {
+        if (!controller.signal.aborted) setModels(Array.isArray(res?.models) ? res.models : []);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setModels([]);
+      });
+    return () => controller.abort();
+  }, [open, targetConnection, targetUi.configuredModel, targetUi.modelCatalog, api]);
+
+  const eligibleMediaCount = useMemo(
+    () => (open ? extractRecentHandoffMedia(messages, targetAgent, 6).length : 0),
+    [open, messages, targetAgent],
+  );
+
   const availableAgents = useMemo(() => {
-    const caps = activeConnector?.capabilities;
-    if (!caps?.length) return HANDOFF_AGENTS;
-    const matched = HANDOFF_AGENTS.filter(agent =>
-      caps.some(cap => cap === agent.id || cap.toLowerCase().includes(agent.id)),
-    );
-    return matched.length > 0 ? matched : HANDOFF_AGENTS;
-  }, [activeConnector]);
+    const runtimes = connCapabilities?.runtimes;
+    if (runtimes) {
+      const fromLive = HANDOFF_AGENTS
+        .filter(agent => runtimes[agent.id]?.enabled)
+        .map(agent => ({
+          ...agent,
+          ready: runtimes[agent.id]?.ready !== false,
+        }));
+      if (fromLive.length > 0) return fromLive;
+    }
+    return HANDOFF_AGENTS.map(agent => ({ ...agent, ready: true }));
+  }, [connCapabilities]);
 
   useEffect(() => {
     if (availableAgents.some(a => a.id === targetAgent)) return;
@@ -198,11 +270,77 @@ export function SessionHandoffButton({
             >
               {availableAgents.map(agent => (
                 <option key={agent.id} value={agent.id}>
-                  {agent.label}
+                  {agent.label}{!agent.ready ? ` (${t('not ready')})` : ''}
                 </option>
               ))}
             </select>
           </div>
+          {!targetUi.configuredModel && models.length > 0 && (
+            <div className="space-y-1">
+              <label className="block font-medium text-slate-600 dark:text-slate-300" htmlFor={modelSelectId}>
+                {t('Model')}
+              </label>
+              <select
+                id={modelSelectId}
+                value={targetModel}
+                disabled={busy}
+                onChange={event => setTargetModel(event.target.value)}
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              >
+                <option value="">{t('Default model')}</option>
+                {models.map(choice => (
+                  <option key={choice.id} value={choice.id}>{choice.label}</option>
+                ))}
+              </select>
+            </div>
+          )}
+          {!targetUi.sdk && !targetUi.configuredModel && (
+            <div className="space-y-1">
+              <label className="block font-medium text-slate-600 dark:text-slate-300" htmlFor={thinkingSelectId}>
+                {t('Thinking effort')}
+              </label>
+              <select
+                id={thinkingSelectId}
+                value={targetThinking}
+                disabled={busy}
+                onChange={event => setTargetThinking(event.target.value)}
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              >
+                {THINKING_LEVELS.map(opt => (
+                  <option key={opt.value} value={opt.value}>{t(opt.label)}</option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div className="space-y-1">
+            <label className="block font-medium text-slate-600 dark:text-slate-300" htmlFor={tierSelectId}>
+              {t('Context depth')}
+            </label>
+            <select
+              id={tierSelectId}
+              value={tier}
+              disabled={busy}
+              onChange={event => setTier(event.target.value as HandoffContextTier)}
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            >
+              {TIER_OPTIONS.map(opt => (
+                <option key={opt.value} value={opt.value}>{t(opt.labelKey)}</option>
+              ))}
+            </select>
+          </div>
+          {eligibleMediaCount > 0 && (
+            <label className="flex items-center gap-2 pt-0.5 text-[11px] text-slate-700 dark:text-slate-300">
+              <input
+                type="checkbox"
+                name="sessionhandoff-carry-media"
+                checked={carryMedia}
+                disabled={busy}
+                onChange={event => setCarryMedia(event.target.checked)}
+                className="rounded border-slate-300 accent-blue-600"
+              />
+              <span>{t('Carry over {count} recent attachment(s)', { count: eligibleMediaCount })}</span>
+            </label>
+          )}
           <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
             {t('Creates a new session with this conversation summary and artifacts attached.')}
           </p>
@@ -220,10 +358,18 @@ export function SessionHandoffButton({
               const selected = targetAgent;
               const selectedConn = targetConnection;
               const selectedLabel = activeConnector?.label;
+              const selectedTier = tier;
+              const selectedModel = targetModel || undefined;
+              const selectedThinking = targetThinking || undefined;
+              const shouldCarryMedia = carryMedia;
               setOpen(false);
               void runHandoff({
                 agentId: selected,
                 connectionId: selectedConn,
+                tier: selectedTier,
+                carryMedia: shouldCarryMedia,
+                ...(selectedModel ? { model: selectedModel } : {}),
+                ...(selectedThinking ? { thinking: selectedThinking } : {}),
                 ...(selectedLabel ? { envLabel: selectedLabel } : {}),
               });
             }}

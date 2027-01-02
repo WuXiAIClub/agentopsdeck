@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, lazy, Suspense } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -43,6 +43,7 @@ import { newCommandKey } from '../lib/command-recovery';
 import { isReverseTunnelConnection, scoreConnectionHealth } from '../lib/connector-architecture';
 import { isPlainEnter } from '../lib/ime';
 import { useI18n } from '../lib/i18n';
+const RuntimeCliUpdatesCard = lazy(() => import('./RuntimeCliUpdatesCard'));
 import { cn } from '../lib/cn';
 import {
   buildConnectorUpdateApplyPayload,
@@ -1222,6 +1223,9 @@ export function NodeDetailWorkbench({
                 </details>
               </>
             )}
+            <Suspense fallback={null}>
+              <RuntimeCliUpdatesCard connectionId={conn.id} />
+            </Suspense>
           </div>
         )}
 

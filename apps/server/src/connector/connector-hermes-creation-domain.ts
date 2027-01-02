@@ -5,9 +5,10 @@ import { CommandCapacity, CommandConflict } from '../commands/receipts.js';
 import type { ConnectorUserStore } from './connector-user-store.js';
 import { validApplicationTransactionEvidence, type ApplicationTransactionEvidence, type ApplicationTransactionClient } from '../auth/application-transaction-gate.js';
 import { applicationControlTransaction } from './application-stop-transaction.js';
+import { validRequestedCwdSyntax } from './session-cwd.js';
 
 type Scope = { authorization: string; commandKey: string };
-export type HermesCreationIntent = { key: string; title: string; receiptId: string };
+export type HermesCreationIntent = { key: string; title: string; receiptId: string; cwd?: string };
 type Ref = { intent: HermesCreationIntent };
 export type HermesCreationResult = { commandKey: string; receipt: CommandReceipt; intent: HermesCreationIntent | null; admitted: boolean };
 export type ConnectorHermesCreationCommands = {
@@ -27,13 +28,16 @@ const key = (v: unknown): v is string => id(v) && v.startsWith('hermes:') && v.l
 const title = (v: unknown): v is string => typeof v === 'string' && !!v && v.length <= 120 && !/[\x00-\x1f\x7f]/.test(v);
 const commandKey = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9._:-]{1,200}$/.test(v);
 const authorization = (v: unknown): v is string => typeof v === 'string' && !!v.trim() && Buffer.byteLength(v) <= 4096 && !/[\r\n\x00]/.test(v);
-const intent = (v: unknown): v is HermesCreationIntent => fields(v, ['key', 'title', 'receiptId']) && key(v.key) && title(v.title) && id(v.receiptId);
-const same = (a: HermesCreationIntent, b: HermesCreationIntent) => a.key === b.key && a.title === b.title && a.receiptId === b.receiptId;
+const intent = (v: unknown): v is HermesCreationIntent => fields(v, ['key', 'title', 'receiptId'], ['cwd']) && key(v.key) && title(v.title) && id(v.receiptId)
+  && (!Object.hasOwn(v, 'cwd') || validRequestedCwdSyntax(v.cwd));
+const same = (a: HermesCreationIntent, b: HermesCreationIntent) => a.key === b.key && a.title === b.title && a.receiptId === b.receiptId && a.cwd === b.cwd;
 function payload(v: unknown): Record<string, unknown> | null {
   if (typeof v !== 'string' || Buffer.byteLength(v) > 8192) return null;
   try {
     const p: unknown = JSON.parse(v);
-    return fields(p, [], ['title', 'label', 'model']) && ['title', 'label', 'model'].every(k => !Object.hasOwn(p, k) || typeof p[k] === 'string' || p[k] === null) ? p : null;
+    return fields(p, [], ['title', 'label', 'model', 'cwd'])
+      && ['title', 'label', 'model', 'cwd'].every(k => !Object.hasOwn(p, k) || typeof p[k] === 'string' || p[k] === null)
+      && (!Object.hasOwn(p, 'cwd') || p.cwd === null || validRequestedCwdSyntax(p.cwd)) ? p : null;
   } catch { return null; }
 }
 function receipt(v: unknown): v is CommandReceipt {
@@ -100,7 +104,9 @@ export async function executeConnectorHermesCreation<K extends ConnectorHermesCr
           const claimed = await owner.commands.claimAsync(scope, v.commandKey, p, false, undefined,
             () => owner.sdkCommandAdmissionOpen && bindings.size < 128 && v.rejectFresh !== 'runtime_unavailable' && title(normalized) && !p.model,
             receiptId => {
-              check(); original = { key: `hermes:${randomUUID()}`, title: normalized, receiptId };
+              check();
+              const cwd = typeof p.cwd === 'string' && validRequestedCwdSyntax(p.cwd) ? p.cwd : undefined;
+              original = { key: `hermes:${randomUUID()}`, title: normalized, receiptId, ...(cwd ? { cwd } : {}) };
               return { metadata: { runtime: 'hermes', intent: original } };
             }, false, check, check, control?.claim);
           if (claimed.fresh && original) bindings.set(claimed.receipt.id, { scope, commandKey: v.commandKey, actorId: actor.tokenId, intent: original, ready: false,

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Layers, Link2, MessageSquare, RefreshCw, Search, X } from 'lucide-react';
+import { Layers, Link2, MessageSquare, RefreshCw, Search, StickyNote, X } from 'lucide-react';
+import type { FederatedNotebookMount } from '@agentopsdeck/shared';
 import { json, openMountedSessions, recoveryScope } from '../api';
+import { federatedNotebooksApi } from '../lib/federated-notebooks';
 import { translate, useI18n, type TranslationKey } from '../lib/i18n';
 import type { MountedSession } from '../lib/mounted-sessions';
 import { buildPaneFromSharedSlot, sharedCardMetaInfo, type SharedCardMeta, type SharedShape } from '../lib/shared-layout';
@@ -22,6 +24,7 @@ type DirectoryResponse = {
 type RawCatalog = {
   incoming: DirectoryResponse['incoming'];
   mounts: MountedSession[];
+  notebooks: FederatedNotebookMount[];
 };
 
 type CatalogEntry = {
@@ -88,23 +91,26 @@ export function AddFederatedCardDialog({
     setLoading(true);
     setError('');
     try {
-      const [layoutsResult, mountsResult] = await Promise.allSettled([
+      const [layoutsResult, mountsResult, notebooksResult] = await Promise.allSettled([
         json<DirectoryResponse>(`${FED_BASE}/layouts`, { signal, cache: 'no-store', timeoutMs: 8000 }),
         openMountedSessions(true).then(client => client.directory(signal, undefined, '', false)),
+        federatedNotebooksApi.listMounts(signal),
       ]);
       if (signal.aborted || recoveryScope() !== scope) return;
 
       const layoutsOk = layoutsResult.status === 'fulfilled';
       const mountsOk = mountsResult.status === 'fulfilled';
-      if (!layoutsOk && !mountsOk) {
+      const notebooksOk = notebooksResult.status === 'fulfilled';
+      if (!layoutsOk && !mountsOk && !notebooksOk) {
         setError(translate('Could not load shared cards. Try refreshing.', localeRef.current));
-        setCatalog(prev => prev ?? { incoming: [], mounts: [] });
+        setCatalog(prev => prev ?? { incoming: [], mounts: [], notebooks: [] });
         return;
       }
 
       setCatalog(prev => ({
         incoming: layoutsOk ? (layoutsResult.value.incoming ?? []) : (prev?.incoming ?? []),
         mounts: mountsOk ? (mountsResult.value.sessions ?? []) : (prev?.mounts ?? []),
+        notebooks: notebooksOk ? (notebooksResult.value.notebooks ?? []) : (prev?.notebooks ?? []),
       }));
     } catch {
       if (!signal.aborted && recoveryScope() === scope) {
@@ -435,6 +441,45 @@ export function AddFederatedCardDialog({
               </section>
             ))
           )}
+          {!loading && catalog && catalog.notebooks.length > 0 ? (
+            <section className="space-y-1.5 border-t border-slate-200/70 pt-3 dark:border-slate-700/70">
+              <h4 className="px-0.5 text-[11px] font-black uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                {t('Shared from paired Hubs')}
+              </h4>
+              <div className="space-y-1.5">
+                {catalog.notebooks.map(nb => (
+                  <div
+                    key={nb.mountId}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/75 bg-slate-50/60 px-3 py-2.5 dark:border-slate-700/75 dark:bg-slate-800/50"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-white text-blue-600 shadow-2xs ring-1 ring-slate-200/70 dark:bg-slate-900 dark:text-blue-300 dark:ring-slate-700" aria-hidden="true">
+                        <StickyNote size={15} />
+                      </span>
+                      <div className="min-w-0">
+                        <strong className="block truncate text-xs font-bold text-slate-900 dark:text-slate-100">
+                          {nb.title || nb.alias}
+                        </strong>
+                        <p className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
+                          {(nb.publisherLabel || nb.publisher)} · {t(nb.scope === 'edit' ? 'Editable' : 'Read-only')}
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        window.dispatchEvent(new CustomEvent('aod:open-federated-notebook', { detail: { mountId: nb.mountId } }));
+                        onClose();
+                      }}
+                    >
+                      {t('Open notebook')}
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ) : null}
         </div>
       </div>
     </div>,

@@ -66,6 +66,7 @@ test('local capabilities project required contract fields, finite limits and kno
       build: { revision: 'abc', dirty: false, home: secret }, token: secret },
     environment: { label: 'Fixture', directory: secret }, features: { events: true, sessions: 'not boolean', unknown: true },
     runtimes: { codex: { enabled: true, ready: true, ownerOnly: true, status: 'ready', features: { text: true, arbitrary: true }, path: secret },
+      antigravity: { enabled: true, ready: true, ownerOnly: true, status: 'ready', features: { text: true }, path: secret },
       unknown: { token: secret } },
     scopes: ['messages:read', secret, 'messages:read'], principal: { tokenId: secret, label: secret },
     limits: { maxMessageChars: 100000, maxRequestsPerMinute: -1, maxSseConnections: 1.5, secret },
@@ -77,7 +78,8 @@ test('local capabilities project required contract fields, finite limits and kno
   assert.deepEqual(body.connector, { protocol: { min: 1, max: 1 },
     connector: { service: 'aod-connector', version: '1.0', build: { revision: 'abc', dirty: false } },
     environment: { label: 'Fixture' }, features: { events: true },
-    runtimes: { codex: { enabled: true, ready: true, ownerOnly: true, status: 'ready', features: { text: true } } },
+    runtimes: { codex: { enabled: true, ready: true, ownerOnly: true, status: 'ready', features: { text: true } },
+      antigravity: { enabled: true, ready: true, ownerOnly: true, status: 'ready', features: { text: true } } },
     limits: { maxMessageChars: 100000 }, gateway: { statusVisible: true, opsAllowed: false },
     update: { supported: false, currentVersion: '1.0', state: 'idle', rollbackAvailable: false, updatedAt: 2 }, scopes: ['messages:read'] });
   assert.doesNotMatch(JSON.stringify(body), /PRIVATE_PROBE_SENTINEL/);

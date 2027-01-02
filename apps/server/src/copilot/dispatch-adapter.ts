@@ -7,6 +7,28 @@ import type { SdkExecution, SdkExecutionRef, SdkTerminalOutcome } from '../conne
 export const COPILOT_SDK_VERSION = '1.0.14';
 export const COPILOT_CLI_VERSION = '1.0.85';
 export const COPILOT_PROTOCOL_VERSION = 3;
+
+const SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)(?:[-+][A-Za-z0-9.-]+)?$/;
+
+export function isCompatibleSemver(actual: unknown, minimum: string): boolean {
+  if (typeof actual !== 'string') return false;
+  const aMatch = SEMVER_RE.exec(actual.trim());
+  const mMatch = SEMVER_RE.exec(minimum.trim());
+  if (!aMatch || !mMatch) return false;
+  const [aMaj, aMin, aPat] = [Number(aMatch[1]), Number(aMatch[2]), Number(aMatch[3])];
+  const [mMaj, mMin, mPat] = [Number(mMatch[1]), Number(mMatch[2]), Number(mMatch[3])];
+  if (aMaj !== mMaj) return false;
+  if (aMin !== mMin) return aMin > mMin;
+  return aPat >= mPat;
+}
+
+export function isCompatibleCopilotCliVersion(version: unknown): boolean {
+  return isCompatibleSemver(version, COPILOT_CLI_VERSION);
+}
+
+export function isCompatibleCopilotSdkVersion(version: unknown): boolean {
+  return isCompatibleSemver(version, COPILOT_SDK_VERSION);
+}
 const failure = () => new Error('Copilot execution could not be confirmed');
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const identity = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9_-]{1,512}$/.test(value);
@@ -68,7 +90,7 @@ export class CopilotDispatchAdapter implements SdkDispatchAdapter {
     void this.consume(slot);
     try {
       const status = await turn.verified;
-      if (status.sessionId !== snapshot.nativeSessionId || status.version !== COPILOT_CLI_VERSION
+      if (status.sessionId !== snapshot.nativeSessionId || !isCompatibleCopilotCliVersion(status.version)
         || status.protocolVersion !== COPILOT_PROTOCOL_VERSION) throw failure();
       const { value } = await ack;
       if (slot.failed || !value || !identity(value.messageId)
@@ -161,7 +183,7 @@ export class CopilotDispatchAdapter implements SdkDispatchAdapter {
   private async consume(slot: Slot) {
     try {
       const status = await slot.turn.verified;
-      if (status.sessionId !== slot.execution.nativeSessionId || status.version !== COPILOT_CLI_VERSION
+      if (status.sessionId !== slot.execution.nativeSessionId || !isCompatibleCopilotCliVersion(status.version)
         || status.protocolVersion !== COPILOT_PROTOCOL_VERSION) throw failure();
       for await (const event of slot.turn) {
         if (slot.failed || !this.match(slot.execution)) break;

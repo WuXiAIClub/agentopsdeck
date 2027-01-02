@@ -894,6 +894,21 @@ export function registerHubRoutes(app: Hono, deps: {
   };
   app.post(`${base}/connections/:connectionId/self-update/schedule`, handleConnectorSelfUpdateSchedule);
   app.put(`${base}/connections/:connectionId/self-update/schedule`, handleConnectorSelfUpdateSchedule);
+  app.get(`${base}/connections/:connectionId/runtime-updates/status`, async (c) => proxyConnectorControl(c, deps, 'GET', 'runtime-updates/status'));
+  app.post(`${base}/connections/:connectionId/runtime-updates/check`, async (c) => {
+    const raw = await c.req.json().catch(() => ({})) as Record<string, unknown>;
+    return proxyConnectorControl(c, deps, 'POST', 'runtime-updates/check', 'connector.update.checked', raw, true);
+  });
+  app.post(`${base}/connections/:connectionId/runtime-updates/apply`, async (c) => {
+    const raw = await c.req.json().catch(() => ({})) as Record<string, unknown>;
+    return proxyConnectorControl(c, deps, 'POST', 'runtime-updates/apply', 'connector.update.requested', raw, true);
+  });
+  const handleRuntimeUpdatesSchedule = async (c: import('hono').Context) => {
+    const raw = await c.req.json().catch(() => ({})) as Record<string, unknown>;
+    return proxyConnectorControl(c, deps, 'POST', 'runtime-updates/schedule', 'connector.update.requested', raw, true);
+  };
+  app.post(`${base}/connections/:connectionId/runtime-updates/schedule`, handleRuntimeUpdatesSchedule);
+  app.put(`${base}/connections/:connectionId/runtime-updates/schedule`, handleRuntimeUpdatesSchedule);
   }
   // Do not translate legacy writes into new commands: the caller may already
   // have dispatched the old request and has no durable recovery identity.

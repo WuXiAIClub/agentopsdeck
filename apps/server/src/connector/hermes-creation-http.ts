@@ -9,6 +9,7 @@ import { readJsonBody } from '../utils/http-body.js';
 import { reply } from '../commands/http.js';
 import { guardedTrace } from '../diagnostics/guarded-trace.js';
 import { performanceDiagnostics, type PerformanceDiagnostics } from '../diagnostics/performance.js';
+import { validRequestedCwdSyntax } from './session-cwd.js';
 
 type CreateInput = { authorization: string; commandKey: string; payloadJson: string; rejectFresh?: 'runtime_unavailable'; application?: ApplicationTransactionEvidence };
 type CreateResult = { error: 401 | 403 | 409 | 503 } | { commandKey: string; receipt: CommandReceipt };
@@ -72,9 +73,10 @@ export function registerSessionCreationHttp(app: Hono, base: string, deps: Sessi
       const selected = header ?? idempotencyKey ?? commandKey;
       if (!validKey(selected)) return c.json({ error: 'Invalid command key' }, 400);
       commandKey = selected; c.header('X-AgentOpsDeck-Command-Key', commandKey);
-      if (Object.keys(payload).some(k => !['title', 'label', 'model'].includes(k))
+      if (Object.keys(payload).some(k => !['title', 'label', 'model', 'cwd'].includes(k))
         || (agent === 'hermes' ? Object.values(payload).some(v => v !== null && typeof v !== 'string')
-          : payload.model !== undefined && payload.model !== null && typeof payload.model !== 'string')) return c.json({ error: 'Invalid creation input' }, 400);
+          : payload.model !== undefined && payload.model !== null && typeof payload.model !== 'string')
+        || (payload.cwd !== undefined && payload.cwd !== null && !validRequestedCwdSyntax(payload.cwd))) return c.json({ error: 'Invalid creation input' }, 400);
       // Once entered, original runtime work outlives this independent waiter.
       const result = await runNativeOperation(() => creation.create({ authorization, commandKey, payloadJson: JSON.stringify(payload),
         ...(deps.ready() !== true ? { rejectFresh: 'runtime_unavailable' as const } : {}) }), wait);

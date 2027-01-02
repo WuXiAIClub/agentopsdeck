@@ -25,10 +25,11 @@ const healthSchema: ProbeSchema = { ok: 'boolean', status: ['online', 'degraded'
   codex: flags('enabled', 'sessionListReady'),
   hermes: { ...flags('enabled', 'ready'), status: readiness },
   claude: { ...flags('enabled', 'ready'), status: readiness },
-  copilot: { ...flags('enabled', 'ready'), status: readiness }, fallback: flags('openclawCli') };
+  copilot: { ...flags('enabled', 'ready'), status: readiness },
+  antigravity: { ...flags('enabled', 'ready'), status: readiness }, fallback: flags('openclawCli') };
 const capabilitiesSchema: ProbeSchema = { protocol: { min: 'number', max: 'number' },
   connector: { service: ['aod-connector'], version: 'string', revision: 'string', build: { revision: 'string', dirty: 'boolean' } },
-  environment, features, runtimes: { codex: runtime, openclaw: runtime, hermes: runtime, 'claude-code': runtime, ghcp: runtime },
+  environment, features, runtimes: { codex: runtime, openclaw: runtime, hermes: runtime, 'claude-code': runtime, ghcp: runtime, antigravity: runtime },
   limits: { maxMessageChars: 'number', maxRequestsPerMinute: 'number', maxSseConnections: 'number' },
   gateway: { ...flags('statusVisible', 'opsAllowed'), version: 'string' },
   update: { ...flags('supported', 'rollbackAvailable', 'restartRequired'), currentVersion: 'string', currentRevision: 'string',

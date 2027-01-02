@@ -451,6 +451,7 @@ void (async () => {
         service.management,
         init.publication?.nodeId,
         service.importManagement,
+        { mounts: service.notebookMounts, management: service.notebookManagement },
       );
     }
     port.postMessage({ kind: 'ready' });
