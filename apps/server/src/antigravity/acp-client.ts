@@ -4,6 +4,7 @@ import { TextDecoder } from 'node:util';
 import { parseAntigravityQuotaWait, type AntigravityQuotaWaitState } from '@agentopsdeck/shared';
 import type { AntigravityConfig } from './config.js';
 import { antigravityEnvironment, verifyAntigravityEnvironment } from './environment.js';
+import { resolveSafeRequestedCwd } from '../connector/session-cwd.js';
 import { projectAntigravityUpdate, type AntigravityProjectedUpdate } from './message-projection.js';
 import {
   buildChildSpawnSpec,
@@ -214,11 +215,17 @@ export class AntigravityAcpClient {
     return this.activeModelId;
   }
 
-  async newSession(): Promise<string> {
+  async newSession(cwd?: string): Promise<string> {
     if (!this.negotiated || this.sessionId || this.openingSession || this.prompting) throw failure();
     this.openingSession = true;
     try {
-      const value = await this.setupRequest('session/new', { cwd: this.options.config.workspace, mcpServers: [] });
+      const targetCwd = resolveSafeRequestedCwd(
+        cwd,
+        this.options.config.workspace,
+        [this.options.config.homeDirectory],
+        { strict: Boolean(cwd) },
+      );
+      const value = await this.setupRequest('session/new', { cwd: targetCwd, mcpServers: [] });
       if (!record(value) || !identity(value.sessionId)) throw failure();
       this.sessionId = value.sessionId;
       this.captureSessionModel(value);
@@ -227,14 +234,19 @@ export class AntigravityAcpClient {
     finally { this.openingSession = false; }
   }
 
-  async resumeOwnedSession(sessionId: string, assertOwnedSession: (sessionId: string) => void): Promise<void> {
+  async resumeOwnedSession(sessionId: string, assertOwnedSession: (sessionId: string) => void, cwd?: string): Promise<void> {
     if (!this.negotiated || this.sessionId || this.openingSession || this.prompting || !identity(sessionId)
       || !record(this.initializedCapabilities?.sessionCapabilities)
       || !record(this.initializedCapabilities.sessionCapabilities.resume)) throw failure();
     synchronousAssertion(() => assertOwnedSession(sessionId));
     this.openingSession = true;
     try {
-      const value = await this.setupRequest('session/resume', { sessionId, cwd: this.options.config.workspace, mcpServers: [] });
+      const targetCwd = resolveSafeRequestedCwd(
+        cwd,
+        this.options.config.workspace,
+        [this.options.config.homeDirectory],
+      );
+      const value = await this.setupRequest('session/resume', { sessionId, cwd: targetCwd, mcpServers: [] });
       if (!record(value)) throw failure();
       this.sessionId = sessionId;
       this.captureSessionModel(value);

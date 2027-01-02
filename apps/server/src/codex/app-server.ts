@@ -18,6 +18,7 @@ import { nanoid } from 'nanoid';
 import { readModelCatalog, type ModelChoice } from './model-catalog.js';
 import { mergeNativeAndProviderModels, ProviderModelCatalog, resolveModelCatalogSource } from './provider-model-catalog.js';
 import { resolveCodexReasoningParams } from './reasoning-compat.js';
+import { resolveSafeRequestedCwd } from '../connector/session-cwd.js';
 import { createToolImageCompatibilityRelay, toolImageCompatibilityArguments, type ToolImageCompatibilityOptions } from './tool-image-compat.js';
 import { connectCodexDaemon, ensureCodexDaemon, parseCodexDaemonEndpoint, type CodexDaemonClientHandle } from './daemon-bridge.js';
 import { goalSnapshot, goalMutation, goalAcknowledged, GoalControlConflict } from './goal-control.js';
@@ -366,6 +367,10 @@ export class CodexAppServer {
   private paginatedThreadIds = new Set<string>();
   private reconnectActivityPending = new Set<string>();
   private threadModels = new Map<string, string>();
+  private threadCwds = new Map<string, string>();
+  private cwdForThread(threadId: string): string {
+    return this.threadCwds.get(threadId) ?? this.options.defaultCwd;
+  }
   private threadModelOverrides = new Map<string, string>();
   private threadEfforts = new Map<string, string>();
   private threadsWithStickyEffort = new Set<string>();
@@ -2233,8 +2238,14 @@ export class CodexAppServer {
       if (connection !== this.connectionId || generation !== this.nativeConnectionGeneration) throw Error('Codex creation connection changed');
     };
     const model = intent.model || this.options.defaultModel;
+    const requestedCwd = resolveSafeRequestedCwd(
+      intent.cwd,
+      this.options.defaultCwd,
+      [this.options.homeDirectory, this.options.boardToolsDirectory],
+      { strict: Boolean(intent.cwd) },
+    );
     const result = await this.requestAuthorized('thread/start', {
-      cwd: this.options.defaultCwd, ...(model ? { model } : {}),
+      cwd: requestedCwd, ...(model ? { model } : {}),
       ...(this.options.modelProvider ? { modelProvider: this.options.modelProvider } : {}),
       approvalPolicy: this.options.approvalPolicy, sandbox: 'danger-full-access',
       developerInstructions: `${CODEX_MEDIA_BUDGET_INSTRUCTIONS} ${CODEX_AUTONOMY_INSTRUCTIONS}`,
@@ -2252,12 +2263,13 @@ export class CodexAppServer {
     local();
     const key = this.sessionKey(threadId);
     this.loadedThreadIds.add(threadId); this.unmaterializedThreadIds.add(threadId); this.threadModels.set(threadId, model);
+    if (requestedCwd !== this.options.defaultCwd) this.threadCwds.set(threadId, requestedCwd);
     this.options.store.persistSessionTitleOverride(key, intent.title);
-    this.options.store.upsertSession(this.session(key, { title: intent.title, status: 'idle', model }));
+    this.options.store.upsertSession(this.session(key, { title: intent.title, status: 'idle', model, ...(requestedCwd !== this.options.defaultCwd ? { cwd: requestedCwd } : {}) }));
     return { key };
   }
 
-  async createSession(params: { title?: string; model?: string }, acceptIdentity: (sessionKey: string) => void, authorize: () => void,
+  async createSession(params: { title?: string; model?: string; cwd?: string }, acceptIdentity: (sessionKey: string) => void, authorize: () => void,
     validateIdentity: (sessionKey: string) => void = () => {}) {
     synchronousEffectAuthority(authorize);
     if (this.options.boardToolsDirectory && !this.legacyExecutions.canEnrollBoardTools()) throw new Error('Task tool thread capacity reached');
@@ -2273,6 +2285,12 @@ export class CodexAppServer {
     }
     try {
       const model = params.model || this.options.defaultModel;
+      const requestedCwd = resolveSafeRequestedCwd(
+        params.cwd,
+        this.options.defaultCwd,
+        [this.options.homeDirectory, this.options.boardToolsDirectory],
+        { strict: Boolean(params.cwd) },
+      );
       const connectionId = this.connectionId;
       const beforeDispatch = () => {
         synchronousEffectAuthority(authorize);
@@ -2280,7 +2298,7 @@ export class CodexAppServer {
           throw new Error('Codex creation connection changed');
       };
       const result = await this.request('thread/start', {
-        cwd: this.options.defaultCwd,
+        cwd: requestedCwd,
         ...(model ? { model } : {}),
         ...(this.options.modelProvider ? { modelProvider: this.options.modelProvider } : {}),
         approvalPolicy: this.options.approvalPolicy,
@@ -2303,11 +2321,13 @@ export class CodexAppServer {
       this.loadedThreadIds.add(threadId);
       if (connectionId && connectionId === this.connectionId) this.unmaterializedThreadIds.add(threadId);
       this.threadModels.set(threadId, model);
+      if (requestedCwd !== this.options.defaultCwd) this.threadCwds.set(threadId, requestedCwd);
       this.options.store.persistSessionTitleOverride(sessionKey, title);
       this.options.store.upsertSession(this.session(sessionKey, {
         title,
         status: 'idle',
         model,
+        ...(requestedCwd !== this.options.defaultCwd ? { cwd: requestedCwd } : {}),
       }));
       return { key: sessionKey };
     } finally {
@@ -2639,7 +2659,7 @@ export class CodexAppServer {
     });
     if (reasoning.effort) this.threadsWithStickyEffort.add(threadId);
     else if (reasoning.clearStickyEffort && model && !rawEffort) this.threadsWithStickyEffort.delete(threadId);
-    return { threadId, clientUserMessageId, input, cwd: this.options.defaultCwd,
+    return { threadId, clientUserMessageId, input, cwd: this.cwdForThread(threadId),
       approvalPolicy: interactive ? 'untrusted' : this.options.approvalPolicy,
       sandboxPolicy: { type: 'dangerFullAccess' },
       model,
@@ -2716,7 +2736,7 @@ export class CodexAppServer {
       let receipt: NativeResumeReceipt | undefined;
       await this.requestAuthorized('thread/resume', {
         threadId, ...(this.options.modelProvider ? { modelProvider: this.options.modelProvider } : {}),
-        cwd: this.options.defaultCwd,
+        cwd: this.cwdForThread(threadId),
         ...(this.threadModels.get(threadId) ? { model: this.threadModels.get(threadId) } : {}),
         ...(this.threadResumeEffort(threadId) ? { effort: this.threadResumeEffort(threadId) } : {}),
         approvalPolicy: input.interactive ? 'untrusted' : this.options.approvalPolicy,
@@ -3119,7 +3139,7 @@ export class CodexAppServer {
         await this.requestAuthorized('thread/resume', {
           threadId,
           ...(this.options.modelProvider ? { modelProvider: this.options.modelProvider } : {}),
-          cwd: this.options.defaultCwd,
+          cwd: this.cwdForThread(threadId),
           ...(this.threadModels.get(threadId) ? { model: this.threadModels.get(threadId) } : {}),
           ...(resumeEffort ? { effort: resumeEffort } : {}),
           approvalPolicy: this.options.approvalPolicy,
@@ -4002,7 +4022,7 @@ export class CodexAppServer {
     await this.request('thread/resume', {
       threadId,
       ...(this.options.modelProvider ? { modelProvider: this.options.modelProvider } : {}),
-      cwd: this.options.defaultCwd,
+      cwd: this.cwdForThread(threadId),
       ...(this.threadModels.get(threadId) ? { model: this.threadModels.get(threadId) } : {}),
       ...(resumeEffort ? { effort: resumeEffort } : {}),
       approvalPolicy: this.options.approvalPolicy,

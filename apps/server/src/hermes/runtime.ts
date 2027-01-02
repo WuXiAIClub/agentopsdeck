@@ -10,6 +10,7 @@ import type { AuthorizeTurn, ExecutionGrantAuthority } from '../connector/execut
 import type { DeckStore } from '../projection/deck-store.js';
 import type { HermesConfig } from './config.js';
 import { HermesJournal, type HermesExecution, type HermesSession, type HermesToolObservation } from './journal.js';
+import { resolveSafeRequestedCwd } from '../connector/session-cwd.js';
 import { guardedTrace } from '../diagnostics/guarded-trace.js';
 import { performanceDiagnostics } from '../diagnostics/performance.js';
 import { HermesProcess } from './process.js';
@@ -121,15 +122,28 @@ export class HermesRuntime {
       this.wake();
     })());
   }
-  async createSession(title: string, acknowledge: (key: string) => void, authorize: () => void) {
+  async createSession(title: string, acknowledge: (key: string) => void, authorize: () => void, cwd?: string) {
     if (!this.ready) throw new Error('Hermes is not ready');
     if (title.length > 120 || /[\x00-\x1f\x7f]/.test(title)) throw new Error('Invalid Hermes title');
     synchronousEffectAuthority(authorize);
-    const result = await this.native.request('session.create', { title, cwd: this.options.config.workspace, source: 'agentopsdeck' });
+    const resolvedCwd = resolveSafeRequestedCwd(
+      cwd,
+      this.options.config.workspace,
+      [this.options.config.homeDirectory, this.options.config.sourceDirectory],
+      { strict: Boolean(cwd) },
+    );
+    const result = await this.native.request('session.create', { title, cwd: resolvedCwd, source: 'agentopsdeck' });
     const identity = hermesNativeIdentity(result);
     const key = `hermes:${randomUUID()}`;
     // Preserve the native result even if the HTTP caller disappears. No retry.
-    const session: HermesSession = { key, stored: identity.stored, title, started: false, messages: [] };
+    const session: HermesSession = {
+      key,
+      stored: identity.stored,
+      title,
+      started: false,
+      messages: [],
+      ...(resolvedCwd !== this.options.config.workspace ? { cwd: resolvedCwd } : {}),
+    };
     this.options.journal.save(session); this.live.set(key, identity.live); this.project(key);
     synchronousEffectAuthority(authorize); acknowledge(key);
     return { key };
@@ -251,7 +265,15 @@ export class HermesRuntime {
       const resume = session.started || session.nativeAllocated === true;
       const result = await this.native.request(resume ? 'session.resume' : 'session.create', resume
         ? { session_id: session.stored, source: 'agentopsdeck' }
-        : { title: session.title, cwd: this.options.config.workspace, source: 'agentopsdeck' });
+        : {
+            title: session.title,
+            cwd: resolveSafeRequestedCwd(
+              session.cwd,
+              this.options.config.workspace,
+              [this.options.config.homeDirectory, this.options.config.sourceDirectory],
+            ),
+            source: 'agentopsdeck',
+          });
       return hermesNativeAttachment(session, result);
     }, () => this.ready && this.native.epoch === epoch && !this.deleting.has(key))
       .then(live => {

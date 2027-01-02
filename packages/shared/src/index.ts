@@ -179,6 +179,7 @@ export type SessionSummary = {
   controlCapabilities?: { compact: boolean; attachments?: boolean };
   sessionKey: string;
   agentId?: string;
+  cwd?: string;
   title: string;
   recent?: string;
   status: SessionStatus;
@@ -467,6 +468,7 @@ export type CompactSessionResponse = SendMessageResponse & {
 export type CreateSessionRequest = {
   label?: string;
   model?: string;
+  cwd?: string;
 };
 
 export type CreateSessionResponse = {

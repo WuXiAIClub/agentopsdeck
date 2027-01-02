@@ -724,13 +724,13 @@ export class AntigravitySdkTurn implements SdkOwnedTurn {
       await this.worker.initialize();
       assertOwnership();
       if (execution.nativeMode === 'create') {
-        this.agySessionId = await this.worker.newSession();
+        this.agySessionId = await this.worker.newSession(execution.cwd);
       } else {
         const bound = await readAntigravitySessionBindingAsync(config, execution.nativeSessionId);
         if (!bound) throw failure();
         await this.worker.resumeOwnedSession(bound, resumedId => {
           if (resumedId !== bound) throw failure();
-        });
+        }, execution.cwd);
         this.agySessionId = bound;
       }
       const targetModel = execution.model && execution.model !== 'default'

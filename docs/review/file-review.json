@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3968,
+    "totalFiles": 3970,
     "byKind": {
       "config": 64,
       "docs": 71,
       "asset": 8,
-      "test": 1888,
-      "runtime": 1923,
+      "test": 1889,
+      "runtime": 1924,
       "generated": 14
     },
     "byModule": {
@@ -39,7 +39,7 @@
       "api-auth": 392,
       "hub-notebook": 22,
       "codex": 4,
-      "connector": 591,
+      "connector": 593,
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3914,
+      "semantic": 3916,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3933,
+      "no-finding": 3935,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -2951,8 +2951,8 @@
     },
     {
       "path": "apps/server/src/antigravity/acp-client.ts",
-      "size": 21557,
-      "sha256": "02477ae25c8bf05a279fd612dfd2a4f3693fc925c5e34a0d0e0d163108c0ae9a",
+      "size": 21958,
+      "sha256": "a7a292270c807c0d91a16f602c387e2a4000a75a4ce4a152af0feffce4059b36",
       "module": "antigravity",
       "kind": "runtime",
       "depth": "semantic",
@@ -3061,8 +3061,8 @@
     },
     {
       "path": "apps/server/src/antigravity/execution-worker.ts",
-      "size": 4502,
-      "sha256": "347ad600ca73281598195b8e19a467de69b731407fe8289f149eccd5cc058cc2",
+      "size": 4536,
+      "sha256": "12a0e892e54223ec83360fe24fb51f84a176ef5ee6fea5e5dc5c49a65fa4cb96",
       "module": "antigravity",
       "kind": "runtime",
       "depth": "semantic",
@@ -3289,8 +3289,8 @@
     },
     {
       "path": "apps/server/src/antigravity/sdk-runtime.ts",
-      "size": 73486,
-      "sha256": "6f1bae35602b7e99f6169e348fc423fe379925bdb763daf05ee99ce6bcbe002b",
+      "size": 73514,
+      "sha256": "e782fb9c1e3daf7b4d42ac25aee4ca2cbb0d5c9d19a28948ce8a4c0600b35140",
       "module": "antigravity",
       "kind": "runtime",
       "depth": "semantic",
@@ -7988,8 +7988,8 @@
     },
     {
       "path": "apps/server/src/codex/app-server.ts",
-      "sha256": "9aa104339c8a1bad06ff4c74388275e383f4ad4bc0404ac97366eb204069721b",
-      "size": 458053,
+      "sha256": "6bf273a3652612a67735e94b79794e990113e970099e87066270c49028d34ab9",
+      "size": 459100,
       "module": "codex",
       "kind": "runtime",
       "depth": "semantic",
@@ -16251,8 +16251,8 @@
     },
     {
       "path": "apps/server/src/connector/connector-codex-creation-domain.ts",
-      "size": 13891,
-      "sha256": "2e9bc759f4c22d297c76932f758dc4f8581e31ba2170dd0b398efb4e78d47976",
+      "size": 14317,
+      "sha256": "f9d5295c79eea80d07a2204ea8e2e81616072658b36f663428735364ac7e16f2",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -16987,8 +16987,8 @@
     },
     {
       "path": "apps/server/src/connector/connector-hermes-creation-domain.ts",
-      "size": 11885,
-      "sha256": "7edf5eb969528093ba8ea6553db8eb8dfa956338cd3427ebc6ddfdefb10e87a9",
+      "size": 12307,
+      "sha256": "2ad006656e4b69a40df5fc0e95ae0bb1ff00f5c874621f2f40bd3e46e095c512",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -18009,8 +18009,8 @@
     },
     {
       "path": "apps/server/src/connector/connector-sdk-local-domain.ts",
-      "size": 13831,
-      "sha256": "d039ca0e05d50879fcaa1f4a9b0a2f7773c22d6c83f512b00dc84e1b73c0e1d0",
+      "size": 14245,
+      "sha256": "1943c2d31cf6ce055757b9b6a78db5b6a677febb109af8bda2d22cbe266cdc8b",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -18818,8 +18818,8 @@
     },
     {
       "path": "apps/server/src/connector/hermes-creation-http.ts",
-      "size": 7815,
-      "sha256": "c0db93d3e10d92369356002290eeb4af50fef1a7d5ea42a53c2807b4aa471d17",
+      "size": 7986,
+      "sha256": "3e1293551ff3c0002715b41894e72f85bc731feb2caf558018bf5fc53de15ab9",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -20669,8 +20669,8 @@
     },
     {
       "path": "apps/server/src/connector/sdk-execution-journal.ts",
-      "size": 30552,
-      "sha256": "bf7cde88654906cc11271dcdd45d4801a1dee5967e1814ceb57295b863eb9fed",
+      "size": 30856,
+      "sha256": "8ceda162cbc43ce143f3ce1d07e1885b9ce69682f127316e7b01a65ab207bf22",
       "module": "connector",
       "kind": "runtime",
       "depth": "semantic",
@@ -21127,6 +21127,34 @@
         "typecheck-and-targeted-tests"
       ],
       "notes": "Reviewed Antigravity Connector runtime/domain/route/config/test wiring. Preserves existing Codex, Claude Code, Copilot, OpenClaw, and Hermes isolation and ownership boundaries; verified with server typecheck and targeted Connector/Antigravity tests.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/connector/session-cwd.test.ts",
+      "size": 2291,
+      "sha256": "e3e672cc9f142bb268d234620547ab97a7905852bed8172eb3f80c242124106f",
+      "module": "connector",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/connector/session-cwd.ts",
+      "size": 2799,
+      "sha256": "d59c9d03428639b2b03c35a8cca9c05d983cf2122d697a6f00b32e5e13a3e95d",
+      "module": "connector",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -25086,8 +25114,8 @@
     },
     {
       "path": "apps/server/src/hermes/journal.ts",
-      "size": 24893,
-      "sha256": "1323223889960bdca188766bb8a55648a54b6a766b2ceb353d4410131f738512",
+      "size": 24977,
+      "sha256": "ee096864d4464fc22308b2c0a3d444b5be20ee736548a3684e662a4cfd47428c",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -25355,8 +25383,8 @@
     },
     {
       "path": "apps/server/src/hermes/runtime.ts",
-      "size": 31472,
-      "sha256": "d51a8acda5efc3deba6c098d5f0240ba825b7d30b006ef0bed2eb3f92d0e9534",
+      "size": 32092,
+      "sha256": "031f860eb77f0e4ed60fd29a8e14edb5ef22fd98540f1ca6d249c333b54949f8",
       "module": "execution",
       "kind": "runtime",
       "depth": "semantic",
@@ -66666,8 +66694,8 @@
     },
     {
       "path": "packages/shared/src/index.ts",
-      "size": 22424,
-      "sha256": "89e7eed952bb0b2a0e2aa709e373572bf5d2fd1117aca8fbd84c5fe94427f062",
+      "size": 22456,
+      "sha256": "702ff064de94a7883938ab6bdb97a5c4ac5e99138d76669d806ce968b1ecc0c6",
       "module": "governance",
       "kind": "runtime",
       "depth": "structural",

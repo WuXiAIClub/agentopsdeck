@@ -8,6 +8,7 @@ import { synchronousSqliteValue } from '../auth/synchronous-sqlite-value.js';
 import { hermesHistory, hermesUnconfirmedTools, type HermesHistoryRow } from './history.js';
 
 export type HermesSession = { key: string; stored: string; title: string; started: boolean; messages: ChatMessage[];
+  cwd?: string;
   /** Native identity already allocated, independently of first prompt. Missing
    * on legacy records: preserve their original attachment behavior. */
   nativeAllocated?: true };
@@ -15,6 +16,7 @@ export type HermesExecution = { id: string; key: string; live: string; epoch: st
   phase: 'starting' | 'running' | 'completed' | 'failed' | 'interrupted' | 'unknown';
   members: string[]; batch?: CodexBatch; row?: number; at: number; updated: number };
 export type HermesHistorySnapshot = { key: string; digest: string; stored: string; title: string; started: boolean; unknown: boolean;
+  cwd?: string;
   nativeAllocated?: true };
 export type HermesLifecycleSnapshot = { key: string; digest: string; title: string | null;
   execution: HermesExecution | null; deletion: 'pending' | 'accepted' | null };
@@ -112,6 +114,7 @@ export class HermesJournal {
     if (!session || this.deletion(key)) return null;
     const execution = this.current(key);
     return { key, stored: session.stored, title: session.title, started: session.started,
+      ...(session.cwd ? { cwd: session.cwd } : {}),
       ...(session.nativeAllocated === true ? { nativeAllocated: true as const } : {}),
       unknown: execution?.phase === 'unknown',
       digest: this.historyDigest(key) };
