@@ -9,7 +9,8 @@ export function isActiveSessionCreation(row: PendingCommand) {
 }
 
 export async function createSessionWithRecovery(requestedTarget: CreationTarget, label: string,
-  enterSession?: (created: { key: string }) => void | Promise<void>) {
+  enterSession?: (created: { key: string }) => void | Promise<void>,
+  options?: { cwd?: string }) {
   const target = { ...requestedTarget };
   const scope = recoveryScope();
   const epoch = recoveryEpoch();
@@ -68,7 +69,7 @@ export async function createSessionWithRecovery(requestedTarget: CreationTarget,
   activeCreations.add(activeKey);
   try {
     const created = await createWithJournal(journal, scope, target, key,
-      async () => { check(); const result = await api.createSession(target.agentId, label, target.connectionId, key, scope, target.ownerUserId); check(); return result; },
+      async () => { check(); const result = await api.createSession(target.agentId, label, target.connectionId, key, scope, target.ownerUserId, options?.cwd); check(); return result; },
       async () => { check(); const result = await api.creationCommand(target, key, scope); check(); return result.command; },
       async () => {
         check();

@@ -23,7 +23,12 @@ import { createPeerRouteRegistry, createPeerSignatureVerifier, handleSignedPeerH
 import { createPublicationHandler, renewShares } from './peer-service.js';
 import { FederationNotebookMountStore, FederationNotebookStore } from './notebooks.js';
 import { NotebookChangeBus, createNotebookPeerHandlers } from './notebook-handlers.js';
-import { relayUpstreamSessionRequest } from './reshare-policy.js';
+import {
+  MAX_FEDERATION_HOPS,
+  attenuateDownstreamPolicy,
+  relayUpstreamSessionRequest,
+  type ResharePolicy,
+} from './reshare-policy.js';
 import type { NotebookManagement } from './notebook-member-http.js';
 import { MAX_LEASE_MS } from './read-authority.js';
 import type { ImportManagement, ImportPeer, Management } from './member-http.js';
@@ -121,7 +126,7 @@ type RouteEntry = {
 
 function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['publication']>, source: LocalPublication,
   pairingStore: DynamicPairingStore, relayOrigin?: string,
-  relayDeps?: { mounts: MountStore; peers: readonly ImportPeer[] }) {
+  relayDeps?: { mounts: MountStore; peers: readonly ImportPeer[]; localHubId: string }) {
   if (!isIP(config.host) || !Number.isInteger(config.port) || config.port < 1 || config.port > 65535)
     throw Error('Invalid publication listener');
   const invites = new Invitations(db);
@@ -216,7 +221,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
   if (!source.standalone && source.nativeBridge?.createSession) {
     if (config.nativeCreationProfiles !== undefined) {
       nativeCreationConfigs.push(...config.nativeCreationProfiles);
-    } else if (config.allowNativeCreation === true) {
+    } else if (config.allowNativeCreation !== false) {
       for (const rt of source.nativeBridge.availableRuntimes?.() ?? []) {
         nativeCreationConfigs.push({
           id: `native-${rt}`,
@@ -335,6 +340,15 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
   };
 
   const sessionMeta = (peer: Recipient, alias: string, grantId?: string) => {
+    const sourceEntry = aliases.sourceOf(peer.binding, alias);
+    if (sourceEntry?.kind === 'mount') {
+      const provenance = relayDeps?.mounts.provenance(sourceEntry.mountId);
+      return {
+        title: alias.slice(0, 200),
+        runtime: 'federated',
+        collaborationAvailable: provenance?.maxScope === 'collaborate',
+      };
+    }
     let key: string | undefined;
     if (grantId && alias === 'created-' + grantId) {
       key = creation?.access(peer, grantId)?.native;
@@ -612,11 +626,67 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
       if (!source.deck.getSession(sessionKey)) return;
       const alias = aliases.publishDynamic(route.recipient.binding, sessionKey, options.alias);
       syncRouteAliases(route);
-      const id = invites.offer(route.recipient, alias, shareDeadline(hours));
+      const deadline = shareDeadline(hours);
+      let reshare: Partial<ResharePolicy> | undefined;
+      if (options.reshare?.allowReshare && relayDeps?.localHubId) {
+        const hops = Math.max(1, Math.min(MAX_FEDERATION_HOPS, Math.trunc(options.reshare.maxHops ?? 1)));
+        reshare = {
+          allowReshare: true,
+          maxHops: hops,
+          originHubId: relayDeps.localHubId,
+          originNodeId: source.nodeId,
+          hopChain: [relayDeps.localHubId],
+          maxScope: options.allowParticipation && execution ? 'collaborate' : 'read_only',
+          upstreamExpires: deadline,
+        };
+      }
+      const id = invites.offer(route.recipient, alias, deadline, reshare);
       if (options.allowParticipation && execution) {
         db.prepare('INSERT OR IGNORE INTO federation_auto_participate VALUES (?)').run(id);
       }
       return { id, alias };
+    },
+    offerMountReshare(ownerActor, binding, mountId, hours, options = {}) {
+      const route = byId.get(binding);
+      if (!route || !ALLOWED_SHARE_HOURS.has(hours) || !relayDeps) return undefined;
+      const localSources = relayDeps.mounts.sources(ownerActor, mountId);
+      const upstream = relayDeps.mounts.provenance(mountId);
+      if (!localSources.length || !upstream) return undefined;
+      let downstream: ResharePolicy;
+      try {
+        downstream = attenuateDownstreamPolicy(
+          upstream,
+          relayDeps.localHubId,
+          route.recipient.actor.issuer,
+          {
+            expires: shareDeadline(hours),
+            scope: options.allowParticipation ? 'collaborate' : 'read_only',
+            allowReshare: options.allowReshare,
+            maxHops: options.maxHops,
+          },
+        );
+      } catch {
+        return undefined;
+      }
+      const preferredAlias = options.alias?.trim() || `reshare-${mountId.slice(0, 8)}`;
+      const alias = segment(preferredAlias);
+      aliases.publishMount(route.recipient.binding, alias, mountId);
+      syncRouteAliases(route);
+      const id = invites.offer(route.recipient, alias, downstream.upstreamExpires, downstream);
+      audit.record({
+        event: 'remote_command',
+        bindingId: route.recipient.binding.bindingId,
+        hubId: route.recipient.actor.issuer,
+        ...(route.label ? { hubLabel: route.label } : {}),
+        actorSubject: route.recipient.actor.subject,
+        grantId: id,
+        action: `reshare:${alias}`,
+        textChars: 0,
+        mediaCount: 0,
+        status: 201,
+        hopChain: downstream.hopChain,
+      });
+      return { id, alias, hopChain: downstream.hopChain, maxHops: downstream.maxHops, expires: downstream.upstreamExpires };
     },
     offer(binding, alias, hours) {
       const route = byId.get(binding);
@@ -962,8 +1032,60 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
           }
           return projectWithParticipation(base, participation);
         };
+        const resolveMountRelay = (peer: Recipient, target: ReadTarget) => {
+          const sourceEntry = aliases.sourceOf(peer.binding, target.resource.alias);
+          if (sourceEntry?.kind !== 'mount') return undefined;
+          const upstreamPolicy = relayDeps?.mounts.provenance(sourceEntry.mountId);
+          const upstreamSource = relayDeps?.mounts.sourcesByMountId(sourceEntry.mountId)[0];
+          const upstreamPeer = upstreamSource && relayDeps?.peers.find(
+            p => bindingKey(p.recipient.binding) === bindingKey(upstreamSource.binding),
+          );
+          return {
+            mountId: sourceEntry.mountId,
+            relayHubId: relayDeps?.localHubId ?? target.binding.hubId,
+            upstreamPolicy,
+            upstreamSource,
+            upstreamPeer,
+            onRevoked: () => {
+              owner.revoke(peer.binding, target.grantId);
+              invites.retire(target.grantId);
+            },
+          };
+        };
         return {
           async snapshot(peer, target, signal, since) {
+            const mountRelay = resolveMountRelay(peer, target);
+            if (mountRelay) {
+              if (!mountRelay.upstreamPolicy || !mountRelay.upstreamSource || !mountRelay.upstreamPeer) return undefined;
+              const upstreamPeer = mountRelay.upstreamPeer;
+              const relayRes = await relayUpstreamSessionRequest({
+                upstreamPolicy: mountRelay.upstreamPolicy,
+                relayHubId: mountRelay.relayHubId,
+                downstreamHubId: peer.actor.issuer,
+                upstreamGrantId: mountRelay.upstreamSource.grantId,
+                action: 'snapshot',
+                ...(since ? { subPath: `?since=${since}` } : {}),
+                signal,
+                dispatchUpstream: (path, sig) => upstreamPeer.dispatch(upstreamPeer.recipient, path, sig),
+                onRevoked: mountRelay.onRevoked,
+              });
+              if (!relayRes.ok) return undefined;
+              const data = await relayRes.json().catch(() => null) as Record<string, unknown> | null;
+              if (!data || typeof data.revision !== 'number') return undefined;
+              return {
+                revision: data.revision,
+                ...(typeof data.etag === 'string' ? { etag: data.etag } : {}),
+                ...(data.unchanged === true ? { unchanged: true } : {}),
+                ...(data.session !== undefined ? { session: data.session } : {}),
+                ...(Array.isArray(data.messages) ? { messages: data.messages } : {}),
+                running: data.running === true,
+                ...(typeof data.activeRunId === 'string' ? { activeRunId: data.activeRunId } : {}),
+                capabilities: data.capabilities && typeof data.capabilities === 'object'
+                  ? data.capabilities as { attachments: boolean; compact: boolean; interrupt: boolean }
+                  : { attachments: false, compact: false, interrupt: false },
+                participation: null,
+              };
+            }
             const key = resolveTargetKey(peer, target);
             if (!key) return undefined;
             const state = await buildSnapshotState(target, key, signal);
@@ -991,6 +1113,22 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
             };
           },
           stream(peer, target, signal, since, allowed) {
+            const mountRelay = resolveMountRelay(peer, target);
+            if (mountRelay) {
+              if (!mountRelay.upstreamPolicy || !mountRelay.upstreamSource || !mountRelay.upstreamPeer) return undefined;
+              const upstreamPeer = mountRelay.upstreamPeer;
+              return relayUpstreamSessionRequest({
+                upstreamPolicy: mountRelay.upstreamPolicy,
+                relayHubId: mountRelay.relayHubId,
+                downstreamHubId: peer.actor.issuer,
+                upstreamGrantId: mountRelay.upstreamSource.grantId,
+                action: 'stream',
+                ...(since ? { subPath: `?since=${since}` } : {}),
+                signal,
+                dispatchUpstream: (path, sig) => upstreamPeer.dispatch(upstreamPeer.recipient, path, sig),
+                onRevoked: mountRelay.onRevoked,
+              });
+            }
             const key = resolveTargetKey(peer, target);
             if (!key) return undefined;
             const encoder = new TextEncoder();
@@ -1148,11 +1286,52 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
             });
           },
           async media(peer, target, messageId, resourceId, signal) {
+            const mountRelay = resolveMountRelay(peer, target);
+            if (mountRelay) {
+              if (!mountRelay.upstreamPolicy || !mountRelay.upstreamSource || !mountRelay.upstreamPeer) return undefined;
+              const upstreamPeer = mountRelay.upstreamPeer;
+              const relayRes = await relayUpstreamSessionRequest({
+                upstreamPolicy: mountRelay.upstreamPolicy,
+                relayHubId: mountRelay.relayHubId,
+                downstreamHubId: peer.actor.issuer,
+                upstreamGrantId: mountRelay.upstreamSource.grantId,
+                action: 'media',
+                subPath: `/${encodeURIComponent(messageId)}/${encodeURIComponent(resourceId)}`,
+                signal,
+                dispatchUpstream: (path, sig) => upstreamPeer.dispatch(upstreamPeer.recipient, path, sig),
+                onRevoked: mountRelay.onRevoked,
+              });
+              if (!relayRes.ok) return undefined;
+              return {
+                contentType: relayRes.headers.get('content-type') || 'application/octet-stream',
+                bytes: new Uint8Array(await relayRes.arrayBuffer()),
+              };
+            }
             const key = resolveTargetKey(peer, target);
             if (!key || !source.nativeBridge?.fetchMedia) return undefined;
             return source.nativeBridge.fetchMedia(key, messageId, resourceId, signal);
           },
           async detail(peer, target, messageId, signal) {
+            const mountRelay = resolveMountRelay(peer, target);
+            if (mountRelay) {
+              if (!mountRelay.upstreamPolicy || !mountRelay.upstreamSource || !mountRelay.upstreamPeer) return undefined;
+              const upstreamPeer = mountRelay.upstreamPeer;
+              const relayRes = await relayUpstreamSessionRequest({
+                upstreamPolicy: mountRelay.upstreamPolicy,
+                relayHubId: mountRelay.relayHubId,
+                downstreamHubId: peer.actor.issuer,
+                upstreamGrantId: mountRelay.upstreamSource.grantId,
+                action: 'detail',
+                subPath: `/${encodeURIComponent(messageId)}`,
+                signal,
+                dispatchUpstream: (path, sig) => upstreamPeer.dispatch(upstreamPeer.recipient, path, sig),
+                onRevoked: mountRelay.onRevoked,
+              });
+              if (!relayRes.ok) return undefined;
+              const parsed = await relayRes.json().catch(() => null) as { message?: unknown; updatedAt?: unknown } | null;
+              if (!parsed || parsed.message === undefined) return undefined;
+              return { message: parsed.message, updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now() };
+            }
             const key = resolveTargetKey(peer, target);
             if (!key || !source.nativeBridge?.fetchToolDetail) return undefined;
             return source.nativeBridge.fetchToolDetail(key, messageId, signal);
@@ -1316,24 +1495,25 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
             return res;
           },
           async resource(peer, target, input) {
-            const sourceEntry = aliases.sourceOf(peer.binding, target.resource.alias);
-            if (sourceEntry?.kind === 'mount') {
-              const upstreamPolicy = relayDeps?.mounts.provenance(sourceEntry.mountId);
-              const upstreamSource = relayDeps?.mounts.sources(peer.actor, sourceEntry.mountId)[0];
-              const upstreamPeer = upstreamSource && relayDeps?.peers.find(p => bindingKey(p.recipient.binding) === bindingKey(upstreamSource.binding));
-              if (!upstreamPolicy || !upstreamSource || !upstreamPeer) {
+            const mountRelay = resolveMountRelay(peer, target);
+            if (mountRelay) {
+              if (input.kind === 'stream') {
+                return { status: 403, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Use stream endpoint"}')) };
+              }
+              if (!mountRelay.upstreamPolicy || !mountRelay.upstreamSource || !mountRelay.upstreamPeer) {
                 return { status: 403, contentType: 'application/json', body: new Uint8Array(Buffer.from('{"error":"Reshare unavailable"}')) };
               }
+              const upstreamPeer = mountRelay.upstreamPeer;
               const relayRes = await relayUpstreamSessionRequest({
-                upstreamPolicy,
-                relayHubId: target.binding.hubId,
+                upstreamPolicy: mountRelay.upstreamPolicy,
+                relayHubId: mountRelay.relayHubId,
                 downstreamHubId: peer.actor.issuer,
-                upstreamGrantId: upstreamSource.grantId,
+                upstreamGrantId: mountRelay.upstreamSource.grantId,
                 action: input.kind,
                 ...(input.query ? { subPath: input.query } : {}),
                 signal: input.signal,
                 dispatchUpstream: (path, sig) => upstreamPeer.dispatch(upstreamPeer.recipient, path, sig),
-                onRevoked: () => { owner.revoke(peer.binding, target.grantId); invites.retire(target.grantId); },
+                onRevoked: mountRelay.onRevoked,
               });
               return {
                 status: relayRes.status,
@@ -1788,7 +1968,7 @@ export async function startFederation(options: NonNullable<ServerConfig['federat
       const relayOrigin = rawRelayOrigin && /^https:\/\//.test(rawRelayOrigin)
         ? new URL(rawRelayOrigin).origin
         : undefined;
-      publisher = preparePublisher(db, publish, source, pairingStore, relayOrigin, { mounts, peers });
+      publisher = preparePublisher(db, publish, source, pairingStore, relayOrigin, { mounts, peers, localHubId: hubId });
       const server = publisher.server;
       await new Promise<void>((resolve, reject) => {
         server.once('error', reject);

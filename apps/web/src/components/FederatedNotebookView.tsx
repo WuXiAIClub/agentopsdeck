@@ -122,6 +122,12 @@ export default function FederatedNotebookView({
         void pullSnapshot(controller.signal);
       }, 15_000);
     };
+    const stopPolling = () => {
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = undefined;
+      }
+    };
 
     void (async () => {
       while (!controller.signal.aborted) {
@@ -130,10 +136,13 @@ export default function FederatedNotebookView({
           snapshotRef.current?.etag,
           (evt) => {
             if (evt.type === 'update') {
+              stopPolling();
               applyRemoteSnapshot(evt.snapshot);
             } else if (evt.type === 'status') {
+              stopPolling();
               setStatus(prev => (prev === 'offline' || prev === 'loading' ? 'synced' : prev));
             } else if (evt.type === 'scope') {
+              stopPolling();
               setSnapshot(prev => prev ? {
                 ...prev,
                 scope: evt.scope,
@@ -144,6 +153,7 @@ export default function FederatedNotebookView({
                 setNotice(t('Permission changed to read-only.'));
               }
             } else if (evt.type === 'revoked') {
+              stopPolling();
               handleRevoke();
             }
           },
@@ -184,15 +194,15 @@ export default function FederatedNotebookView({
     }
   };
 
-  const handleSave = async () => {
-    const current = snapshotRef.current;
-    if (!current || !isEditable || status === 'saving') return;
+  const handleSave = async (overrideSnapshot?: FederatedNotebookSnapshot) => {
+    const current = overrideSnapshot ?? snapshotRef.current;
+    if (!current || (current.scope !== 'edit') || status === 'offline' || status === 'revoked' || status === 'saving') return;
     setStatus('saving');
     setNotice('');
     try {
       const outcome = await saveFederatedNotebookWithMerge(
         {
-          baseText: baseTextRef.current,
+          baseText: overrideSnapshot ? overrideSnapshot.text : baseTextRef.current,
           localText: textRef.current,
           expectedRevision: current.revision,
           policyVersion: current.policyVersion,
@@ -207,7 +217,13 @@ export default function FederatedNotebookView({
         writeCachedFederatedNotebook(scope, mount.mountId, outcome.current);
         setConflict({ current: outcome.current, merge: outcome.merge });
         setStatus('conflict');
-      } else if (outcome.status === 'revoked' || outcome.status === 'forbidden') {
+      } else if (outcome.status === 'forbidden') {
+        // Publisher downgraded write permission to read-only; preserve local cache and refresh state.
+        setConflict(null);
+        setStatus('synced');
+        setNotice(t('Permission changed to read-only.'));
+        void pullSnapshot();
+      } else if (outcome.status === 'revoked') {
         handleRevoke();
       } else {
         setStatus('offline');
@@ -341,10 +357,11 @@ export default function FederatedNotebookView({
                 size="sm"
                 variant="secondary"
                 onClick={() => {
-                  setBaseText(conflict.current.text);
-                  baseTextRef.current = conflict.current.text;
+                  const latest = conflict.current;
+                  setBaseText(latest.text);
+                  baseTextRef.current = latest.text;
                   setConflict(null);
-                  setStatus('synced');
+                  void handleSave(latest);
                 }}
               >
                 {t('Overwrite remote')}

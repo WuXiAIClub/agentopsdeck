@@ -11,6 +11,11 @@ import {
 import { ALLOWED_SHARE_HOURS, bindingKey, identifier, principalKey, type Principal } from './foundation.js';
 import type { ImportPeer } from './member-http.js';
 import type { FederationNotebookMountStore } from './notebooks.js';
+import {
+  FEDERATED_NOTEBOOK_RESOURCE_PREFIX,
+  proxyFederatedNotebookAgentRead,
+  proxyFederatedNotebookAgentWrite,
+} from './notebook-agent-proxy.js';
 import type { ReadTarget } from './read-authority.js';
 
 export type NotebookManagement = {
@@ -356,6 +361,46 @@ export function registerNotebookMemberRoutes(
       status: res.status,
       headers: { 'content-type': res.headers.get('content-type') || 'application/json', 'cache-control': 'private, no-store' },
     });
+  });
+
+  app.get('/notebook-mounts/:mountId/agent', async c => {
+    const actor = getActor(c.req.raw);
+    if (!actor) return c.notFound();
+    const mountId = c.req.param('mountId');
+    const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(5000)]);
+    const result = await proxyFederatedNotebookAgentRead(
+      { mounts: notebookMounts, dispatch },
+      actor,
+      `${FEDERATED_NOTEBOOK_RESOURCE_PREFIX}${mountId}`,
+      new URL(c.req.url).searchParams,
+      signal,
+    );
+    return c.json(result.body, result.status);
+  });
+
+  app.put('/notebook-mounts/:mountId/agent', bodyLimit({ maxSize: NOTEBOOK_BODY_MAX_BYTES + 4096 }), async c => {
+    const actor = getActor(c.req.raw);
+    if (!actor) return c.notFound();
+    const mountId = c.req.param('mountId');
+    const textBody = await c.req.text();
+    if (Buffer.byteLength(textBody, 'utf8') > NOTEBOOK_BODY_MAX_BYTES + 4096) return c.body(null, 413);
+    const parsed = (() => { try { return JSON.parse(textBody) as unknown; } catch { return null; } })();
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return c.json({ error: 'Invalid notebook payload' }, 400);
+    const payload = parsed as Record<string, unknown>;
+    if (typeof payload.text !== 'string' || typeof payload.expectedRevision !== 'number' || typeof payload.policyVersion !== 'number') {
+      return c.json({ error: 'Invalid notebook payload' }, 400);
+    }
+    await check(c.req);
+    c.req.raw.signal.throwIfAborted();
+    const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(8000)]);
+    const result = await proxyFederatedNotebookAgentWrite(
+      { mounts: notebookMounts, dispatch },
+      actor,
+      `${FEDERATED_NOTEBOOK_RESOURCE_PREFIX}${mountId}`,
+      { text: payload.text, expectedRevision: payload.expectedRevision, policyVersion: payload.policyVersion },
+      signal,
+    );
+    return c.json(result.body, result.status);
   });
 
   app.delete('/notebook-mounts/:mountId', async c => {

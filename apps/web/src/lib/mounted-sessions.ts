@@ -1,4 +1,4 @@
-import type { ChatMessage, FederationCreationPolicy } from '@agentopsdeck/shared';
+import type { ChatMessage, FederationCreationCapabilities, FederationCreationPolicy } from '@agentopsdeck/shared';
 const root = '/api/hub/v1/federation/mounts';
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const digest = /^[a-f0-9]{64}$/;
@@ -335,6 +335,38 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
     async setRecipientCreationPolicy(binding: string, policy: FederationCreationPolicy | null, signal: AbortSignal) {
       return send('/sharing/pairing/recipients/' + label(binding) + '/creation-policy', signal, { policy }, 'PATCH');
     },
+    async creationCapabilities(binding: string, signal: AbortSignal): Promise<FederationCreationCapabilities> {
+      const data = await get(base + '/publishers/' + label(binding) + '/creation/capabilities', signal);
+      if (data.enabled !== true) return { enabled: false };
+      const profiles = Array.isArray(data.profiles)
+        ? data.profiles.filter((item): item is { id: string; runtime?: 'codex' | 'claude-code' | 'ghcp' | 'antigravity' | 'hermes' } =>
+            !!item && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string')
+        : [];
+      const runtimes = Array.isArray(data.runtimes)
+        ? data.runtimes.filter((r): r is 'codex' | 'claude-code' | 'ghcp' | 'antigravity' | 'hermes' => typeof r === 'string')
+        : [];
+      return {
+        enabled: true,
+        runtimes,
+        profiles,
+        remainingToday: typeof data.remainingToday === 'number' ? data.remainingToday : 0,
+        maxSessionsPerDay: typeof data.maxSessionsPerDay === 'number' ? data.maxSessionsPerDay : 0,
+        activeCount: typeof data.activeCount === 'number' ? data.activeCount : 0,
+        maxActiveSessions: typeof data.maxActiveSessions === 'number' ? data.maxActiveSessions : 0,
+        autoParticipate: data.autoParticipate === true,
+      };
+    },
+    async createDirectSession(binding: string, profileId: string, signal: AbortSignal, requestId = crypto.randomUUID()) {
+      mountId(requestId);
+      const result = await send('/publishers/' + label(binding) + '/creation/direct', signal, {
+        profileId: label(profileId),
+        requestId,
+      });
+      if (result.state === 'unknown') return undefined;
+      if (result.state !== 'created') throw new Error('Invalid creation result');
+      mountId(result.mountId);
+      return result.mountId;
+    },
     async removeRecipientPairing(binding: string, signal: AbortSignal) {
       const res = await send('/sharing/pairing/recipients/' + label(binding), signal, undefined, 'DELETE');
       if (res.removed !== true) throw new Error('Could not remove recipient pairing');
@@ -429,6 +461,9 @@ export function mountedSessions(read: (path: string, signal: AbortSignal) => Pro
           ...(item.dynamic === true ? { dynamic: true } : {}),
           ...(typeof item.label === 'string' && item.label ? { label: item.label } : {}),
           allowFullProxy: item.allowFullProxy === true,
+          ...(item.creationPolicy && typeof item.creationPolicy === 'object' && !Array.isArray(item.creationPolicy)
+            ? { creationPolicy: item.creationPolicy as FederationCreationPolicy }
+            : {}),
           aliases: item.aliases.map(label), shares: item.shares.map((row: unknown) => {
             record(row);
             mountId(row.id);

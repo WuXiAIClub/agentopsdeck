@@ -45,9 +45,13 @@ const UNFILED_FOLDER = '__unfiled__';
 export function NotebooksPage({
   sessions,
   onOpenSession,
+  initialFederatedMountId,
+  onConsumedFederatedMountId,
 }: {
   sessions: SessionSummary[];
   onOpenSession: (session: SessionSummary) => void;
+  initialFederatedMountId?: string | undefined;
+  onConsumedFederatedMountId?: () => void;
 }) {
   const { t } = useI18n();
   const catalog = useNotebookCatalog();
@@ -55,10 +59,13 @@ export function NotebooksPage({
   const [folderFilter, setFolderFilter] = useState<string>('all');
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [query, setQuery] = useState('');
-  const [selected, setSelected] = useState<SelectedNotebook | null>(null);
+  const [selected, setSelected] = useState<SelectedNotebook | null>(() => (
+    initialFederatedMountId ? { kind: 'federated', mountId: initialFederatedMountId } : null
+  ));
   const [legacySessionsOpen, setLegacySessionsOpen] = useState(false);
   const [sharedOpen, setSharedOpen] = useState(true);
   const [fedMounts, setFedMounts] = useState<FederatedNotebookMount[]>([]);
+  const [fedLoaded, setFedLoaded] = useState(false);
   const [fedInvitations, setFedInvitations] = useState<FederatedNotebookInvitation[]>([]);
   const [fedBusy, setFedBusy] = useState(false);
 
@@ -71,8 +78,18 @@ export function NotebooksPage({
       if (signal?.aborted) return;
       if (mountsRes.status === 'fulfilled') setFedMounts(mountsRes.value.notebooks);
       if (invRes.status === 'fulfilled') setFedInvitations(invRes.value.invitations);
-    } catch { /* Federation disabled or unreachable. */ }
+      setFedLoaded(true);
+    } catch {
+      if (!signal?.aborted) setFedLoaded(true);
+    }
   }, []);
+
+  useEffect(() => {
+    if (!initialFederatedMountId) return;
+    setSharedOpen(true);
+    setSelected({ kind: 'federated', mountId: initialFederatedMountId });
+    onConsumedFederatedMountId?.();
+  }, [initialFederatedMountId, onConsumedFederatedMountId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -184,7 +201,7 @@ export function NotebooksPage({
     if (selected) {
       if (selected.kind === 'global' && catalog.some((item) => item.id === selected.id)) return;
       if (selected.kind === 'session' && sortedSessions.some((session) => session.sessionKey === selected.sessionKey)) return;
-      if (selected.kind === 'federated' && fedMounts.some((mount) => mount.mountId === selected.mountId)) return;
+      if (selected.kind === 'federated' && (!fedLoaded || fedMounts.some((mount) => mount.mountId === selected.mountId))) return;
     }
     if (catalog[0]) {
       setSelected({ kind: 'global', id: catalog[0].id });
@@ -193,7 +210,7 @@ export function NotebooksPage({
     } else {
       setSelected(null);
     }
-  }, [catalog, sortedSessions, fedMounts, selected]);
+  }, [catalog, sortedSessions, fedMounts, fedLoaded, selected]);
 
   const selectedGlobal = selected?.kind === 'global'
     ? catalog.find((item) => item.id === selected.id)

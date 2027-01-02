@@ -69,7 +69,8 @@ async function fetchHandoffMediaUploads(
   const uploads: SendMessageUpload[] = [];
   for (const ref of refs) {
     try {
-      const response = await fetch(ref.url, { credentials: 'same-origin' });
+      if (!ref.url.startsWith('/') || ref.url.startsWith('//')) continue;
+      const response = await fetch(ref.url, { credentials: 'include' });
       if (!response.ok) continue;
       const blob = await response.blob();
       if (!blob.size || blob.size > 5 * 1024 * 1024) continue;
@@ -189,6 +190,8 @@ export function useSessionHandoff({
     const targetUi = sessionRuntimeUi({ source: newSessionSource(agentId) });
     const explicitModel = target?.model !== undefined ? (target.model?.trim() || null) : undefined;
     const explicitThinking = target?.thinking !== undefined ? (target.thinking?.trim() || null) : undefined;
+
+    const sourceCwd = (session as SessionSummary & { cwd?: string }).cwd;
 
     setError('');
     setStage('creating');
@@ -367,7 +370,7 @@ export function useSessionHandoff({
             replaceSourcePane: true,
           });
         }
-      });
+      }, sourceCwd ? { cwd: sourceCwd } : undefined);
     } catch (err) {
       if (mountedRef.current) {
         setError(err instanceof Error ? err.message : String(err));

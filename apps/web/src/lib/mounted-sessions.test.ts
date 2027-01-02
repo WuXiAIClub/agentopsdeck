@@ -348,3 +348,67 @@ test('mountedSessions parses relayOrigin and sends transport https-signed on imp
     transport: 'https-signed',
   });
 });
+
+test('mountedSessions parses creationPolicy, fetches creationCapabilities, and creates direct sessions', async () => {
+  const signal = new AbortController().signal;
+  const mountId = '33333333-3333-4333-8333-333333333333';
+  const reqId = '44444444-4444-4444-8444-444444444444';
+  const writes: Array<{ path: string; body?: object | undefined; method?: string | undefined }> = [];
+  const client = mountedSessions(
+    async path => {
+      if (path.endsWith('/publishers')) return { publishers: ['pair-a'] };
+      if (path.endsWith('/sharing')) {
+        return {
+          hub: 'hub-b',
+          subject: 'bob',
+          imports: [{ binding: 'pair-a', nodeId: 'node-a', origin: 'https://a.example.com', dynamic: true }],
+          recipients: [{
+            binding: 'pair-c',
+            hub: 'hub-c',
+            subject: 'carol',
+            allowFullProxy: false,
+            creationPolicy: {
+              enabled: true,
+              allowedRuntimes: ['codex'],
+              maxSessionsPerDay: 5,
+              maxActiveSessions: 3,
+              autoParticipate: true,
+              defaultShareHours: 0,
+            },
+            aliases: [],
+            shares: [],
+          }],
+        };
+      }
+      if (path.endsWith('/publishers/pair-a/creation/capabilities')) {
+        return {
+          enabled: true,
+          runtimes: ['codex'],
+          profiles: [{ id: 'native-codex', runtime: 'codex' }],
+          remainingToday: 4,
+          maxSessionsPerDay: 5,
+          activeCount: 1,
+          maxActiveSessions: 3,
+          autoParticipate: true,
+        };
+      }
+      throw new Error('Unexpected GET ' + path);
+    },
+    () => 1,
+    true,
+    async (path, _s, body, method) => {
+      writes.push({ path, body, method });
+      return { state: 'created', grant: reqId, alias: 'created-1', mountId };
+    },
+  );
+  const st = await client.settings(signal);
+  assert.equal(st.recipients[0]?.creationPolicy?.enabled, true);
+  const caps = await client.creationCapabilities('pair-a', signal);
+  assert.equal(caps.enabled, true);
+  assert.equal(caps.remainingToday, 4);
+  assert.equal(caps.profiles?.[0]?.id, 'native-codex');
+  const createdMount = await client.createDirectSession('pair-a', 'native-codex', signal, reqId);
+  assert.equal(createdMount, mountId);
+  assert.equal(writes[0]?.path, '/api/hub/v1/federation/publishers/pair-a/creation/direct');
+  assert.deepEqual(writes[0]?.body, { profileId: 'native-codex', requestId: reqId });
+});

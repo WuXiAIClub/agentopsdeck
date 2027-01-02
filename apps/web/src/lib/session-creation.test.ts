@@ -128,3 +128,15 @@ test('failed entry retains accepted receipt and never creates replacement', asyn
   await assert.rejects(createSessionWithRecovery(target, 'New', () => { throw Error('entry failed'); }), /entry failed/);
   assert.equal(f.journal.list(scope, undefined, 'creation')[0]?.state, 'accepted'); assert.equal(f.posts(), 0);
 });
+
+test('createSessionWithRecovery forwards optional cwd without polluting creation journal identity', async t => {
+  const f = fixture(t);
+  let seenCwd: string | undefined;
+  api.createSession = async (_agent, _label, _connection, key, _account, _owner, cwd) => {
+    seenCwd = cwd;
+    return { key: sessionKey, command: f.receipt(key!) };
+  };
+  const created = await createSessionWithRecovery(target, 'Handoff', undefined, { cwd: '/Users/dev/project' });
+  assert.deepEqual(created, { key: sessionKey });
+  assert.equal(seenCwd, '/Users/dev/project');
+});

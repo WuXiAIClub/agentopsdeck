@@ -1231,11 +1231,11 @@ export const api = {
     json<{ command: CommandReceipt }>(`${ownerSessionPath(sessionKey)}/compact-commands/${encodeURIComponent(key)}`, {
       cache: 'no-store', timeoutMs: 12_000, headers: { 'x-agentopsdeck-recovery-scope': scope }, ...(signal ? { signal } : {}),
     }),
-  createSession: (agentId: string, label?: string, connectionId = 'local', idempotencyKey = newCommandKey(), scope?: string, ownerUserId?: string) =>
+  createSession: (agentId: string, label?: string, connectionId = 'local', idempotencyKey = newCommandKey(), scope?: string, ownerUserId?: string, cwd?: string) =>
     json<Partial<CreateSessionResponse> & { command?: CommandReceipt }>(creationPath({ connectionId, agentId, ...(ownerUserId ? { ownerUserId } : {}) }), {
       method: 'POST',
       ...(scope ? { headers: { 'x-agentopsdeck-recovery-scope': scope } } : {}),
-      body: JSON.stringify({ label, idempotencyKey }),
+      body: JSON.stringify({ label, idempotencyKey, ...(cwd ? { cwd } : {}) }),
     }),
   verifyCreationConnection: (connectionId: string, scope: string) =>
     json<{ connection: HubConnection & { nodeId?: string; identityStatus?: string } }>(`/api/hub/v1/connections/${encodeURIComponent(connectionId)}/verify`, {

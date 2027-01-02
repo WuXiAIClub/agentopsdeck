@@ -3,6 +3,34 @@ import { bindingKey, identifier, principalKey } from './foundation.js';
 import type { Invitations, Recipient } from './invitations.js';
 import type { MountStore } from './mount-store.js';
 import { MAX_LEASE_MS, type ReadAuthority } from './read-authority.js';
+import { MAX_FEDERATION_HOPS, validateHopChain, type ResharePolicy } from './reshare-policy.js';
+
+function parseResharePolicy(raw: unknown): ResharePolicy | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.allowReshare !== 'boolean'
+    || typeof r.maxHops !== 'number' || !Number.isSafeInteger(r.maxHops) || r.maxHops < 0 || r.maxHops > MAX_FEDERATION_HOPS
+    || typeof r.originHubId !== 'string' || typeof r.originNodeId !== 'string' || typeof r.originGrantId !== 'string'
+    || !Array.isArray(r.hopChain) || !r.hopChain.every(v => typeof v === 'string')
+    || (r.maxScope !== 'read_only' && r.maxScope !== 'collaborate')
+    || typeof r.upstreamExpires !== 'number' || !Number.isSafeInteger(r.upstreamExpires)) {
+    return undefined;
+  }
+  try {
+    return {
+      allowReshare: r.allowReshare,
+      maxHops: r.maxHops,
+      originHubId: identifier(r.originHubId),
+      originNodeId: identifier(r.originNodeId),
+      originGrantId: identifier(r.originGrantId),
+      hopChain: validateHopChain(r.hopChain),
+      maxScope: r.maxScope,
+      upstreamExpires: r.upstreamExpires,
+    };
+  } catch {
+    return undefined;
+  }
+}
 
 // Peer identity comes from the server transport, never from the request payload.
 export function publisherHttp(invites: Invitations, owner: ReadAuthority,
@@ -23,8 +51,11 @@ export function publisherHttp(invites: Invitations, owner: ReadAuthority,
     if (!owner.current(target)) owner.apply(target, 0, Math.min(time + MAX_LEASE_MS, expires), expires);
     const lease = owner.current(target);
     if (!lease || lease.deadline > expires) return c.notFound();
+    const rawPolicy = invites.resharePolicyFor(id, peer);
+    const resharePolicy = rawPolicy?.allowReshare ? rawPolicy : undefined;
     return c.json({ id, binding: bindingKey(peer.binding), actor: principalKey(peer.actor),
-      alias: target.resource.alias, deadline: lease.deadline, protocol: 1 });
+      alias: target.resource.alias, deadline: lease.deadline, protocol: 1,
+      ...(resharePolicy ? { resharePolicy } : {}) });
   });
   return app;
 }
@@ -56,6 +87,8 @@ export function receiverHttp(mounts: MountStore,
     if (signal.aborted || data.deadline <= now()) return c.body(null, 502);
     const mountId = mounts.attach(peer.actor, peer.binding, id,
       { kind: 'session', nodeId: peer.binding.nodeId, alias: identifier(data.alias) });
+    const policy = parseResharePolicy(data.resharePolicy);
+    if (policy) mounts.recordProvenance(mountId, policy);
     return c.json({ mountId, readOnly: true });
   });
   return app;

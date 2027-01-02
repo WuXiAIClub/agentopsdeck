@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowLeftRight, Copy, Link2, Plus, RefreshCcw, Server, Share2, ShieldCheck, Wifi, WifiOff, X } from 'lucide-react';
+import type { FederationCreationCapabilities } from '@agentopsdeck/shared';
 import { ApiResponseError, openMountedSessions, recoveryEpoch, recoveryScope, subscribeRecoveryScope } from '../api';
 import { useI18n } from '../lib/i18n';
 import type { InboxCreationOffer, InboxInvitation, LocalShareableSession, MountMeta, MountedSession, SharePreview } from '../lib/mounted-sessions';
@@ -222,6 +223,8 @@ function Sharing({
   const [bundleOrigin, setBundleOrigin] = useState<string>();
   const [bundleRelayOrigin, setBundleRelayOrigin] = useState<string>();
   const [inbox, setInbox] = useState<{ invitations: InboxInvitation[]; creationOffers: InboxCreationOffer[]; offlineBindings: string[] }>();
+  const [creationCaps, setCreationCaps] = useState<Record<string, FederationCreationCapabilities>>({});
+  const [selectedProfileByBinding, setSelectedProfileByBinding] = useState<Record<string, string>>({});
   const [localList, setLocalList] = useState<LocalShareableSession[]>();
   const [sessionFilter, setSessionFilter] = useState('');
   const [shareBinding, setShareBinding] = useState('');
@@ -283,12 +286,20 @@ function Sharing({
         value.publishers.length ? client.inbox(signal).catch(() => undefined) : Promise.resolve(undefined),
         layout === 'management' ? client.pairingBundle(signal).catch(() => undefined) : Promise.resolve(undefined),
       ]);
-      return { value, nextInbox, origin: bundle?.publisher?.origin, relayOrigin: bundle?.publisher?.relayOrigin };
+      const onlineImports = value.imports.filter(imp => !(nextInbox?.offlineBindings.includes(imp.binding) ?? false));
+      const capsEntries = await Promise.all(onlineImports.map(async imp => {
+        const cap = await client.creationCapabilities(imp.binding, signal).catch((): FederationCreationCapabilities => ({ enabled: false }));
+        return [imp.binding, cap] as const;
+      }));
+      const nextCaps: Record<string, FederationCreationCapabilities> = {};
+      for (const [binding, cap] of capsEntries) nextCaps[binding] = cap;
+      return { value, nextInbox, nextCaps, origin: bundle?.publisher?.origin, relayOrigin: bundle?.publisher?.relayOrigin };
     })
-      .then(({ value, nextInbox, origin, relayOrigin }) => {
+      .then(({ value, nextInbox, nextCaps, origin, relayOrigin }) => {
         if (signal.aborted) return;
         setSettings(value);
         setInbox(nextInbox);
+        setCreationCaps(nextCaps);
         setBundleOrigin(origin);
         setBundleRelayOrigin(relayOrigin);
         setUnavailable(false);
@@ -692,6 +703,59 @@ function Sharing({
   const totalSharesOut = settings?.recipients.reduce((acc, r) => acc + r.shares.length, 0) ?? 0;
   const onlinePeersCount = hubTopologyPeers.filter(p => !p.offline).length;
 
+  const renderDirectCreationControls = (binding: string) => {
+    const caps = creationCaps[binding];
+    if (!caps?.enabled || !caps.profiles || caps.profiles.length === 0) return null;
+    const activeProfile = selectedProfileByBinding[binding] && caps.profiles.some(p => p.id === selectedProfileByBinding[binding])
+      ? selectedProfileByBinding[binding]!
+      : caps.profiles[0]!.id;
+    const exhausted = caps.remainingToday !== undefined && caps.remainingToday <= 0;
+    return (
+      <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-slate-200/70 pt-2 dark:border-slate-700/70">
+        <select
+          name={`directCreateProfile-${binding}`}
+          aria-label={t('Isolated profile')}
+          className="h-7 min-w-0 flex-1 rounded-md border border-slate-300/80 bg-transparent px-1.5 text-[11px] dark:border-slate-700"
+          value={activeProfile}
+          disabled={busy}
+          onChange={e => setSelectedProfileByBinding(prev => ({ ...prev, [binding]: e.target.value }))}
+        >
+          {caps.profiles.map(p => (
+            <option key={p.id} value={p.id}>
+              {p.runtime ? `${p.runtime} · ${p.id}` : p.id}
+            </option>
+          ))}
+        </select>
+        {caps.remainingToday !== undefined && caps.maxSessionsPerDay !== undefined && (
+          <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+            {caps.remainingToday}/{caps.maxSessionsPerDay}
+          </span>
+        )}
+        <Button
+          size="sm"
+          variant="secondary"
+          type="button"
+          className="h-7 px-2 text-[11px]"
+          disabled={busy || exhausted}
+          onClick={() => {
+            void change(async (client, signal) => {
+              const mount = await client.createDirectSession(binding, activeProfile, signal);
+              if (!mount) return t('Creation unconfirmed. Check with the owner before requesting another invitation.');
+              if (!signal.aborted) {
+                setCreated(mount);
+                onAccepted();
+                window.dispatchEvent(new CustomEvent('aod:mount-changed', { detail: { epoch: recoveryEpoch() } }));
+              }
+              return t('New conversation added to your Hub.');
+            });
+          }}
+        >
+          <Plus size={11} /> {t('Create session')}
+        </Button>
+      </div>
+    );
+  };
+
   const inboxSection = settings?.publishers.length ? <section className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-700/70 dark:bg-slate-900/40">
       <div className="mb-1.5 flex items-center justify-between">
         <strong className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">
@@ -1016,29 +1080,32 @@ function Sharing({
           <div className="font-semibold text-slate-700 dark:text-slate-200">{t('Paired sources')}</div>
           {settings.imports.map(src => {
             const offline = inbox?.offlineBindings.includes(src.binding) ?? false;
-            return <div key={src.binding} className="flex items-center justify-between gap-2 rounded-md border border-slate-200/80 bg-white/70 px-2 py-1.5 dark:border-slate-700/70 dark:bg-slate-900/50">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 font-medium">
-                  <span className="truncate">{src.label ? `${src.label} (${src.binding})` : src.binding}</span>
-                  <span className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[9px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                    {src.transport === 'https-signed' ? t('HTTPS') : t('mTLS')}
-                  </span>
-                  <span className={offline
-                    ? 'rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
-                    : 'rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'}>
-                    {offline ? t('Offline') : t('Online')}
-                  </span>
+            return <div key={src.binding} className="rounded-md border border-slate-200/80 bg-white/70 px-2 py-1.5 dark:border-slate-700/70 dark:bg-slate-900/50">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 font-medium">
+                    <span className="truncate">{src.label ? `${src.label} (${src.binding})` : src.binding}</span>
+                    <span className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[9px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                      {src.transport === 'https-signed' ? t('HTTPS') : t('mTLS')}
+                    </span>
+                    <span className={offline
+                      ? 'rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                      : 'rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'}>
+                      {offline ? t('Offline') : t('Online')}
+                    </span>
+                  </div>
+                  {src.origin && <div className="truncate text-[11px] text-slate-500">{src.origin}</div>}
                 </div>
-                {src.origin && <div className="truncate text-[11px] text-slate-500">{src.origin}</div>}
+                {src.dynamic && <Button size="sm" variant="ghost" disabled={busy} onClick={() => {
+                  if (!window.confirm(t('Remove this paired source? You will no longer receive invitations or updates from it.'))) return;
+                  void change(async (client, signal) => {
+                    await client.removeImportPairing(src.binding, signal);
+                    if (!signal.aborted) onAccepted();
+                    return t('Paired source removed.');
+                  });
+                }}>{t('Remove paired source')}</Button>}
               </div>
-              {src.dynamic && <Button size="sm" variant="ghost" disabled={busy} onClick={() => {
-                if (!window.confirm(t('Remove this paired source? You will no longer receive invitations or updates from it.'))) return;
-                void change(async (client, signal) => {
-                  await client.removeImportPairing(src.binding, signal);
-                  if (!signal.aborted) onAccepted();
-                  return t('Paired source removed.');
-                });
-              }}>{t('Remove paired source')}</Button>}
+              {!offline && renderDirectCreationControls(src.binding)}
             </div>;
           })}
         </div>}
@@ -1221,7 +1288,7 @@ function Sharing({
           <input
             type="checkbox"
             name={`allowDirectCreation-${peer.binding}`}
-            checked={Boolean((peer as { creationPolicy?: { enabled?: boolean } }).creationPolicy?.enabled)}
+            checked={Boolean(peer.creationPolicy?.enabled)}
             disabled={busy}
             onChange={e => {
               const next = e.target.checked;
@@ -1577,31 +1644,34 @@ function Sharing({
                 {settings.imports.map(src => {
                   const offline = inbox?.offlineBindings.includes(src.binding) ?? false;
                   return (
-                    <div key={src.binding} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white/80 px-2.5 py-2 dark:border-slate-700/70 dark:bg-slate-900/60">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5 font-semibold">
-                          <span className="truncate">{src.label ? `${src.label} (${src.binding})` : src.binding}</span>
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                            {src.transport === 'https-signed' ? t('HTTPS') : t('mTLS')}
-                          </span>
-                          <span className={offline
-                            ? 'rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
-                            : 'rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'}>
-                            {offline ? t('Offline') : t('Online')}
-                          </span>
+                    <div key={src.binding} className="rounded-xl border border-slate-200/80 bg-white/80 px-2.5 py-2 dark:border-slate-700/70 dark:bg-slate-900/60">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5 font-semibold">
+                            <span className="truncate">{src.label ? `${src.label} (${src.binding})` : src.binding}</span>
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                              {src.transport === 'https-signed' ? t('HTTPS') : t('mTLS')}
+                            </span>
+                            <span className={offline
+                              ? 'rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                              : 'rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'}>
+                              {offline ? t('Offline') : t('Online')}
+                            </span>
+                          </div>
+                          {src.origin && <div className="mt-0.5 truncate font-mono text-[11px] text-slate-500">{src.origin}</div>}
                         </div>
-                        {src.origin && <div className="mt-0.5 truncate font-mono text-[11px] text-slate-500">{src.origin}</div>}
+                        {src.dynamic && (
+                          <Button size="sm" variant="ghost" disabled={busy} onClick={() => {
+                            if (!window.confirm(t('Remove this paired source? You will no longer receive invitations or updates from it.'))) return;
+                            void change(async (client, signal) => {
+                              await client.removeImportPairing(src.binding, signal);
+                              if (!signal.aborted) onAccepted();
+                              return t('Paired source removed.');
+                            });
+                          }}>{t('Remove paired source')}</Button>
+                        )}
                       </div>
-                      {src.dynamic && (
-                        <Button size="sm" variant="ghost" disabled={busy} onClick={() => {
-                          if (!window.confirm(t('Remove this paired source? You will no longer receive invitations or updates from it.'))) return;
-                          void change(async (client, signal) => {
-                            await client.removeImportPairing(src.binding, signal);
-                            if (!signal.aborted) onAccepted();
-                            return t('Paired source removed.');
-                          });
-                        }}>{t('Remove paired source')}</Button>
-                      )}
+                      {!offline && renderDirectCreationControls(src.binding)}
                     </div>
                   );
                 })}
@@ -1644,7 +1714,7 @@ function Sharing({
                     <input
                       type="checkbox"
                       name={`allowDirectCreationMgmt-${peer.binding}`}
-                      checked={Boolean((peer as { creationPolicy?: { enabled?: boolean } }).creationPolicy?.enabled)}
+                      checked={Boolean(peer.creationPolicy?.enabled)}
                       disabled={busy}
                       onChange={e => {
                         const next = e.target.checked;
