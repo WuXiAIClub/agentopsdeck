@@ -52742,8 +52742,8 @@
     },
     {
       "path": "apps/web/src/lib/federated-scope.test.ts",
-      "size": 9988,
-      "sha256": "1bf42c0adce69b0a416cec4da0abd4eae2b1e79b9555732549a02ee498edb945",
+      "size": 10144,
+      "sha256": "598650e19de5d629a3f2ced1b7166fecc5ebd2820be6308cec1f0a5dea3f5f18",
       "module": "web",
       "kind": "test",
       "depth": "semantic",
