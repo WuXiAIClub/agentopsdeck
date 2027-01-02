@@ -6,7 +6,7 @@ import test, { type TestContext } from 'node:test';
 import { TurnQueue } from '../commands/turn-queue.js';
 import { SdkDispatch } from '../connector/sdk-dispatch.js';
 import { SdkExecutionJournal } from '../connector/sdk-execution-journal.js';
-import { COPILOT_CLI_VERSION, CopilotDispatchAdapter, type CopilotHistoryIdentity, type CopilotNativeTurn } from './dispatch-adapter.js';
+import { COPILOT_CLI_VERSION, CopilotDispatchAdapter, isCompatibleSemver, type CopilotHistoryIdentity, type CopilotNativeTurn } from './dispatch-adapter.js';
 
 class Events implements AsyncIterable<unknown> {
   private pending: unknown[] = [];
@@ -184,4 +184,15 @@ for (const outcome of ['false', 'reject', 'close'] as const) test(`Copilot async
   assert.equal(await f.dispatch.dispatch(f.key), 'not_started');
   assert.equal(f.calls(), 1); assert.equal(terminals, 1);
   assert.deepEqual(f.turns.list('ghcp', f.key), queued);
+});
+
+test('isCompatibleSemver rejects prereleases below stable floor and accepts equal/higher releases', () => {
+  assert.equal(isCompatibleSemver('1.0.85', '1.0.85'), true);
+  assert.equal(isCompatibleSemver('1.0.85+build.42', '1.0.85'), true);
+  assert.equal(isCompatibleSemver('1.0.86', '1.0.85'), true);
+  assert.equal(isCompatibleSemver('1.1.0', '1.0.85'), true);
+  assert.equal(isCompatibleSemver('1.0.85-alpha.1', '1.0.85'), false);
+  assert.equal(isCompatibleSemver('1.0.85-rc.2', '1.0.85'), false);
+  assert.equal(isCompatibleSemver('1.0.84', '1.0.85'), false);
+  assert.equal(isCompatibleSemver('2.0.0', '1.0.85'), false);
 });

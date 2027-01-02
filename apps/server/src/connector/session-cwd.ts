@@ -13,9 +13,16 @@ export function validRequestedCwdSyntax(value: unknown): value is string {
   return !segments.includes('..');
 }
 
+function normalizeForCompare(target: string): string {
+  const resolved = path.resolve(target);
+  return process.platform === 'darwin' || process.platform === 'win32'
+    ? resolved.toLowerCase()
+    : resolved;
+}
+
 function overlaps(a: string, b: string): boolean {
-  const normA = path.resolve(a);
-  const normB = path.resolve(b);
+  const normA = normalizeForCompare(a);
+  const normB = normalizeForCompare(b);
   if (normA === normB) return true;
   const relAB = path.relative(normA, normB);
   if (relAB && !relAB.startsWith('..') && !path.isAbsolute(relAB)) return true;
@@ -62,8 +69,8 @@ export function resolveSafeRequestedCwd(
     if (overlaps(resolved, blocked)) return fail('Session working directory overlaps protected runtime path');
   }
   if (options.mustBeWithin) {
-    const root = tryRealpath(options.mustBeWithin) ?? path.resolve(options.mustBeWithin);
-    const rel = path.relative(root, resolved);
+    const root = normalizeForCompare(tryRealpath(options.mustBeWithin) ?? path.resolve(options.mustBeWithin));
+    const rel = path.relative(root, normalizeForCompare(resolved));
     if (rel.startsWith('..') || path.isAbsolute(rel)) {
       return fail('Session working directory must remain inside configured workspace');
     }

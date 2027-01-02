@@ -173,6 +173,26 @@ export class MountStore {
       });
   }
 
+  // Lookup upstream sources for a local mount ID independent of the downstream peer's actor.
+  sourcesByMountId(mountId: string) {
+    const mount = this.db.prepare(`SELECT actor, node, alias FROM federation_mounts m WHERE hub=? AND id=?
+      AND EXISTS (SELECT 1 FROM federation_sources s WHERE s.mount_id=m.id)`)
+      .get(this.hubId, identifier(mountId)) as { actor: string; node: string; alias: string } | undefined;
+    if (!mount) return [];
+    const [issuer, subject] = JSON.parse(mount.actor) as [string, string];
+    const actor: Principal = { issuer, subject };
+    if (principalKey(actor) !== mount.actor) throw new Error('Invalid mount actor');
+    const resource: ResourceRef = { nodeId: mount.node, kind: 'session', alias: mount.alias };
+    return this.db.prepare('SELECT binding,grant_id FROM federation_sources WHERE mount_id=? AND actor=? ORDER BY binding,grant_id')
+      .all(mountId, mount.actor).map(row => {
+        const [nodeId, hubId, bindingId] = JSON.parse(String(row.binding));
+        const binding = { nodeId, hubId, bindingId };
+        if (bindingKey(binding) !== row.binding || nodeId !== resource.nodeId || hubId !== this.hubId)
+          throw new Error('Invalid mount source');
+        return { actor, binding, grantId: identifier(String(row.grant_id)), resource };
+      });
+  }
+
   resolve(actor: Principal, mountId: string): Mount | undefined {
     const row = this.db.prepare(`SELECT node, alias FROM federation_mounts m WHERE hub=? AND actor=? AND id=?
       AND EXISTS (SELECT 1 FROM federation_sources s WHERE s.mount_id=m.id)`)

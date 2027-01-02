@@ -8,7 +8,7 @@ export const COPILOT_SDK_VERSION = '1.0.14';
 export const COPILOT_CLI_VERSION = '1.0.85';
 export const COPILOT_PROTOCOL_VERSION = 3;
 
-const SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)(?:[-+][A-Za-z0-9.-]+)?$/;
+const SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)(?:-([A-Za-z0-9.-]+))?(?:\+[A-Za-z0-9.-]+)?$/;
 
 export function isCompatibleSemver(actual: unknown, minimum: string): boolean {
   if (typeof actual !== 'string') return false;
@@ -17,9 +17,14 @@ export function isCompatibleSemver(actual: unknown, minimum: string): boolean {
   if (!aMatch || !mMatch) return false;
   const [aMaj, aMin, aPat] = [Number(aMatch[1]), Number(aMatch[2]), Number(aMatch[3])];
   const [mMaj, mMin, mPat] = [Number(mMatch[1]), Number(mMatch[2]), Number(mMatch[3])];
+  const aPre = aMatch[4];
+  const mPre = mMatch[4];
   if (aMaj !== mMaj) return false;
   if (aMin !== mMin) return aMin > mMin;
-  return aPat >= mPat;
+  if (aPat !== mPat) return aPat > mPat;
+  // Per SemVer 2.0, a prerelease (e.g. 1.0.85-alpha.1) has lower precedence than the stable release (1.0.85).
+  if (aPre && !mPre) return false;
+  return true;
 }
 
 export function isCompatibleCopilotCliVersion(version: unknown): boolean {

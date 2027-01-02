@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { Hono } from 'hono';
 import { FederationNotebookMountStore } from './notebooks.js';
+import { registerNotebookMemberRoutes } from './notebook-member-http.js';
 import {
   FEDERATED_NOTEBOOK_RESOURCE_PREFIX,
   parseFederatedNotebookResourceId,
@@ -93,6 +95,29 @@ test('proxyFederatedNotebookAgentRead/Write enforce archive gate, revision CAS, 
     const writeOk = await proxyFederatedNotebookAgentWrite(deps, PEER.actor, resourceId, { text: 'Updated', expectedRevision: 3, policyVersion: 1 }, sig);
     assert.equal(writeOk.status, 200);
     assert.equal(text, 'Updated');
+
+    // Verify the live HTTP member routes wire proxyFederatedNotebookAgentRead/Write end-to-end.
+    const app = new Hono();
+    registerNotebookMemberRoutes(app, {
+      getActor: () => PEER.actor,
+      check: async () => undefined,
+      notebookMounts: mounts,
+      dispatch: deps.dispatch,
+      peers: [],
+    });
+    const httpRead = await app.request(`/notebook-mounts/${mountId}/agent?area=hot&start=0&limit=7`);
+    assert.equal(httpRead.status, 200);
+    const httpReadBody = await httpRead.json() as { text: string; area: string };
+    assert.equal(httpReadBody.text, 'Updated');
+    assert.equal(httpReadBody.area, 'hot');
+
+    const httpWrite = await app.request(`/notebook-mounts/${mountId}/agent`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text: 'Via HTTP', expectedRevision: 3, policyVersion: 1 }),
+    });
+    assert.equal(httpWrite.status, 200);
+    assert.equal(text, 'Via HTTP');
   } finally {
     db.close();
   }

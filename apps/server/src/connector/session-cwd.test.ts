@@ -36,6 +36,10 @@ test('resolveSafeRequestedCwd blocks protected directories, enforces workspace b
     assert.throws(() => resolveSafeRequestedCwd(join(root, 'missing'), workspace, [home], { strict: true }));
     assert.equal(resolveSafeRequestedCwd(sub, workspace, [home], { mustBeWithin: workspace }), sub);
     assert.throws(() => resolveSafeRequestedCwd(project, workspace, [home], { strict: true, mustBeWithin: workspace }));
+    if (process.platform === 'darwin' || process.platform === 'win32') {
+      const upperHome = home.toUpperCase();
+      assert.throws(() => resolveSafeRequestedCwd(home, workspace, [upperHome], { strict: true }));
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

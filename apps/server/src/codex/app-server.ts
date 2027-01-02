@@ -371,6 +371,17 @@ export class CodexAppServer {
   private cwdForThread(threadId: string): string {
     return this.threadCwds.get(threadId) ?? this.options.defaultCwd;
   }
+  private noteThreadCwd(threadId: string, rawCwd: unknown): string | undefined {
+    if (typeof rawCwd !== 'string' || !path.isAbsolute(rawCwd) || rawCwd.length > 4096 || /[\x00-\x1f\x7f]/.test(rawCwd)) {
+      return this.threadCwds.get(threadId);
+    }
+    if (rawCwd !== this.options.defaultCwd) {
+      this.threadCwds.set(threadId, rawCwd);
+      return rawCwd;
+    }
+    this.threadCwds.delete(threadId);
+    return undefined;
+  }
   private threadModelOverrides = new Map<string, string>();
   private threadEfforts = new Map<string, string>();
   private threadsWithStickyEffort = new Set<string>();
@@ -3412,6 +3423,7 @@ export class CodexAppServer {
     this.threadModelOverrides.delete(threadId);
     this.threadEfforts.delete(threadId);
     this.threadsWithStickyEffort.delete(threadId);
+    this.threadCwds.delete(threadId);
     this.nativeActivityVersions.delete(threadId);
     this.projectionVersions.delete(sessionKey);
     this.displayHistory.delete(sessionKey);
@@ -3541,6 +3553,7 @@ export class CodexAppServer {
     if (connectionId !== this.connectionId) throw new Error('Codex session list connection changed');
     const model = this.threadModelOverrides.get(threadId) ?? this.threadModels.get(threadId);
     if (model !== undefined) this.threadModels.set(threadId, model);
+    const restoredCwd = this.noteThreadCwd(threadId, thread?.cwd);
     const current = this.options.store.getSession(sessionKey);
     this.options.store.upsertSession(this.session(sessionKey, {
       ...current,
@@ -3549,6 +3562,7 @@ export class CodexAppServer {
       lastActiveAt: updatedAt,
       ...(model !== undefined ? { model } : {}),
       ...(modelProvider ? { modelProvider } : {}),
+      ...(restoredCwd ? { cwd: restoredCwd } : {}),
     }));
   }
 
@@ -3921,6 +3935,7 @@ export class CodexAppServer {
     if (!id) return;
     if (thread.historyMode === 'paginated') this.paginatedThreadIds.add(id);
     else if (typeof thread.historyMode === 'string') this.paginatedThreadIds.delete(id);
+    this.noteThreadCwd(id, thread.cwd);
   }
 
   private async readThreadWithTurns(

@@ -79,7 +79,10 @@ export type Management = {
     >;
   } | undefined;
   offerSession?(binding: string, sessionKey: string, hours: number,
-    options?: { alias?: string; allowParticipation?: boolean }): { id: string; alias: string } | undefined;
+    options?: { alias?: string; allowParticipation?: boolean; reshare?: { allowReshare?: boolean; maxHops?: number } }): { id: string; alias: string } | undefined;
+  offerMountReshare?(ownerActor: Principal, binding: string, mountId: string, hours: number,
+    options?: { alias?: string; allowParticipation?: boolean; allowReshare?: boolean; maxHops?: number }):
+    { id: string; alias: string; hopChain: string[]; maxHops: number; expires: number } | undefined;
   offer(binding: string, alias: string, hours: number): string | undefined;
   revoke(binding: string, id: string): boolean;
   addRecipientPairing?(input: {
@@ -436,11 +439,41 @@ export function memberHttp(issuer: string, requests: Pick<AsyncHubMemberRequests
     if (!data || typeof data.sessionKey !== 'string' || typeof data.hours !== 'number' || !ALLOWED_SHARE_HOURS.has(data.hours)) return c.body(null, 400);
     await checks.get(c.req)!();
     c.req.raw.signal.throwIfAborted();
+    const reshareInput = data.reshare && typeof data.reshare === 'object' && !Array.isArray(data.reshare)
+      ? data.reshare as { allowReshare?: unknown; maxHops?: unknown }
+      : undefined;
     const offered = management!.offerSession?.(binding, data.sessionKey, data.hours, {
       ...(typeof data.alias === 'string' && data.alias.trim() ? { alias: data.alias.trim() } : {}),
       allowParticipation: data.allowParticipation === true,
+      ...(reshareInput?.allowReshare === true
+        ? {
+            reshare: {
+              allowReshare: true,
+              ...(typeof reshareInput.maxHops === 'number' && Number.isSafeInteger(reshareInput.maxHops)
+                ? { maxHops: reshareInput.maxHops }
+                : {}),
+            },
+          }
+        : {}),
     });
     return offered ? c.json(offered, 201) : c.notFound();
+  });
+  app.post('/sharing/:binding/reshare', bodyLimit({ maxSize: 8192 }), async c => {
+    if (!management!.offerMountReshare) return c.notFound();
+    const binding = c.req.param('binding');
+    const actor = scoped.get(c.req)!;
+    const data = await c.req.json().catch(() => null);
+    if (!data || typeof data.mountId !== 'string' || !/^[a-f0-9-]{36}$/.test(data.mountId)
+      || typeof data.hours !== 'number' || !ALLOWED_SHARE_HOURS.has(data.hours)) return c.body(null, 400);
+    await checks.get(c.req)!();
+    c.req.raw.signal.throwIfAborted();
+    const offered = management!.offerMountReshare(actor, binding, data.mountId, data.hours, {
+      ...(typeof data.alias === 'string' && data.alias.trim() ? { alias: data.alias.trim() } : {}),
+      allowParticipation: data.allowParticipation === true,
+      allowReshare: data.allowReshare === true,
+      ...(typeof data.maxHops === 'number' && Number.isSafeInteger(data.maxHops) ? { maxHops: data.maxHops } : {}),
+    });
+    return offered ? c.json(offered, 201) : c.json({ error: 'Reshare denied or mount unavailable' }, 403);
   });
   app.post('/sharing/pairing/recipients', bodyLimit({ maxSize: 65536 }), async c => {
     if (!management!.addRecipientPairing) return c.notFound();

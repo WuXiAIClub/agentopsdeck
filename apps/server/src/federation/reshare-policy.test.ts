@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import { PublishedSessions } from './deck-reader.js';
 import { isAllowedHubProxyPath } from './hub-proxy-path.js';
 import { Invitations, type Recipient } from './invitations.js';
+import { publisherHttp, receiverHttp } from './invitation-http.js';
 import { MountStore } from './mount-store.js';
+import { ReadAuthority } from './read-authority.js';
 import { FederationAuditLog } from './audit.js';
 import {
   MAX_FEDERATION_HOPS,
@@ -148,6 +150,10 @@ test('stores persist reshare policy, mount provenance, mount publication source,
     const mountId = mounts.attach(peer.actor, peer.binding, id, { nodeId: NODE, kind: 'session', alias: 'xiaoma-ios' });
     mounts.recordProvenance(mountId, policy);
     assert.deepEqual(mounts.provenance(mountId)?.hopChain, ['hub-85']);
+    const byMount = mounts.sourcesByMountId(mountId);
+    assert.equal(byMount.length, 1);
+    assert.equal(byMount[0]?.grantId, id);
+    assert.deepEqual(byMount[0]?.actor, peer.actor);
 
     const published = new PublishedSessions(db);
     published.publishMount(peer.binding, 'xiaoma-relay', mountId);
@@ -169,5 +175,49 @@ test('stores persist reshare policy, mount provenance, mount publication source,
     assert.deepEqual(audit.recent({ limit: 1 })[0]?.hopChain, ['hub-85', 'hub-58']);
   } finally {
     db.close();
+  }
+});
+
+test('publisherHttp/receiverHttp transmit and persist reshare provenance on accept', async () => {
+  const pubDb = new DatabaseSync(':memory:');
+  const recvDb = new DatabaseSync(':memory:');
+  try {
+    const peer: Recipient = {
+      binding: { nodeId: NODE, hubId: 'hub-58', bindingId: 'pair-58' },
+      actor: { issuer: 'hub-58', subject: 'relay' },
+    };
+    const owner = new ReadAuthority(pubDb, NODE);
+    owner.bind(peer.binding);
+    const invites = new Invitations(pubDb);
+    const deadline = Date.now() + 3_600_000;
+    const grantId = invites.offer(peer, 'xiaoma-ios', deadline, {
+      allowReshare: true,
+      maxHops: 1,
+      originHubId: 'hub-85',
+      originNodeId: NODE,
+      hopChain: ['hub-85'],
+      maxScope: 'read_only',
+      upstreamExpires: deadline,
+    });
+    const pubApp = publisherHttp(invites, owner, async () => peer, () => deadline);
+    const mounts = new MountStore(recvDb, 'hub-58');
+    const recvApp = receiverHttp(
+      mounts,
+      async () => peer,
+      async (_peer, path, signal) => pubApp.request(path, { method: 'POST', signal }),
+    );
+    const acceptRes = await recvApp.request(`/invitations/${grantId}/accept`, { method: 'POST' });
+    assert.equal(acceptRes.status, 200);
+    const { mountId } = await acceptRes.json() as { mountId: string };
+    const prov = mounts.provenance(mountId);
+    assert.ok(prov);
+    assert.equal(prov.allowReshare, true);
+    assert.equal(prov.maxHops, 1);
+    assert.equal(prov.originHubId, 'hub-85');
+    assert.deepEqual(prov.hopChain, ['hub-85']);
+    assert.equal(mounts.sourcesByMountId(mountId)[0]?.grantId, grantId);
+  } finally {
+    pubDb.close();
+    recvDb.close();
   }
 });

@@ -1417,7 +1417,22 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
     return allSessions.find((session) => session.sessionKey === selectedKey) ?? selectedSessionSnapshotsRef.current[selectedKey];
   }, [allSessions, selectedKey]);
   const now = useTicker(60_000);
+  const [pendingFederatedNotebookMountId, setPendingFederatedNotebookMountId] = useState<string | undefined>();
   useHotSessionPreload({ sessions: allSessions, activeSessionKey: selectedKey, openSessionKeys: openPaneList, mobile: false, initialMessageLimit: MESSAGE_DESKTOP_INITIAL_LOAD_LIMIT });
+
+  useEffect(() => {
+    const onOpenFedNotebook = (event: Event) => {
+      const mountId = (event as CustomEvent<{ mountId?: string }>).detail?.mountId;
+      if (typeof mountId !== 'string' || !mountId) return;
+      setPendingFederatedNotebookMountId(mountId);
+      setSettingsOverlayOpen(false);
+      setTabState('notebooks');
+      setSelectedKey(undefined);
+      writeHashRoute({ tab: 'notebooks' });
+    };
+    window.addEventListener('aod:open-federated-notebook', onOpenFedNotebook);
+    return () => window.removeEventListener('aod:open-federated-notebook', onOpenFedNotebook);
+  }, [setSelectedKey]);
 
   function setTab(nextTab: Tab) {
     if (nextTab === 'settings') {
@@ -2084,7 +2099,14 @@ function DesktopWorkspace({ viewportWidth }: { viewportWidth: number }) {
       /> : null}
       {tab !== 'sessions' ? <div className="aod-non-session-stage h-full overflow-auto rounded-[2rem] border border-white/70 bg-white/62 p-5">
         {tab === 'dashboard' ? <AnalyticsDashboardPage sessions={sessionsState} agents={agents} gateway={gateway} onOpenManagement={() => setTab('gateway')} /> : null}
-        {tab === 'notebooks' ? <NotebooksPage sessions={allSessions} onOpenSession={selectSession} /> : null}
+        {tab === 'notebooks' ? (
+          <NotebooksPage
+            sessions={allSessions}
+            onOpenSession={selectSession}
+            initialFederatedMountId={pendingFederatedNotebookMountId}
+            onConsumedFederatedMountId={() => setPendingFederatedNotebookMountId(undefined)}
+          />
+        ) : null}
         {tab === 'agents' ? <AgentsPage agents={agents} sessions={sessionsState} selectedAgentId={selectedAgentId} onSelectAgent={setSelectedAgentId} onOpenSession={selectSession} /> : null}
         {tab === 'channels' ? <ChannelsPage sessions={sessionsState} onOpenSession={selectSession} /> : null}
         {(tab === 'gateway' || tab === 'users') ? (
@@ -3807,6 +3829,21 @@ function MobileApp() {
   const [error, setError] = useState<string>();
   const [creatingSession, setCreatingSession] = useState(false);
   const [newSessionGroupId, setNewSessionGroupId] = useState('');
+  const [pendingFederatedNotebookMountId, setPendingFederatedNotebookMountId] = useState<string | undefined>();
+  useEffect(() => {
+    const onOpenFedNotebook = (event: Event) => {
+      const mountId = (event as CustomEvent<{ mountId?: string }>).detail?.mountId;
+      if (typeof mountId !== 'string' || !mountId) return;
+      setPendingFederatedNotebookMountId(mountId);
+      setSettingsOverlayOpen(false);
+      selectedKeyRef.current = undefined;
+      setSelectedState(undefined);
+      setTabState('notebooks');
+      writeHashRoute({ tab: 'notebooks' });
+    };
+    window.addEventListener('aod:open-federated-notebook', onOpenFedNotebook);
+    return () => window.removeEventListener('aod:open-federated-notebook', onOpenFedNotebook);
+  }, []);
   const messageLimitRef = useRef(MESSAGE_MOBILE_INITIAL_LOAD_LIMIT);
   const sessionsRevisionRef = useRef<string | undefined>(sessionsState.revision);
   // Cache-write dedup only; rendered revision belongs to messageState.items.
@@ -4249,7 +4286,14 @@ function MobileApp() {
 
         <section className="space-y-4">
           {tab === 'dashboard' ? <AnalyticsDashboardPage sessions={sessionsState} agents={agents} gateway={gateway} onOpenManagement={() => setTab('gateway')} /> : null}
-          {tab === 'notebooks' ? <NotebooksPage sessions={homeSessions} onOpenSession={setSelected} /> : null}
+          {tab === 'notebooks' ? (
+            <NotebooksPage
+              sessions={homeSessions}
+              onOpenSession={setSelected}
+              initialFederatedMountId={pendingFederatedNotebookMountId}
+              onConsumedFederatedMountId={() => setPendingFederatedNotebookMountId(undefined)}
+            />
+          ) : null}
           {tab === 'sessions' ? <SessionsPage state={sessionsState} agents={agents} {...(gateway ? { gateway } : {})} creating={creatingSession} newGroupId={newSessionGroupId} onOpen={setSelected} onRenamed={applyRenamedSession} onCreate={(target, title) => {
             setNewSessionGroupId(target.groupId);
             return createSession(target, title);
