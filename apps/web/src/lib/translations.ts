@@ -4204,6 +4204,10 @@ export const chinese = {
   "Collapse code previews": "收起全部代码预览",
   "Expand code previews": "展开全部代码预览",
   "{count} lines": "{count} 行",
+  "Session icon": "会话图标",
+  "Emoji…": "输入 Emoji…",
+  "Custom emoji icon": "自定义 Emoji 图标",
+  "Default icon": "默认图标",
 } as const;
 
 export type TranslationKey = keyof typeof chinese;

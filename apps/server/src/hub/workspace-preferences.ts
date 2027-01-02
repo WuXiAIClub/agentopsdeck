@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { validSessionTags, type WorkspacePreferences } from '@agentopsdeck/shared';
+import { validSessionIcon, validSessionTags, type WorkspacePreferences } from '@agentopsdeck/shared';
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const keys = (value: Record<string, unknown>, allowed: string[]) => Object.keys(value).every(key => allowed.includes(key));
 function parse(input: unknown): WorkspacePreferences {
@@ -19,8 +19,9 @@ function parse(input: unknown): WorkspacePreferences {
   }
   const sessions: WorkspacePreferences['sessions'] = {};
   for (const [key, style] of Object.entries(input.sessions)) {
-    if (!key || key.length > 1024 || ['__proto__', 'constructor', 'prototype'].includes(key) || !record(style) || !keys(style, ['color', 'groupId', 'order', 'tags'])
+    if (!key || key.length > 1024 || ['__proto__', 'constructor', 'prototype'].includes(key) || !record(style) || !keys(style, ['color', 'icon', 'groupId', 'order', 'tags'])
       || (style.tags !== undefined && !validSessionTags(style.tags))
+      || (style.icon !== undefined && !validSessionIcon(style.icon))
       || (style.color !== undefined && (typeof style.color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(style.color)))
       || (style.groupId !== undefined && (typeof style.groupId !== 'string' || !ids.has(style.groupId)))
       || (style.order !== undefined && (typeof style.order !== 'number' || !Number.isInteger(style.order) || style.order < 0 || style.order > 1_000_000))) return invalid();

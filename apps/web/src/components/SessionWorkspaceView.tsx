@@ -384,7 +384,7 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
     // parent, so use the physical workspace boundary for its context menu.
     const context = (event: MouseEvent) => {
       const target = event.target;
-      if (!(target instanceof Element) || event.defaultPrevented || target.closest('.os-desktop-shell, input, textarea, select, [contenteditable]:not([contenteditable="false"]), a, .workspace-task-card, .workspace-session-hub-list, .workspace-terminal')) return;
+      if (!(target instanceof Element) || event.defaultPrevented || target.closest('.os-desktop-shell, input, textarea, select, [contenteditable]:not([contenteditable="false"]), a, .workspace-task-card, .workspace-session-hub-list, .workspace-session-hub-stage, .desktop-session-frame, .workspace-terminal')) return;
       // A selection elsewhere must not disable the entire workspace's menu.
       // Keep the browser's copy menu only when right-clicking selected content.
       const selection = window.getSelection();
@@ -990,6 +990,9 @@ function SessionWorkspace({ selected, selectedKey, sessions, dismissed, sourceSt
     return () => { if (notebookWorkspace.placement.current === handler) notebookWorkspace.placement.current = undefined; };
   });
   function cardPlacement(event: DragEvent<HTMLDivElement>, commit = false) {
+    // Allow internal sidebar reordering/grouping D&D to run unimpeded while still
+    // letting users drag a session out onto the workspace canvas to pop it out.
+    if (event.target instanceof Element && event.target.closest('.workspace-session-hub-list')) return;
     const card = currentSessionCardDrag(), bounds = surface.current?.getBoundingClientRect();
     if (!card || !bounds || !event.dataTransfer.types.includes(sessionCardDragType)) return;
     // Capture prevents card drops leaking into an editor's file-attachment handler.
