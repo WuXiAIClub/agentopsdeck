@@ -1,9 +1,10 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
-import { cp, mkdir, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { delimiter, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
+import { isCompatibleCopilotCliVersion, isCompatibleCopilotSdkVersion } from '../copilot/dispatch-adapter.js';
 import { filteredCommandEnv } from './self-update.js';
 
 const execFileAsync = promisify(execFile);
@@ -74,6 +75,26 @@ function defaultRunner(
   }).then(({ stdout, stderr }) => ({ stdout: String(stdout), stderr: String(stderr) }));
 }
 
+export function resolveBinaryOnPath(
+  command: string | undefined,
+  envPath: string | undefined = process.env.PATH,
+  fileExists: (candidate: string) => boolean = existsSync,
+): string | undefined {
+  if (!command || !command.trim()) return undefined;
+  const trimmed = command.trim();
+  if (trimmed.includes('/') || trimmed.includes('\\')) return trimmed;
+  if (!envPath) return trimmed;
+  const exts = process.platform === 'win32' ? ['', '.cmd', '.exe', '.bat'] : [''];
+  for (const dir of envPath.split(delimiter)) {
+    if (!dir) continue;
+    for (const ext of exts) {
+      const candidate = join(dir, trimmed + ext);
+      if (fileExists(candidate)) return candidate;
+    }
+  }
+  return trimmed;
+}
+
 export function detectRuntimeInstallMethod(
   runtime: RuntimeCliId,
   path: string | undefined,
@@ -82,9 +103,11 @@ export function detectRuntimeInstallMethod(
   if (!path) return 'missing';
   if (runtime === 'ghcp') return 'sdk';
   if (runtime === 'agy') return 'builtin';
-  let resolved = path;
+  const located = resolveBinaryOnPath(path);
+  if (!located) return 'missing';
+  let resolved = located;
   try {
-    resolved = resolveRealPath(path);
+    resolved = resolveRealPath(located);
   } catch {
     return 'missing';
   }
@@ -139,6 +162,9 @@ export class RuntimeCliUpdateService {
   private readonly resolveRealPath: (p: string) => string;
   private readonly nowFn: () => number;
   private readonly updating = new Set<RuntimeCliId>();
+  private readonly lastScheduledAttempt = new Map<RuntimeCliId, number>();
+  private schedulerTimer: ReturnType<typeof setInterval> | undefined;
+  private closed = false;
   private state: PersistedState = { runtimes: {} };
 
   constructor(private readonly hooks: RuntimeCliUpdateHooks) {
@@ -147,6 +173,43 @@ export class RuntimeCliUpdateService {
     this.resolveRealPath = hooks.resolveRealPath ?? realpathSync;
     this.nowFn = hooks.now ?? Date.now;
     this.load();
+  }
+
+  startScheduler(checkEveryMs = 15 * 60_000): void {
+    if (this.closed || this.schedulerTimer) return;
+    this.schedulerTimer = setInterval(() => {
+      if (this.closed) return;
+      void this.runScheduledTick().catch(() => undefined);
+    }, checkEveryMs);
+    this.schedulerTimer.unref?.();
+  }
+
+  async runScheduledTick(): Promise<RuntimeCliStatus[]> {
+    if (this.closed) return [];
+    const results: RuntimeCliStatus[] = [];
+    const now = this.nowFn();
+    for (const runtime of RUNTIME_IDS) {
+      if (this.closed) break;
+      const status = this.entry(runtime);
+      if (!status.schedule.enabled) continue;
+      if (status.installMethod === 'missing' || status.installMethod === 'manual') continue;
+      const intervalMs = status.schedule.intervalHours * 3_600_000;
+      const lastUpdated = status.lastUpdatedAt ?? 0;
+      const lastAttempt = this.lastScheduledAttempt.get(runtime) ?? 0;
+      const retryBackoffMs = Math.min(3_600_000, intervalMs);
+      if (now - lastUpdated < intervalMs || now - lastAttempt < retryBackoffMs) continue;
+      this.lastScheduledAttempt.set(runtime, now);
+      results.push(await this.apply(runtime));
+    }
+    return results;
+  }
+
+  close(): void {
+    this.closed = true;
+    if (this.schedulerTimer) {
+      clearInterval(this.schedulerTimer);
+      this.schedulerTimer = undefined;
+    }
   }
 
   private load() {
@@ -298,15 +361,59 @@ export class RuntimeCliUpdateService {
     }
     const parent = dirname(sdkDir);
     const id = randomUUID();
+    const installDir = join(parent, `.copilot-sdk-install-${id}`);
     const stagingDir = join(parent, `.copilot-sdk-staging-${id}`);
     const backupDir = join(parent, `.copilot-sdk-backup-${id}`);
     try {
-      await cp(sdkDir, stagingDir, { recursive: true });
-      await this.runner('npm', ['install', '--no-save', '@github/copilot-sdk@latest'], {
+      await mkdir(installDir, { recursive: true, mode: 0o700 });
+      await writeFile(join(installDir, 'package.json'), '{"name":"aod-copilot-sdk-staging","private":true}\n', { encoding: 'utf8', mode: 0o600 });
+      await this.runner('npm', ['install', '--no-save', '--no-audit', '--no-fund', '@github/copilot-sdk@latest'], {
         env,
         timeoutMs: 180_000,
-        cwd: stagingDir,
+        cwd: installDir,
       });
+      const installedPkg = join(installDir, 'node_modules', '@github', 'copilot-sdk');
+      if (existsSync(join(installedPkg, 'package.json'))) {
+        await cp(installedPkg, stagingDir, { recursive: true, dereference: true });
+        // Preserve transitive runtime dependencies alongside the package when installed by npm.
+        const installNodeModules = join(installDir, 'node_modules');
+        const stagedNodeModules = join(stagingDir, 'node_modules');
+        if (existsSync(installNodeModules) && !existsSync(stagedNodeModules)) {
+          await cp(installNodeModules, stagedNodeModules, { recursive: true, dereference: true });
+          await rm(join(stagedNodeModules, '@github', 'copilot-sdk'), { recursive: true, force: true }).catch(() => undefined);
+        }
+        // Stamp copilotCliVersion from the bundled @github/copilot package if missing on the SDK manifest.
+        const stagedManifestPath = join(stagingDir, 'package.json');
+        const manifest = JSON.parse(await readFile(stagedManifestPath, 'utf8')) as Record<string, unknown>;
+        if (typeof manifest.copilotCliVersion !== 'string') {
+          const cliPkgPath = join(installNodeModules, '@github', 'copilot', 'package.json');
+          if (existsSync(cliPkgPath)) {
+            const cliManifest = JSON.parse(await readFile(cliPkgPath, 'utf8')) as { version?: unknown };
+            if (typeof cliManifest.version === 'string') {
+              manifest.copilotCliVersion = cliManifest.version;
+              await writeFile(stagedManifestPath, `${JSON.stringify(manifest, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
+            }
+          }
+        }
+        if (
+          manifest.name !== '@github/copilot-sdk'
+          || !isCompatibleCopilotSdkVersion(manifest.version)
+          || (typeof manifest.copilotCliVersion === 'string' && !isCompatibleCopilotCliVersion(manifest.copilotCliVersion))
+          || !existsSync(join(stagingDir, 'dist', 'index.js'))
+        ) {
+          current.lastResult = 'failed';
+          current.lastMessage = 'Staged Copilot SDK failed manifest compatibility validation';
+          return;
+        }
+      } else if (existsSync(join(installDir, 'package.json'))) {
+        // Fallback for custom runners that populate cwd directly.
+        await cp(installDir, stagingDir, { recursive: true });
+      } else {
+        current.lastResult = 'failed';
+        current.lastMessage = 'Copilot SDK install produced no package';
+        return;
+      }
+
       await rename(sdkDir, backupDir);
       await rename(stagingDir, sdkDir);
       const verification = this.hooks.verifyRuntime
@@ -323,6 +430,8 @@ export class RuntimeCliUpdateService {
       await rm(backupDir, { recursive: true, force: true }).catch(() => undefined);
       current.lastResult = 'ok';
       current.lastUpdatedAt = this.nowFn();
+      const updatedManifest = JSON.parse(await readFile(join(sdkDir, 'package.json'), 'utf8').catch(() => '{}')) as { version?: unknown };
+      if (typeof updatedManifest.version === 'string') current.currentVersion = updatedManifest.version;
       current.lastMessage = 'Updated Copilot SDK via staged atomic swap';
     } catch (error) {
       if (existsSync(backupDir) && !existsSync(sdkDir)) {
@@ -333,6 +442,7 @@ export class RuntimeCliUpdateService {
       }
       current.lastMessage = error instanceof Error ? error.message.slice(0, 200) : 'Copilot SDK update failed';
     } finally {
+      await rm(installDir, { recursive: true, force: true }).catch(() => undefined);
       await rm(stagingDir, { recursive: true, force: true }).catch(() => undefined);
     }
   }

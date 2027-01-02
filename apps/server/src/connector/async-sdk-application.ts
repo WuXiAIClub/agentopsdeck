@@ -4,6 +4,7 @@ import { createAsyncClaudeConnectorRuntime, type AsyncClaudeOwnedOptions, type A
 import { createAsyncCopilotConnectorRuntime, type AsyncCopilotOwnedOptions, type AsyncCopilotOwnedPorts } from '../copilot/async-owned-runtime.js';
 import { createAsyncAntigravityConnectorRuntime, type AsyncAntigravityOwnedOptions, type AsyncAntigravityOwnedPorts } from '../antigravity/sdk-runtime.js';
 import { createAntigravityModelsReader } from '../antigravity/models.js';
+import { AntigravityBurnRateTracker } from '../antigravity/burn-rate-tracker.js';
 import { AntigravityWeeklyQuotaGuard } from '../antigravity/quota-guard.js';
 import { AntigravitySessionQuotaBudgetStore, antigravitySessionQuotaBudgetFilePath } from '../antigravity/session-quota-budget.js';
 import type { DeckStore } from '../projection/deck-store.js';
@@ -86,6 +87,7 @@ export class AsyncSdkApplication {
   readonly copilot: Runtime | undefined;
   readonly antigravity: Runtime | undefined;
   readonly antigravityQuotaGuard: AntigravityWeeklyQuotaGuard | undefined;
+  readonly antigravityBurnTracker: AntigravityBurnRateTracker | undefined;
   readonly antigravitySessionQuotaBudget: AntigravitySessionQuotaBudgetStore | undefined;
   readonly http: AsyncSdkApplicationHttp & { sdkMessages: { messages: Pick<AsyncSdkMessages, 'sendPhysical' | 'readReceiptPhysical' | 'readSendReceiptPhysical'>;
     stopPhysical: NonNullable<ApplicationStopParticipants['sdk']>['stopPhysical']; status: AsyncSdkStatus };
@@ -117,6 +119,13 @@ export class AsyncSdkApplication {
     this.antigravityQuotaGuard = options.antigravity
       ? new AntigravityWeeklyQuotaGuard({ config: structuredClone(options.antigravity) })
       : undefined;
+    this.antigravityBurnTracker = options.antigravity
+      ? new AntigravityBurnRateTracker({ homeDirectory: options.antigravity.homeDirectory })
+      : undefined;
+    if (this.antigravityBurnTracker && this.antigravityQuotaGuard) {
+      const guard = this.antigravityQuotaGuard;
+      this.antigravityBurnTracker.startBackgroundSampling(() => guard.readUsageAndSnapshot().then(r => r.usage));
+    }
     this.antigravitySessionQuotaBudget = options.antigravity
       ? new AntigravitySessionQuotaBudgetStore(antigravitySessionQuotaBudgetFilePath(options.antigravity))
       : undefined;
@@ -125,6 +134,7 @@ export class AsyncSdkApplication {
       ...(options.changed ? { changed: options.changed } : {}),
       ...(options.turnContext ? { turnContext: options.turnContext } : {}),
       ...(this.antigravityQuotaGuard ? { quotaGuard: this.antigravityQuotaGuard } : {}),
+      ...(this.antigravityBurnTracker ? { burnTracker: this.antigravityBurnTracker } : {}),
       ...(this.antigravitySessionQuotaBudget ? { sessionQuotaBudget: this.antigravitySessionQuotaBudget } : {}),
       config: structuredClone(options.antigravity),
     }, ports.antigravity) : undefined;
@@ -290,6 +300,7 @@ export class AsyncSdkApplication {
   close(): Promise<void> {
     if (this.closing) return this.closing;
     this.closed = true;
+    this.antigravityBurnTracker?.close();
     this.antigravityQuotaGuard?.close();
     this.interactions.freeze();
     const history = this.history.close();

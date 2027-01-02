@@ -95,11 +95,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 164
+            "line": 173
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 476
+            "line": 485
           }
         ],
         "x-aod-raw-path": "/api/antigravity/quota-guard",
@@ -121,11 +121,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 173
+            "line": 182
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 477
+            "line": 486
           }
         ],
         "x-aod-raw-path": "/api/antigravity/quota-guard",
@@ -149,11 +149,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 190
+            "line": 199
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 476
+            "line": 485
           }
         ],
         "x-aod-raw-path": "/api/antigravity/session-quota-budget",
@@ -175,11 +175,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 198
+            "line": 207
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 478
+            "line": 487
           }
         ],
         "x-aod-raw-path": "/api/antigravity/session-quota-budget",
@@ -203,11 +203,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 157
+            "line": 165
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 476
+            "line": 485
           }
         ],
         "x-aod-raw-path": "/api/antigravity/usage",
@@ -541,7 +541,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 476
+            "line": 485
           },
           {
             "file": "apps/server/src/routes/system.ts",
@@ -602,11 +602,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1543
+            "line": 1558
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1559
+            "line": 1574
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/agents/:agentId/sessions",
@@ -630,7 +630,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1535
+            "line": 1550
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/agents/antigravity/sessions",
@@ -654,7 +654,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1535
+            "line": 1550
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/agents/claude-code/sessions",
@@ -678,7 +678,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1535
+            "line": 1550
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/agents/ghcp/sessions",
@@ -748,11 +748,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 904
+            "line": 1013
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 796
+            "line": 811
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/antigravity/quota-guard",
@@ -774,11 +774,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 927
+            "line": 1036
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 810
+            "line": 825
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/antigravity/quota-guard",
@@ -802,11 +802,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 1019
+            "line": 1128
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 872
+            "line": 887
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/antigravity/quota-wait/cancel",
@@ -830,11 +830,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 966
+            "line": 1075
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 833
+            "line": 848
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/antigravity/session-quota-budget",
@@ -856,11 +856,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 985
+            "line": 1094
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 843
+            "line": 858
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/antigravity/session-quota-budget",
@@ -884,11 +884,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 880
+            "line": 988
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 781
+            "line": 796
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/antigravity/usage",
@@ -912,11 +912,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 532
+            "line": 560
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 551
+            "line": 567
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/capabilities",
@@ -1186,11 +1186,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 580
+            "line": 608
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 584
+            "line": 600
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/gateway/model-set",
@@ -1214,11 +1214,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 812
+            "line": 920
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 688
+            "line": 704
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/gateway/model-set/reconcile",
@@ -1242,11 +1242,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 512
+            "line": 540
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 533
+            "line": 549
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/health",
@@ -1274,7 +1274,7 @@
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 399
+            "line": 400
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/identity",
@@ -1298,11 +1298,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 477
+            "line": 505
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 496
+            "line": 512
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/info",
@@ -1444,11 +1444,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 857
+            "line": 965
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 743
+            "line": 758
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/models/:runtime",
@@ -1471,8 +1471,12 @@
         },
         "x-aod-sources": [
           {
+            "file": "apps/server/src/connector/async-connector-surface.ts",
+            "line": 874
+          },
+          {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 469
+            "line": 485
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/runtime-updates/apply",
@@ -1495,8 +1499,12 @@
         },
         "x-aod-sources": [
           {
+            "file": "apps/server/src/connector/async-connector-surface.ts",
+            "line": 855
+          },
+          {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 460
+            "line": 476
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/runtime-updates/check",
@@ -1519,8 +1527,12 @@
         },
         "x-aod-sources": [
           {
+            "file": "apps/server/src/connector/async-connector-surface.ts",
+            "line": 918
+          },
+          {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 493
+            "line": 509
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/runtime-updates/schedule",
@@ -1541,8 +1553,12 @@
         },
         "x-aod-sources": [
           {
+            "file": "apps/server/src/connector/async-connector-surface.ts",
+            "line": 919
+          },
+          {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 494
+            "line": 510
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/runtime-updates/schedule",
@@ -1565,8 +1581,12 @@
         },
         "x-aod-sources": [
           {
+            "file": "apps/server/src/connector/async-connector-surface.ts",
+            "line": 842
+          },
+          {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 454
+            "line": 470
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/runtime-updates/status",
@@ -1590,11 +1610,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 742
+            "line": 770
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 640
+            "line": 656
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/self-update/apply",
@@ -1618,11 +1638,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 668
+            "line": 696
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 597
+            "line": 613
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/self-update/check",
@@ -1646,7 +1666,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 611
+            "line": 639
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/self-update/drain",
@@ -1670,7 +1690,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 646
+            "line": 674
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/self-update/drain/cancel",
@@ -1694,11 +1714,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 777
+            "line": 805
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 664
+            "line": 680
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/self-update/restart",
@@ -1722,11 +1742,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 740
+            "line": 768
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 637
+            "line": 653
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/self-update/schedule",
@@ -1748,11 +1768,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 741
+            "line": 769
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 638
+            "line": 654
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/self-update/schedule",
@@ -1776,11 +1796,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/connector/async-connector-surface.ts",
-            "line": 594
+            "line": 622
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 590
+            "line": 606
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/self-update/status",
@@ -1918,7 +1938,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 991
+            "line": 1006
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey",
@@ -1951,7 +1971,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 956
+            "line": 971
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey/archive",
@@ -1984,7 +2004,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1307
+            "line": 1322
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey/compact",
@@ -2017,7 +2037,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1138
+            "line": 1153
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey/files",
@@ -2050,7 +2070,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1183
+            "line": 1198
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey/files/rebuild",
@@ -2091,7 +2111,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1184
+            "line": 1199
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey/files/rebuild/:jobId",
@@ -2130,7 +2150,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1185
+            "line": 1200
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey/files/rebuild/:jobId",
@@ -2270,7 +2290,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1187
+            "line": 1202
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey/messages",
@@ -2301,11 +2321,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1330
+            "line": 1345
           },
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1351
+            "line": 1366
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey/messages",
@@ -2346,7 +2366,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1245
+            "line": 1260
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey/messages/:messageId",
@@ -2428,7 +2448,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 969
+            "line": 984
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey/pin",
@@ -2461,7 +2481,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 349
+            "line": 350
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey/recovery",
@@ -2494,7 +2514,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1117
+            "line": 1132
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey/skills",
@@ -2527,7 +2547,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1037
+            "line": 1052
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey/state",
@@ -2560,7 +2580,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1050
+            "line": 1065
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey/token-usage",
@@ -2593,7 +2613,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 1050
+            "line": 1065
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/:sessionKey/token-usage/export",
@@ -2617,7 +2637,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 919
+            "line": 934
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/directory",
@@ -2641,7 +2661,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/routes/connector.ts",
-            "line": 931
+            "line": 946
           }
         ],
         "x-aod-raw-path": "/api/connector/v1/sessions/state",
@@ -4128,7 +4148,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 481
+            "line": 490
           },
           {
             "file": "apps/server/src/routes/system.ts",
@@ -4156,7 +4176,7 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 476
+            "line": 485
           },
           {
             "file": "apps/server/src/routes/system.ts",
@@ -4184,11 +4204,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 221
+            "line": 230
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 476
+            "line": 485
           }
         ],
         "x-aod-raw-path": "/api/git/accounts",
@@ -4212,11 +4232,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 224
+            "line": 233
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 476
+            "line": 485
           }
         ],
         "x-aod-raw-path": "/api/git/repo-status",
@@ -4244,7 +4264,7 @@
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 476
+            "line": 485
           },
           {
             "file": "apps/server/src/application.ts",
@@ -15336,11 +15356,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 267
+            "line": 276
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 482
+            "line": 491
           }
         ],
         "x-aod-raw-path": "/api/system/update/apply",
@@ -15364,11 +15384,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 246
+            "line": 255
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 479
+            "line": 488
           }
         ],
         "x-aod-raw-path": "/api/system/update/check",
@@ -15392,11 +15412,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 352
+            "line": 361
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 483
+            "line": 492
           }
         ],
         "x-aod-raw-path": "/api/system/update/drain",
@@ -15420,11 +15440,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 396
+            "line": 405
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 484
+            "line": 493
           }
         ],
         "x-aod-raw-path": "/api/system/update/drain/cancel",
@@ -15448,11 +15468,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 430
+            "line": 439
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 485
+            "line": 494
           }
         ],
         "x-aod-raw-path": "/api/system/update/restart",
@@ -15476,11 +15496,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 474
+            "line": 483
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 486
+            "line": 495
           }
         ],
         "x-aod-raw-path": "/api/system/update/schedule",
@@ -15502,11 +15522,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 475
+            "line": 484
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 487
+            "line": 496
           }
         ],
         "x-aod-raw-path": "/api/system/update/schedule",
@@ -15530,11 +15550,11 @@
         "x-aod-sources": [
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 239
+            "line": 248
           },
           {
             "file": "apps/server/src/application-system-reads-http.ts",
-            "line": 476
+            "line": 485
           }
         ],
         "x-aod-raw-path": "/api/system/update/status",
@@ -15635,7 +15655,7 @@
       }
     }
   },
-  "x-aod-static-registrations": 604,
+  "x-aod-static-registrations": 609,
   "x-aod-unresolved-registrations": [
     {
       "method": "patch",
