@@ -52994,8 +52994,8 @@
     },
     {
       "path": "apps/web/src/lib/federated-notebooks.test.ts",
-      "size": 5781,
-      "sha256": "77e4fff56377146455175ed5bbb9e71d8ade8d7d1179186b0e4d24a99ccce367",
+      "size": 5805,
+      "sha256": "933707480bb208d807ef6dadcc722bc4acae71d36de55ae638598e3070755e06",
       "module": "web",
       "kind": "test",
       "depth": "semantic",

@@ -121,7 +121,7 @@ test('parseFederatedNotebookSseChunk parses partial buffers cleanly', () => {
 
 test('federatedNotebooksApi sends x-agentopsdeck-recovery-scope and credentials include', async () => {
   const originalFetch = globalThis.fetch;
-  const seen: Array<{ url: string; credentials?: RequestCredentials; scope?: string | null }> = [];
+  const seen: Array<{ url: string; credentials?: RequestCredentials | undefined; scope?: string | null | undefined }> = [];
   setWorkspaceSyncScope('a'.repeat(64));
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
