@@ -297,6 +297,21 @@ const PROXY_PASSTHROUGH_HEADERS = [
 const proxyHeaderMaxLen = (name: string) => name === 'x-agentopsdeck-history-meta' ? 4096 : 1024;
 const readHeaderString = (value: string | string[] | null | undefined) =>
   typeof value === 'string' && value.length > 0 ? value : undefined;
+function isPeerCommandBodyPath(path: string): boolean {
+  return path.endsWith('/command')
+    || path.endsWith('/settings')
+    || path.endsWith('/resource-write')
+    || path.endsWith('/save')
+    || path.endsWith('/save-archive')
+    || path.endsWith('/move')
+    || path === '/creation/direct'
+    || path === '/hub-proxy';
+}
+
+export function peerPathExpectsBody(path: string): boolean {
+  return path.endsWith('/submit') || isPeerCommandBodyPath(path);
+}
+
 function method(path: string) {
   if (path === '/invitations/pending') return 'GET';
   if (path === '/notebook-invitations/pending') return 'GET';
@@ -409,8 +424,8 @@ export function peerServer(identity: PeerIdentity, routes: readonly PeerRoute[] 
       } catch { res.writeHead(404).end(); return; }
       try {
         let payload: string | undefined;
-        const isCommand = path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write') || path === '/hub-proxy';
-        const hasBody = path.endsWith('/submit') || isCommand;
+        const isCommand = isPeerCommandBodyPath(path);
+        const hasBody = peerPathExpectsBody(path);
         if (hasBody) {
           const limit = isCommand ? maxBytes : 400000;
           const chunks: Buffer[] = [];
@@ -550,8 +565,8 @@ export async function handleSignedPeerHttp(
   if (!pre.ok) {
     return new Response(null, { status: pre.status, headers: { 'cache-control': 'private, no-store' } });
   }
-  const isCommand = path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write') || path === '/hub-proxy';
-  const hasBody = path.endsWith('/submit') || isCommand;
+  const isCommand = isPeerCommandBodyPath(path);
+  const hasBody = peerPathExpectsBody(path);
   const isStream = /^\/(?:sessions|notebooks)\/[a-f0-9-]{36}\/stream(?:\?|$)/.test(path);
   let rawBody: Buffer = Buffer.alloc(0);
   if (hasBody) {
@@ -733,11 +748,11 @@ export function httpsSignedDispatch(
     const verb = method(path);
     const isStream = /^\/(?:sessions|notebooks)\/[a-f0-9-]{36}\/stream(?:\?|$)/.test(path);
     const isMedia = path.includes('/media/');
-    const expectsBody = path.endsWith('/submit') || path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write') || path.endsWith('/save') || path.endsWith('/save-archive') || path.endsWith('/move') || path === '/hub-proxy' || path === '/creation/direct';
+    const expectsBody = peerPathExpectsBody(path);
     if (expectsBody !== !!submission) throw new Error('Invalid peer payload');
     const bodyBuf = submission ? Buffer.from(JSON.stringify(submission), 'utf8') : Buffer.alloc(0);
     const timeoutMs = path === '/hub-proxy' ? 60000
-      : (path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write')) ? 15000
+      : isPeerCommandBodyPath(path) ? 15000
       : path.includes('/snapshot') ? 12000
       : 8000;
     const wirePath = PEER_RELAY_PREFIX + path;
@@ -867,10 +882,10 @@ export function peerDispatch(origin: string, identity: PeerIdentity, route: Peer
     const verb = method(path);
     const isStream = /^\/(?:sessions|notebooks)\/[a-f0-9-]{36}\/stream(?:\?|$)/.test(path);
     const isMedia = path.includes('/media/');
-    const expectsBody = path.endsWith('/submit') || path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write') || path.endsWith('/save') || path.endsWith('/save-archive') || path.endsWith('/move') || path === '/hub-proxy' || path === '/creation/direct';
+    const expectsBody = peerPathExpectsBody(path);
     if (expectsBody !== !!submission) throw new Error('Invalid peer payload');
     const timeoutMs = path === '/hub-proxy' ? 60000
-      : (path.endsWith('/command') || path.endsWith('/settings') || path.endsWith('/resource-write')) ? 15000
+      : isPeerCommandBodyPath(path) ? 15000
       : path.includes('/snapshot') ? 12000
       : 8000;
     const reqHeaders: Record<string, string> = {};

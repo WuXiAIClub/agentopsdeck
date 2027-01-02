@@ -961,3 +961,79 @@ test('PR1 hardening: handleSignedPeerHttp 64MiB + passthrough headers + compress
     '/api/hub/v1/sessions/local%3As1/messages/m1/media/' + 'a'.repeat(64),
   );
 });
+
+test('peer-transport forwards request bodies for notebook save and direct creation on mTLS and signed HTTP', async t => {
+  const {
+    createPeerRouteRegistry,
+    createPeerSignatureVerifier,
+    handleSignedPeerHttp,
+    PEER_RELAY_PREFIX,
+    peerDispatch,
+    peerPathExpectsBody,
+    peerServer,
+    signPeerRequest,
+  } = await import('./peer-transport.js');
+  const dir = mkdtempSync(join(tmpdir(), 'aod-peer-body-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  function makeCert(name: string) {
+    const key = join(dir, name + '.key'), cert = join(dir, name + '.crt');
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256',
+      '-nodes', '-days', '1', '-subj', '/CN=' + name, '-addext', 'subjectAltName=IP:127.0.0.1',
+      '-keyout', key, '-out', cert], { stdio: 'ignore' });
+    return { key: readFileSync(key), cert: readFileSync(cert) };
+  }
+  const serverCert = makeCert('server');
+  const clientCert = makeCert('client');
+  const nodeId = 'node_00000000-0000-4000-8000-0000000000ee';
+  const rec = { binding: { nodeId, hubId: 'hub-c', bindingId: 'pair-c' }, actor: { issuer: 'hub-c', subject: 'alice' } };
+  const grantId = '11111111-1111-4111-8111-111111111111';
+  const registry = createPeerRouteRegistry([{ recipient: rec, certificate: clientCert.cert }]);
+  const verifier = createPeerSignatureVerifier(registry);
+
+  for (const path of [
+    `/notebooks/${grantId}/save`,
+    `/notebooks/${grantId}/save-archive`,
+    '/creation/direct',
+  ]) {
+    assert.equal(peerPathExpectsBody(path), true);
+    const payload = Buffer.from(JSON.stringify({ path, ok: true, text: 'hello' }));
+    const headers = { 'content-type': 'application/json', ...signPeerRequest(clientCert, 'POST', path, payload) };
+    let received: unknown;
+    const res = await handleSignedPeerHttp(
+      new Request(`https://peer.local${PEER_RELAY_PREFIX}${path}`, { method: 'POST', headers, body: payload }),
+      verifier,
+      async (_peer, req) => {
+        received = await req.json();
+        return Response.json({ echoed: received });
+      },
+    );
+    assert.equal(res.status, 200);
+    assert.deepEqual(received, { path, ok: true, text: 'hello' });
+  }
+
+  // Also verify mTLS peerServer + peerDispatch round-trip.
+  let mtlsBody: unknown;
+  const srv = peerServer(
+    { key: serverCert.key, cert: serverCert.cert, ca: clientCert.cert },
+    registry,
+    async (_peer, req) => {
+      mtlsBody = await req.json();
+      return Response.json({ echoed: mtlsBody });
+    },
+  );
+  await new Promise<void>(resolve => srv.listen(0, '127.0.0.1', resolve));
+  t.after(() => srv.close());
+  const addr = srv.address() as { port: number };
+  const client = peerDispatch(
+    `https://127.0.0.1:${addr.port}`,
+    { key: clientCert.key, cert: clientCert.cert, ca: serverCert.cert },
+    { recipient: rec, certificate: serverCert.cert },
+  );
+  const mtlsRes = await client(rec, `/notebooks/${grantId}/save`, AbortSignal.timeout(5000), {
+    expectedRevision: 1,
+    text: 'mtls saved',
+    policyVersion: 1,
+  });
+  assert.equal(mtlsRes.status, 200);
+  assert.deepEqual(mtlsBody, { expectedRevision: 1, text: 'mtls saved', policyVersion: 1 });
+});

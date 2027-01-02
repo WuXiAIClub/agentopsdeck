@@ -49,6 +49,7 @@ export type HubProxyHandler = (input: {
   contentType?: string;
   ifNoneMatch?: string;
   historyDelta?: '1';
+  notebookFormat?: 'styled-markdown-v2';
   body?: Uint8Array;
   signal: AbortSignal;
 }) => Promise<{ status: number; contentType: string; body: Uint8Array; headers?: Record<string, string> }>;
@@ -1462,6 +1463,7 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
                 ...(input.contentType ? { contentType: input.contentType } : {}),
                 ...(input.ifNoneMatch ? { ifNoneMatch: input.ifNoneMatch } : {}),
                 ...(input.historyDelta === '1' ? { historyDelta: '1' as const } : {}),
+                ...(input.notebookFormat ? { notebookFormat: input.notebookFormat } : {}),
                 ...(input.body ? { body: input.body } : {}),
                 signal: input.signal,
               }),
@@ -1695,9 +1697,12 @@ function preparePublisher(db: DatabaseSync, config: NonNullable<Settings['public
     const timer = setInterval(tick, MAX_LEASE_MS / 5).unref();
     server.once('close', () => clearInterval(timer));
   });
+  const notifyNotebookUpdated = (target: { kind: 'hub' | 'session'; targetId: string }) => {
+    notebookChangeBus.emit({ kind: 'update', targetKind: target.kind, targetId: target.targetId });
+  };
   const verifyPeerSignature = createPeerSignatureVerifier(registry);
   const handleSignedPeer = (req: Request) => handleSignedPeerHttp(req, verifyPeerSignature, handlePeer);
-  return { management, notebookManagement, server, handleSignedPeer, execution };
+  return { management, notebookManagement, notifyNotebookUpdated, server, handleSignedPeer, execution };
 }
 
 export async function startFederation(options: NonNullable<ServerConfig['federation']>, hubId: string,
@@ -1849,7 +1854,18 @@ export async function startFederation(options: NonNullable<ServerConfig['federat
       if (!peer) return new Response(null, { status: 404 });
       return peer.dispatch(target, path, AbortSignal.any([signal, stop.signal]), submission);
     };
-    return { mounts, notebookMounts, peers, dispatch, management: publisher?.management, notebookManagement: publisher?.notebookManagement, importManagement, handleSignedPeer: publisher?.handleSignedPeer, close };
+    return {
+      mounts,
+      notebookMounts,
+      peers,
+      dispatch,
+      management: publisher?.management,
+      notebookManagement: publisher?.notebookManagement,
+      notifyNotebookUpdated: publisher?.notifyNotebookUpdated,
+      importManagement,
+      handleSignedPeer: publisher?.handleSignedPeer,
+      close,
+    };
   } catch (error) {
     await close();
     throw error;

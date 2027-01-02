@@ -248,3 +248,112 @@ test('end-to-end notebook peer + member HTTP enforces read/edit scopes, ETag 304
     db.close();
   }
 });
+
+test('notebook handlers pass styled-markdown-v2, sanitize sender, support search, and push local updates on SSE', async () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    const store = new FederationNotebookStore(db);
+    const mounts = new FederationNotebookMountStore(db, PEER.binding.hubId);
+    const audit = new FederationAuditLog(db);
+    const changeBus = new NotebookChangeBus();
+    const grant = store.offer(PEER, {
+      kind: 'hub',
+      targetId: 'default',
+      ownerUserId: 'owner-1',
+      title: 'Formatted Spec',
+      scope: 'edit',
+      includeArchive: false,
+      until: Date.now() + 3_600_000,
+    });
+    assert.ok(store.accept(grant.id, PEER));
+
+    const seenFormats: Array<string | undefined> = [];
+    const seenSenders: Array<string | undefined> = [];
+    let hotDoc = { resourceId: '["hub-notebook",1]', text: '<span data-agentopsdeck-note="v2;c=red">hello</span>', revision: 1, updatedAt: 100 };
+
+    const handlers = createNotebookPeerHandlers({
+      store,
+      audit,
+      changeBus,
+      hubProxy: async (input) => {
+        if (input.method === 'PUT') {
+          seenFormats.push(input.notebookFormat);
+          seenSenders.push(input.senderLabel);
+          const body = JSON.parse(Buffer.from(input.body ?? new Uint8Array()).toString('utf8')) as { text: string; revision: number };
+          if (body.revision !== hotDoc.revision) {
+            return { status: 409, contentType: 'application/json', body: new Uint8Array(Buffer.from('{}')) };
+          }
+          hotDoc = { ...hotDoc, text: body.text, revision: hotDoc.revision + 1, updatedAt: 200 };
+          return { status: 200, contentType: 'application/json', body: new Uint8Array(Buffer.from(JSON.stringify(hotDoc))) };
+        }
+        return { status: 200, contentType: 'application/json', body: new Uint8Array(Buffer.from(JSON.stringify(hotDoc))) };
+      },
+    });
+
+    // Member route enforces check(), strips spoofed sender.label, and exposes /search.
+    const app = new Hono();
+    let checkCalls = 0;
+    const mountId = mounts.attach(PEER.actor, PEER.binding, grant.id, grant.alias);
+    registerNotebookMemberRoutes(app, {
+      getActor: () => PEER.actor,
+      check: async () => { checkCalls += 1; },
+      notebookMounts: mounts,
+      peers: [],
+      dispatch: async (_target, path, signal, submission) => {
+        if (path.includes('/search?q=')) {
+          const q = new URL('https://peer.local' + path).searchParams.get('q') ?? '';
+          const res = await handlers.search(PEER, grant.id, q, signal);
+          return res.status === 200 ? Response.json({ matches: res.matches }) : new Response(null, { status: res.status });
+        }
+        if (path.endsWith('/save')) {
+          const d = (submission ?? {}) as { expectedRevision: number; text: string; policyVersion: number; sender?: { label?: string } };
+          const res = await handlers.save(PEER, grant.id, {
+            expectedRevision: d.expectedRevision,
+            text: d.text,
+            policyVersion: d.policyVersion,
+            senderLabel: d.sender?.label,
+          }, signal);
+          return res.status === 200 || res.status === 409 ? Response.json(res, { status: res.status }) : new Response(null, { status: res.status });
+        }
+        return new Response(null, { status: 404 });
+      },
+    });
+
+    const saveRes = await app.request(`/notebook-mounts/${mountId}`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        expectedRevision: 1,
+        text: '<span data-agentopsdeck-note="v2;c=blue">world</span>',
+        policyVersion: 1,
+        sender: { label: 'spoofed-attacker' },
+      }),
+    });
+    assert.equal(saveRes.status, 200);
+    assert.equal(checkCalls, 1);
+    assert.deepEqual(seenFormats, ['styled-markdown-v2']);
+    assert.deepEqual(seenSenders, ['alice']);
+
+    const searchRes = await app.request(`/notebook-mounts/${mountId}/search?q=world`);
+    assert.equal(searchRes.status, 200);
+    const searchJson = await searchRes.json() as { matches: Array<{ section: string; line: number }> };
+    assert.equal(searchJson.matches.length, 1);
+
+    // Local publisher edit notifies SSE stream via targetKind + targetId, and cancel cleans up cleanly.
+    const ac = new AbortController();
+    const sse = await handlers.stream(PEER, grant.id, undefined, ac.signal);
+    assert.ok(sse && sse.body);
+    const reader = sse.body.getReader();
+    const firstChunk = await reader.read();
+    assert.equal(firstChunk.done, false);
+    hotDoc = { ...hotDoc, text: 'Local owner update', revision: 3, updatedAt: 300 };
+    changeBus.emit({ kind: 'update', targetKind: 'hub', targetId: 'default' });
+    const pushed = await reader.read();
+    assert.equal(pushed.done, false);
+    assert.match(new TextDecoder().decode(pushed.value), /Local owner update/);
+    await reader.cancel();
+    ac.abort();
+  } finally {
+    db.close();
+  }
+});

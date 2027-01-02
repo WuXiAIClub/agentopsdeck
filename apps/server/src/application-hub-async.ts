@@ -233,7 +233,7 @@ async function assembleAsyncHub(config: ServerConfig, link?: LocalHubLink, optio
           let activeHubProxyRequests = 0;
           let inflightHubProxyBytes = 0;
           const hubProxy = config.accessKey
-            ? async (input: { method: string; path: string; contentType?: string; ifNoneMatch?: string; historyDelta?: string; body?: Uint8Array; signal: AbortSignal }) => {
+            ? async (input: { method: string; path: string; contentType?: string; ifNoneMatch?: string; historyDelta?: string; notebookFormat?: 'styled-markdown-v2'; body?: Uint8Array; signal: AbortSignal }) => {
                 // Never invoke app.fetch before the combined parent finishes
                 // registering all routes (Hono freezes SmartRouter on first fetch).
                 const proxyIsReady = () => active && !frozen && (!options.proxyReady || options.proxyReady());
@@ -258,6 +258,9 @@ async function assembleAsyncHub(config: ServerConfig, link?: LocalHubLink, optio
                   }
                   if (input.historyDelta === '1') {
                     headers['x-agentopsdeck-history-delta'] = '1';
+                  }
+                  if (input.notebookFormat === 'styled-markdown-v2') {
+                    headers['x-agentopsdeck-notebook-format'] = 'styled-markdown-v2';
                   }
                   const scopeReq = new Request('http://local.hub/api/auth/status', { headers: { authorization: authHeader } });
                   const actor = await administrative.authIdentity.requestPrincipal(scopeReq);
@@ -340,6 +343,29 @@ async function assembleAsyncHub(config: ServerConfig, link?: LocalHubLink, optio
           drains.push(() => service.close());
           app.route('/api/hub/v1/federation', service.createMemberRouter(administrative.members));
           app.route('/api/federation/peer/v1', service.createPeerRouter());
+          // Notify remote federated notebook SSE subscribers when the local publisher edits a notebook.
+          app.use('/api/hub/v1/*', async (c, next) => {
+            await next();
+            if (c.req.method !== 'PUT' || c.res.status !== 200 || internalHubProxyRequests.has(c.req.raw)) return;
+            const pathname = c.req.path;
+            if (pathname === '/api/hub/v1/notebook') {
+              service.notifyNotebookUpdated({ kind: 'hub', targetId: 'default' });
+              return;
+            }
+            const hubMatch = /^\/api\/hub\/v1\/notebooks\/([^/]+)(?:\/archive)?$/.exec(pathname);
+            if (hubMatch?.[1]) {
+              try {
+                service.notifyNotebookUpdated({ kind: 'hub', targetId: decodeURIComponent(hubMatch[1]) });
+              } catch { /* ignore invalid encoding */ }
+              return;
+            }
+            const sessionMatch = /^\/api\/hub\/v1\/sessions\/([^/]+)\/notebook(?:\/archive)?$/.exec(pathname);
+            if (sessionMatch?.[1]) {
+              try {
+                service.notifyNotebookUpdated({ kind: 'session', targetId: decodeURIComponent(sessionMatch[1]) });
+              } catch { /* ignore invalid encoding */ }
+            }
+          });
           importReady = true;
         }
       } catch {
