@@ -14440,8 +14440,8 @@
     },
     {
       "path": "apps/server/src/connector/async-openclaw-application.test.ts",
-      "size": 39658,
-      "sha256": "df7209e85ef4525d2e3881e1023b01fbd0a31b8a31b46d1744e82e31fc42b2c6",
+      "size": 39662,
+      "sha256": "cb27c5ce5b3ea081119367df7622b41068ca3258d76691ac4dd362ccaf381298",
       "module": "connector",
       "kind": "test",
       "depth": "semantic",
@@ -16620,8 +16620,8 @@
     },
     {
       "path": "apps/server/src/connector/connector-codex-scheduler-consumer.test.ts",
-      "size": 13319,
-      "sha256": "7edb561a2022c85300afa8b51c4381e8647d19733994953b71dce1e18d155c43",
+      "size": 13689,
+      "sha256": "8d84dca68bb1c3c9c22e26994e450ad746841e093e1967e7643b40a736b76133",
       "module": "connector",
       "kind": "test",
       "depth": "semantic",

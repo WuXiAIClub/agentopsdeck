@@ -202,7 +202,13 @@ test('original scheduler does not replay a durable unknown resume', async t => {
 for (const stage of ['turnSessionPage', 'turnRecoveryPage', 'codexSchedulingObservation', 'codexSchedulingRecheck'] as const)
 test(`original runtime close drains scheduler ${stage} and cannot fall back after a delayed reply`, async t => {
   const f = await fixture(t), held = deferred(); let waiting = false;
-  f.intercept(async kind => { if (kind === stage && !waiting) { waiting = true; await held.promise; } });
+  const isPageStage = stage === 'turnSessionPage' || stage === 'turnRecoveryPage';
+  f.intercept(async kind => {
+    if (kind === stage && (isPageStage || !waiting)) { waiting = true; await held.promise; return; }
+    // Sibling TurnWorker lanes probe page stages concurrently; hold them too so
+    // an unblocked lane cannot enter reconcile before close() begins.
+    if (isPageStage && (kind === 'turnSessionPage' || kind === 'turnRecoveryPage')) await held.promise;
+  });
   try {
     f.codex.startQueueWorker(); await until(() => waiting);
     let closed = false; const closing = f.codex.close().then(() => { closed = true; });

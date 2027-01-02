@@ -371,7 +371,7 @@ test('OpenClaw application rejects unbounded deadlines before binding a projecti
 
 test('close retains an opening projection and cannot start the queue afterward', async () => {
   const f = await fixture(), gate = deferred<void>(); let reached = false, closed = false;
-  f.hooks.after = async kind => { if (kind === 'eventProjectionHead' && !reached) { reached = true; await gate.promise; } };
+  f.hooks.after = async kind => { if (kind === 'executionProjectionHead' && !reached) { reached = true; await gate.promise; } };
   try {
     const start = f.application.start(); const rejected = assert.rejects(start);
     await until(() => reached);
