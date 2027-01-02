@@ -2554,7 +2554,7 @@
     {
       "path": "apps/server/package.json",
       "size": 1278,
-      "sha256": "d011ce09201933ae22a50aa38ca15e39f9575259e848a6f1eb2812f3628a3f80",
+      "sha256": "f2ff9d0f293a7c1080ebdb1160710aa51233cbea9c411f869d243b473dfa63d5",
       "module": "main",
       "kind": "config",
       "depth": "semantic",
@@ -67475,7 +67475,7 @@
     {
       "path": "pnpm-lock.yaml",
       "size": 126967,
-      "sha256": "44bc806309298379c26fcba9eefa55b579d2a2f2d55d0335658db20a728c861b",
+      "sha256": "19d46d229ba4f73d8681260b865756364f4393f92e29b81ec557bd8cb047f5c0",
       "module": "governance",
       "kind": "config",
       "depth": "semantic",
