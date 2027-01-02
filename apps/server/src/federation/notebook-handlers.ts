@@ -15,6 +15,8 @@ export type NotebookChangeListener = (event: {
   kind: 'update' | 'scope' | 'revoked';
   grantId?: string | undefined;
   alias?: string | undefined;
+  targetKind?: 'hub' | 'session' | undefined;
+  targetId?: string | undefined;
 }) => void;
 
 export class NotebookChangeBus {
@@ -23,7 +25,13 @@ export class NotebookChangeBus {
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
   }
-  emit(event: { kind: 'update' | 'scope' | 'revoked'; grantId?: string | undefined; alias?: string | undefined }) {
+  emit(event: {
+    kind: 'update' | 'scope' | 'revoked';
+    grantId?: string | undefined;
+    alias?: string | undefined;
+    targetKind?: 'hub' | 'session' | undefined;
+    targetId?: string | undefined;
+  }) {
     for (const listener of this.listeners) {
       try { listener(event); } catch { /* Listener errors never break publishers. */ }
     }
@@ -272,6 +280,7 @@ export function createNotebookPeerHandlers(deps: {
         method: 'PUT',
         path: notebookApiPath(grant, false),
         contentType: 'application/json',
+        notebookFormat: 'styled-markdown-v2',
         body: new Uint8Array(bodyBytes),
         ...(input.senderLabel ? { senderLabel: input.senderLabel } : {}),
         signal,
@@ -321,6 +330,7 @@ export function createNotebookPeerHandlers(deps: {
         method: 'PUT',
         path: notebookApiPath(grant, true),
         contentType: 'application/json',
+        notebookFormat: 'styled-markdown-v2',
         body: new Uint8Array(Buffer.from(JSON.stringify({
           resourceId: current.resourceId,
           text: input.text,
@@ -361,7 +371,16 @@ export function createNotebookPeerHandlers(deps: {
       if (!initial) return undefined;
       const encoder = new TextEncoder();
       let unsubscribe: (() => void) | undefined;
+      let heartbeat: ReturnType<typeof setInterval> | undefined;
       let closed = false;
+      const cleanup = () => {
+        if (heartbeat !== undefined) {
+          clearInterval(heartbeat);
+          heartbeat = undefined;
+        }
+        unsubscribe?.();
+        unsubscribe = undefined;
+      };
       const body = new ReadableStream<Uint8Array>({
         start(controller) {
           const send = (event: string, data: unknown) => {
@@ -370,12 +389,13 @@ export function createNotebookPeerHandlers(deps: {
               controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
             } catch {
               closed = true;
+              cleanup();
             }
           };
           const close = () => {
             if (closed) return;
             closed = true;
-            unsubscribe?.();
+            cleanup();
             try { controller.close(); } catch { /* already closed */ }
           };
           if (!since || since !== initial.etag) {
@@ -383,12 +403,11 @@ export function createNotebookPeerHandlers(deps: {
           } else {
             send('status', { etag: initial.etag, scope: initial.scope, policyVersion: initial.policyVersion });
           }
-          const heartbeat = setInterval(() => {
-            if (closed || signal.aborted) { clearInterval(heartbeat); close(); return; }
+          heartbeat = setInterval(() => {
+            if (closed || signal.aborted) { close(); return; }
             const live = store.resolve(peer, grantId);
             if (!live) {
               send('revoked', { grantId });
-              clearInterval(heartbeat);
               close();
               return;
             }
@@ -399,15 +418,14 @@ export function createNotebookPeerHandlers(deps: {
             if (closed) return;
             if (evt.kind === 'revoked' && evt.grantId === grantId) {
               send('revoked', { grantId });
-              clearInterval(heartbeat);
               close();
               return;
             }
-            if (evt.alias !== grant.alias && evt.grantId !== grantId) return;
+            const matchesTarget = evt.targetKind === grant.kind && evt.targetId === grant.targetId;
+            if (evt.alias !== grant.alias && evt.grantId !== grantId && !matchesTarget) return;
             const live = store.resolve(peer, grantId);
             if (!live) {
               send('revoked', { grantId });
-              clearInterval(heartbeat);
               close();
               return;
             }
@@ -421,13 +439,12 @@ export function createNotebookPeerHandlers(deps: {
             }).catch(() => undefined);
           });
           signal.addEventListener('abort', () => {
-            clearInterval(heartbeat);
             close();
           }, { once: true });
         },
         cancel() {
           closed = true;
-          unsubscribe?.();
+          cleanup();
         },
       });
       return new Response(body, {

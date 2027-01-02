@@ -4,6 +4,7 @@ let snapshot = { enabled: false, persistent: true, unavailable: false };
 const key = () => scope ? `agentopsdeck.workspace-sync-preview.v1:${scope}` : undefined;
 const emit = () => listeners.forEach(listener => listener());
 export const workspaceSyncPreference = () => snapshot;
+export const getWorkspaceSyncScope = () => scope;
 export const subscribeWorkspaceSyncPreference = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 export function setWorkspaceSyncScope(next: string | undefined) {
   if (scope === next) return;

@@ -105,6 +105,7 @@ export type HubProxyRequest = {
   contentType?: string;
   ifNoneMatch?: string;
   historyDelta?: string;
+  notebookFormat?: 'styled-markdown-v2';
   body?: Uint8Array;
   senderLabel?: string;
   signal: AbortSignal;

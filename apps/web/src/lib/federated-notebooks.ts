@@ -9,6 +9,7 @@ import {
   type NotebookShareScope,
 } from '@agentopsdeck/shared';
 import { registerCacheCleaner } from './cache-cleaners.js';
+import { getWorkspaceSyncScope } from './workspace-sync-preference.js';
 
 export const FEDERATED_NOTEBOOK_CACHE_KEY = 'agentopsdeck.federated-notebook-cache.v1';
 export const FEDERATED_NOTEBOOK_CACHE_MAX_ENTRIES = 32;
@@ -351,15 +352,26 @@ export function parseFederatedNotebookSseChunk(buffer: string): {
   return { events, rest: normalized.slice(cursor) };
 }
 
+function recoveryHeaders(extra?: HeadersInit): Record<string, string> {
+  const scope = getWorkspaceSyncScope();
+  const out: Record<string, string> = {};
+  if (extra) {
+    new Headers(extra).forEach((value, key) => { out[key] = value; });
+  }
+  if (scope && !out['x-agentopsdeck-recovery-scope']) {
+    out['x-agentopsdeck-recovery-scope'] = scope;
+  }
+  return out;
+}
+
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const headers = recoveryHeaders(init?.headers);
+  if (init?.body && !headers['content-type']) headers['content-type'] = 'application/json';
   const res = await fetch(url, {
-    credentials: 'same-origin',
+    credentials: 'include',
     cache: 'no-store',
     ...init,
-    headers: {
-      ...(init?.body ? { 'content-type': 'application/json' } : {}),
-      ...(init?.headers ?? {}),
-    },
+    headers,
   });
   if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
   return res.json() as Promise<T>;
@@ -409,8 +421,9 @@ export const federatedNotebooksApi = {
   > => {
     const query = since ? `?since=${encodeURIComponent(since)}` : '';
     const res = await fetch(`${BASE}/notebook-mounts/${encodeURIComponent(mountId)}/snapshot${query}`, {
-      credentials: 'same-origin',
+      credentials: 'include',
       cache: 'no-store',
+      headers: recoveryHeaders(),
       ...(signal ? { signal } : {}),
     });
     if (res.status === 304) return { status: 304 };
@@ -424,15 +437,20 @@ export const federatedNotebooksApi = {
       `${BASE}/notebook-mounts/${encodeURIComponent(mountId)}/archive`,
       { ...(signal ? { signal } : {}) },
     ),
+  search: async (mountId: string, q: string, signal?: AbortSignal) =>
+    fetchJson<{ matches: Array<{ section: 'hot' | 'archive'; line: number; snippet: string }> }>(
+      `${BASE}/notebook-mounts/${encodeURIComponent(mountId)}/search?q=${encodeURIComponent(q)}`,
+      { ...(signal ? { signal } : {}) },
+    ),
   putSnapshot: async (
     mountId: string,
     input: { expectedRevision: number; text: string; policyVersion: number },
   ): Promise<{ status: number; snapshot?: FederatedNotebookSnapshot; current?: FederatedNotebookSnapshot; conflict?: boolean }> => {
     const res = await fetch(`${BASE}/notebook-mounts/${encodeURIComponent(mountId)}`, {
       method: 'PUT',
-      credentials: 'same-origin',
+      credentials: 'include',
       cache: 'no-store',
-      headers: { 'content-type': 'application/json' },
+      headers: recoveryHeaders({ 'content-type': 'application/json' }),
       body: JSON.stringify(input),
     });
     const body = await res.json().catch(() => null) as Record<string, unknown> | null;
@@ -455,9 +473,9 @@ export const federatedNotebooksApi = {
     let res: Response;
     try {
       res = await fetch(`${BASE}/notebook-mounts/${encodeURIComponent(mountId)}/stream${query}`, {
-        credentials: 'same-origin',
+        credentials: 'include',
         cache: 'no-store',
-        headers: { accept: 'text/event-stream' },
+        headers: recoveryHeaders({ accept: 'text/event-stream' }),
         signal,
       });
     } catch {

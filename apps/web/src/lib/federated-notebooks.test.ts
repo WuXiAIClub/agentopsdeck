@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import type { FederatedNotebookSnapshot } from '@agentopsdeck/shared';
 import {
   FEDERATED_NOTEBOOK_CACHE_MAX_ENTRIES,
+  federatedNotebooksApi,
   parseFederatedNotebookSseChunk,
   purgeFederatedNotebookState,
   readCachedFederatedNotebook,
@@ -12,6 +13,7 @@ import {
   writeFederatedNotebookDraft,
   type StorageLike,
 } from './federated-notebooks.js';
+import { setWorkspaceSyncScope } from './workspace-sync-preference.js';
 
 function memoryStorage(): StorageLike {
   const data = new Map<string, string>();
@@ -115,4 +117,31 @@ test('parseFederatedNotebookSseChunk parses partial buffers cleanly', () => {
   const second = parseFederatedNotebookSseChunk(`${first.rest}oked\ndata: {"grantId":"g1"}\n\n`);
   assert.equal(second.events.length, 1);
   assert.deepEqual(second.events[0], { type: 'revoked', grantId: 'g1' });
+});
+
+test('federatedNotebooksApi sends x-agentopsdeck-recovery-scope and credentials include', async () => {
+  const originalFetch = globalThis.fetch;
+  const seen: Array<{ url: string; credentials?: RequestCredentials | undefined; scope?: string | null | undefined }> = [];
+  setWorkspaceSyncScope('a'.repeat(64));
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    seen.push({
+      url: String(input),
+      credentials: init?.credentials,
+      scope: headers.get('x-agentopsdeck-recovery-scope'),
+    });
+    return new Response(JSON.stringify({ grants: [] }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  }) as typeof fetch;
+  try {
+    await federatedNotebooksApi.listGrants();
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0]!.credentials, 'include');
+    assert.equal(seen[0]!.scope, 'a'.repeat(64));
+  } finally {
+    globalThis.fetch = originalFetch;
+    setWorkspaceSyncScope(undefined);
+  }
 });

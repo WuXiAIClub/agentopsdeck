@@ -168,7 +168,9 @@ export async function createAsyncCombinedLayer(config: ServerConfig, options: Co
         if (!originalSurface.ready || !hub.ready) throw new ConnectorOwnerUnavailable();
         if (applicationTransactions) messages = registerApplicationMessagesHttp(hub.app, {
           commands, ingress: messageIngress, stopIngress, statusIngress, compactIngress, credentials: originalSurface.credentials,
-          observeActor: hub.observeActor, available: ready, diagnostics,
+          observeActor: hub.observeActor, available: ready,
+          draining: () => originalSurface.selfUpdate?.isDraining() === true,
+          diagnostics,
           ports: {
             codex: originalSurface.runtimes.http.codexMessages?.messages,
             openclaw: originalSurface.runtimes.http.openClawMessages?.messages,
@@ -184,10 +186,12 @@ export async function createAsyncCombinedLayer(config: ServerConfig, options: Co
         });
         if (applicationTransactions) sdkLocal = registerApplicationSdkLocalHttp(hub.app, {
           commands, credentials: originalSurface.credentials, observeActor: hub.observeActor, available: ready,
+          draining: () => originalSurface.selfUpdate?.isDraining() === true,
           sdk: originalSurface.runtimes.http.sdkLocal, transactions: true, diagnostics,
         });
         if (applicationTransactions) nativeCreation = registerApplicationNativeCreationHttp(hub.app, {
           commands, credentials: originalSurface.credentials, observeActor: hub.observeActor, available: ready,
+          draining: () => originalSurface.selfUpdate?.isDraining() === true,
           codex: originalSurface.runtimes.http.codexCreation, hermes: originalSurface.runtimes.http.hermesCreation,
           transactions: true, diagnostics,
         });

@@ -155,6 +155,7 @@ export class CreationOffers {
   > {
     if (this.db.isTransaction) throw Error('Creation requires durable claim');
     const peer = structuredClone(input);
+    if (!this.live(peer)) return;
     const audience = this.audience(peer);
     identifier(request);
     const profile = this.profiles.get(identifier(profileId));

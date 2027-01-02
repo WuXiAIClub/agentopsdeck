@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import {
   NOTEBOOK_BODY_MAX_BYTES,
   type FederatedNotebookGrant,
@@ -56,7 +57,7 @@ export function registerNotebookMemberRoutes(
     return c.json({ grants: management.list(actor.subject) });
   });
 
-  app.post('/sharing/notebooks/offer', async c => {
+  app.post('/sharing/notebooks/offer', bodyLimit({ maxSize: 8192 }), async c => {
     const actor = getActor(c.req.raw);
     if (!actor || !management) return c.notFound();
     const raw = await c.req.json().catch(() => null) as Record<string, unknown> | null;
@@ -82,7 +83,7 @@ export function registerNotebookMemberRoutes(
     return c.json({ grant }, 201);
   });
 
-  app.patch('/sharing/notebooks/:binding/:grantId', async c => {
+  app.patch('/sharing/notebooks/:binding/:grantId', bodyLimit({ maxSize: 8192 }), async c => {
     const actor = getActor(c.req.raw);
     if (!actor || !management) return c.notFound();
     const raw = await c.req.json().catch(() => null) as Record<string, unknown> | null;
@@ -117,39 +118,39 @@ export function registerNotebookMemberRoutes(
     const actor = getActor(c.req.raw);
     if (!actor) return c.json({ invitations: [] });
     const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(4000)]);
-    const invitations: FederatedNotebookInvitation[] = [];
-    for (const peer of peers) {
-      if (principalKey(peer.recipient.actor) !== principalKey(actor)) continue;
-      try {
-        const res = await dispatch(
-          { actor, binding: peer.recipient.binding, grantId: '00000000-0000-0000-0000-000000000000', resource: { nodeId: peer.recipient.binding.nodeId, kind: 'session', alias: 'pending' } },
-          '/notebook-invitations/pending',
-          signal,
-        );
-        if (!res.ok) continue;
-        const data = await res.json().catch(() => null) as { invitations?: Array<Record<string, unknown>> } | null;
-        for (const item of data?.invitations ?? []) {
-          if (typeof item?.id !== 'string' || typeof item?.alias !== 'string') continue;
-          invitations.push({
-            id: item.id,
-            binding: bindingKey(peer.recipient.binding),
-            publisher: peer.recipient.binding.bindingId,
-            ...(peer.label ? { publisherLabel: peer.label } : {}),
-            alias: item.alias,
-            kind: item.kind === 'session' ? 'session' : 'hub',
-            scope: item.scope === 'edit' ? 'edit' : 'read',
-            includeArchive: Boolean(item.includeArchive),
-            policyVersion: typeof item.policyVersion === 'number' ? item.policyVersion : 1,
-            expires: typeof item.expires === 'number' ? item.expires : 0,
-            ...(typeof item.title === 'string' && item.title ? { title: item.title } : {}),
-          });
-        }
-      } catch { /* skip unreachable peer */ }
-    }
+    const matchingPeers = peers.filter(peer => principalKey(peer.recipient.actor) === principalKey(actor));
+    const perPeer = await Promise.allSettled(matchingPeers.map(async peer => {
+      const res = await dispatch(
+        { actor, binding: peer.recipient.binding, grantId: '00000000-0000-0000-0000-000000000000', resource: { nodeId: peer.recipient.binding.nodeId, kind: 'session', alias: 'pending' } },
+        '/notebook-invitations/pending',
+        signal,
+      );
+      if (!res.ok) return [] as FederatedNotebookInvitation[];
+      const data = await res.json().catch(() => null) as { invitations?: Array<Record<string, unknown>> } | null;
+      const list: FederatedNotebookInvitation[] = [];
+      for (const item of data?.invitations ?? []) {
+        if (typeof item?.id !== 'string' || typeof item?.alias !== 'string') continue;
+        list.push({
+          id: item.id,
+          binding: bindingKey(peer.recipient.binding),
+          publisher: peer.recipient.binding.bindingId,
+          ...(peer.label ? { publisherLabel: peer.label } : {}),
+          alias: item.alias,
+          kind: item.kind === 'session' ? 'session' : 'hub',
+          scope: item.scope === 'edit' ? 'edit' : 'read',
+          includeArchive: Boolean(item.includeArchive),
+          policyVersion: typeof item.policyVersion === 'number' ? item.policyVersion : 1,
+          expires: typeof item.expires === 'number' ? item.expires : 0,
+          ...(typeof item.title === 'string' && item.title ? { title: item.title } : {}),
+        });
+      }
+      return list;
+    }));
+    const invitations = perPeer.flatMap(entry => (entry.status === 'fulfilled' ? entry.value : []));
     return c.json({ invitations });
   });
 
-  app.post('/notebook-mounts/accept', async c => {
+  app.post('/notebook-mounts/accept', bodyLimit({ maxSize: 8192 }), async c => {
     const actor = getActor(c.req.raw);
     if (!actor) return c.notFound();
     const raw = await c.req.json().catch(() => null) as { publisher?: string; id?: string } | null;
@@ -181,33 +182,34 @@ export function registerNotebookMemberRoutes(
     if (!actor) return c.json({ notebooks: [] });
     const rows = notebookMounts.candidates(actor);
     const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(4000)]);
-    const notebooks: FederatedNotebookMount[] = [];
-    for (const row of rows) {
+    const perMount = await Promise.allSettled(rows.map(async row => {
       const target: ReadTarget = {
         actor,
         binding: row.binding,
         grantId: row.grantId,
         resource: { nodeId: row.binding.nodeId, kind: 'session', alias: row.alias },
       };
-      try {
-        const res = await dispatch(target, `/notebooks/${row.grantId}/meta`, signal);
-        if (!res.ok) continue;
-        const meta = await res.json().catch(() => null) as Record<string, unknown> | null;
-        if (!meta) continue;
-        const peer = peers.find(p => bindingKey(p.recipient.binding) === bindingKey(row.binding));
-        notebooks.push({
-          mountId: row.mountId,
-          publisher: row.binding.bindingId,
-          ...(peer?.label ? { publisherLabel: peer.label } : {}),
-          alias: row.alias,
-          kind: meta.kind === 'session' ? 'session' : 'hub',
-          scope: meta.scope === 'edit' ? 'edit' : 'read',
-          includeArchive: Boolean(meta.includeArchive),
-          policyVersion: typeof meta.policyVersion === 'number' ? meta.policyVersion : 1,
-          expires: typeof meta.expires === 'number' ? meta.expires : 0,
-          ...(typeof meta.title === 'string' && meta.title ? { title: meta.title } : {}),
-        });
-      } catch { /* skip unreachable peer */ }
+      const res = await dispatch(target, `/notebooks/${row.grantId}/meta`, signal);
+      if (!res.ok) return undefined;
+      const meta = await res.json().catch(() => null) as Record<string, unknown> | null;
+      if (!meta) return undefined;
+      const peer = peers.find(p => bindingKey(p.recipient.binding) === bindingKey(row.binding));
+      return {
+        mountId: row.mountId,
+        publisher: row.binding.bindingId,
+        ...(peer?.label ? { publisherLabel: peer.label } : {}),
+        alias: row.alias,
+        kind: meta.kind === 'session' ? 'session' : 'hub',
+        scope: meta.scope === 'edit' ? 'edit' : 'read',
+        includeArchive: Boolean(meta.includeArchive),
+        policyVersion: typeof meta.policyVersion === 'number' ? meta.policyVersion : 1,
+        expires: typeof meta.expires === 'number' ? meta.expires : 0,
+        ...(typeof meta.title === 'string' && meta.title ? { title: meta.title } : {}),
+      } satisfies FederatedNotebookMount;
+    }));
+    const notebooks: FederatedNotebookMount[] = [];
+    for (const entry of perMount) {
+      if (entry.status === 'fulfilled' && entry.value) notebooks.push(entry.value);
     }
     return c.json({ notebooks });
   });
@@ -280,17 +282,46 @@ export function registerNotebookMemberRoutes(
     return body ? c.json(body) : c.body(null, 502);
   });
 
-  app.put('/notebook-mounts/:mountId', async c => {
+  app.get('/notebook-mounts/:mountId/search', async c => {
+    const actor = getActor(c.req.raw);
+    if (!actor) return c.notFound();
+    const resolved = resolveMount(actor, c.req.param('mountId'));
+    if (!resolved) return c.notFound();
+    const q = (c.req.query('q') ?? '').trim();
+    if (!q || q.length > 200) return c.json({ error: 'Invalid search query' }, 400);
+    const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(5000)]);
+    const res = await dispatch(
+      resolved.target,
+      `/notebooks/${resolved.first.grantId}/search?q=${encodeURIComponent(q)}`,
+      signal,
+    );
+    if (!res.ok) return c.body(null, res.status === 403 ? 403 : res.status === 404 ? 404 : 502);
+    const body = await res.json().catch(() => null);
+    return body ? c.json(body) : c.body(null, 502);
+  });
+
+  app.put('/notebook-mounts/:mountId', bodyLimit({ maxSize: NOTEBOOK_BODY_MAX_BYTES + 4096 }), async c => {
     const actor = getActor(c.req.raw);
     if (!actor) return c.notFound();
     const resolved = resolveMount(actor, c.req.param('mountId'));
     if (!resolved) return c.notFound();
     const textBody = await c.req.text();
-    if (Buffer.byteLength(textBody, 'utf8') > NOTEBOOK_BODY_MAX_BYTES) return c.body(null, 413);
+    if (Buffer.byteLength(textBody, 'utf8') > NOTEBOOK_BODY_MAX_BYTES + 4096) return c.body(null, 413);
     const parsed = (() => { try { return JSON.parse(textBody) as unknown; } catch { return null; } })();
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return c.json({ error: 'Invalid notebook payload' }, 400);
+    const payload = parsed as Record<string, unknown>;
+    if (typeof payload.text !== 'string' || typeof payload.expectedRevision !== 'number' || typeof payload.policyVersion !== 'number') {
+      return c.json({ error: 'Invalid notebook payload' }, 400);
+    }
+    await check(c.req);
+    c.req.raw.signal.throwIfAborted();
     const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(8000)]);
-    const res = await dispatch(resolved.target, `/notebooks/${resolved.first.grantId}/save`, signal, parsed as Record<string, unknown>);
+    const res = await dispatch(resolved.target, `/notebooks/${resolved.first.grantId}/save`, signal, {
+      expectedRevision: payload.expectedRevision,
+      text: payload.text,
+      policyVersion: payload.policyVersion,
+      sender: { label: actor.subject },
+    });
     const body = await res.text();
     return new Response(body, {
       status: res.status,
@@ -298,17 +329,28 @@ export function registerNotebookMemberRoutes(
     });
   });
 
-  app.put('/notebook-mounts/:mountId/archive', async c => {
+  app.put('/notebook-mounts/:mountId/archive', bodyLimit({ maxSize: NOTEBOOK_BODY_MAX_BYTES + 4096 }), async c => {
     const actor = getActor(c.req.raw);
     if (!actor) return c.notFound();
     const resolved = resolveMount(actor, c.req.param('mountId'));
     if (!resolved) return c.notFound();
     const textBody = await c.req.text();
-    if (Buffer.byteLength(textBody, 'utf8') > NOTEBOOK_BODY_MAX_BYTES) return c.body(null, 413);
+    if (Buffer.byteLength(textBody, 'utf8') > NOTEBOOK_BODY_MAX_BYTES + 4096) return c.body(null, 413);
     const parsed = (() => { try { return JSON.parse(textBody) as unknown; } catch { return null; } })();
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return c.json({ error: 'Invalid notebook archive payload' }, 400);
+    const payload = parsed as Record<string, unknown>;
+    if (typeof payload.text !== 'string' || typeof payload.expectedRevision !== 'number' || typeof payload.policyVersion !== 'number') {
+      return c.json({ error: 'Invalid notebook archive payload' }, 400);
+    }
+    await check(c.req);
+    c.req.raw.signal.throwIfAborted();
     const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(8000)]);
-    const res = await dispatch(resolved.target, `/notebooks/${resolved.first.grantId}/save-archive`, signal, parsed as Record<string, unknown>);
+    const res = await dispatch(resolved.target, `/notebooks/${resolved.first.grantId}/save-archive`, signal, {
+      expectedRevision: payload.expectedRevision,
+      text: payload.text,
+      policyVersion: payload.policyVersion,
+      sender: { label: actor.subject },
+    });
     const body = await res.text();
     return new Response(body, {
       status: res.status,

@@ -89,6 +89,16 @@ test('CreationOffers.redeemDirect enforces idempotency and atomic daily/active q
 
     const usage = offers.quotaUsage(PEER);
     assert.deepEqual(usage, { todayCount: 2, activeCount: 2 });
+
+    // Inactive/revoked peer fails closed before touching quota or invoking profile.create.
+    const offlineOffers = new CreationOffers(db, NODE_ID, [profile], () => false);
+    const offlineResult = await offlineOffers.redeemDirect(PEER, 'native-codex', randomUUID(), {
+      maxSessionsPerDay: 10,
+      maxActiveSessions: 10,
+      defaultShareHours: 24,
+    });
+    assert.equal(offlineResult, undefined);
+    assert.equal(createdCount, 2);
   } finally {
     db.close();
   }
