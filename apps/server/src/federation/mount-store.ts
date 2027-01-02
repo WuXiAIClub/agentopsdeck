@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { bindingKey, identifier, principalKey, type Binding, type Mount, type Principal, type ResourceRef } from './foundation.js';
+import type { ResharePolicy } from './reshare-policy.js';
 
 // Dedicated receiving-Hub index. Callers own the database lifecycle and verify grants separately.
 export class MountStore {
@@ -28,7 +29,55 @@ export class MountStore {
       BEGIN
         DELETE FROM federation_sources WHERE binding=NEW.binding AND actor=NEW.actor AND grant_id=NEW.grant_id;
       END;
+      CREATE TABLE IF NOT EXISTS federation_mount_provenance (
+        mount_id TEXT PRIMARY KEY REFERENCES federation_mounts(id) ON DELETE CASCADE,
+        origin_hub_id TEXT NOT NULL,
+        origin_node_id TEXT NOT NULL,
+        origin_grant_id TEXT NOT NULL,
+        hop_chain_json TEXT NOT NULL,
+        allow_reshare INTEGER NOT NULL DEFAULT 0,
+        max_hops INTEGER NOT NULL DEFAULT 0,
+        max_scope TEXT NOT NULL DEFAULT 'read_only',
+        upstream_expires INTEGER NOT NULL
+      );
     `);
+  }
+
+  recordProvenance(mountId: string, policy: ResharePolicy): void {
+    this.db.prepare(`INSERT OR REPLACE INTO federation_mount_provenance
+      (mount_id, origin_hub_id, origin_node_id, origin_grant_id, hop_chain_json, allow_reshare, max_hops, max_scope, upstream_expires)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(
+        identifier(mountId),
+        identifier(policy.originHubId),
+        identifier(policy.originNodeId),
+        identifier(policy.originGrantId),
+        JSON.stringify(policy.hopChain),
+        policy.allowReshare ? 1 : 0,
+        Math.max(0, Math.min(2, Math.trunc(policy.maxHops))),
+        policy.maxScope === 'collaborate' ? 'collaborate' : 'read_only',
+        policy.upstreamExpires,
+      );
+  }
+
+  provenance(mountId: string): ResharePolicy | undefined {
+    const row = this.db.prepare('SELECT * FROM federation_mount_provenance WHERE mount_id=?').get(identifier(mountId));
+    if (!row) return undefined;
+    let hopChain: string[] = [];
+    try {
+      const parsed = JSON.parse(String(row.hop_chain_json)) as unknown;
+      if (Array.isArray(parsed)) hopChain = parsed.filter((v): v is string => typeof v === 'string');
+    } catch { return undefined; }
+    return {
+      originHubId: String(row.origin_hub_id),
+      originNodeId: String(row.origin_node_id),
+      originGrantId: String(row.origin_grant_id),
+      hopChain,
+      allowReshare: Number(row.allow_reshare) === 1,
+      maxHops: Number(row.max_hops),
+      maxScope: row.max_scope === 'collaborate' ? 'collaborate' : 'read_only',
+      upstreamExpires: Number(row.upstream_expires),
+    };
   }
 
   private scope(actor: Principal, binding: Binding, grant: string) {

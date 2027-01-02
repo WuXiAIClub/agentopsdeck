@@ -18,6 +18,7 @@ export type FederationAuditEntry = {
   mediaCount: number;
   textPreview?: string;
   status?: number;
+  hopChain?: string[];
 };
 
 export type MessageFederationOrigin = {
@@ -67,6 +68,11 @@ export class FederationAuditLog {
     } catch {
       // Column already exists on newer databases.
     }
+    try {
+      db.exec('ALTER TABLE federation_message_audit ADD COLUMN hop_chain_json TEXT');
+    } catch {
+      // Column already exists on newer databases.
+    }
   }
 
   record(input: Omit<FederationAuditEntry, 'id' | 'ts'> & { id?: string; ts?: number }): FederationAuditEntry {
@@ -92,10 +98,11 @@ export class FederationAuditLog {
       mediaCount: Math.max(0, Math.trunc(input.mediaCount)),
       ...(input.textPreview ? { textPreview: input.textPreview.slice(0, 120) } : {}),
       ...(typeof input.status === 'number' ? { status: input.status } : {}),
+      ...(input.hopChain?.length ? { hopChain: [...input.hopChain] } : {}),
     };
     this.db.prepare(`INSERT INTO federation_message_audit
-      (id, command_id, ts, event, binding_id, hub_id, hub_label, actor_subject, sender_label, grant_id, session_key, action, text_chars, media_count, text_preview, status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      (id, command_id, ts, event, binding_id, hub_id, hub_label, actor_subject, sender_label, grant_id, session_key, action, text_chars, media_count, text_preview, status, hop_chain_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(
         entry.id,
         entry.commandId ?? null,
@@ -113,6 +120,7 @@ export class FederationAuditLog {
         entry.mediaCount,
         entry.textPreview ?? null,
         entry.status ?? null,
+        entry.hopChain?.length ? JSON.stringify(entry.hopChain) : null,
       );
     this.writesSincePrune++;
     if (this.writesSincePrune >= PRUNE_EVERY_WRITES) {
@@ -151,6 +159,14 @@ export class FederationAuditLog {
       mediaCount: Number(row.media_count),
       ...(typeof row.text_preview === 'string' && row.text_preview ? { textPreview: row.text_preview } : {}),
       ...(typeof row.status === 'number' ? { status: row.status } : {}),
+      ...(typeof row.hop_chain_json === 'string' && row.hop_chain_json
+        ? (() => {
+            try {
+              const parsed = JSON.parse(row.hop_chain_json) as unknown;
+              return Array.isArray(parsed) ? { hopChain: parsed.filter((v): v is string => typeof v === 'string') } : {};
+            } catch { return {}; }
+          })()
+        : {}),
     }));
   }
 

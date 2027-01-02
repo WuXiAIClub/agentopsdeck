@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3981,
+    "totalFiles": 3983,
     "byKind": {
       "config": 64,
       "docs": 71,
       "asset": 8,
-      "test": 1892,
-      "runtime": 1932,
+      "test": 1893,
+      "runtime": 1933,
       "generated": 14
     },
     "byModule": {
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 153,
+      "server": 155,
       "antigravity": 17,
       "execution": 470,
       "api-auth": 392,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3927,
+      "semantic": 3929,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3946,
+      "no-finding": 3948,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -24289,8 +24289,8 @@
     },
     {
       "path": "apps/server/src/federation/audit.ts",
-      "size": 7882,
-      "sha256": "32a84774c5916c271644686dad282e809cb3616cf45313f6738cefe1d7b7e9cd",
+      "size": 8606,
+      "sha256": "1bff08eb394f538e55232d38a79c9eacacf6071e437c82b2c5685446cc4a6ed7",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -24415,8 +24415,8 @@
     },
     {
       "path": "apps/server/src/federation/deck-reader.ts",
-      "size": 8470,
-      "sha256": "8faa56218250aca4afa667ff66d184183da76d85b5436fdb3bc5faf5e91e96c5",
+      "size": 9922,
+      "sha256": "03948c83905e1104c216e38531583a88121ee7dadee214dcc35035eb31db0a90",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -24513,8 +24513,8 @@
     },
     {
       "path": "apps/server/src/federation/invitations.ts",
-      "size": 4239,
-      "sha256": "a19c002a926b07d5ec3c745028d42875b22200102c67e1c34f4043e36d8feab9",
+      "size": 7541,
+      "sha256": "48a63ff8468daa8ce26af9f8cb92b9af35cd0f08744d95bd4c4461087b30896c",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -24597,8 +24597,8 @@
     },
     {
       "path": "apps/server/src/federation/mount-store.ts",
-      "size": 6980,
-      "sha256": "88c3802bf9ec83429817ced4409594895992e26d9efab1e3330fd773b53b427e",
+      "size": 9147,
+      "sha256": "30bfb1fe5c9b972c9a740aa747cfb329485eec513a484224a4509a47b5036a2e",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",
@@ -24823,6 +24823,34 @@
       "path": "apps/server/src/federation/read-link.ts",
       "size": 1194,
       "sha256": "5e6f987346a6c97db383de574cd4bea8be64983786850c3d473f0d0f220a1f92",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/federation/reshare-policy.test.ts",
+      "size": 6136,
+      "sha256": "73bc9efdba8f69f91ed0cd41963efbcb96695da23a54b6c61226cff7eae2470c",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/federation/reshare-policy.ts",
+      "size": 7047,
+      "sha256": "c829414578d1d3a94517e8f089679238bebb0838dd8deb51d5bebbeaa543749e",
       "module": "server",
       "kind": "runtime",
       "depth": "semantic",

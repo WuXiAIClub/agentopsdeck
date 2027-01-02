@@ -33,13 +33,34 @@ export class PublishedSessions {
       binding TEXT NOT NULL, alias TEXT NOT NULL, native_key TEXT NOT NULL,
       PRIMARY KEY(binding,alias)
     )`);
+    try { db.exec("ALTER TABLE federation_published_sessions ADD COLUMN source_kind TEXT NOT NULL DEFAULT 'local'"); } catch { /* migrated */ }
+    try { db.exec('ALTER TABLE federation_published_sessions ADD COLUMN upstream_mount_id TEXT'); } catch { /* migrated */ }
   }
 
   publish(binding: Binding, alias: string, key: string) {
     if (!SESSION_KEY_RE.test(key)) throw new Error('Invalid session');
-    this.db.prepare('INSERT INTO federation_published_sessions VALUES(?,?,?) ON CONFLICT DO NOTHING')
+    this.db.prepare(`INSERT INTO federation_published_sessions (binding, alias, native_key, source_kind, upstream_mount_id)
+      VALUES(?,?,?,'local',NULL) ON CONFLICT DO NOTHING`)
       .run(bindingKey(binding), identifier(alias), key);
     if (this.resolve(binding, alias) !== key) throw new Error('Alias already assigned');
+  }
+
+  publishMount(binding: Binding, alias: string, mountId: string) {
+    const cleanMount = identifier(mountId);
+    this.db.prepare(`INSERT INTO federation_published_sessions (binding, alias, native_key, source_kind, upstream_mount_id)
+      VALUES(?,?,?,'mount',?) ON CONFLICT DO NOTHING`)
+      .run(bindingKey(binding), identifier(alias), `mount:${cleanMount}`, cleanMount);
+    if (this.resolve(binding, alias) !== `mount:${cleanMount}`) throw new Error('Alias already assigned');
+  }
+
+  sourceOf(binding: Binding, alias: string): { kind: 'local'; nativeKey: string } | { kind: 'mount'; mountId: string } | undefined {
+    const row = this.db.prepare('SELECT native_key, source_kind, upstream_mount_id FROM federation_published_sessions WHERE binding=? AND alias=?')
+      .get(bindingKey(binding), identifier(alias));
+    if (!row) return undefined;
+    if (row.source_kind === 'mount' && typeof row.upstream_mount_id === 'string' && row.upstream_mount_id) {
+      return { kind: 'mount', mountId: row.upstream_mount_id };
+    }
+    return { kind: 'local', nativeKey: String(row.native_key) };
   }
 
   publishDynamic(binding: Binding, key: string, preferredAlias?: string): string {
