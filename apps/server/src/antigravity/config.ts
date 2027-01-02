@@ -3,11 +3,15 @@ import type { AntigravityWeeklyQuotaGuardAction } from '@agentopsdeck/shared';
 import { sdkCompactTimeout } from '../connector/sdk-compact-config.js';
 import { parseSdkModelChoices, validSdkModel } from '../connector/sdk-models.js';
 import { parseRuntimeDaemonEndpoint } from '../runtime/daemon-bridge.js';
+import { parseAuthorizedWorkspaceRoots } from '../connector/session-cwd.js';
+import { a2aToolsDirectory } from '../tools/a2a-worker-bridge.js';
 
 export type AntigravityConfig = {
   command: string;
   homeDirectory: string;
   workspace: string;
+  authorizedWorkspaceRoots?: string[];
+  a2aToolsDirectory?: string;
   startupTimeoutMs: number;
   compactTimeoutMs?: number;
   permissionMode?: 'deny' | 'allow';
@@ -109,10 +113,15 @@ export function antigravityConfig(env: NodeJS.ProcessEnv, platform: NodeJS.Platf
   }
   const daemonAutoStart = env[`${prefix}DAEMON_AUTO_START`] === 'true'
     || env.AOD_RUNTIME_DAEMON_AUTO_START === 'true';
+  const authorizedWorkspaceRoots = parseAuthorizedWorkspaceRoots(env[`${prefix}WORKSPACE_ROOTS`] ?? env.AOD_WORKSPACE_ROOTS)
+    .filter(root => !overlaps(root, homeDirectory, platform) && !overlaps(root, command, platform));
+  const a2aDirectory = a2aToolsDirectory(env[`${prefix}A2A_TOOLS_DIR`], [homeDirectory, workspace, command], platform);
   return {
     command,
     homeDirectory,
     workspace,
+    ...(authorizedWorkspaceRoots.length ? { authorizedWorkspaceRoots } : {}),
+    ...(a2aDirectory ? { a2aToolsDirectory: a2aDirectory } : {}),
     startupTimeoutMs,
     compactTimeoutMs: sdkCompactTimeout(env, prefix),
     permissionMode: rawPermissionMode,

@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { dirname } from 'node:path';
-import { validTurnFiles } from '../connector/sdk-turn-context.js';
+import { validCompanionDirectories, validTurnFiles } from '../connector/sdk-turn-context.js';
+import { resolveSafeCompanionDirectories, resolveSafeRequestedCwd } from '../connector/session-cwd.js';
 import { enterPrivateWorkerScope } from '../connector/private-worker-scope.js';
 import { WindowsWorkerJob } from '../connector/windows-worker-job.js';
 import { MAX_MESSAGE_CHARS } from '@agentopsdeck/shared';
@@ -17,7 +18,9 @@ import type { ClaudeWorkerCompact } from './worker-protocol.js';
 import type { ClaudeWorkerDeletion } from './worker-protocol.js';
 import { type ClaudeWorkerReply, type ClaudeWorkerStart, type ClaudeWorkerPreflightRequest, type ClaudeHistoryIdentity, type ClaudeWorkerFailureCode } from './worker-protocol.js';
 import { loadWorkerBoardTools } from '../tools/workspace-board-worker.js';
+import { loadWorkerA2ATools } from '../tools/a2a-worker-bridge.js';
 import { claudeBoardServer, type BoardMcpSdk } from './board-tools.js';
+import { claudeA2AServer } from './a2a-tools.js';
 import { InteractionWorker } from '../commands/interaction-worker.js';
 import { claudeInteractionPolicy } from './interaction-policy.js';
 
@@ -49,6 +52,7 @@ export async function runClaudeWorker(request: ClaudeWorkerStart | ClaudeWorkerC
     || typeof request.text !== 'string' || !request.text.trim() || request.text.length > MAX_MESSAGE_CHARS
     || request.context !== undefined && (typeof request.context !== 'string' || request.context.length > BOARD_CONTEXT_MAX_CHARS)
     || request.taskFiles !== undefined && !validTurnFiles(request.taskFiles)
+    || request.companionDirectories !== undefined && !validCompanionDirectories(request.companionDirectories)
     || request.interactionMode !== undefined && !['automatic', 'interactive'].includes(request.interactionMode))) {
     throw new Error('Invalid Claude worker request');
   }
@@ -71,19 +75,31 @@ export async function runClaudeWorker(request: ClaudeWorkerStart | ClaudeWorkerC
   }
   if (typeof sdk.query !== 'function' || typeof sdk.getSessionMessages !== 'function'
     || typeof sdk.resolveSettings !== 'function') throw new Error('Invalid Claude SDK');
+  const blockedPaths = [config.homeDirectory, config.sdkDirectory, config.apiKeyFile, config.boardToolsDirectory, config.a2aToolsDirectory];
+  const authorizedRoots = [config.workspace, ...(config.authorizedWorkspaceRoots ?? [])];
+  const sessionCwd = request.kind === 'start' && request.execution.cwd
+    ? resolveSafeRequestedCwd(request.execution.cwd, config.workspace, blockedPaths, { strict: true, mustBeWithinAny: authorizedRoots })
+    : config.workspace;
+  const companionDirs = request.kind === 'start'
+    ? resolveSafeCompanionDirectories(request.companionDirectories, blockedPaths, { mustBeWithinAny: authorizedRoots })
+    : [];
   // A private HOME and settingSources:[] do not disable machine policy. Do
   // not read credentials or launch native execution until it is checked.
   stage('policy');
-  assertClaudeWorkerPolicy(await sdk.resolveSettings({ cwd: config.workspace, settingSources: [] }));
+  assertClaudeWorkerPolicy(await sdk.resolveSettings({ cwd: sessionCwd, settingSources: [] }));
   let permissionsOpen = true;
   const interaction = request.kind === 'start' && request.interactionMode === 'interactive'
     ? new InteractionWorker(request.execution.id, request.execution.epoch, emit) : undefined;
   if (interaction) attachInteraction(interaction);
   const board = request.kind === 'start' ? await loadWorkerBoardTools(config.boardToolsDirectory, 'claude-code', request.execution.nativeSessionId, () => permissionsOpen) : undefined;
+  const a2a = request.kind === 'start' ? await loadWorkerA2ATools(config.a2aToolsDirectory, 'claude-code', request.execution.nativeSessionId, () => permissionsOpen) : undefined;
   const taskFiles = request.kind === 'start' ? request.taskFiles ?? [] : [];
-  const basePolicy = claudeToolPolicy(config, () => permissionsOpen, !!board, taskFiles);
+  const basePolicy = claudeToolPolicy(config, () => permissionsOpen, !!board, taskFiles, { sessionCwd, companionDirectories: companionDirs, a2aEnabled: !!a2a });
   const toolPolicy = interaction ? claudeInteractionPolicy(basePolicy, interaction, () => permissionsOpen) : basePolicy;
-  const mcpServers = board ? { agentopsdeck_board: claudeBoardServer(entry, sdk, board) } : {};
+  const mcpServers = {
+    ...(board ? { agentopsdeck_board: claudeBoardServer(entry, sdk, board) } : {}),
+    ...(a2a ? { agentopsdeck_a2a: claudeA2AServer(entry, sdk, a2a) } : {}),
+  };
   stage('credential');
   const key = await readClaudeWorkerKey(config.apiKeyFile);
   let native: ChildProcess | undefined, exit: Promise<void> | undefined, exited = false;
@@ -97,12 +113,14 @@ export async function runClaudeWorker(request: ClaudeWorkerStart | ClaudeWorkerC
     yield { type: 'user', uuid: execution.id, session_id: execution.nativeSessionId,
       parent_tool_use_id: null, message: { role: 'user', content: text } };
   }
+  const additionalDirectories = [...new Set([...taskFiles.map(p => dirname(p)), ...companionDirs])];
   stage('native');
   const query = sdk.query({ prompt: prompt(), options: {
-    cwd: config.workspace, env: { ...process.env, ANTHROPIC_API_KEY: key }, settingSources: [],
+    cwd: sessionCwd, env: { ...process.env, ANTHROPIC_API_KEY: key }, settingSources: [],
     // Native directory gate plus mandatory ask callback. The callback permits
-    // only exact existing bound files, not sibling files or directory searches.
-    ...(taskFiles.length ? { additionalDirectories: [...new Set(taskFiles.map(path => dirname(path)))] } : {}),
+    // only exact existing bound files, not sibling files or directory searches,
+    // plus explicitly authorized companion project slot directories.
+    ...(additionalDirectories.length ? { additionalDirectories } : {}),
     tools: toolPolicy.tools, skills: [], agents: {}, plugins: [], mcpServers, strictMcpConfig: true,
     hooks: {}, settings: { ...claudeWorkerSettings, permissions: toolPolicy.permissions },
     permissionMode: 'default', canUseTool: toolPolicy.canUseTool,
@@ -132,8 +150,8 @@ export async function runClaudeWorker(request: ClaudeWorkerStart | ClaudeWorkerC
   attach({
     [Symbol.asyncIterator]: () => query[Symbol.asyncIterator](),
     initializationResult: () => query.initializationResult(),
-    interrupt: () => { permissionsOpen = false; interaction?.close(); board?.close(); return query.interrupt(); },
-    close: () => { permissionsOpen = false; interaction?.close(); board?.close(); query.close(); },
+    interrupt: () => { permissionsOpen = false; interaction?.close(); board?.close(); a2a?.close(); return query.interrupt(); },
+    close: () => { permissionsOpen = false; interaction?.close(); board?.close(); a2a?.close(); query.close(); },
   });
   let protocolError = false;
   const compact = request.kind === 'compact' ? new ClaudeCompactEvidence(request.execution.nativeSessionId, request.execution.id) : undefined;
@@ -164,6 +182,7 @@ export async function runClaudeWorker(request: ClaudeWorkerStart | ClaudeWorkerC
     permissionsOpen = false;
     interaction?.close();
     board?.close();
+    a2a?.close();
     try { await delivery?.finish(); } catch { protocolError = true; }
     releasePrompt();
     query.close();
@@ -189,7 +208,7 @@ export async function runClaudeWorker(request: ClaudeWorkerStart | ClaudeWorkerC
       nativeSessionId: execution.nativeSessionId, nativeRequestId: execution.id, completionEventId, outcome: 'completed' } });
     return;
   }
-  const rows = await sdk.getSessionMessages(execution.nativeSessionId, { dir: config.workspace, limit: 10_000 });
+  const rows = await sdk.getSessionMessages(execution.nativeSessionId, { dir: sessionCwd, limit: 10_000 });
   if (!Array.isArray(rows) || rows.length > 10_000) throw new Error('Claude history proof exceeds limit');
   const history = rows.map(row => {
     if (!['user', 'assistant'].includes(row.type) || typeof row.uuid !== 'string' || row.uuid.length > 512

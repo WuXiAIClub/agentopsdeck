@@ -57,6 +57,13 @@ import { registerAsyncHubUsageManifests } from './hub-async-usage-manifests.js';
 import { registerHubTaskSessions } from './hub-task-sessions.js';
 import { registerHubRemoteRoutes } from './hub-workspace-remote.js';
 import { registerHubOrchestrationRoutes } from './hub-workspace-orchestration.js';
+import { registerHubProjectRoutes } from './hub-workspace-projects.js';
+import { registerHubA2ARoutes } from './hub-a2a.js';
+import { registerWorkspaceAgentA2ARoutes } from './workspace-agent-a2a.js';
+import { AsyncHubProjectsStore, resolveProjectsSnapshotFile } from '../hub/hub-projects.js';
+import { AsyncHubA2AStore, resolveA2ASnapshotFile } from '../hub/hub-a2a-store.js';
+import { createHubA2ARuntime } from '../hub/hub-a2a-runtime.js';
+import { overlayA2ASubagentObservations } from '../hub/message-projection.js';
 import { registerHubScheduledMessages } from './hub-scheduled-messages.js';
 import { registerHubResearchRoutes } from './hub-workspace-research.js';
 import { registerHubBrowser } from './hub-workspace-browser.js';
@@ -169,12 +176,27 @@ export async function registerAsyncHubRoutes(outer: Hono, deps: AsyncHubRouteDep
     }
   });
   try {
+    const projectsStore = new AsyncHubProjectsStore(resolveProjectsSnapshotFile(deps.config.hub.databaseFile));
+    const a2aStore = new AsyncHubA2AStore(
+      resolveA2ASnapshotFile(deps.config.hub.databaseFile),
+      Date.now,
+      (ownerUserId, hubSessionId) => projectsStore.getSessionBinding(ownerUserId, hubSessionId)?.parentHubSessionId,
+    );
+    const a2aRuntime = createHubA2ARuntime({
+      a2aStore,
+      projectsStore,
+      asyncConnectorClient: resolver,
+    });
+    cleanups.push({ close: () => a2aRuntime.close() });
+
     const brokers = new HubEventBrokers({ mode: 'async', feed: deps.eventFeed });
     cleanups.push({ close: () => brokers.drain() });
     const history = new HistoryDiagnostics();
     const discovery = services.createDiscoveryAccess();
     build(discovery, () => discovery.close(), access => registerAsyncHubDiscovery(app, {
       mode: 'async', access, asyncConnectorClient: resolver, info: hubInfo(deps.config),
+      sessionBindings: userId => projectsStore.listSessionBindings(userId),
+      onParentSessionArchived: (userId, sessionKey) => projectsStore.deleteEphemeralChildrenForParent(userId, sessionKey),
       ...(deps.sessionStateResponseLimits ? { responseLimits: deps.sessionStateResponseLimits } : {}),
     }));
     const controls = services.createOwnerControlAccess(resolver);
@@ -219,7 +241,8 @@ export async function registerAsyncHubRoutes(outer: Hono, deps: AsyncHubRouteDep
     };
     proxy(access => registerHubConnectionFiles(app, { mode: 'async', access, asyncConnectorClient: resolver, error: connectorReadError }));
     proxy(access => registerHubHistoryMedia(app, { mode: 'async', access, asyncConnectorClient: resolver,
-      error: connectorReadError, wrap: wrapMessage, historyDiagnostics: history }));
+      error: connectorReadError, wrap: wrapMessage, historyDiagnostics: history,
+      a2aObservations: (ownerUserId, hubSessionId) => a2aStore.readObservationsByToolCallId(ownerUserId, hubSessionId) }));
     proxy(access => registerHubSessionAuxiliary(app, { mode: 'async', access, asyncConnectorClient: resolver, error: connectorReadError }));
     proxy(access => registerHubAutomation(app, { mode: 'async', access, asyncConnectorClient: resolver }));
     proxy(access => registerHubTokenUsage(app, { mode: 'async', access, asyncConnectorClient: resolver }));
@@ -252,6 +275,20 @@ export async function registerAsyncHubRoutes(outer: Hono, deps: AsyncHubRouteDep
       access,
       hubDatabaseFile: deps.config.hub.databaseFile,
       asyncConnectorClient: resolver,
+    }));
+    const projectsAccess = services.createWorkspaceRemoteAccess();
+    build(projectsAccess, () => projectsAccess.close(), access => registerHubProjectRoutes(app, {
+      mode: 'async',
+      access,
+      store: projectsStore,
+    }));
+    const a2aAccess = services.createWorkspaceRemoteAccess();
+    build(a2aAccess, () => a2aAccess.close(), access => registerHubA2ARoutes(app, {
+      mode: 'async',
+      access,
+      a2aStore,
+      coordinator: a2aRuntime.coordinator,
+      issueGrant: a2aRuntime.issueGrant,
     }));
     const scheduledMessages = services.createWorkspaceRemoteAccess();
     build(scheduledMessages, () => scheduledMessages.close(), access => registerHubScheduledMessages(app, {
@@ -349,6 +386,11 @@ export async function registerAsyncHubRoutes(outer: Hono, deps: AsyncHubRouteDep
 
     // The outer application is untouched until every dependency is validated
     // and every acquired local owner has an installed cleanup.
+    void overlayA2ASubagentObservations;
+    registerWorkspaceAgentA2ARoutes(outer, {
+      coordinator: a2aRuntime.coordinator,
+      resolveGrant: (token, epoch) => state === 'active' ? a2aRuntime.resolveGrant(token, epoch) : undefined,
+    });
     outer.use('/api/*', async (c, next) => isHubPath(c.req.path) ? app.fetch(c.req.raw) : next());
     return { close, activate(): Promise<void> {
       if (state === 'closing') return Promise.reject(Error('hub_async_composition_closed'));

@@ -28,17 +28,19 @@ async function machineResponse(work: () => Promise<Response>): Promise<Response>
 }
 
 const PATH = '/api/workspace-agent/v1/board';
+const A2A_PATH = '/api/workspace-agent/v1/a2a';
 /** Only this exact path/method pair uses machine authentication. No cookies,
  * query credentials, Hub login fallback or wildcard bypass are accepted. */
 export function isWorkspaceAgentRequest(request: Request) {
   const path = new URL(request.url).pathname;
   return path === PATH && ['GET', 'POST'].includes(request.method)
+    || path === A2A_PATH && request.method === 'POST'
     || request.method === 'GET' && (path === '/api/workspace-agent/v1/notebook' || /^\/api\/workspace-agent\/v1\/notebook\/moves\/[a-f0-9-]{36}$/.test(path))
     || request.method === 'POST' && path === '/api/workspace-agent/v1/notebook/moves';
 }
 const LEGACY_MACHINE_CREDENTIAL_PREFIX = ['cp', '(?:board|note)', ''].join('_');
-const MACHINE_CREDENTIAL_BEARER_PATTERN = new RegExp(`^Bearer\\s+(?:aod_(?:board|note)_|${LEGACY_MACHINE_CREDENTIAL_PREFIX})`, 'i');
-const MACHINE_CREDENTIAL_KEY_PATTERN = new RegExp(`^(?:aod_(?:board|note)_|${LEGACY_MACHINE_CREDENTIAL_PREFIX})`);
+const MACHINE_CREDENTIAL_BEARER_PATTERN = new RegExp(`^Bearer\\s+(?:aod_(?:board|note|a2a)_|${LEGACY_MACHINE_CREDENTIAL_PREFIX})`, 'i');
+const MACHINE_CREDENTIAL_KEY_PATTERN = new RegExp(`^(?:aod_(?:board|note|a2a)_|${LEGACY_MACHINE_CREDENTIAL_PREFIX})`);
 
 export function hasBoardCapabilityCredential(request: Request) {
   return MACHINE_CREDENTIAL_BEARER_PATTERN.test(request.headers.get('authorization') ?? '')

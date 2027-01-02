@@ -15,7 +15,10 @@ import type { CopilotWorkerDeletion } from './worker-protocol.js';
 import { copilotLifecycleFrame, validateCopilotWorkerStart, type CopilotWorkerReply,
   type CopilotWorkerStart, type CopilotWorkerPreflight } from './worker-protocol.js';
 import { loadWorkerBoardTools } from '../tools/workspace-board-worker.js';
+import { loadWorkerA2ATools } from '../tools/a2a-worker-bridge.js';
 import { copilotBoardTools } from './board-tools.js';
+import { copilotA2ATools } from './a2a-tools.js';
+import { resolveSafeCompanionDirectories, resolveSafeRequestedCwd } from '../connector/session-cwd.js';
 
 type Session = { sessionId: string; on(handler: (event: unknown) => void): () => void; send(text: ReturnType<typeof copilotAttachmentPrompt>): Promise<string>;
   abort(): Promise<void>; disconnect(): Promise<void>;
@@ -47,19 +50,34 @@ export async function runCopilotWorker(request: CopilotWorkerStart | CopilotWork
   const interaction = request.kind === 'start' && request.interactionMode === 'interactive'
     ? new InteractionWorker(request.execution.id, request.execution.epoch, emit) : undefined;
   if (interaction) attachInteraction(interaction);
+  const blockedPaths = [request.config.homeDirectory, request.config.sdkDirectory, request.config.auth.credentialFile, request.config.boardToolsDirectory, request.config.a2aToolsDirectory];
+  const authorizedRoots = [request.config.workspace, ...(request.config.authorizedWorkspaceRoots ?? [])];
+  const sessionCwd = request.kind === 'start' && request.execution.cwd
+    ? resolveSafeRequestedCwd(request.execution.cwd, request.config.workspace, blockedPaths, { strict: true, mustBeWithinAny: authorizedRoots })
+    : request.config.workspace;
+  const companionDirectories = request.kind === 'start'
+    ? resolveSafeCompanionDirectories(request.companionDirectories, blockedPaths, { mustBeWithinAny: authorizedRoots })
+    : [];
   const board = request.kind === 'start' ? await loadWorkerBoardTools(request.config.boardToolsDirectory, 'ghcp', request.execution.nativeSessionId, () => permissionsOpen) : undefined;
+  const a2a = request.kind === 'start' ? await loadWorkerA2ATools(request.config.a2aToolsDirectory, 'ghcp', request.execution.nativeSessionId, () => permissionsOpen) : undefined;
   const options = await copilotWorkerOptions(request.config, () => permissionsOpen, board && request.kind === 'start' ? request.execution.nativeSessionId : undefined,
-    request.kind === 'start' ? request.taskFiles : undefined, interaction && request.kind === 'start' ? request.execution.nativeSessionId : undefined);
+    request.kind === 'start' ? request.taskFiles : undefined, interaction && request.kind === 'start' ? request.execution.nativeSessionId : undefined,
+    { sessionCwd, companionDirectories, ...(a2a && request.kind === 'start' ? { a2aSessionId: request.execution.nativeSessionId } : {}) });
+  const customTools = [
+    ...(board && request.kind === 'start' ? copilotBoardTools(board, request.execution.nativeSessionId) : []),
+    ...(a2a && request.kind === 'start' ? copilotA2ATools(a2a, request.execution.nativeSessionId) : []),
+  ];
   const sessionOptions = { ...options.session,
     ...(interaction && request.kind === 'start' ? copilotInteractionPolicy(options.session, interaction, request.execution.nativeSessionId, () => permissionsOpen) : {}),
-    ...(board && request.kind === 'start' ? { tools: copilotBoardTools(board, request.execution.nativeSessionId) } : {}) };
+    ...(customTools.length ? { tools: customTools } : {}) };
   const client = new sdk.CopilotClient({ ...options.client, connection: sdk.RuntimeConnection.forStdio() });
   let session: Session | undefined, stopped = false, stopping: Promise<void> | undefined;
-  const close = () => { permissionsOpen = false; interaction?.close(); board?.close(); return stopping ??= (async () => { stopped = true; if ((await client.stop()).length) throw failed(); })(); };
+  const close = () => { permissionsOpen = false; interaction?.close(); board?.close(); a2a?.close(); return stopping ??= (async () => { stopped = true; if ((await client.stop()).length) throw failed(); })(); };
   attach({ interrupt: async () => {
     permissionsOpen = false;
     interaction?.close();
     board?.close();
+    a2a?.close();
     if (!session || stopped) throw failed();
     if (request.kind === 'compact') await session.rpc.history.abortManualCompaction();
     else await session.abort();
@@ -116,7 +134,7 @@ export async function runCopilotWorker(request: CopilotWorkerStart | CopilotWork
         if (idle) throw failed();
         const root = event.agentId === undefined && event.data.parentToolCallId === undefined;
         if (root && event.type === 'user.message') sawUser = true;
-        if (root && event.type === 'session.idle' && sawUser) { permissionsOpen = false; board?.close(); idle = true; complete(); }
+        if (root && event.type === 'session.idle' && sawUser) { permissionsOpen = false; board?.close(); a2a?.close(); idle = true; complete(); }
         if (root && event.type === 'session.error' && !sawUser) reject(failed());
       } catch { invalid = true; reject(failed()); }
     });

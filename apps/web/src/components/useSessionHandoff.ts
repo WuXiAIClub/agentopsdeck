@@ -10,6 +10,7 @@ import {
   type SessionSummary,
 } from '@agentopsdeck/shared';
 import { api, recoveryScope } from '../api';
+import { projectsApi } from '../lib/projects-api';
 import { CommandOutcomeUnknownError, newCommandKey } from '../lib/command-recovery';
 import { useI18n } from '../lib/i18n';
 import { sendMessageWithRecovery } from '../lib/message-submission';
@@ -197,6 +198,66 @@ export function useSessionHandoff({
     setStage('creating');
 
     try {
+      // Prefer Hub backend transactional Handover when available; cleanly fall
+      // back to legacy client-side orchestration if the server coordinator is
+      // not wired (503/404) or if explicit client-side overrides require it.
+      if (!explicitModel && !explicitThinking && target?.carryMedia !== true) {
+        try {
+          const backend = await projectsApi.handoverSession(session.sessionKey, {
+            targetRuntime: agentId,
+            targetConnectionId: connectionId,
+            tier,
+            idempotencyKey: newCommandKey(),
+          });
+          if (backend.status === 'handed_over' && backend.childHubSessionId) {
+            if (recoveryScope() !== startScope) return;
+            const nextSummary: SessionSummary = {
+              sessionKey: backend.childHubSessionId,
+              agentId,
+              title: handoffTitle,
+              status: 'idle',
+              source: newSessionSource(agentId),
+              lastActiveAt: Date.now(),
+              messageCount: 0,
+              ...(sourceCwd ? { cwd: sourceCwd } : {}),
+              ...(connectionId ? { envConnectionId: connectionId } : {}),
+              ...(envLabel ? { envConnectionLabel: envLabel } : {}),
+            } as SessionSummary;
+            const migratedLayouts = migratePersistedLayoutsForHandoff({
+              scope: startScope,
+              fromSessionKey: session.sessionKey,
+              toSessionKey: backend.childHubSessionId,
+              replaceSourcePane: true,
+            });
+            const detail: SessionHandoffEventDetail = {
+              fromSessionKey: session.sessionKey,
+              toSessionKey: backend.childHubSessionId,
+              session: nextSummary,
+              replaceSourcePane: true,
+            };
+            window.dispatchEvent(new CustomEvent<SessionHandoffEventDetail>(SESSION_HANDOFF_EVENT, { detail }));
+            const pendingSavedForCloud = detail.claimedSavedSync ? null : migratedLayouts.savedSerialized;
+            const pendingCurrentForCloud = detail.claimedCurrentSync ? null : migratedLayouts.currentSerialized;
+            if (pendingSavedForCloud || pendingCurrentForCloud) {
+              void pushMigratedLayoutsToCloud({
+                scope: startScope,
+                isCurrentScope: () => recoveryScope() === startScope,
+                savedSerialized: pendingSavedForCloud,
+                currentSerialized: pendingCurrentForCloud,
+                loadLayout: (kind, sig) => api.workspaceLayouts(kind, sig),
+                saveLayout: (kind, val, sig) => api.saveWorkspaceLayouts(kind, val, sig),
+                fromSessionKey: session.sessionKey,
+                toSessionKey: backend.childHubSessionId,
+                replaceSourcePane: true,
+              });
+            }
+            return;
+          }
+        } catch {
+          // Fall back seamlessly to legacy client-side handover flow.
+        }
+      }
+
       await createSessionWithRecovery({ agentId, connectionId }, handoffTitle, async (created) => {
         if (recoveryScope() !== startScope) return;
 

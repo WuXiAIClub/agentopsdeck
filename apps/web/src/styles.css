@@ -20535,3 +20535,145 @@ html[lang^="zh"] :is(h1, h2, h3, h4, .session-pane-drag-title, .card-stack-tile-
   color-scheme: dark;
   scrollbar-color: rgba(148, 163, 184, 0.35) rgba(15, 23, 42, 0.6);
 }
+
+
+/* Virtual Project selector & heterogeneous A2A subagent badges/actions */
+.subagent-env-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: rgba(100, 116, 139, 0.14);
+  color: var(--ink-soft, #475569);
+}
+
+.subagent-attention-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 650;
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #b45309;
+}
+
+.subagent-child-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.subagent-child-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line, #cbd5e1);
+  background: var(--surface-solid, #ffffff);
+  color: var(--ink, #1e293b);
+  font-size: 11px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.subagent-child-action-btn:hover:not(:disabled) {
+  border-color: rgba(59, 130, 246, 0.55);
+  color: #2563eb;
+}
+
+.subagent-child-action-btn:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.project-selector-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.project-selector-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.project-selector-select {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line, #cbd5e1);
+  background: var(--surface-solid, #ffffff);
+  color: var(--ink, #0f172a);
+  font-size: 12.5px;
+}
+
+.project-selector-toggle-btn,
+.project-selector-create-btn {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line, #cbd5e1);
+  background: transparent;
+  color: var(--ink-soft, #334155);
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.project-selector-quick-create {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--line, #cbd5e1);
+  background: rgba(148, 163, 184, 0.08);
+}
+
+.project-selector-input {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--line, #cbd5e1);
+  background: var(--surface-solid, #ffffff);
+  color: var(--ink, #0f172a);
+  font-size: 12px;
+}
+
+.project-selector-error {
+  margin: 0;
+  font-size: 11.5px;
+  color: #dc2626;
+}
+
+:is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) .subagent-env-badge {
+  background: rgba(148, 163, 184, 0.2);
+  color: #cbd5e1;
+}
+
+:is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) .subagent-attention-badge {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fcd34d;
+}
+
+:is(html[data-color-mode="dark"], .os-desktop-shell:not(.color-mode-light)) :is(
+  .subagent-child-action-btn,
+  .project-selector-select,
+  .project-selector-input,
+  .project-selector-toggle-btn,
+  .project-selector-create-btn
+) {
+  background: rgba(15, 23, 42, 0.85);
+  border-color: rgba(148, 163, 184, 0.28);
+  color: #e2e8f0;
+}

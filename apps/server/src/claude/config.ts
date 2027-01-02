@@ -2,6 +2,8 @@ import { isAbsolute, normalize, relative, sep, win32, posix } from 'node:path';
 import { parseSdkModelChoices } from '../connector/sdk-models.js';
 import { sdkCompactTimeout } from '../connector/sdk-compact-config.js';
 import { boardToolsDirectory } from '../tools/workspace-board-worker.js';
+import { a2aToolsDirectory } from '../tools/a2a-worker-bridge.js';
+import { parseAuthorizedWorkspaceRoots } from '../connector/session-cwd.js';
 
 /** Connector-local opt-in configuration. Never accepted from Hub commands. */
 export type ClaudeConfig = {
@@ -10,7 +12,9 @@ export type ClaudeConfig = {
   modelChoices?: string[];
   compactTimeoutMs?: number;
   boardToolsDirectory?: string;
+  a2aToolsDirectory?: string;
   gitBashPath?: string;
+  authorizedWorkspaceRoots?: string[];
   toolPolicy?: 'none' | 'workspace-read' | 'workspace-edit' | 'trusted-exec';
 };
 const prefix = 'AOD_CLAUDE_';
@@ -74,7 +78,10 @@ export function claudeConfig(env: NodeJS.ProcessEnv, platform: NodeJS.Platform =
   const toolPolicy = env[`${prefix}TOOL_POLICY`] ?? 'none';
   if (!['none', 'workspace-read', 'workspace-edit', 'trusted-exec'].includes(toolPolicy)) throw new Error('Invalid AOD_CLAUDE_TOOL_POLICY');
   const boardDirectory = boardToolsDirectory(env[`${prefix}BOARD_TOOLS_DIR`], [sdkDirectory, homeDirectory, workspace, apiKeyFile], platform);
+  const a2aDirectory = a2aToolsDirectory(env[`${prefix}A2A_TOOLS_DIR`], [sdkDirectory, homeDirectory, workspace, apiKeyFile], platform);
   const gitBashPath = env[`${prefix}GIT_BASH_PATH`] !== undefined ? absolute('GIT_BASH_PATH') : undefined;
-  return { sdkDirectory, homeDirectory, workspace, apiKeyFile, model, modelChoices, ...(gitBashPath ? { gitBashPath } : {}), ...(boardDirectory ? { boardToolsDirectory: boardDirectory } : {}), toolPolicy: toolPolicy as NonNullable<ClaudeConfig['toolPolicy']>,
+  const authorizedWorkspaceRoots = parseAuthorizedWorkspaceRoots(env[`${prefix}WORKSPACE_ROOTS`] ?? env.AOD_WORKSPACE_ROOTS)
+    .filter(root => !pathsOverlap(root, homeDirectory, platform) && !pathsOverlap(root, sdkDirectory, platform) && !pathsOverlap(root, apiKeyFile, platform));
+  return { sdkDirectory, homeDirectory, workspace, apiKeyFile, model, modelChoices, ...(gitBashPath ? { gitBashPath } : {}), ...(boardDirectory ? { boardToolsDirectory: boardDirectory } : {}), ...(a2aDirectory ? { a2aToolsDirectory: a2aDirectory } : {}), ...(authorizedWorkspaceRoots.length ? { authorizedWorkspaceRoots } : {}), toolPolicy: toolPolicy as NonNullable<ClaudeConfig['toolPolicy']>,
     baseUrl: url.href.replace(/\/$/, ''), startupTimeoutMs, compactTimeoutMs: sdkCompactTimeout(env, prefix) };
 }

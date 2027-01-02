@@ -51,17 +51,23 @@ export function SessionSubagents({
   messages,
   stale,
   now,
+  onOpenChildSession,
+  onPromoteChildSession,
 }: {
   session: SessionSummary;
   messages: readonly ChatMessage[];
   stale: boolean;
   now: number;
+  onOpenChildSession?: ((childSessionKey: string) => void) | undefined;
+  onPromoteChildSession?: ((childSessionKey: string) => Promise<void> | void) | undefined;
 }) {
   const { t } = useI18n();
   const [viewMode, setViewMode] = useState<SwarmViewMode>("cards");
   const [statusFilter, setStatusFilter] = useState<SwarmStatusFilter>("all");
   const [selectedClusterId, setSelectedClusterId] = useState<string | null>(null);
   const [selectedChildId, setSelectedChildId] = useState<string | undefined>(undefined);
+  const [promotedKeys, setPromotedKeys] = useState<Record<string, boolean>>({});
+  const [promotingKeys, setPromotingKeys] = useState<Record<string, boolean>>({});
 
   const nowBucket = Math.floor(now / 1000) * 1000;
   const state = useMemo(() => codexSubagents(session, messages, stale), [session, messages, stale]);
@@ -369,6 +375,15 @@ export function SessionSubagents({
               <div className="subagent-child-header">
                 <strong className="subagent-child-title" title={child.path ?? child.id}>{label}</strong>
                 <span className="subagent-child-badges">
+                  {child.runtime ? (
+                    <span className="subagent-runtime-badge">{child.runtime}</span>
+                  ) : null}
+                  {child.environmentLabel ? (
+                    <span className="subagent-env-badge">{child.environmentLabel}</span>
+                  ) : null}
+                  {child.attentionRequired ? (
+                    <span className="subagent-attention-badge">{t("Needs approval")}</span>
+                  ) : null}
                   <span className={`subagent-child-effort-badge effort-${childEffort.effortLevel}`} title={t(effortLabels[childEffort.effortLevel])}>
                     {t("Effort")} {childEffort.effortScore}%
                   </span>
@@ -395,6 +410,48 @@ export function SessionSubagents({
               {child.message ? (
                 <div>
                   {t("Last agent report")}: {child.message}
+                </div>
+              ) : null}
+              {child.childSessionKey ? (
+                <div className="subagent-child-actions">
+                  {onOpenChildSession ? (
+                    <button
+                      type="button"
+                      className="subagent-inline-open-btn"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        onOpenChildSession(child.childSessionKey!);
+                      }}
+                    >
+                      {t("Open session")}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="subagent-inline-open-btn"
+                    disabled={Boolean(promotedKeys[child.childSessionKey] || promotingKeys[child.childSessionKey])}
+                    onClick={async (event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      const key = child.childSessionKey!;
+                      if (promotedKeys[key] || promotingKeys[key]) return;
+                      setPromotingKeys((prev) => ({ ...prev, [key]: true }));
+                      try {
+                        if (onPromoteChildSession) {
+                          await onPromoteChildSession(key);
+                        } else {
+                          const { projectsApi } = await import("../lib/projects-api");
+                          await projectsApi.promoteSubagent(key);
+                        }
+                        setPromotedKeys((prev) => ({ ...prev, [key]: true }));
+                      } finally {
+                        setPromotingKeys((prev) => ({ ...prev, [key]: false }));
+                      }
+                    }}
+                  >
+                    {promotedKeys[child.childSessionKey] ? t("Promoted") : t("Promote to session")}
+                  </button>
                 </div>
               ) : null}
               {isSelected && child.history && child.history.length > 1 ? (

@@ -58,6 +58,10 @@ import { registerHubQuickChat } from './hub-quick-chat.js';
 import { QuickChatService } from '../hub/quick-chat-service.js';
 import { registerHubRemoteRoutes } from './hub-workspace-remote.js';
 import { registerHubOrchestrationRoutes } from './hub-workspace-orchestration.js';
+import { isHubProjectRoute, registerHubProjectRoutes } from './hub-workspace-projects.js';
+import { isHubA2ARoute, registerHubA2ARoutes } from './hub-a2a.js';
+import { registerWorkspaceAgentA2ARoutes } from './workspace-agent-a2a.js';
+import { createHubA2ARuntime } from '../hub/hub-a2a-runtime.js';
 import { registerHubScheduledMessages } from './hub-scheduled-messages.js';
 import { registerHubWeixin } from './hub-weixin.js';
 import { WeixinService } from '../hub/weixin-service.js';
@@ -359,6 +363,8 @@ export function registerHubRoutes(app: Hono, deps: {
       || c.req.method === 'POST' && /^\/api\/hub\/v1\/workspace\/orchestrations\/[^/]+\/tasks\/[^/]+\/(?:dispatch|report)$/.test(path)
       || c.req.method === 'POST' && /^\/api\/hub\/v1\/workspace\/orchestrations\/[^/]+\/(?:roles\/inject|directives\/ingest)$/.test(path)
       || ['GET', 'HEAD'].includes(c.req.method) && /^\/api\/hub\/v1\/workspace\/orchestrations\/[^/]+\/events$/.test(path))) return next();
+    if (deps.administrative && isHubProjectRoute(c.req.method, path)) return next();
+    if (deps.administrative && isHubA2ARoute(c.req.method, path)) return next();
     if (deps.administrative && (
       ['GET', 'HEAD', 'POST'].includes(c.req.method) && /^\/api\/hub\/v1\/sessions\/[^/]+\/scheduled-messages$/.test(path)
       || c.req.method === 'DELETE' && /^\/api\/hub\/v1\/sessions\/[^/]+\/scheduled-messages\/[^/]+$/.test(path)
@@ -658,6 +664,40 @@ export function registerHubRoutes(app: Hono, deps: {
       store: deps.hubStore.orchestrations,
       ...(deps.asyncConnectorClient ? { asyncConnectorClient: deps.asyncConnectorClient } : {}),
       connectorClient: deps.connectorClient,
+    });
+  const projects = registerHubProjectRoutes(app, deps.administrative
+    ? {
+      mode: 'async',
+      access: deps.administrative.createWorkspaceRemoteAccess(),
+      store: deps.hubStore.projects,
+    }
+    : {
+      principal,
+      audit: deps.hubStore.identities.audit,
+      store: deps.hubStore.projects,
+    });
+  const a2aRuntime = createHubA2ARuntime({
+    hubStore: deps.hubStore,
+    connectorClient: deps.connectorClient,
+  });
+  registerWorkspaceAgentA2ARoutes(app, {
+    coordinator: a2aRuntime.coordinator,
+    resolveGrant: a2aRuntime.resolveGrant,
+  });
+  const a2aRoutes = registerHubA2ARoutes(app, deps.administrative
+    ? {
+      mode: 'async',
+      access: deps.administrative.createWorkspaceRemoteAccess(),
+      a2aStore: deps.hubStore.a2a,
+      coordinator: a2aRuntime.coordinator,
+      issueGrant: a2aRuntime.issueGrant,
+    }
+    : {
+      principal,
+      audit: deps.hubStore.identities.audit,
+      a2aStore: deps.hubStore.a2a,
+      coordinator: a2aRuntime.coordinator,
+      issueGrant: a2aRuntime.issueGrant,
     });
   const scheduledMessages = registerHubScheduledMessages(app, deps.administrative
     ? {
@@ -1121,7 +1161,25 @@ export function registerHubRoutes(app: Hono, deps: {
         return { ...result, authority };
       }).map((result) => ({ ...result, ...filterHiddenSessionGroups(mergeSessionGroups(result.groups), preferences, includeHidden, includeArchived) }));
       const mergedGroups = mergeSessionGroups(results.flatMap((result) => result.groups));
-      const groups = mergedGroups;
+      const bindingBySession = new Map(
+        deps.hubStore.projects.listSessionBindings(userId).map(binding => [binding.hubSessionId, binding]),
+      );
+      const groups = bindingBySession.size > 0
+        ? mergedGroups.map(group => ({
+          ...group,
+          sessions: group.sessions.map(session => {
+            const binding = bindingBySession.get(session.sessionKey);
+            if (!binding) return session;
+            return {
+              ...session,
+              ...(binding.projectId ? { projectId: binding.projectId } : {}),
+              ...(binding.envId ? { projectEnvId: binding.envId } : {}),
+              ...(binding.primarySlotId ? { projectSlotId: binding.primarySlotId } : {}),
+              sessionKind: binding.sessionKind,
+            };
+          }),
+        }))
+        : mergedGroups;
       const hiddenCount = results.reduce((sum, result) => sum + result.hiddenCount, 0);
       const archivedCount = results.reduce((sum, result) => sum + result.archivedCount, 0);
       const pinnedCount = results.reduce((sum, result) => sum + result.pinnedCount, 0);
@@ -1203,7 +1261,8 @@ export function registerHubRoutes(app: Hono, deps: {
   const sessionAuxiliary = registerHubSessionAuxiliary(app, { ...connectionProxyDeps(), error: connectorReadError });
 
   const historyMedia = registerHubHistoryMedia(app, { ...connectionProxyDeps(),
-    wrap: wrapMessage, error: connectorReadError, historyDiagnostics });
+    wrap: wrapMessage, error: connectorReadError, historyDiagnostics,
+    a2aObservations: (ownerUserId, hubSessionId) => deps.hubStore.a2a.readObservationsByToolCallId(ownerUserId, hubSessionId) });
 
   registerHubQueueRoutes(app, `${base}/sessions/:hubSessionId`, {
     store: deps.hubStore, client: deps.connectorClient, internalRequests: internal,
@@ -1266,7 +1325,7 @@ export function registerHubRoutes(app: Hono, deps: {
     closeSystemRoutes,
     () => quickChat.close(), () => sessionGuidance.close(), () => usageManifests.close(),
     () => weixinRoutes.close(), () => browser.close(), () => boardBindings.close(), () => delegations.close(),
-    () => taskSessions.close(), () => websiteActions.close(), () => terminals.close(), () => remote.close(), () => orchestrations.close(), () => scheduledMessages.close(),
+    () => taskSessions.close(), () => websiteActions.close(), () => terminals.close(), () => remote.close(), () => orchestrations.close(), () => projects.close(), () => a2aRoutes.close(), () => { a2aRuntime.close(); }, () => scheduledMessages.close(),
     () => research.close(), () => websiteAccess.close(), () => brokers.drain(), () => historyMedia.close(), () => sessionAuxiliary.close(), closeConnectionProxies,
     closeContent,
     closeWorkspace,

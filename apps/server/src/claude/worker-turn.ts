@@ -1,5 +1,6 @@
 import { fork, type ChildProcess } from 'node:child_process';
 import { createPrivateWorkerScope, WORKER_SCOPE_ENV, type PrivateWorkerScope } from '../connector/private-worker-scope.js';
+import { resolveSafeRequestedCwd } from '../connector/session-cwd.js';
 import { fileURLToPath } from 'node:url';
 import type { ClaudeConfig } from './config.js';
 import type { ClaudeNativeTurn } from './dispatch-adapter.js';
@@ -50,8 +51,17 @@ export class ClaudeWorkerTurn implements ClaudeNativeTurn {
     if (request.interactionMode === 'interactive' && !interaction) throw failed();
     this.request = structuredClone(request);
     this.scope = createPrivateWorkerScope(request.config);
+    const authorizedRoots = [request.config.workspace, ...(request.config.authorizedWorkspaceRoots ?? [])];
+    const workerCwd = request.execution.cwd
+      ? resolveSafeRequestedCwd(
+        request.execution.cwd,
+        request.config.workspace,
+        [request.config.homeDirectory, request.config.sdkDirectory, request.config.apiKeyFile, request.config.boardToolsDirectory, request.config.a2aToolsDirectory],
+        { strict: true, mustBeWithinAny: authorizedRoots },
+      )
+      : request.config.workspace;
     try {
-      this.child = fork(launch.entry, [], { cwd: request.config.workspace, env: { ...claudeWorkerEnvironment(request.config), ...(this.scope ? { [WORKER_SCOPE_ENV]: this.scope.path } : {}) },
+      this.child = fork(launch.entry, [], { cwd: workerCwd, env: { ...claudeWorkerEnvironment(request.config), ...(this.scope ? { [WORKER_SCOPE_ENV]: this.scope.path } : {}) },
         execArgv: launch.execArgv, detached: process.platform !== 'win32', ...{ windowsHide: true }, stdio: ['ignore', 'ignore', 'ignore', 'ipc'], serialization: 'json' });
     } catch (error) { this.scope?.close(); throw error; }
     if (interaction && request.interactionMode === 'interactive') this.interaction = new WorkerInteractionPort(

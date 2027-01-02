@@ -8,6 +8,7 @@ import { pathsOverlap, type ClaudeConfig } from './config.js';
 import { readPrivateWorkerCredential } from '../connector/private-worker-credential.js';
 import { verifyPrivateWorkerScope, WORKER_SCOPE_ENV } from '../connector/private-worker-scope.js';
 import { boardToolsDirectory } from '../tools/workspace-board-worker.js';
+import { a2aToolsDirectory } from '../tools/a2a-worker-bridge.js';
 
 const denied = () => new Error('Claude private worker configuration could not be verified');
 const uid = () => process.getuid?.();
@@ -44,6 +45,7 @@ export async function verifyClaudeWorker(config: ClaudeConfig, env: NodeJS.Proce
     || process.platform === 'win32' && !WindowsWorkerJob.active()) throw denied();
   try {
     boardToolsDirectory(config.boardToolsDirectory, [config.homeDirectory, config.sdkDirectory, config.workspace, config.apiKeyFile]);
+    a2aToolsDirectory(config.a2aToolsDirectory, [config.homeDirectory, config.sdkDirectory, config.workspace, config.apiKeyFile]);
     verifyPrivateWorkerScope(config.toolPolicy, env);
     // Do not accept inherited credentials, config injection, proxies or Node
     // preload hooks. NODE_CHANNEL_FD and friends are supplied by node:fork.

@@ -1,6 +1,6 @@
 import type { Context, Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
-import { HISTORY_ASYNC_HEADER, type ChatMessage } from '@agentopsdeck/shared';
+import { HISTORY_ASYNC_HEADER, type ChatMessage, type CodexSubagentObservation } from '@agentopsdeck/shared';
 import type { HubConnection, HubStore } from '../hub/hub-store.js';
 import type { HubPrincipal } from '../hub/identity.js';
 import type { AsyncHubConnectionProxyAccess } from '../hub/async-connection-proxy-access.js';
@@ -10,7 +10,7 @@ import { legacyHubConnectionProxyDeps, resolveHubConnectionProxyClient, validate
 import { ConnectorClientError } from '../hub/connector-client.js';
 import { decodeHubSessionId, encodeHubSessionId } from '../hub/session-id.js';
 import { dedupeMessageIdentitiesInOrder } from '../messages/identity.js';
-import { rewriteWrappedSessionArtifactLinks } from '../hub/message-projection.js';
+import { overlayA2ASubagentObservations, rewriteWrappedSessionArtifactLinks } from '../hub/message-projection.js';
 import { createConditionalHistory } from '../messages/conditional-history.js';
 import { stableGatewayRowsRevision } from '../refresh/signature.js';
 import { HistoryDiagnostics, timeHistoryAsync, timeHistorySync } from '../storage/history-diagnostics.js';
@@ -25,6 +25,7 @@ export function registerHubHistoryMedia(app: Hono, deps: HubConnectionProxyRoute
   wrap: (message: ChatMessage, session: string, connection: HubConnection) => ChatMessage;
   error: (c: Context, error: unknown) => Response;
   historyDiagnostics: HistoryDiagnostics;
+  a2aObservations?: (ownerUserId: string, hubSessionId: string) => ReadonlyMap<string, CodexSubagentObservation>;
 }) {
   validateHubConnectionProxyRouteDeps(deps);
   const legacy = () => legacyHubConnectionProxyDeps(deps);
@@ -57,7 +58,7 @@ export function registerHubHistoryMedia(app: Hono, deps: HubConnectionProxyRoute
       options?.sourceApproval ? { sourceApproval: true, admin: actor.admin } : undefined); }
     catch (error) { await check(); throw error; }
     await check(); // The resolver must not select a new epoch for this request.
-    return { connection, check, client };
+    return { connection, check, client, ownerUserId: actor.userId };
   };
 
   const handle = async (c: Context, action: () => Promise<Response>) => {
@@ -162,9 +163,13 @@ export function registerHubHistoryMedia(app: Hono, deps: HubConnectionProxyRoute
       c.req.query('limit'), c.req.raw.signal, c.req.query('before'), c.req.header(HISTORY_ASYNC_HEADER) === '1', drain))); }
     catch (error) { await access.check(); throw error; }
     await access.check();
-    const messages = timeHistorySync('wrap', () => rewriteWrappedSessionArtifactLinks(
-      dedupeMessageIdentitiesInOrder(body.messages).map(message => deps.wrap(message, id, access.connection)),
-    ));
+    const overlays = deps.a2aObservations ? deps.a2aObservations(access.ownerUserId, id) : undefined;
+    const messages = timeHistorySync('wrap', () => {
+      const wrapped = rewriteWrappedSessionArtifactLinks(
+        dedupeMessageIdentitiesInOrder(body.messages).map(message => deps.wrap(message, id, access.connection)),
+      );
+      return overlays && overlays.size > 0 ? overlayA2ASubagentObservations(wrapped, overlays) : wrapped;
+    });
     return conditionalHistory(c, { ...body, messages, revision: body.revision ?? stableGatewayRowsRevision(messages) });
   }));
   app.get(`${base}/sessions/:hubSessionId/messages/:messageId`, c => handle(c, async () => {

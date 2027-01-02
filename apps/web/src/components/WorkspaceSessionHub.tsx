@@ -1,6 +1,6 @@
 import { lazy, memo, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent as ReactMouseEvent, type DragEvent as ReactDragEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { SessionSummary } from '@agentopsdeck/shared';
+import type { SessionSummary, WorkspaceProject } from '@agentopsdeck/shared';
 import {
   Archive,
   ArchiveRestore,
@@ -32,6 +32,8 @@ import {
   X,
 } from 'lucide-react';
 import { openMountedSessions, recoveryEpoch, recoveryScope } from '../api';
+import { projectsApi } from '../lib/projects-api';
+import { ProjectSelector } from './ProjectSelector';
 import type { MountedSession } from '../lib/mounted-sessions';
 import { FederatedBindingContext } from '../lib/federated-scope';
 import { isFederationShareEnabled } from '../lib/federation-share';
@@ -906,12 +908,22 @@ export default function WorkspaceSessionHub({
   }, [sessions]);
   const activeConnectorFilter = connectorFilter && connectorOptions.some(item => item.id === connectorFilter) ? connectorFilter : '';
   const hasMultipleConnectors = connectorOptions.length > 1;
+  const [projects, setProjects] = useState<WorkspaceProject[]>([]);
+  const [projectFilter, setProjectFilter] = useState<string>('');
+  useEffect(() => {
+    const controller = new AbortController();
+    void projectsApi.list(controller.signal).then(res => {
+      if (!controller.signal.aborted && Array.isArray(res?.projects)) setProjects(res.projects);
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [scope]);
 
   const filterOptions = useMemo(() => ({
     includeHidden: Boolean(sessionActions?.showHidden),
     includeArchived: Boolean(sessionActions?.showArchived),
     connectionId: activeConnectorFilter || undefined,
-  }), [sessionActions?.showHidden, sessionActions?.showArchived, activeConnectorFilter]);
+    projectId: projectFilter || undefined,
+  }), [sessionActions?.showHidden, sessionActions?.showArchived, activeConnectorFilter, projectFilter]);
 
   const visibleSessions = useMemo(
     () => filterAndSortHubSessions(sessions, search, filter, filterOptions),
@@ -1546,6 +1558,16 @@ export default function WorkspaceSessionHub({
                   <option value="">{t('All environments')}</option>
                   {connectorOptions.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
                 </select>
+              </div>
+            )}
+            {projects.length > 0 && (
+              <div className="workspace-session-hub-connector-filter">
+                <ProjectSelector
+                  mode="filter"
+                  projects={projects}
+                  value={projectFilter ? { projectId: projectFilter } : {}}
+                  onChange={next => setProjectFilter(next.projectId ?? '')}
+                />
               </div>
             )}
 

@@ -32,6 +32,7 @@ export * from './native-token-snapshot.js';
 export * from './workspace-drawing.js';
 export * from './workspace-remote.js';
 export * from './workspace-orchestration.js';
+export * from './workspace-project.js';
 export * from './orchestration-protocol.js';
 export * from './scheduled-message.js';
 export { readSessionSettingsResult, type SessionSettingsResult } from './session-settings.js';
@@ -215,6 +216,11 @@ export type SessionSummary = {
   hidden?: boolean;
   archived?: boolean;
   pinned?: boolean;
+  /** Optional Virtual Project & A2A subagent identity hints (backward-compatible). */
+  projectId?: string;
+  projectEnvId?: string;
+  projectSlotId?: string;
+  sessionKind?: import('./workspace-project.js').ProjectSessionKind;
 };
 
 export type SessionsState = {
@@ -469,6 +475,10 @@ export type CreateSessionRequest = {
   label?: string;
   model?: string;
   cwd?: string;
+  projectId?: string;
+  envId?: string;
+  slotId?: string;
+  writableRoots?: string[];
 };
 
 export type CreateSessionResponse = {

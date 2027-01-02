@@ -7,7 +7,7 @@ import { applicationControlTransaction } from './application-stop-transaction.js
 import { validRequestedCwdSyntax } from './session-cwd.js';
 
 type Scope = { authorization: string; commandKey: string };
-export type CodexCreationIntent = { receiptId: string; title: string; model: string | null; boardTools: boolean; cwd?: string };
+export type CodexCreationIntent = { receiptId: string; title: string; model: string | null; boardTools: boolean; cwd?: string; writableRoots?: string[] };
 type Ref = { intent: CodexCreationIntent };
 export type CodexCreationResult = { commandKey: string; receipt: CommandReceipt; intent: CodexCreationIntent | null; admitted: boolean };
 export type ConnectorCodexCreationCommands = {
@@ -30,18 +30,22 @@ const thread = (v: unknown): v is string => text(v, 512) && !/[\x00-\x1f\x7f]/.t
 const title = (v: unknown): v is string => text(v, 8192) && !!v.trim();
 const commandKey = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9._:-]{1,200}$/.test(v);
 const authorization = (v: unknown): v is string => text(v, 4096) && !!v.trim() && !/[\r\n\x00]/.test(v);
+const validWritableRoots = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 32
+  && v.every(item => validRequestedCwdSyntax(item));
 function payload(v: unknown): Record<string, unknown> | null {
   if (!text(v, 8192)) return null;
   try { const p: unknown = JSON.parse(v);
-    return fields(p, [], ['title', 'label', 'model', 'cwd'])
+    return fields(p, [], ['title', 'label', 'model', 'cwd', 'writableRoots'])
       && (!Object.hasOwn(p, 'model') || p.model === null || typeof p.model === 'string')
-      && (!Object.hasOwn(p, 'cwd') || p.cwd === null || p.cwd === undefined || validRequestedCwdSyntax(p.cwd)) ? p : null;
+      && (!Object.hasOwn(p, 'cwd') || p.cwd === null || p.cwd === undefined || validRequestedCwdSyntax(p.cwd))
+      && (!Object.hasOwn(p, 'writableRoots') || p.writableRoots === null || p.writableRoots === undefined || validWritableRoots(p.writableRoots)) ? p : null;
   } catch { return null; }
 }
-const intent = (v: unknown): v is CodexCreationIntent => fields(v, ['receiptId', 'title', 'model', 'boardTools'], ['cwd']) && thread(v.receiptId)
+const intent = (v: unknown): v is CodexCreationIntent => fields(v, ['receiptId', 'title', 'model', 'boardTools'], ['cwd', 'writableRoots']) && thread(v.receiptId)
   && title(v.title) && (v.model === null || text(v.model, 8192)) && typeof v.boardTools === 'boolean'
-  && (!Object.hasOwn(v, 'cwd') || validRequestedCwdSyntax(v.cwd));
-const same = (a: CodexCreationIntent, b: CodexCreationIntent) => a.receiptId === b.receiptId && a.title === b.title && a.model === b.model && a.boardTools === b.boardTools && a.cwd === b.cwd;
+  && (!Object.hasOwn(v, 'cwd') || validRequestedCwdSyntax(v.cwd))
+  && (!Object.hasOwn(v, 'writableRoots') || validWritableRoots(v.writableRoots));
+const same = (a: CodexCreationIntent, b: CodexCreationIntent) => a.receiptId === b.receiptId && a.title === b.title && a.model === b.model && a.boardTools === b.boardTools && a.cwd === b.cwd && JSON.stringify(a.writableRoots ?? null) === JSON.stringify(b.writableRoots ?? null);
 function receipt(v: unknown): v is CommandReceipt {
   if (!fields(v, ['id', 'key', 'state', 'createdAt', 'updatedAt'], ['result']) || !thread(v.id) || !commandKey(v.key)
     || !Number.isSafeInteger(v.createdAt) || Number(v.createdAt) < 0 || !Number.isSafeInteger(v.updatedAt) || Number(v.updatedAt) < 0) return false;
@@ -106,7 +110,9 @@ export function createConnectorCodexCreation(owner: ConnectorUserStore, tokens?:
               receiptId => {
                 check(); owner.codexCreations.reserve(receiptId, boardTools);
                 const cwd = typeof p.cwd === 'string' && validRequestedCwdSyntax(p.cwd) ? p.cwd : undefined;
-                original = { receiptId, title: normalized, model: typeof p.model === 'string' && p.model ? p.model : null, boardTools, ...(cwd ? { cwd } : {}) };
+                const writableRoots = Array.isArray(p.writableRoots) && validWritableRoots(p.writableRoots) && p.writableRoots.length
+                  ? [...p.writableRoots] : undefined;
+                original = { receiptId, title: normalized, model: typeof p.model === 'string' && p.model ? p.model : null, boardTools, ...(cwd ? { cwd } : {}), ...(writableRoots ? { writableRoots } : {}) };
                 return { metadata: { runtime: 'codex', receiptId } };
               }, false, check, check, control?.claim);
             if (claimed.fresh && original) bindings.set(original.receiptId, { scope, commandKey: v.commandKey, actorId: actor.tokenId, intent: original,

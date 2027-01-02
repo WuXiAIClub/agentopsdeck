@@ -18,7 +18,7 @@ import { nanoid } from 'nanoid';
 import { readModelCatalog, type ModelChoice } from './model-catalog.js';
 import { mergeNativeAndProviderModels, ProviderModelCatalog, resolveModelCatalogSource } from './provider-model-catalog.js';
 import { resolveCodexReasoningParams } from './reasoning-compat.js';
-import { resolveSafeRequestedCwd } from '../connector/session-cwd.js';
+import { resolveSafeCompanionDirectories, resolveSafeRequestedCwd } from '../connector/session-cwd.js';
 import { createToolImageCompatibilityRelay, toolImageCompatibilityArguments, type ToolImageCompatibilityOptions } from './tool-image-compat.js';
 import { connectCodexDaemon, ensureCodexDaemon, parseCodexDaemonEndpoint, type CodexDaemonClientHandle } from './daemon-bridge.js';
 import { goalSnapshot, goalMutation, goalAcknowledged, GoalControlConflict } from './goal-control.js';
@@ -52,6 +52,7 @@ import { CodexAutomationCompletions } from './automation-completions.js';
 import { CodexSubagentLiveTracker } from './subagent-live-tracker.js';
 import { AGENTOPSDECK_PRODUCT_NAME, AGENTOPSDECK_VERSION, estimateTextTokens, readGoalControl, type GoalControl, type GoalControlSnapshot } from '@agentopsdeck/shared';
 import { CodexBoardTools, codexBoardToolSpecs } from './board-tools.js';
+import { CodexA2ATools, codexA2AToolSpecs, isCodexA2AToolCall } from './a2a-tools.js';
 import { completedFileChanges } from './file-change-evidence.js';
 import { appendTurnContext } from './turn-context.js';
 import { projectSkills, SessionSkillsCache } from './skills.js';
@@ -216,6 +217,7 @@ type CodexAppServerCommonOptions = {
   interactions?: { runtime: InteractionRuntime; nodeId: string };
   ownedInteractions?: { nodeId: string };
   boardToolsDirectory?: string | undefined;
+  a2aToolsDirectory?: string | undefined;
   fileIndex?: SessionFileIndex;
   historyCache?: RolloutCachePolicy;
   enabled: boolean;
@@ -285,6 +287,7 @@ export class CodexAppServer {
   private readonly interactions: CodexInteractionBridge | undefined;
   private nativeQuestionsSupported = false;
   private readonly boardTools: CodexBoardTools;
+  private readonly a2aTools: CodexA2ATools;
   private pendingBoardThreadStarts = 0;
   private readonly rolloutReader: CodexRolloutReader;
 
@@ -368,8 +371,13 @@ export class CodexAppServer {
   private reconnectActivityPending = new Set<string>();
   private threadModels = new Map<string, string>();
   private threadCwds = new Map<string, string>();
+  private threadWritableRoots = new Map<string, string[]>();
   private cwdForThread(threadId: string): string {
     return this.threadCwds.get(threadId) ?? this.options.defaultCwd;
+  }
+  private writableRootsForThread(threadId: string): string[] | undefined {
+    const roots = this.threadWritableRoots.get(threadId);
+    return roots?.length ? roots : undefined;
   }
   private noteThreadCwd(threadId: string, rawCwd: unknown): string | undefined {
     if (typeof rawCwd !== 'string' || !path.isAbsolute(rawCwd) || rawCwd.length > 4096 || /[\x00-\x1f\x7f]/.test(rawCwd)) {
@@ -439,6 +447,7 @@ export class CodexAppServer {
       request: (method, params) => this.request(method, params), write: message => this.write(message),
     }) : undefined;
     this.boardTools = new CodexBoardTools(options.boardToolsDirectory);
+    this.a2aTools = new CodexA2ATools(options.a2aToolsDirectory);
     this.rolloutReader = new CodexRolloutReader({ indexToolOutputs: true, maxConcurrentScans: 2, ...(options.historyCache ? { cachePolicy: options.historyCache } : {}) });
     if (options.startup && !options.nativeJournal) throw new Error('Worker startup requires the complete native journal');
     if (!!options.scheduling !== !!options.queuedConsumer || options.scheduling && (!options.nativeJournal || !options.startup || !options.historyReader)) {
@@ -1040,6 +1049,7 @@ export class CodexAppServer {
 
   private async closeRuntime() {
     const boardClosed = this.boardTools.close();
+    const a2aClosed = this.a2aTools.close();
     const toolImagesClosed = this.toolImageRelay?.close();
     this.child = undefined;
     this.setConnection(undefined);
@@ -1055,6 +1065,7 @@ export class CodexAppServer {
     // Closed guards prevent waiting sends/completions from launching more work.
     await Promise.allSettled([
       boardClosed,
+      a2aClosed,
       toolImagesClosed,
       observationsClosed,
       this.providerModelCatalog.close(),
@@ -2252,15 +2263,27 @@ export class CodexAppServer {
     const requestedCwd = resolveSafeRequestedCwd(
       intent.cwd,
       this.options.defaultCwd,
-      [this.options.homeDirectory, this.options.boardToolsDirectory],
+      [this.options.homeDirectory, this.options.boardToolsDirectory, this.options.a2aToolsDirectory],
       { strict: Boolean(intent.cwd) },
     );
+    const companionRoots = resolveSafeCompanionDirectories(
+      intent.writableRoots,
+      [this.options.homeDirectory, this.options.boardToolsDirectory, this.options.a2aToolsDirectory],
+    );
+    const companionInstructions = companionRoots.length
+      ? ` Companion workspace directories available in this project: ${companionRoots.join(', ')}.`
+      : '';
+    const dynamicTools = [
+      ...(intent.boardTools ? codexBoardToolSpecs : []),
+      ...(this.a2aTools.available ? codexA2AToolSpecs : []),
+    ];
     const result = await this.requestAuthorized('thread/start', {
       cwd: requestedCwd, ...(model ? { model } : {}),
       ...(this.options.modelProvider ? { modelProvider: this.options.modelProvider } : {}),
-      approvalPolicy: this.options.approvalPolicy, sandbox: 'danger-full-access',
-      developerInstructions: `${CODEX_MEDIA_BUDGET_INSTRUCTIONS} ${CODEX_AUTONOMY_INSTRUCTIONS}`,
-      ...(intent.boardTools ? { dynamicTools: codexBoardToolSpecs } : {}),
+      approvalPolicy: this.options.approvalPolicy,
+      sandbox: companionRoots.length ? 'workspace-write' : 'danger-full-access',
+      developerInstructions: `${CODEX_MEDIA_BUDGET_INSTRUCTIONS} ${CODEX_AUTONOMY_INSTRUCTIONS}${companionInstructions}`,
+      ...(dynamicTools.length ? { dynamicTools } : {}),
     }, port.ready, local);
     this.noteThreadHistoryMode(result?.thread);
     const threadId = stringValue(result?.thread?.id ?? result?.id);
@@ -2275,12 +2298,13 @@ export class CodexAppServer {
     const key = this.sessionKey(threadId);
     this.loadedThreadIds.add(threadId); this.unmaterializedThreadIds.add(threadId); this.threadModels.set(threadId, model);
     if (requestedCwd !== this.options.defaultCwd) this.threadCwds.set(threadId, requestedCwd);
+    if (companionRoots.length) this.threadWritableRoots.set(threadId, [...new Set([requestedCwd, ...companionRoots])]);
     this.options.store.persistSessionTitleOverride(key, intent.title);
     this.options.store.upsertSession(this.session(key, { title: intent.title, status: 'idle', model, ...(requestedCwd !== this.options.defaultCwd ? { cwd: requestedCwd } : {}) }));
     return { key };
   }
 
-  async createSession(params: { title?: string; model?: string; cwd?: string }, acceptIdentity: (sessionKey: string) => void, authorize: () => void,
+  async createSession(params: { title?: string; model?: string; cwd?: string; writableRoots?: string[] }, acceptIdentity: (sessionKey: string) => void, authorize: () => void,
     validateIdentity: (sessionKey: string) => void = () => {}) {
     synchronousEffectAuthority(authorize);
     if (this.options.boardToolsDirectory && !this.legacyExecutions.canEnrollBoardTools()) throw new Error('Task tool thread capacity reached');
@@ -2299,23 +2323,34 @@ export class CodexAppServer {
       const requestedCwd = resolveSafeRequestedCwd(
         params.cwd,
         this.options.defaultCwd,
-        [this.options.homeDirectory, this.options.boardToolsDirectory],
+        [this.options.homeDirectory, this.options.boardToolsDirectory, this.options.a2aToolsDirectory],
         { strict: Boolean(params.cwd) },
       );
+      const companionRoots = resolveSafeCompanionDirectories(
+        params.writableRoots,
+        [this.options.homeDirectory, this.options.boardToolsDirectory, this.options.a2aToolsDirectory],
+      );
+      const companionInstructions = companionRoots.length
+        ? ` Companion workspace directories available in this project: ${companionRoots.join(', ')}.`
+        : '';
       const connectionId = this.connectionId;
       const beforeDispatch = () => {
         synchronousEffectAuthority(authorize);
         if (this.closed || this.executionUnavailable || connectionId !== this.connectionId)
           throw new Error('Codex creation connection changed');
       };
+      const dynamicTools = [
+        ...(this.options.boardToolsDirectory ? codexBoardToolSpecs : []),
+        ...(this.a2aTools.available ? codexA2AToolSpecs : []),
+      ];
       const result = await this.request('thread/start', {
         cwd: requestedCwd,
         ...(model ? { model } : {}),
         ...(this.options.modelProvider ? { modelProvider: this.options.modelProvider } : {}),
         approvalPolicy: this.options.approvalPolicy,
-        sandbox: 'danger-full-access',
-        developerInstructions: `${CODEX_MEDIA_BUDGET_INSTRUCTIONS} ${CODEX_AUTONOMY_INSTRUCTIONS}`,
-        ...(this.options.boardToolsDirectory ? { dynamicTools: codexBoardToolSpecs } : {}),
+        sandbox: companionRoots.length ? 'workspace-write' : 'danger-full-access',
+        developerInstructions: `${CODEX_MEDIA_BUDGET_INSTRUCTIONS} ${CODEX_AUTONOMY_INSTRUCTIONS}${companionInstructions}`,
+        ...(dynamicTools.length ? { dynamicTools } : {}),
       }, undefined, undefined, beforeDispatch);
       this.noteThreadHistoryMode(result?.thread);
       const threadId = stringValue(result?.thread?.id ?? result?.id);
@@ -2333,6 +2368,7 @@ export class CodexAppServer {
       if (connectionId && connectionId === this.connectionId) this.unmaterializedThreadIds.add(threadId);
       this.threadModels.set(threadId, model);
       if (requestedCwd !== this.options.defaultCwd) this.threadCwds.set(threadId, requestedCwd);
+      if (companionRoots.length) this.threadWritableRoots.set(threadId, [...new Set([requestedCwd, ...companionRoots])]);
       this.options.store.persistSessionTitleOverride(sessionKey, title);
       this.options.store.upsertSession(this.session(sessionKey, {
         title,
@@ -2670,9 +2706,13 @@ export class CodexAppServer {
     });
     if (reasoning.effort) this.threadsWithStickyEffort.add(threadId);
     else if (reasoning.clearStickyEffort && model && !rawEffort) this.threadsWithStickyEffort.delete(threadId);
+    const writableRoots = this.writableRootsForThread(threadId);
+    const sandboxPolicy = writableRoots
+      ? { type: 'workspaceWrite', writableRoots, networkAccess: false }
+      : { type: 'dangerFullAccess' };
     return { threadId, clientUserMessageId, input, cwd: this.cwdForThread(threadId),
       approvalPolicy: interactive ? 'untrusted' : this.options.approvalPolicy,
-      sandboxPolicy: { type: 'dangerFullAccess' },
+      sandboxPolicy,
       model,
       ...(reasoning.effort ? { effort: reasoning.effort } : {}),
       ...(reasoning.summary ? { summary: reasoning.summary } : {}),
@@ -4919,7 +4959,10 @@ export class CodexAppServer {
       this.recordNativeActivity(nativeNotificationThread(message.params));
       if (message.method === 'item/tool/call') {
         const child = this.child, connection = this.connectionId;
-        void this.boardTools.invoke(message.params).then(result => {
+        const invocation = isCodexA2AToolCall(message.params)
+          ? this.a2aTools.invoke(message.params)
+          : this.boardTools.invoke(message.params);
+        void invocation.then(result => {
           // A response belongs only to the child that made the request. Never
           // write an old async result into a replacement process's RPC stream.
           if (this.closed || this.child !== child || this.connectionId !== connection) return;

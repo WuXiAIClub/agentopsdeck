@@ -145,9 +145,9 @@ export async function executeConnectorSdkLocal<K extends ConnectorSdkLocalKind>(
         else if (p.model !== undefined && p.model !== null && (typeof p.model !== 'string' || !sdkModelAllowed(catalog, p.model.trim()))) return reject(409);
         else {
           const requestedModel = typeof p.model === 'string' && p.model.trim() ? p.model.trim() : undefined;
-          // Only Antigravity supports per-session custom working directories;
-          // sandboxed runtimes (claude-code, ghcp) stay pinned to their configured workspace.
-          const requestedCwd = input.runtime === 'antigravity' && typeof p.cwd === 'string' && validRequestedCwdSyntax(p.cwd)
+          // Persist syntactically valid per-session working directories for all SDK
+          // runtimes; worker execution strictly validates bounds against authorized roots.
+          const requestedCwd = typeof p.cwd === 'string' && validRequestedCwdSyntax(p.cwd)
             ? p.cwd
             : undefined;
           const created = { key: `${input.runtime}:${randomUUID()}`, agentId: input.runtime, title: normalized };

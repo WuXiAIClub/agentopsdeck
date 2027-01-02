@@ -1,9 +1,16 @@
 import type { ChatMessage, SessionSummary } from "@agentopsdeck/shared";
 
 type Observation = NonNullable<ChatMessage["codexSubagent"]>;
-export type ChildObservation = Omit<Observation["agents"][number], "path"> & {
+export type ChildObservation = Omit<
+  Observation["agents"][number],
+  "path" | "runtime" | "environmentLabel" | "childSessionKey" | "attentionRequired"
+> & {
   action: Observation["action"];
   path?: string | undefined;
+  runtime?: string | undefined;
+  environmentLabel?: string | undefined;
+  childSessionKey?: string | undefined;
+  attentionRequired?: boolean | undefined;
   task?: string | undefined;
   firstObservedAt?: number | undefined;
   lastObservedAt?: number | undefined;
@@ -83,13 +90,20 @@ const activeChildStatuses = new Set<ChildObservation["status"]>(["running", "pen
 
 /** Whether any observed child is still active/waiting (or failed/interrupted and needs attention). */
 export function hasActiveOrAttentionSubagents(state: {
-  readonly children: readonly Pick<ChildObservation, "status">[];
+  readonly children: readonly Pick<ChildObservation, "status" | "attentionRequired">[];
   readonly waiting: boolean;
   readonly active: boolean;
 }): boolean {
   if (state.waiting) return true;
   if (!state.children.length) return false;
-  if (state.children.some((child) => child.status === "errored" || child.status === "interrupted")) {
+  if (
+    state.children.some(
+      (child) =>
+        child.status === "errored" ||
+        child.status === "interrupted" ||
+        child.attentionRequired === true,
+    )
+  ) {
     return true;
   }
   return state.active && state.children.some((child) => activeChildStatuses.has(child.status));
@@ -201,11 +215,23 @@ export function codexSubagents(session: SessionSummary, messages: readonly ChatM
           message: child.message,
         },
       ];
+      const isTerminal = terminal.has(child.status);
+      const nextAttention = isTerminal ? false : (child.attentionRequired ?? previous?.attentionRequired);
       children.set(child.id, {
         ...child,
         action: observation.action,
         path: child.path ?? previous?.path,
         task: observation.task ?? previous?.task,
+        ...(child.runtime !== undefined || previous?.runtime !== undefined
+          ? { runtime: child.runtime ?? previous?.runtime }
+          : {}),
+        ...(child.environmentLabel !== undefined || previous?.environmentLabel !== undefined
+          ? { environmentLabel: child.environmentLabel ?? previous?.environmentLabel }
+          : {}),
+        ...(child.childSessionKey !== undefined || previous?.childSessionKey !== undefined
+          ? { childSessionKey: child.childSessionKey ?? previous?.childSessionKey }
+          : {}),
+        ...(nextAttention !== undefined ? { attentionRequired: nextAttention } : {}),
         firstObservedAt: at === undefined || reset ? at : (previous?.firstObservedAt ?? at),
         lastObservedAt: at,
         eventCount: nextCount,

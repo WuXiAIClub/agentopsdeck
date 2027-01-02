@@ -62,6 +62,7 @@ export class SdkCommands<R extends SdkAgentId> {
   }
 
   createSession(title: string, options: {
+    cwd?: string;
     authorize: () => void;
     accept: (result: Creation<R>) => (db: DatabaseSync) => void;
   }): Creation<R> {
@@ -73,7 +74,8 @@ export class SdkCommands<R extends SdkAgentId> {
     const result: Creation<R> = { key: `${this.options.runtime}:${randomUUID()}`, agentId: this.options.runtime, title: title.trim() };
     const commit = options.accept(result);
     this.options.journal.create({ key: result.key, title: result.title,
-      nativeSessionId: randomUUID(), createdAt: Date.now() }, db => {
+      nativeSessionId: randomUUID(), createdAt: Date.now(),
+      ...(options.cwd ? { cwd: options.cwd } : {}) }, db => {
       this.options.assertAvailable(true);
       this.options.journal.checkAuthority(options.authorize, options);
       if (this.options.store.commands.sessionDeletion(result.key)) throw new SessionDeletionConflict();

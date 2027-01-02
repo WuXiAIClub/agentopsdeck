@@ -6,9 +6,9 @@ import type { CopilotTextStream } from './stream-projection.js';
 import type { CopilotToolDetail } from './tool-details.js';
 import { MAX_MESSAGE_CHARS } from '@agentopsdeck/shared';
 import { BOARD_CONTEXT_MAX_CHARS } from '../connector/workspace-board-file-format.js';
-import { validTurnFiles } from '../connector/sdk-turn-context.js';
+import { validCompanionDirectories, validTurnFiles } from '../connector/sdk-turn-context.js';
 
-export type CopilotWorkerStart = { kind: 'start'; config: CopilotConfig; execution: SdkExecution; text: string; context?: string; taskFiles?: string[]; interactionMode?: 'automatic' | 'interactive'; attachments?: import('../connector/sdk-attachment-input.js').SdkInputAttachment[] };
+export type CopilotWorkerStart = { kind: 'start'; config: CopilotConfig; execution: SdkExecution; text: string; context?: string; taskFiles?: string[]; companionDirectories?: string[]; interactionMode?: 'automatic' | 'interactive'; attachments?: import('../connector/sdk-attachment-input.js').SdkInputAttachment[] };
 export type CopilotWorkerCompact = import('../connector/sdk-compact-worker.js').CompactWorkerRequest<CopilotConfig>;
 export type CopilotWorkerPreflight = { kind: 'preflight'; config: CopilotConfig };
 export type CopilotWorkerDeletion = import('../connector/private-worker-preflight.js').PrivateWorkerDeletion & { config: CopilotConfig };
@@ -42,6 +42,7 @@ export function validateCopilotWorkerStart(request: CopilotWorkerStart): void {
     || !request.text.trim() || request.text.length > MAX_MESSAGE_CHARS
     || request.context !== undefined && (typeof request.context !== 'string' || request.context.length > BOARD_CONTEXT_MAX_CHARS)
     || request.taskFiles !== undefined && !validTurnFiles(request.taskFiles)
+    || request.companionDirectories !== undefined && !validCompanionDirectories(request.companionDirectories)
     || request.interactionMode !== undefined && !['automatic', 'interactive'].includes(request.interactionMode)) throw denied();
 }
 

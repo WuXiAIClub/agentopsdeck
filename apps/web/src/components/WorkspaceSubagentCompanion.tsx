@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { translate, useI18n } from '../lib/i18n';
+import { projectsApi } from '../lib/projects-api';
 import { formatElapsedDuration } from '../lib/live-session';
 import { displayTitle } from '../lib/session-utils';
 import { ConnectorMark } from './ConnectorMark';
@@ -37,6 +38,7 @@ export type WorkspaceSubagentCompanionProps = {
   activeParentSessionKey?: string | undefined;
   preferredSessionKey?: string | undefined;
   onSelectParentSession?: ((session: SessionSummary) => void) | undefined;
+  onOpenChildSession?: ((childSessionKey: string) => void) | undefined;
   onPinnedChange?: ((pinned: boolean) => void) | undefined;
 };
 
@@ -109,6 +111,7 @@ export default function WorkspaceSubagentCompanion({
   activeParentSessionKey,
   preferredSessionKey,
   onSelectParentSession,
+  onOpenChildSession,
   onPinnedChange,
 }: WorkspaceSubagentCompanionProps) {
   const { t, locale } = useI18n();
@@ -119,6 +122,8 @@ export default function WorkspaceSubagentCompanion({
   );
   const [pinnedSessionKey, setPinnedSessionKey] = useState<string | null>(null);
   const [selectedChildId, setSelectedChildId] = useState<string | null>(null);
+  const [promotedKeys, setPromotedKeys] = useState<Record<string, boolean>>({});
+  const [promotingKeys, setPromotingKeys] = useState<Record<string, boolean>>({});
   const [now, setNow] = useState(() => Date.now());
 
   const entries = useMemo<ParentCompanionEntry[]>(() => {
@@ -427,6 +432,15 @@ export default function WorkspaceSubagentCompanion({
                   <span className={`subagent-companion-status-badge status-${child.status}`}>
                     {t(statusLabels[child.status])}
                   </span>
+                  {child.runtime ? (
+                    <span className="subagent-runtime-badge">{child.runtime}</span>
+                  ) : null}
+                  {child.environmentLabel ? (
+                    <span className="subagent-env-badge">{child.environmentLabel}</span>
+                  ) : null}
+                  {child.attentionRequired ? (
+                    <span className="subagent-attention-badge">{t('Needs approval')}</span>
+                  ) : null}
                 </div>
                 {duration ? (
                   <span className="subagent-companion-duration">
@@ -486,6 +500,39 @@ export default function WorkspaceSubagentCompanion({
                 <div className="subagent-companion-section">
                   <span className="subagent-companion-section-label">{t('Live output')}</span>
                   <pre className="subagent-companion-output">{previewText}</pre>
+                </div>
+              ) : null}
+
+              {child.childSessionKey ? (
+                <div className="subagent-companion-card-actions">
+                  {onOpenChildSession ? (
+                    <button
+                      type="button"
+                      className="subagent-inline-open-btn"
+                      onClick={() => onOpenChildSession(child.childSessionKey!)}
+                    >
+                      <ArrowUpRight size={12} aria-hidden="true" />
+                      <span>{t('Open session')}</span>
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="subagent-inline-open-btn"
+                    disabled={Boolean(promotedKeys[child.childSessionKey] || promotingKeys[child.childSessionKey])}
+                    onClick={async () => {
+                      const key = child.childSessionKey!;
+                      if (promotedKeys[key] || promotingKeys[key]) return;
+                      setPromotingKeys((prev) => ({ ...prev, [key]: true }));
+                      try {
+                        await projectsApi.promoteSubagent(key);
+                        setPromotedKeys((prev) => ({ ...prev, [key]: true }));
+                      } finally {
+                        setPromotingKeys((prev) => ({ ...prev, [key]: false }));
+                      }
+                    }}
+                  >
+                    {promotedKeys[child.childSessionKey] ? t('Promoted') : t('Promote to session')}
+                  </button>
                 </div>
               ) : null}
             </article>

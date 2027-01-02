@@ -16,7 +16,7 @@ type Operation = 'command-receipt-claim' | 'command-receipt-recovery' | 'command
   | 'usage-manifest-change' | 'session-guidance-change' | 'task-session-change' | 'auth-issue-change'
   | 'codex-stopped-recovery' | 'codex-stopped-unknown-disposition' | 'codex-native-resume' | 'codex-creation-change'
   | 'content-proposal-change' | 'content-batch-change' | 'notebook-capability-change' | 'notebook-move-change'
-  | 'connector-maintenance-change';
+  | 'connector-maintenance-change' | 'hub-project-write' | 'hub-a2a-write';
 
 /** Synchronous owner boundary, not an async SQL facade. Never retries a write.
  * Explicit commit supports receipt policy updates which must survive rejection.

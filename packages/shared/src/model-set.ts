@@ -51,6 +51,10 @@ export type ConnectorCapabilities = {
   features: Record<string, boolean>;
   /** Optional per-runtime restrictions; absent on older Connectors. */
   runtimes?: Record<string, { enabled: boolean; ready: boolean; status?: import('./index.js').AgentReadiness; ownerOnly: boolean; features: Record<string, boolean> }>;
+  /** Authorized workspace roots reported by Connector for Virtual Project path binding. */
+  workspaceRoots?: import('./workspace-project.js').ConnectorWorkspaceRoot[];
+  /** Per-runtime multi-root, customCwd, permission-hook, and upstream A2A tool capabilities. */
+  runtimeCapabilities?: Record<string, import('./workspace-project.js').ConnectorRuntimeCapability>;
   scopes: string[];
   gateway: {
     statusVisible: boolean;

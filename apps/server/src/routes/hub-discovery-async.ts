@@ -1,6 +1,7 @@
 import type { Context, Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { createHash } from 'node:crypto';
+import type { SessionProjectBinding } from '@agentopsdeck/shared';
 import { isAgentRuntimeId } from '@agentopsdeck/shared';
 import { stableGatewayRowsRevision } from '../refresh/signature.js';
 import { AsyncHubMemberRequests, HubMemberRequestError } from '../hub/async-member-request.js';
@@ -47,6 +48,8 @@ export function registerAsyncHubDiscovery(app: Hono, deps: {
   mode: 'async'; access: HubDiscoveryAccess; asyncConnectorClient: AsyncConnectorClientResolver;
   info: Readonly<Record<string, unknown>>;
   responseLimits?: { requestBytes?: number; retainedBytes?: number };
+  sessionBindings?: (ownerUserId: string) => readonly SessionProjectBinding[];
+  onParentSessionArchived?: (ownerUserId: string, hubSessionId: string) => readonly string[];
 }) {
   if (deps.mode !== 'async' || typeof deps.access?.requests?.begin !== 'function'
     || typeof deps.access?.preferences?.set !== 'function' || typeof deps.access?.close !== 'function'
@@ -177,7 +180,25 @@ export function registerAsyncHubDiscovery(app: Hono, deps: {
           sourceCursor: undefined, groups: [], error: 'Connector authorization changed; refresh required' };
         return { ...row, authority };
       }).map(row => ({ ...row, ...filterHiddenSessionGroups(mergeSessionGroups(row.groups), final.preferences, includeHidden, includeArchived) }));
-      const groups = mergeSessionGroups(results.flatMap(row => row.groups));
+      const mergedGroups = mergeSessionGroups(results.flatMap(row => row.groups));
+      const bindingList = deps.sessionBindings ? deps.sessionBindings(proof.principal.userId) : [];
+      const bindingBySession = bindingList.length > 0 ? new Map(bindingList.map(b => [b.hubSessionId, b])) : undefined;
+      const groups = bindingBySession
+        ? mergedGroups.map(group => ({
+          ...group,
+          sessions: group.sessions.map(session => {
+            const binding = bindingBySession.get(session.sessionKey);
+            if (!binding) return session;
+            return {
+              ...session,
+              ...(binding.projectId ? { projectId: binding.projectId } : {}),
+              ...(binding.envId ? { projectEnvId: binding.envId } : {}),
+              ...(binding.primarySlotId ? { projectSlotId: binding.primarySlotId } : {}),
+              sessionKind: binding.sessionKind,
+            };
+          }),
+        }))
+        : mergedGroups;
       const counts = { hiddenCount: results.reduce((n, row) => n + row.hiddenCount, 0), archivedCount: results.reduce((n, row) => n + row.archivedCount, 0),
         pinnedCount: results.reduce((n, row) => n + row.pinnedCount, 0) };
       const finalById = new Map(results.map(row => [row.connectionId, row]));
@@ -217,6 +238,12 @@ export function registerAsyncHubDiscovery(app: Hono, deps: {
         const sessionKey = context.req.param('hubSessionId')!, value = body?.[field] !== false;
         await check(proof);
         await deps.access.preferences.set(request, proof.principal.userId, { sessionKey, field, value }).finally(() => check(proof));
+        if (field === 'archived' && value && deps.onParentSessionArchived) {
+          const ephemeralChildren = deps.onParentSessionArchived(proof.principal.userId, sessionKey);
+          for (const childKey of ephemeralChildren) {
+            await deps.access.preferences.set(request, proof.principal.userId, { sessionKey: childKey, field: 'archived', value: true }).catch(() => undefined);
+          }
+        }
         return context.json({ ok: true, sessionKey, [field]: value, updatedAt: Date.now() });
       })(c);
     });

@@ -6,7 +6,9 @@ export type HubFilterTab = 'all' | 'running' | 'pinned';
 export type HubFilterOptions = {
   includeHidden?: boolean | undefined;
   includeArchived?: boolean | undefined;
+  includeEphemeralSubagents?: boolean | undefined;
   connectionId?: string | undefined;
+  projectId?: string | undefined;
 };
 
 export type HubSessionGroupSection = {
@@ -56,10 +58,14 @@ export function filterAndSortHubSessions(
 ): SessionSummary[] {
   const includeHidden = options.includeHidden === true;
   const includeArchived = options.includeArchived === true;
+  const includeEphemeralSubagents = options.includeEphemeralSubagents === true;
   const connectionId = options.connectionId?.trim() || '';
+  const projectId = options.projectId?.trim() || '';
   const filtered = sessions.filter(session => {
     if (session.hidden && !includeHidden) return false;
     if (session.archived && !includeArchived) return false;
+    if (session.sessionKind === 'ephemeral_subagent' && !includeEphemeralSubagents) return false;
+    if (projectId && session.projectId !== projectId) return false;
     if (connectionId) {
       const sessionConnectionId = (session as SessionSummary & { envConnectionId?: string }).envConnectionId || 'local';
       if (sessionConnectionId !== connectionId) return false;

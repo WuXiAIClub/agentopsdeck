@@ -65,6 +65,8 @@ import { WorkspaceBoardCapabilities } from './workspace-board-capabilities.js';
 import { HubBoardBindings } from './workspace-board-bindings.js';
 import { DelegationStore } from './workspace-delegation-store.js';
 import { WorkspaceOrchestrationStore } from './workspace-orchestration.js';
+import { HubProjectsStore, migrateHubProjects } from './hub-projects.js';
+import { HubA2AStore, migrateHubA2A } from './hub-a2a-store.js';
 import { TaskSessionWorkflow } from './task-session-workflow.js';
 import { isNodeId } from '../connector/node-identity.js';
 import type { SessionRef } from '@agentopsdeck/shared';
@@ -245,6 +247,8 @@ export class HubStore {
   readonly boardBindings: HubBoardBindings;
   readonly delegations: DelegationStore;
   readonly orchestrations: WorkspaceOrchestrationStore;
+  readonly projects: HubProjectsStore;
+  readonly a2a: HubA2AStore;
   readonly taskSessions: TaskSessionWorkflow;
   readonly usageManifests: UsageManifests;
   readonly sessionGuidance: SessionGuidanceStore;
@@ -302,6 +306,8 @@ export class HubStore {
     this.quickChat = new QuickChatStore(this.db, Date.now, createHash('sha256').update(this.key).update('quick-chat-results-v1').digest());
     this.delegations = new DelegationStore(this.db);
     this.orchestrations = new WorkspaceOrchestrationStore(this.db);
+    this.projects = new HubProjectsStore(this.db);
+    this.a2a = new HubA2AStore(this.db);
     this.usageManifests = new UsageManifests(this.db, (owner, m) => {
       const connection = this.getConnection(m.connectionId, owner);
       return m.owner === owner && !!connection?.nodeId && connection.status !== 'disabled' && connection.nodeId === m.nodeId
@@ -1365,6 +1371,9 @@ export class HubStore {
       VALUES (?, ?, ?, ?)
       ON CONFLICT(id) DO NOTHING
     `).run(DEFAULT_USER_ID, 'Default local user', now, now);
+
+    migrateHubProjects(this.db);
+    migrateHubA2A(this.db);
   }
 }
 

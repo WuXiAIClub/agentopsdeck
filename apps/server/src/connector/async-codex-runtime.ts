@@ -33,7 +33,7 @@ import { persistUploadedMedia } from '../messages/send-message.js';
 export type AsyncCodexNativeConfig = Pick<CodexAppServerOptions,
   'enabled' | 'command' | 'homeDirectory' | 'defaultCwd' | 'defaultModel' | 'modelProvider' | 'modelProviderEnvironment'
   | 'autoCompactTokenLimit' | 'disableRemoteCompaction' | 'toolImageCompatibility' | 'approvalPolicy' | 'historyCache'
-  | 'boardToolsDirectory' | 'projectAssistant' | 'requestTimeoutMs' | 'runtimeOverridesFile'>;
+  | 'boardToolsDirectory' | 'a2aToolsDirectory' | 'projectAssistant' | 'requestTimeoutMs' | 'runtimeOverridesFile'>;
 export type AsyncCodexRuntimeState = 'new' | 'opening' | 'ready' | 'failed' | 'closing' | 'closed';
 
 /** Full original Codex dependency graph. The application owns the sole worker
@@ -64,6 +64,7 @@ export function createAsyncCodexRuntime(options: {
     autoCompactTokenLimit: c.autoCompactTokenLimit, disableRemoteCompaction: c.disableRemoteCompaction,
     toolImageCompatibility: c.toolImageCompatibility,
     approvalPolicy: c.approvalPolicy, boardToolsDirectory: c.boardToolsDirectory,
+    ...(c.a2aToolsDirectory === undefined ? {} : { a2aToolsDirectory: c.a2aToolsDirectory }),
     ...(c.historyCache === undefined ? {} : { historyCache: c.historyCache }),
     ...(c.projectAssistant === undefined ? {} : { projectAssistant: c.projectAssistant }),
     ...(c.requestTimeoutMs === undefined ? {} : { requestTimeoutMs: c.requestTimeoutMs }),

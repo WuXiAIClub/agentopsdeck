@@ -1,4 +1,4 @@
-import type { ChatMessage } from '@agentopsdeck/shared';
+import type { ChatMessage, CodexSubagentObservation, FastMessagePatch } from '@agentopsdeck/shared';
 import { ConnectorClientError } from './connector-client.js';
 import { mediaResourceId } from '../messages/media-resource.js';
 import { artifactCandidateMedia, sourceReferenceMedia } from '../messages/source-preview.js';
@@ -53,4 +53,36 @@ export function rewriteWrappedSessionArtifactLinks<T extends ChatMessage>(messag
     });
     return changed ? { ...message, text: nextText } : message;
   });
+}
+
+/**
+ * Overlays Hub-persisted heterogeneous A2A subagent live observations onto
+ * matching parent tool anchor messages without polluting the source Connector's
+ * native transcript.
+ */
+export function overlayA2ASubagentObservations<T extends ChatMessage>(
+  messages: readonly T[],
+  activeByToolCallId: ReadonlyMap<string, CodexSubagentObservation>,
+): T[] {
+  if (activeByToolCallId.size === 0) return [...messages];
+  return messages.map((msg) => {
+    if (msg.role !== 'tool' || !msg.toolCallId) return msg;
+    const overlay = activeByToolCallId.get(msg.toolCallId);
+    if (!overlay) return msg;
+    return { ...msg, codexSubagent: overlay };
+  });
+}
+
+/**
+ * Applies the same non-mutating A2A subagent observation overlay to an SSE
+ * fast-path message patch (`message.fast`) when a matching `toolCallId` exists.
+ */
+export function overlayA2ASubagentOnFastPatch(
+  patch: FastMessagePatch,
+  activeByToolCallId: ReadonlyMap<string, CodexSubagentObservation>,
+): FastMessagePatch {
+  if (activeByToolCallId.size === 0 || patch.kind === 'deleted' || patch.role !== 'tool' || !patch.toolCallId) return patch;
+  const overlay = activeByToolCallId.get(patch.toolCallId);
+  if (!overlay) return patch;
+  return { ...patch, codexSubagent: overlay };
 }
