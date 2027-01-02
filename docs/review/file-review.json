@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3961,
+    "totalFiles": 3962,
     "byKind": {
       "config": 64,
       "docs": 71,
       "asset": 8,
       "test": 1888,
-      "runtime": 1916,
+      "runtime": 1917,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 141,
+      "web": 142,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3907,
+      "semantic": 3908,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3926,
+      "no-finding": 3927,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -47859,8 +47859,8 @@
     },
     {
       "path": "apps/web/src/components/FloatingShareInbox.tsx",
-      "size": 10010,
-      "sha256": "338dd1edbc4d12f3e4feb4bafc00d7ad55a716453c99bd4e35303284eea87c16",
+      "size": 10008,
+      "sha256": "86a869f6f372a52df0a5b18ebfa8f1f1757b07ba939b4405697fdf39e3a15b14",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -48492,8 +48492,8 @@
     },
     {
       "path": "apps/web/src/components/QuickShareSessionDialog.tsx",
-      "size": 12832,
-      "sha256": "18911b0a207b208e00d972a090f2331dbe1e2a4629204c825ebec83854397d98",
+      "size": 12706,
+      "sha256": "ae60288c24639be168763773586236cfc1d33c04c61ce3f73f6b77b4f0a7e7bd",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -50212,8 +50212,8 @@
     },
     {
       "path": "apps/web/src/components/WorkspaceSessionHub.tsx",
-      "size": 80797,
-      "sha256": "7980c661ebe08528178d87041cbed9c2b6e5d0fb11bf889c2cbe7fb546ee6024",
+      "size": 81130,
+      "sha256": "1e5583d19176b89262015d07a86fbdd4e0056dbe9d7a0eefdc8883d884637771",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -52716,6 +52716,20 @@
       "path": "apps/web/src/lib/federated-sessions-merge.ts",
       "size": 3469,
       "sha256": "5e4bbca7bac3abc7189d4a8bace8e23843b4e714d29c235320e4a975a37db47c",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/federation-share.ts",
+      "size": 194,
+      "sha256": "bc95836a2b80b57c603c4f5359a5ec30fcc55d16622aeafd0ccb506482885790",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -59376,8 +59390,8 @@
         "line-by-line-semantic-audit"
       ],
       "notes": "Completed final 1.0.0 open-source semantic/asset review for apps/web/src/main.tsx (web-style-entry-completion/runtime); all historical findings and license/security/correctness checks are verified.",
-      "sha256": "b4b9b6008bdfaa329b2f01f367040b5fdd4a67a16ac94468084cad3be3bc3f27",
-      "size": 434457,
+      "sha256": "4cd89c72ce2d7e0f1b3b0012940e4eee64af5a9d698060c92d9850e9e52389dd",
+      "size": 434758,
       "module": "web-style-entry-completion",
       "historicalFindingReferences": [
         "WEB-STYLEENTRY-H01",

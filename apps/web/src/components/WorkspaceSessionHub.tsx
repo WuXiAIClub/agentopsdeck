@@ -1,4 +1,4 @@
-import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type DragEvent as ReactDragEvent, type ReactNode } from 'react';
+import { lazy, memo, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent as ReactMouseEvent, type DragEvent as ReactDragEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { SessionSummary } from '@agentopsdeck/shared';
 import {
@@ -34,7 +34,9 @@ import {
 import { openMountedSessions, recoveryEpoch, recoveryScope } from '../api';
 import type { MountedSession } from '../lib/mounted-sessions';
 import { FederatedBindingContext } from '../lib/federated-scope';
-import { QuickShareSessionDialog, isFederationShareEnabled } from './QuickShareSessionDialog';
+import { isFederationShareEnabled } from '../lib/federation-share';
+const LazyQuickShareSessionDialog = lazy(() => import('./QuickShareSessionDialog').then(module => ({ default: module.QuickShareSessionDialog })));
+const QuickShareSessionDialog = (props: ComponentProps<typeof LazyQuickShareSessionDialog>) => <Suspense fallback={null}><LazyQuickShareSessionDialog {...props} /></Suspense>;
 import { readCardConfig, writeCardConfig, type SyncedCardConfig } from '../lib/card-config-sync';
 import { SessionHubAutoScrollContext } from './AutoScrollControl';
 import { Transcript } from './MountedTranscript';

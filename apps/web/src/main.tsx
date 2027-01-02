@@ -60,7 +60,9 @@ const UnlockScreen = (props: React.ComponentProps<typeof LazyUnlockScreen>) => <
 import { DesktopComposerDock } from './components/DesktopComposerDock';
 import { ScheduledMessageButton, ScheduledMessagesBar, useSessionScheduledMessages } from './components/ScheduledMessageControls';
 import { ToolChainVerbosityControl } from './components/ToolChainVerbosityControl';
-import { QuickShareSessionDialog, isFederationShareEnabled } from './components/QuickShareSessionDialog';
+import { isFederationShareEnabled } from './lib/federation-share';
+const LazyQuickShareSessionDialog = lazy(() => import('./components/QuickShareSessionDialog').then(module => ({ default: module.QuickShareSessionDialog })));
+const QuickShareSessionDialog = (props: React.ComponentProps<typeof LazyQuickShareSessionDialog>) => <Suspense fallback={null}><LazyQuickShareSessionDialog {...props} /></Suspense>;
 import { confirmAction } from './components/ui/confirm';
 import { editText } from './components/ui/edit-text';
 import { WorkspacePreferencesProvider, useWorkspacePreferences, useSessionTone } from './components/WorkspacePreferences';
