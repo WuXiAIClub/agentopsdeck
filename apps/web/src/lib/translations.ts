@@ -1,5 +1,11 @@
 /** English source keys are the fallback. Never pass user content as a key. */
 export const chinese = {
+  'External account usage detected': '检测到其他设备或外部额度消耗',
+  'Good time · Low burn': '推荐时段 · 低消耗',
+  'Fast burn': '消耗偏快',
+  'Low quota': '额度偏低',
+  'Calibrating burn rate': '倍率校准中',
+  'Normal burn': '正常消耗',
   'Could not load notebook sharing settings.': '无法加载笔记本共享设置。',
   'Notebook invitation sent.': '已发送笔记本共享邀请。',
   'Could not share this notebook.': '无法共享此笔记本。',

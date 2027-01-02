@@ -602,3 +602,4 @@ export * from './wire-contracts.js';
 export * from './common-utils.js';
 export * from './type-guards-p2.js';
 export * from './federated-creation.js';
+export * from './antigravity-burn-rate.js';

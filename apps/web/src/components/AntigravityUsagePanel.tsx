@@ -537,6 +537,29 @@ export default function AntigravityUsagePanel({
           <p>{t('Antigravity reported no quota windows.')}</p>
           {sampledAt}
         </>}
+        {usage.burnSummary && (
+          <div
+            className="mb-2 flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50/80 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200"
+            data-antigravity-burn-summary={usage.burnSummary.rating}
+            title={usage.burnSummary.externalActivityDetected ? t('External account usage detected') : undefined}
+          >
+            <span>
+              {t(
+                usage.burnSummary.rating === 'good_time' ? 'Good time · Low burn'
+                  : usage.burnSummary.rating === 'fast_burn' ? 'Fast burn'
+                    : usage.burnSummary.rating === 'low_quota' ? 'Low quota'
+                      : usage.burnSummary.rating === 'calibrating' ? 'Calibrating burn rate'
+                        : 'Normal burn',
+              )}
+              {usage.burnSummary.burnMultiplier !== null ? ` · ${usage.burnSummary.burnMultiplier.toFixed(2)}×` : ''}
+            </span>
+            {usage.burnSummary.headroomDeltaPct !== null ? (
+              <span className={usage.burnSummary.headroomDeltaPct >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}>
+                {`${usage.burnSummary.headroomDeltaPct >= 0 ? '+' : ''}${usage.burnSummary.headroomDeltaPct.toFixed(1)}%`}
+              </span>
+            ) : null}
+          </div>
+        )}
         {compactBuckets.length > 0 && (
           <div className="antigravity-quota-compact" data-antigravity-compact-rings>
             <div className="antigravity-quota-concentric-wrap">

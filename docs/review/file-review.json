@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3985,
+    "totalFiles": 3988,
     "byKind": {
       "config": 64,
       "docs": 71,
       "asset": 8,
-      "test": 1894,
-      "runtime": 1934,
+      "test": 1895,
+      "runtime": 1936,
       "generated": 14
     },
     "byModule": {
@@ -33,7 +33,7 @@
       "native": 143,
       "main-integration": 35,
       "storage": 218,
-      "server": 157,
+      "server": 159,
       "antigravity": 17,
       "execution": 470,
       "api-auth": 392,
@@ -52,18 +52,18 @@
       "docs": 14,
       "final-docs": 3,
       "integration": 1,
-      "shared": 22,
+      "shared": 23,
       "scripts": 33,
       "web-css-fixture": 1,
       "external": 2
     },
     "byDepth": {
-      "semantic": 3931,
+      "semantic": 3934,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3950,
+      "no-finding": 3953,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -2979,6 +2979,34 @@
         "typecheck-and-targeted-tests"
       ],
       "notes": "Reviewed Antigravity ACP transport, isolated config/env, owned execution, Connector SDK runtime adapter, and synthetic E2E tests. Enforces AOD 1.0.0, dedicated HOME lease, Linux-only execution, capability rejections (409 for attachments/compact/modelOverride/interactions), and no auto-replay.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/antigravity/burn-rate-tracker.test.ts",
+      "size": 4465,
+      "sha256": "1997e37758bdc531455b2348afaf2c0bc279cc223a364b01d71fb7c40ad2e337",
+      "module": "server",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/server/src/antigravity/burn-rate-tracker.ts",
+      "size": 6221,
+      "sha256": "3f8408ed606a9f833234361062158475fd0c566034d88ba1740b6c0223546836",
+      "module": "server",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -47513,8 +47541,8 @@
     },
     {
       "path": "apps/web/src/components/AntigravityUsagePanel.tsx",
-      "size": 31176,
-      "sha256": "a00d50189e0ff0c9c8e3dd357f467d655a186603c0af325809daf7f9ad6e061f",
+      "size": 32644,
+      "sha256": "e5fecc0193ba4aa64eac4fabc33d155974092c2d8826d7b380b4a235d7d22e3a",
       "module": "web-ui",
       "kind": "runtime",
       "depth": "structural",
@@ -58000,8 +58028,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 361961,
-      "sha256": "df93a209e87deeb50d628e3227b9d70ae4a2c901f6c80eca40d6779a26897f8d",
+      "size": 362241,
+      "sha256": "d23798988ee49fa79db0ca755c38458bbc954624b449192aca29eb96dbd0451a",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
@@ -66517,6 +66545,20 @@
       }
     },
     {
+      "path": "packages/shared/src/antigravity-burn-rate.ts",
+      "size": 7546,
+      "sha256": "5f3993086c255de6d4e418522234de6403123c950c191d6bd89244f2a351b412",
+      "module": "shared",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "packages/shared/src/antigravity-quota-guard.ts",
       "size": 12152,
       "sha256": "ba03b59cdcd6b547111e406183cdd064e41a4ba4525d2f3271a88520f8374d0a",
@@ -66546,8 +66588,8 @@
     },
     {
       "path": "packages/shared/src/antigravity-usage.ts",
-      "size": 252,
-      "sha256": "c57f4d4c4e0d89a548157fa7b761009142ce9529c4073764f93fd42d9a3c9117",
+      "size": 379,
+      "sha256": "61e3478c64a6a9eb412643d6043ebe6d75e64a906bd89cd7b15345a3e991948b",
       "module": "main-integration",
       "kind": "runtime",
       "depth": "structural",
@@ -66904,8 +66946,8 @@
     },
     {
       "path": "packages/shared/src/index.ts",
-      "size": 22836,
-      "sha256": "78cd6078fd3eb221ee24b1eb9a0dbf59e5d6df8234fdc4fefd8f8d1749bb3f98",
+      "size": 22880,
+      "sha256": "e764741ad8cb5fbbdf270d87af87d70c232cf0d5f36867fe1d1a7fd8989a182b",
       "module": "governance",
       "kind": "runtime",
       "depth": "structural",
