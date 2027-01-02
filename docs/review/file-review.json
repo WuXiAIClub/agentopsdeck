@@ -17,13 +17,13 @@
     "Native devices, providers, full backend, browser accessibility, artifacts and redistribution rights remain unaccepted."
   ],
   "summary": {
-    "totalFiles": 3975,
+    "totalFiles": 3979,
     "byKind": {
       "config": 64,
       "docs": 71,
       "asset": 8,
-      "test": 1890,
-      "runtime": 1928,
+      "test": 1891,
+      "runtime": 1931,
       "generated": 14
     },
     "byModule": {
@@ -43,7 +43,7 @@
       "api-completion": 7,
       "hub": 552,
       "web-ui": 408,
-      "web": 147,
+      "web": 151,
       "web-state": 381,
       "web-menu-tests": 1,
       "web-menu": 1,
@@ -58,12 +58,12 @@
       "external": 2
     },
     "byDepth": {
-      "semantic": 3921,
+      "semantic": 3925,
       "structural": 35,
       "asset": 19
     },
     "byDisposition": {
-      "no-finding": 3940,
+      "no-finding": 3944,
       "pending": 35
     },
     "completedSemanticOrAssetFiles": 3568,
@@ -47853,6 +47853,34 @@
       "findings": []
     },
     {
+      "path": "apps/web/src/components/FederatedNotebookShareDialog.tsx",
+      "size": 11994,
+      "sha256": "2a492e6593cd3d7edbd2d10d887fa7a674384c55fd374bd2151a864dafc20894",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/components/FederatedNotebookView.tsx",
+      "size": 15803,
+      "sha256": "27bcbd3bb16cd6f3e80a7b0d16920e9fe42b80d1b690798183868c90717e9adc",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
       "path": "apps/web/src/components/FederatedSessionsHost.tsx",
       "size": 44520,
       "sha256": "435f9b33de5df5aa23bd1810fd95c2116f51a945c360577549b4b7711be6451f",
@@ -48446,8 +48474,8 @@
     },
     {
       "path": "apps/web/src/components/NotebooksPage.tsx",
-      "size": 37428,
-      "sha256": "26723dedb2d9997981e4ee6831c50c5791716bf6b688bdff2a8e1a9a7f574dca",
+      "size": 44698,
+      "sha256": "225ef9088bb603a7bbab2a1b53fa5f294c9cb50abc2f42b6c4c5e1e3012e320a",
       "module": "web",
       "kind": "runtime",
       "depth": "semantic",
@@ -52822,6 +52850,34 @@
         "relevant-callers-and-contracts-inspected-as-noted"
       ],
       "notes": "完整阅读stream生命周期：include credentials、generation拒绝旧帧、cursor编码，stop清timer/cursor；退避上限15秒、健康阈值10秒/watchdog45秒。结合SharedSessionView控制器及17项回归；main全局stream调用未全读。",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/federated-notebooks.test.ts",
+      "size": 4672,
+      "sha256": "1425733c5bdad2f9c63e9bed80b748494fc70983d984689ddf87a29c5349d434",
+      "module": "web",
+      "kind": "test",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
+      "findings": []
+    },
+    {
+      "path": "apps/web/src/lib/federated-notebooks.ts",
+      "size": 17429,
+      "sha256": "53c273ba75c205a353c23cacf2876d7dda002a7599a278c690ebc803c47c56f3",
+      "module": "web",
+      "kind": "runtime",
+      "depth": "semantic",
+      "disposition": "no-finding",
+      "checks": [
+        "current-source-sha256-and-size"
+      ],
+      "notes": "Ledger entry synced for newly added repository file.",
       "findings": []
     },
     {
@@ -57874,8 +57930,8 @@
     },
     {
       "path": "apps/web/src/lib/translations.ts",
-      "size": 360002,
-      "sha256": "916d4f6c0e6aee9b5243677e4fd44938afe48b440fb62145e048b2f84ec27a13",
+      "size": 361961,
+      "sha256": "df93a209e87deeb50d628e3227b9d70ae4a2c901f6c80eca40d6779a26897f8d",
       "module": "web-state",
       "kind": "runtime",
       "depth": "structural",
